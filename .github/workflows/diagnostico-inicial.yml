@@ -1,0 +1,34 @@
+
+name: PT-RIO - Diagnostico Inicial
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diagnostico:
+    name: Teste seguro da nuvem
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Identificar ambiente
+        run: |
+          echo "PT-RIO ORBIT"
+          echo "Diagnostico inicial"
+          echo "Execucao UTC:"
+          date -u
+          echo "Sistema operacional:"
+          uname -a
+
+      - name: Verificar Python
+        run: |
+          python3 --version
+          python3 -c "print('PYTHON_OK')"
+
+      - name: Resultado
+        run: |
+          echo "DIAGNOSTICO_CONCLUIDO"
+          echo "Nenhum banco oficial foi acessado."
+          echo "Nenhuma coleta foi executada."

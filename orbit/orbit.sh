@@ -53,6 +53,8 @@ if [ "$MODO" = diagnostico ]; then
   echo "== diagnostico (nao altera dados) =="
   echo "python: $(python3 --version 2>&1) | agora: $(date '+%F %H:%M %Z')"
   python3 "$RT/ptrio_coletor.py" "$T/amostra" 1 | tee "$T/col.txt"
+  echo "== COLETA_LOG =="
+  cat "$T/amostra/COLETA_LOG.jsonl" 2>/dev/null || true
   ST="$(ciclo_py status 2>&1)"; echo "$ST"
   OKS="$(grep -o "'salvos': [0-9]*" "$T/col.txt" | grep -o '[0-9]*$' || true)"; OKS="${OKS:-0}"
   if [ "$OKS" -ge 2 ]; then R="as 2 fontes responderam ($OKS paginas)"; else R="ATENCAO: so $OKS de 2 paginas coletadas (fonte bloqueada ou fora do ar?)"; fi

@@ -57,10 +57,10 @@ if [ "$MODO" = diagnostico ]; then
   cat "$T/amostra/COLETA_LOG.jsonl" 2>/dev/null || true
   ST="$(ciclo_py status 2>&1)"; echo "$ST"
   OKS="$(grep -o "'salvos': [0-9]*" "$T/col.txt" | grep -o '[0-9]*$' || true)"; OKS="${OKS:-0}"
-  if [ "$OKS" -ge 2 ]; then R="as 2 fontes responderam ($OKS paginas)"; else R="ATENCAO: so $OKS de 2 paginas coletadas (fonte bloqueada ou fora do ar?)"; fi
+  if [ "$OKS" -ge 1 ]; then R="a fonte respondeu ($OKS paginas)"; else R="ATENCAO: so $OKS pagina coletada (fonte bloqueada ou fora do ar?)"; fi
   echo "RESULTADO: $R"
   tg "PT-RIO nuvem | diagnostico $(date '+%d/%m %H:%M')"$'\n'"$R"$'\n'"$(printf '%s\n' "$ST" | grep -E '^(dados|store):' || true)"
-  [ "$OKS" -ge 2 ] || exit 2
+  [ "$OKS" -ge 1 ] || exit 2
   exit 0
 fi
 

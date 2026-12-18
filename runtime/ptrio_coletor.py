@@ -11,6 +11,9 @@ SITES = {
     "RESULTADO_FACIL": (os.environ.get("PTRIO_BASE_RF", "https://www.resultadofacil.com.br"), "/resultados-pt-rio-do-dia-{iso}"),
     "PIXNOBICHO": (os.environ.get("PTRIO_BASE_PIX", "https://www.pixnobicho.com"), "/resultados/deu-no-poste/{br}"),
 }
+
+# PTRIO ORBIT: apenas PIXNOBICHO na nuvem
+SITES = {k: v for k, v in SITES.items() if k == "PIXNOBICHO"}
 MAX_REQ, MAX_BYTES = 40, 5 * 1024 * 1024
 PAUSA = float(os.environ.get("PTRIO_PAUSA", "4"))
 

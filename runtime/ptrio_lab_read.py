@@ -1,0 +1,98 @@
+"""PT-RIO laboratorio V1 - leitura e verificacao do livro-razao. TESTE / NAO HOMOLOGADO."""
+from __future__ import annotations
+
+import hashlib
+import json
+import sqlite3
+import time
+
+from ptrio_lab_core import GENESIS, NTESTS, chance, wilson, binom_sf, mde
+
+
+def _chain(ev):
+    return hashlib.sha256(json.dumps(ev, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+class LabRead:
+    @staticmethod
+    def _digest(con, run_id):
+        rows = [list(map(str, r)) for r in con.execute("SELECT * FROM preds WHERE run_id=? ORDER BY id", (run_id,))]
+        rows += [list(map(str, r)) for r in con.execute("SELECT * FROM outcomes WHERE run_id=? ORDER BY pred_id", (run_id,))]
+        return hashlib.sha256(json.dumps(rows).encode()).hexdigest()
+
+    # ---------- leitura ----------
+    def summary(self):
+        con = sqlite3.connect(f"file:{self.db}?mode=ro", uri=True)
+        con.row_factory = sqlite3.Row
+        rows = []
+        for r in con.execute("SELECT p.mode, p.predictor, p.target, p.k, COUNT(*) n, SUM(o.hit) h FROM preds p "
+                             "JOIN outcomes o ON o.pred_id=p.id GROUP BY 1,2,3,4 ORDER BY 1,3,2"):
+            n, h, p0 = r["n"], r["h"], chance(r["target"], r["k"])
+            lo, hi = wilson(h, n)
+            pv = binom_sf(h, n, p0)
+            verdict = "indistinguivel do acaso"
+            if pv < 0.05 / NTESTS and r["mode"] == "LIVE" and n >= 100:
+                verdict = "ACIMA DO ACASO (fora da amostra, corrigido)"
+            elif pv < 0.05 / NTESTS and r["mode"] == "BACKTEST":
+                verdict = "candidato (so backtest; confirmar ao vivo)"
+            elif pv < 0.05 and r["mode"] == "BACKTEST":
+                verdict = "sinal fraco (sem correcao; provavel acaso)"
+            rows.append({"mode": r["mode"], "predictor": r["predictor"], "target": r["target"], "k": r["k"], "n": n,
+                         "hits": h, "rate": h / n, "chance": p0, "lo": lo, "hi": hi, "p": pv, "mde": mde(n, p0),
+                         "verdict": verdict})
+        con.close()
+        return rows
+
+    def series(self, mode="BACKTEST"):
+        con = sqlite3.connect(f"file:{self.db}?mode=ro", uri=True)
+        out = {}
+        for pred, tg, hit in con.execute(
+                "SELECT p.predictor, p.target, o.hit FROM preds p JOIN outcomes o ON o.pred_id=p.id "
+                "WHERE p.mode=? ORDER BY p.draw_date, p.draw_slot, p.id", (mode,)):
+            out.setdefault((tg, pred), []).append(hit)
+        con.close()
+        return out
+
+    def live_rows(self, limit=40):
+        con = sqlite3.connect(f"file:{self.db}?mode=ro", uri=True)
+        con.row_factory = sqlite3.Row
+        rows = [dict(r) for r in con.execute(
+            "SELECT p.draw_date, p.draw_slot, p.predictor, p.target, p.picks, o.actual, o.hit FROM preds p "
+            "LEFT JOIN outcomes o ON o.pred_id=p.id WHERE p.mode='LIVE' ORDER BY p.draw_date DESC, p.draw_slot DESC, "
+            "p.id LIMIT ?", (limit,))]
+        con.close()
+        return rows
+
+    def journal(self, limit=15):
+        con = sqlite3.connect(f"file:{self.db}?mode=ro", uri=True)
+        con.row_factory = sqlite3.Row
+        rows = []
+        for r in con.execute("SELECT event_time, ref FROM lab_log WHERE event='RUN_DONE' ORDER BY id DESC LIMIT ?", (limit,)):
+            j = json.loads(r["ref"])
+            rows.append([time.strftime("%Y-%m-%d %H:%M", time.localtime(r["event_time"])), j["kind"],
+                         json.dumps(j["summary"], ensure_ascii=False)[:90]])
+        con.close()
+        return rows
+
+    def verify(self):
+        problems = []
+        con = sqlite3.connect(f"file:{self.db}?mode=ro", uri=True)
+        con.row_factory = sqlite3.Row
+        if con.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+            problems.append("integrity_check falhou")
+        prev, exp = GENESIS, 1
+        for r in con.execute("SELECT * FROM lab_log ORDER BY id"):
+            ev = {"seq": r["id"], "event": r["event"], "ref": r["ref"], "event_time": r["event_time"],
+                  "previous_hash": r["previous_hash"]}
+            if r["id"] != exp or r["previous_hash"] != prev or _chain(ev) != r["record_hash"]:
+                problems.append(f"cadeia quebrada no id {r['id']}")
+                break
+            prev, exp = r["record_hash"], exp + 1
+            if r["event"] == "RUN_DONE":
+                j = json.loads(r["ref"])
+                if self._digest(con, j["run"]) != j["digest"]:
+                    problems.append(f"linhas da execucao {j['run']} diferem do registrado")
+        con.close()
+        return {"ok": not problems, "problems": problems}
+
+

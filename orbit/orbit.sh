@@ -1,12 +1,5 @@
 #!/usr/bin/env bash
 # PT-RIO ORBIT - rotina automatica na nuvem (GitHub Actions). TESTE / NAO HOMOLOGADO.
-# Uso: bash orbit/orbit.sh [auto|manha|coleta|noite|diagnostico]
-#   manha        registra os palpites do dia e manda palpites + painel no Telegram
-#   coleta       coleta, pontua e registra o que faltar (avisa no Telegram se pontuar ou falhar)
-#   noite        como coleta, mais os resultados do dia + painel no Telegram
-#   diagnostico  NAO altera dados: testa se este servidor alcanca os sites e o Telegram
-#   auto         escolhe pelo horario de Sao Paulo (05-08h manha, 23-01h noite, resto coleta)
-# PTRIO_HOJE e PTRIO_AGORA existem so para testes.
 set -Eeuo pipefail
 umask 077
 export PYTHONDONTWRITEBYTECODE=1
@@ -16,6 +9,7 @@ RT="$ROOT/runtime"; STORE="$ROOT/data/store"; LAB="$ROOT/data/lab"; RAW="$ROOT/d
 MODO="${1:-auto}"
 HOJE="${PTRIO_HOJE:-$(date +%F)}"; AGORA="${PTRIO_AGORA:-$(date +%H:%M)}"
 T="$(mktemp -d)"; OUT="$T/ciclo.txt"
+trap 'rm -rf "$T"' EXIT
 mkdir -p "$RAW" "$SITE" "$HOME/.ptrio_segredos"
 TG=0
 if [ -n "${TG_TOKEN:-}" ] && [ -n "${TG_CHAT:-}" ]; then
@@ -34,11 +28,13 @@ tg() { if [ "$TG" = 1 ]; then python3 "$RT/ptrio_telegram.py" enviar "$1" || tru
 tgf() { if [ "$TG" = 1 ]; then python3 "$ROOT/orbit/tg_arquivo.py" "$1" "$2" || true; fi; }
 ciclo_py() { python3 "$RT/ptrio_ciclo.py" "$RT" "$RT" "$STORE" "$LAB" "$RAW" "$@"; }
 cal_py() { python3 "$RT/ptrio_ciclo_cal.py" "$RT" "$RT" "$STORE" "$LAB" "$RAW" "$@"; }
+
 if ! ( cd "$RT" && sha256sum -c SHA256SUMS --quiet ); then
   echo "ERRO: codigo do laboratorio difere de runtime/SHA256SUMS"
   tg "PT-RIO ALERTA (nuvem): codigo do laboratorio alterado; rotina nao executada"
   exit 3
 fi
+
 if [ "$MODO" = auto ]; then
   H=$((10#${AGORA%%:*}))
   if [ "$H" -ge 5 ] && [ "$H" -le 8 ]; then MODO=manha
@@ -67,16 +63,17 @@ main() {
   local DIAS=3 SLOTS="" s
   [ "$MODO" = noite ] && DIAS=4
   python3 "$RT/ptrio_coletor.py" "$RAW/COLETA_AUTOMATICA" "$DIAS"
+  python3 "$ROOT/orbit/compactar_raw.py" "$RAW" 7 || true
   ciclo_py atualizar
   ciclo_py pontuar
   ciclo_py backtest
   ciclo_py status
   echo "== palpites ao vivo (sorteios que faltam hoje) =="
   if SLOTS="$(python3 "$RT/ptrio_horarios.py" "$RAW/COLETA_AUTOMATICA" "$HOJE")"; then
-    echo "horarios de hoje (pagina do PixNoBicho): $SLOTS"
+    echo "horarios de hoje: $(python3 "$ROOT/orbit/horarios_20.py" $SLOTS)"
   elif [ "$(date -d "$HOJE" +%u)" -le 5 ]; then
     SLOTS="09:00 11:00 14:00 16:00 18:00 21:00"
-    echo "AVISO: sem pagina de horarios de hoje; usando os 6 padrao de segunda a sexta"
+    echo "AVISO: sem pagina de horarios de hoje; usando 6 padrao ($(python3 "$ROOT/orbit/horarios_20.py" $SLOTS))"
   else
     SLOTS=""
     echo "AVISO: sem pagina de horarios e hoje nao e dia util: nenhum palpite registrado"
@@ -85,7 +82,7 @@ main() {
   for s in $SLOTS; do
     [[ "$s" > "$AGORA" ]] || continue
     if cal_py prever "$HOJE" "$s" > "$T/p_$s.txt" 2>&1; then
-      echo "$HOJE $s | gap_v1 G1: $(awk '/alvo G1/{g=1} g && /gap_v1/{sub(/.*-> */,""); print; exit}' "$T/p_$s.txt")"
+      echo "$HOJE $(python3 "$ROOT/orbit/horarios_20.py" "$s") | gap_v1 G1: $(awk '/alvo G1/{g=1} g && /gap_v1/{sub(/.*-> */,""); print; exit}' "$T/p_$s.txt")"
     else
       echo "$HOJE $s: $(head -n1 "$T/p_$s.txt")"
     fi
@@ -97,11 +94,20 @@ set +e
 main 2>&1 | tee "$OUT"
 RC="${PIPESTATUS[0]}"
 set -e
+
 if [ "$RC" != 0 ]; then
   tg "PT-RIO ALERTA (nuvem, $MODO): rotina falhou em $(date '+%d/%m %H:%M')"$'\n'"$(tail -n 4 "$OUT")"
 fi
+
 python3 "$RT/ptrio_painel.py" "$LAB/lab.db" "$STORE/data.db" "$OUT" "$SITE/index.html" html || echo "AVISO: painel nao gerado"
+python3 "$ROOT/orbit/painel_melhoria.py" "$ROOT" || echo "AVISO: melhoria do painel nao aplicada"
 python3 "$ROOT/orbit/estado.py" "$ROOT" "$MODO" "$RC" || echo "AVISO: ESTADO.md nao gerado"
+python3 "$ROOT/orbit/h1_relatorio.py" "$ROOT" || echo "AVISO: verificacao H1 n=250 falhou"
+if [ "$TG" = 1 ]; then
+  python3 "$ROOT/orbit/vigia.py" "$ROOT" || true
+  python3 "$ROOT/orbit/tg_comandos.py" "$ROOT" || true
+fi
+
 if [ "$RC" = 0 ]; then
   case "$MODO" in
     manha|noite)

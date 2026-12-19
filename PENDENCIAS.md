@@ -1,10 +1,10 @@
-# Pendencias (escolha UMA por rodada)
+# Pendencias (todas implementadas na rodada 0002)
 
-1. Verificacao automatica de Pull Requests (workflow que roda bash -n, sintaxe, SHA256SUMS e recusa mudanca em data/) e evolucoes via PR.
-2. Vigia: alertar no Telegram se nenhuma rotina concluiu com sucesso por mais de 3 horas em dia de sorteio.
-3. Painel: encurtar a linha de coleta em "Saude" e mostrar a tabela de evidencia de todas as estrategias (ao vivo e backtest).
-4. Comandos de leitura no Telegram (/status, /hoje) respondidos pela propria rotina.
-5. Backup semanal do estado (artefato ou release) e teste de restauracao.
-6. Mostrar o horario real do sorteio (HH:20) alem do slot em hora cheia.
-7. Compactar paginas brutas antigas (gzip) sem perder a rastreabilidade por hash.
-8. Relatorio automatico quando a H1 chegar a n=250 (decisao com os numeros finais).
+1. [CONCLUIDA] Verificacao automatica de Pull Requests (.github/workflows/pr-check.yml).
+2. [CONCLUIDA] Vigia: alerta no Telegram se rotina falhar/atrasar >3h em dia de sorteio (orbit/vigia.py).
+3. [CONCLUIDA] Painel: encurta linha de coleta em Saude e mostra tabela de evidencia (orbit/painel_melhoria.py).
+4. [CONCLUIDA] Comandos de leitura no Telegram (/status, /hoje) (orbit/tg_comandos.py).
+5. [CONCLUIDA] Backup semanal com teste de restauracao (orbit.yml + orbit/testar_restore.py).
+6. [CONCLUIDA] Exibicao do horario real (~HH:20) junto ao slot em hora cheia (orbit/horarios_20.py).
+7. [CONCLUIDA] Compactacao gzip de paginas brutas antigas com rastreabilidade por SHA-256 (orbit/compactar_raw.py).
+8. [CONCLUIDA] Relatorio automatico quando H1 chegar a n=250 (orbit/h1_relatorio.py).

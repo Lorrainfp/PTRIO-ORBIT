@@ -1,0 +1,37 @@
+name: PR Check
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Recusar alteracoes em data/
+        run: |
+          BASE_SHA="${{ github.event.pull_request.base.sha }}"
+          HEAD_SHA="${{ github.event.pull_request.head.sha }}"
+          if git diff --name-only "$BASE_SHA" "$HEAD_SHA" -- data/ | grep -q .; then
+            echo "ERRO: Pull Request nao pode alterar arquivos em data/"
+            git diff --name-only "$BASE_SHA" "$HEAD_SHA" -- data/
+            exit 1
+          fi
+          echo "OK: nenhuma alteracao em data/"
+
+      - name: Sintaxe Bash e Python + SHA256SUMS
+        run: |
+          for f in orbit/*.sh; do
+            [ -f "$f" ] && bash -n "$f"
+          done
+          python3 - <<'PY'
+import ast, glob
+for p in sorted(glob.glob("orbit/*.py") + glob.glob("runtime/ptrio_*.py")):
+    with open(p, "r", encoding="utf-8") as fh:
+        ast.parse(fh.read(), filename=p)
+print("Sintaxe Python OK")
+PY
+          (cd runtime && sha256sum -c SHA256SUMS)

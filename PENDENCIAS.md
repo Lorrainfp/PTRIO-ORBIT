@@ -1,10 +1,10 @@
-# Pendencias (todas implementadas na rodada 0002)
+# Pendencias (escolha UMA por rodada)
 
-1. [CONCLUIDA] Verificacao automatica de Pull Requests (.github/workflows/pr-check.yml).
-2. [CONCLUIDA] Vigia: alerta no Telegram se rotina falhar/atrasar >3h em dia de sorteio (orbit/vigia.py).
-3. [CONCLUIDA] Painel: encurta linha de coleta em Saude e mostra tabela de evidencia (orbit/painel_melhoria.py).
-4. [CONCLUIDA] Comandos de leitura no Telegram (/status, /hoje) (orbit/tg_comandos.py).
-5. [CONCLUIDA] Backup semanal com teste de restauracao (orbit.yml + orbit/testar_restore.py).
-6. [CONCLUIDA] Exibicao do horario real (~HH:20) junto ao slot em hora cheia (orbit/horarios_20.py).
-7. [CONCLUIDA] Compactacao gzip de paginas brutas antigas com rastreabilidade por SHA-256 (orbit/compactar_raw.py).
-8. [CONCLUIDA] Relatorio automatico quando H1 chegar a n=250 (orbit/h1_relatorio.py).
+1. Gatilho externo (agendador gratuito ou celular) para nao depender so da agenda do GitHub, que perde disparos.
+2. Vigia externo de verdade: avisar quando a nuvem para (depende do item 1; um vigia dentro da rotina nao ve a propria falta).
+3. Comandos /status e /hoje no Telegram com offset guardado em data/ (a versao da 0002 repetia respostas e foi desativada).
+4. Painel: tabela dos palpites de hoje por estrategia e placar ao vivo com comparacao ao acaso.
+5. Segunda fonte de dados que a nuvem alcance (o Resultado Facil bloqueia o GitHub): hoje ha uma fonte so.
+6. Painel com link publico: decidir hospedagem (repositorio publico so do painel ou outro servico).
+7. Auditoria do livro-razao considerando lacunas preenchidas depois ("as-of").
+8. Compactar brutos SEM apagar originais (ou git gc), com teste de restauracao.

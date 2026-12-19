@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 0003 - Claude (titular) - 2026-12-19
+- Agenda a cada 20 min (07h10-22h50), mais 23h30 e 00h10-01h10: o GitHub entrega so parte dos disparos (nas ultimas ~8 h chegaram 3 de ~8).
+- Palpites gerados na hora (ate 60 min antes do sorteio; variavel PTRIO_JANELA_MIN, 1440 volta ao modo de vespera). Os anteriores eram de vespera.
+- Telegram: um aviso por execucao com novidade (palpites com horario de geracao e resultados conferidos); painel como UMA mensagem editada; aviso de lacuna da agenda (>100 min) e de cota; convite de destinatarios (modo convite; TELEGRAM_CHAT_ID aceita varios IDs).
+- Correcoes da 0002: desativados tg_comandos.py (repetia respostas), vigia.py (nunca via atraso) e compactar_raw.py (nao agia e apagaria originais); h1_relatorio.py usa o relatorio como marca; diagnostico aceita 1 fonte.
+- data/state.json e data/runs.jsonl; PASSAGEM.md.
+- Testado: simulacao completa (sites e Telegram falsos). NAO testado: GitHub real, novas agendas, edicao real de mensagem no Telegram.
+
 ## 0002 - Assistente - 2026-12-18
 - Implementadas todas as 8 pendencias: pr-check.yml, vigia.py, painel_melhoria.py, tg_comandos.py, backup semanal + testar_restore.py, horarios_20.py, compactar_raw.py e h1_relatorio.py.
 - Testado localmente: bash -n, ast.parse e sha256sum -c em runtime/SHA256SUMS.

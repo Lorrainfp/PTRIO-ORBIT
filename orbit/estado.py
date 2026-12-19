@@ -31,7 +31,7 @@ try:
 except Exception as e:
     L += ["## Verificacao", f"- ERRO ao ler os bancos: {type(e).__name__}"]
 L += ["", "## Operacao",
-      "- Agenda (Sao Paulo): 06:30, de hora em hora 09:40-22:40 e 23:30. A variavel ORBIT_ATIVO liga/desliga.",
+      "- Agenda (Sao Paulo): a cada 20 min das 07:10 as 22:50, mais 23:30 e 00:10-01:10. A variavel ORBIT_ATIVO liga/desliga.",
       "- Dono do livro-razao: a nuvem (o celular fica somente leitura enquanto ela estiver ativa).",
       "- Segredos: TELEGRAM_BOT_TOKEN e TELEGRAM_CHAT_ID (nunca no codigo).", "",
       "## Para quem continuar", "- Leia PROTOCOLO.md, CHANGELOG.md e PENDENCIAS.md antes de evoluir.", ""]

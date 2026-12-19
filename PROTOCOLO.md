@@ -16,3 +16,5 @@ Regras inviolaveis
 - Nunca colocar token ou senha no codigo, no chat ou no repositorio (segredos ficam em Settings > Secrets).
 - Nao declarar nada pronto sem saida real de teste; dizer o que foi so simulado.
 - Nenhuma promessa de acerto: a H1 so decide com n=250 palpites pontuados; resultado exploratorio nao e descoberta.
+- Nunca rodar 'ptrio_nuvem.sh iniciar' com a nuvem ativa: sobrescreve runtime/ (perde desvios) e regenera o SHA256SUMS.
+- Um Claude por vez: avise as outras pessoas antes de pedir uma rodada; confira o numero da ultima rodada no CHANGELOG.

@@ -31,7 +31,7 @@ n, hits = con.execute("""
 """, (t1[0],)).fetchone()
 con.close()
 
-if int(n) < 250 or os.path.exists(flag_path):
+if int(n) < 250 or os.path.exists(rel_path):
     sys.exit(0)
 
 n = int(n)

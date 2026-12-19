@@ -1,5 +1,3 @@
-data/raw_in/
 site/
 __pycache__/
 *.pyc
-.ptrio_segredos/

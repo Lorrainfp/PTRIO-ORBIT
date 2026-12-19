@@ -14,8 +14,7 @@ try:
               'Content-Type: text/html\r\n\r\n').encode() + open(arq, "rb").read() + f"\r\n--{b}--\r\n".encode()
     req = urllib.request.Request(f"{API}/bot{cfg['token']}/sendDocument", data=corpo,
                                  headers={"Content-Type": f"multipart/form-data; boundary={b}"})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        j = json.load(r)
-    print("Arquivo enviado." if j.get("ok") else "Falhou: " + str(j.get("description")))
+    urllib.request.urlopen(req, timeout=60)
+    print("Arquivo enviado.")
 except Exception as e:
-    print("Falhou:", type(e).__name__)
+    print("Falhou:", type(e).__name__); sys.exit(1)

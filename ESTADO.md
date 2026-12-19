@@ -1,5 +1,5 @@
 # ESTADO DO SISTEMA PT-RIO ORBIT
-Gerado: 19/12/2026 17:30 (Sao Paulo) | modo: coleta | rotina: OK
+Gerado: 19/12/2026 18:48 (Sao Paulo) | modo: auto | rotina: OK
 
 ## Resumo
 - Dados ate: 2026-12-19 16:00 (111 sorteios completos)
@@ -11,7 +11,7 @@ Gerado: 19/12/2026 17:30 (Sao Paulo) | modo: coleta | rotina: OK
 - data.db: integridade ok | 111 sorteios completos
 
 ## Operacao
-- Agenda (Sao Paulo): 06:30, de hora em hora 09:40-22:40 e 23:30. A variavel ORBIT_ATIVO liga/desliga.
+- Agenda (Sao Paulo): a cada 20 min das 07:10 as 22:50, mais 23:30 e 00:10-01:10. A variavel ORBIT_ATIVO liga/desliga.
 - Dono do livro-razao: a nuvem (o celular fica somente leitura enquanto ela estiver ativa).
 - Segredos: TELEGRAM_BOT_TOKEN e TELEGRAM_CHAT_ID (nunca no codigo).
 

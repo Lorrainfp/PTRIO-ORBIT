@@ -2,6 +2,7 @@ name: PT-RIO ORBIT
 on:
   schedule:
     - cron: "30 9 * * *"
+    - cron: "10 12-23,0-1 * * *"
     - cron: "40 12-23,0-1 * * *"
     - cron: "30 2 * * *"
     - cron: "0 4 * * 0"

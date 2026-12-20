@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 0006 - Claude (rodada 0006) - 2026-12-19
+- Endurecimento de CI (anomalias apontadas na verificacao dos workflows):
+  - pr-check.yml: concurrency (cancela execucoes antigas), submodules:false explicito, persist-credentials:false, diff-filter=ACMRD em data/, recusa alteracao de .gitmodules, bash -n em todos os .sh do repo, ast.parse em orbit/*.py e runtime/*.py (sem __pycache__), validacao YAML dos workflows (PyYAML; instala se faltar), tab check, SHA256SUMS.
+  - orbit.yml: set -euo pipefail nos run; checkout submodules:false; retention-days 30 nos artifacts; PRAGMA integrity_check em todo *.db sob data/ antes de commitar (nao commita banco corrompido); mantem always() para salvar coleta parcial; pings healthchecks com success()/failure().
+  - diagnostico-inicial.yml: set -euo pipefail, timeout-minutes 3, permissions contents: read.
+- Correcoes a analise recebida: 0 5 * * 0 e domingo 02:00 em Sao Paulo (nao sabado); py_compile com glob vazio falha e gera __pycache__ (trocado por ast.parse); cobrir runtime/*.py, nao so ptrio_*.py; capturar git diff antes do grep.
+- Testado: bash -n, ast.parse, YAML parse (quando PyYAML disponivel), grep de tabs e de marcadores; NAO testado no GitHub real (PR e execucao agendada).
+- Nao toquei runtime/ nem data/. Nenhuma pendencia da lista fechada.
+
 ## 0005 - Claude (rodada 0005) - 2026-12-19
 - Item 1: EXTERNO.md com o passo a passo do gatilho externo (PAT fine-grained + cron-job.org; alternativa no celular); orbit/trigger_remoto.sh para disparo manual/agendado.
 - Item 2: orbit.yml pinga healthchecks.io no fim da execucao auto (sucesso: HEALTHCHECKS_PING_URL; falha: .../fail). Silencioso se o segredo nao existir. Vigia externo de verdade (ve a ausencia).

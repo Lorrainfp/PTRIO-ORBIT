@@ -31,15 +31,24 @@ jobs:
       TG_CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: false
+          persist-credentials: true
       - name: Rotina
-        run: bash orbit/orbit.sh "$MODO"
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash orbit/orbit.sh "$MODO"
       - name: Backup semanal e teste de restauracao (domingos)
         if: ${{ github.event.schedule == '0 5 * * 0' }}
+        shell: bash
         run: |
+          set -euo pipefail
           mkdir -p /tmp/ptrio_backup
-          TAR_FILE="/tmp/ptrio_backup/ptrio_estado_$(date -u +%Y%m%d).tar.gz"
+          STAMP="$(date -u +%Y%m%d)"
+          TAR_FILE="/tmp/ptrio_backup/ptrio_estado_${STAMP}.tar.gz"
           tar -czf "$TAR_FILE" data ESTADO.md
-          sha256sum "$TAR_FILE" > "${TAR_FILE}.sha256"
+          (cd /tmp/ptrio_backup && sha256sum "$(basename "$TAR_FILE")" > "$(basename "$TAR_FILE").sha256")
           python3 orbit/testar_restore.py "$TAR_FILE"
       - name: Guardar backup semanal
         if: ${{ github.event.schedule == '0 5 * * 0' && always() }}
@@ -47,42 +56,72 @@ jobs:
         with:
           name: ptrio-backup-semanal
           path: /tmp/ptrio_backup/ptrio_estado_*.tar.gz*
+          retention-days: 30
           if-no-files-found: ignore
       - name: Compactar brutos e testar restauracao (domingos, sem apagar originais)
         if: ${{ github.event.schedule == '0 5 * * 0' }}
-        run: bash orbit/backup_raw.sh /tmp/ptrio_raw
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash orbit/backup_raw.sh /tmp/ptrio_raw
       - name: Guardar brutos compactados
         if: ${{ github.event.schedule == '0 5 * * 0' && always() }}
         uses: actions/upload-artifact@v4
         with:
           name: ptrio-raw-semanal
           path: /tmp/ptrio_raw/ptrio_raw_*.tar.gz
+          retention-days: 30
           if-no-files-found: ignore
       - name: Salvar estado no repositorio
         if: ${{ always() && env.MODO == 'auto' }}
+        shell: bash
         run: |
+          set -euo pipefail
+          if [ -d data ]; then
+            while IFS= read -r db; do
+              [ -n "$db" ] || continue
+              if command -v sqlite3 >/dev/null 2>&1; then
+                RES="$(sqlite3 "$db" 'PRAGMA integrity_check;' 2>/dev/null || true)"
+                if [ "$RES" != "ok" ]; then
+                  echo "ERRO: banco corrompido: $db (integrity_check=$RES)"
+                  exit 1
+                fi
+              fi
+            done < <(find data -maxdepth 3 -type f -name '*.db' 2>/dev/null)
+          fi
           git config user.name "ptrio-orbit"
           git config user.email "ptrio-orbit@users.noreply.github.com"
           git add -A data ESTADO.md
-          [ ! -e RELATORIO_H1_N250.md ] || git add RELATORIO_H1_N250.md
+          if [ -e RELATORIO_H1_N250.md ]; then
+            git add RELATORIO_H1_N250.md
+          fi
           if git diff --cached --quiet; then
             echo "nada novo para salvar"
-          else
-            BR="$(git rev-parse --abbrev-ref HEAD)"
-            git commit -q -m "orbit: $(date -u +%Y-%m-%dT%H:%MZ)"
-            ok=0
-            for i in 1 2 3; do
-              if git pull -q --rebase --autostash origin "$BR" && git push -q origin "HEAD:$BR"; then ok=1; break; fi
-              echo "tentativa $i falhou; repetindo"; sleep 5
-            done
-            [ "$ok" = 1 ] || { echo "ERRO: nao consegui salvar o estado"; exit 1; }
+            exit 0
+          fi
+          BR="$(git rev-parse --abbrev-ref HEAD)"
+          git commit -q -m "orbit: $(date -u +%Y-%m-%dT%H:%MZ)"
+          ok=0
+          for i in 1 2 3; do
+            if git pull -q --rebase --autostash origin "$BR" && git push -q origin "HEAD:$BR"; then
+              ok=1
+              break
+            fi
+            echo "tentativa $i falhou; repetindo"
+            sleep 5
+          done
+          if [ "$ok" != 1 ]; then
+            echo "ERRO: nao consegui salvar o estado"
+            exit 1
           fi
       - name: Ping healthchecks (sucesso)
-        if: ${{ always() && env.MODO == 'auto' && job.status == 'success' }}
+        if: ${{ success() && env.MODO == 'auto' }}
+        shell: bash
         env:
           HC_URL: ${{ secrets.HEALTHCHECKS_PING_URL }}
         run: |
-          if [ -z "$HC_URL" ]; then
+          set -euo pipefail
+          if [ -z "${HC_URL:-}" ]; then
             echo "HEALTHCHECKS_PING_URL ausente; pulando ping"
             exit 0
           fi
@@ -92,11 +131,13 @@ jobs:
             echo "AVISO: ping healthchecks falhou (nao derruba a rotina)"
           fi
       - name: Ping healthchecks (falha)
-        if: ${{ always() && env.MODO == 'auto' && job.status != 'success' }}
+        if: ${{ failure() && env.MODO == 'auto' }}
+        shell: bash
         env:
           HC_URL: ${{ secrets.HEALTHCHECKS_PING_URL }}
         run: |
-          if [ -z "$HC_URL" ]; then
+          set -euo pipefail
+          if [ -z "${HC_URL:-}" ]; then
             echo "HEALTHCHECKS_PING_URL ausente; pulando ping de falha"
             exit 0
           fi

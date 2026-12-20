@@ -1,34 +1,34 @@
-
 name: PT-RIO - Diagnostico Inicial
-
 on:
   workflow_dispatch:
-
 permissions:
   contents: read
-
 jobs:
   diagnostico:
     name: Teste seguro da nuvem
     runs-on: ubuntu-latest
-
+    timeout-minutes: 3
     steps:
       - name: Identificar ambiente
+        shell: bash
         run: |
+          set -euo pipefail
           echo "PT-RIO ORBIT"
           echo "Diagnostico inicial"
           echo "Execucao UTC:"
           date -u
           echo "Sistema operacional:"
           uname -a
-
       - name: Verificar Python
+        shell: bash
         run: |
+          set -euo pipefail
           python3 --version
           python3 -c "print('PYTHON_OK')"
-
       - name: Resultado
+        shell: bash
         run: |
+          set -euo pipefail
           echo "DIAGNOSTICO_CONCLUIDO"
           echo "Nenhum banco oficial foi acessado."
           echo "Nenhuma coleta foi executada."

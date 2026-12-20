@@ -1,5 +1,7 @@
 # Pendencias (escolha UMA por rodada)
 
+_Revisado em 2026-12-19 (rodada 0006): endurecimento de CI; nenhuma pendencia da lista fechada._
+
 Atualizado em 2026-12-19 (rodada 0005). Itens 1, 2 e 8 tem codigo/instrucoes; 3, 4, 5, 6 e 7 aguardam arquivos ou decisao.
 
 1. [instrucoes prontas - acao externa] Gatilho externo (agendador gratuito ou celular) para nao depender so da agenda do GitHub, que perde disparos. Ver EXTERNO.md (cron-job.org + PAT fine-grained) e orbit/trigger_remoto.sh.

@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 0013 - Claude (rodada 0013) - 2026-12-20
+- Item 5 [PARCIAL]: 0012 revelou que a homepage de jogodobicho.com.br aponta para www.ojogodobicho.com (dominio real das paginas de resultado). 0013 adiciona orbit/probe_ojogo.py (sonda direta: robots.txt + 5 paginas candidatas + primeiros 1200 chars do <body>) e o passo 'Sonda ojogodobicho.com' no diagnostico-inicial.yml. Nao modifica runtime/ nem data/.
+- Falta para fechar item 5: anexar runtime/ptrio_parsers.py (interface PARSERS) e o resultado desta sonda para escrever o parser + adicionar a fonte ao ptrio_coletor.py / ptrio_ciclo.py / SHA256SUMS / DESVIOS.md.
+
 ## 0012 - Claude (rodada 0012) - 2026-12-20
 - Item 7 [VALIDADO em producao]: run 50573543798 (diagnostico, 03:03 UTC) confirmou o as-of_audit: n=28, hits=2, p=0.8656, backfill=0, sem_data=0. Nenhuma predicao LIVE (gap_v1 G1 k=3) da H1 foi criada depois do sorteio (margem +20min apos o slot). Livro-razao limpo; H1 em andamento.
 - Item 5 [PARCIAL]: probe_sources rodou na nuvem; JOGODOBICHO-RJ e a unica candidata viavel (robots_ok=true, 200, is_html=true, 3000 bytes). PIXNOBICHO (controle ok) e RESULTADO_FACIL (controle bloqueado) confirmam a metodologia. JBPREMIADO/LOOKGOTEO inalcancaveis (URLError); DEUNOPOSTE retorna 200 mas 480 bytes = captcha; RESULTADO_FACIL 403. probe_sources.py estendido com probe_jogodobicho_results (busca links de resultado na homepage e sonda cada um).

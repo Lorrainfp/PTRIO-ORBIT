@@ -1,5 +1,6 @@
 # Pendencias (escolha UMA por rodada)
 
+_Revisado em 2026-12-19 (rodada 0004): nenhuma pendencia fechada nesta rodada._
 1. Gatilho externo (agendador gratuito ou celular) para nao depender so da agenda do GitHub, que perde disparos.
 2. Vigia externo de verdade: avisar quando a nuvem para (depende do item 1; um vigia dentro da rotina nao ve a propria falta).
 3. Comandos /status e /hoje no Telegram com offset guardado em data/ (a versao da 0002 repetia respostas e foi desativada).

@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 0004 - Claude (rodada 0004) - 2026-12-19
+- LEIAME.md atualizado para a agenda real da 0003: a cada 20 min das 07:10 as 22:50, mais 23:30 e 00:10-01:10 (horario de Sao Paulo); menciona ORBIT_ATIVO.
+- Testado: conferencia visual do diff; SHA-256 impresso para comparacao; bash -n em orbit/orbit.sh e ast.parse em runtime/*.py (sem alteracao nesta rodada).
+- NAO testado: nada em producao (mudanca apenas de documentacao).
+- Nao mexi em runtime/ nem data/. Nenhuma pendencia fechada; PENDENCIAS.md so ganhou nota de revisao.
+
 ## 0003 - Claude (titular) - 2026-12-19
 - Agenda a cada 20 min (07h10-22h50), mais 23h30 e 00h10-01h10: o GitHub entrega so parte dos disparos (nas ultimas ~8 h chegaram 3 de ~8).
 - Palpites gerados na hora (ate 60 min antes do sorteio; variavel PTRIO_JANELA_MIN, 1440 volta ao modo de vespera). Os anteriores eram de vespera.

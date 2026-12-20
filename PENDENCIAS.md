@@ -20,3 +20,18 @@ Atualizado em 2026-12-19 (rodada 0005). Itens 1, 2 e 8 tem codigo/instrucoes; 3,
 6. [decisao do titular] Painel com link publico: decidir hospedagem (repositorio publico so do painel ou outro servico). Precisa do caminho do HTML gerado e de token de publicacao.
 7. [RESOLVIDO 0011+validado 0012] Auditoria do livro-razao as-of: orbit/asof_audit.py (ro); verificado em nuvem (run 50573543798): n=28 hits=2 p=0.8656, backfill=0, sem_data=0. Nenhuma predicao LIVE da H1 criada apos o sorteio. Consistente com ESTADO.md.
 8. [RESOLVIDO 0005 + validado 0014] Backup de brutos validado em producao (run 50581676752, 04:37 UTC): backup_raw.sh compactou 89 arquivos em 2.2M, restauracao byte-a-byte com cmp OK; testar_restore.py restaurou lab.db + data.db com integrity_check=ok. 2 artifacts criados (ptrio-backup-semanal 2.4MB, ptrio-raw-semanal 2.2MB, retencao 30 dias). Rodavel em schedule='0 5 * * 0' OU workflow_dispatch -f backup=true.
+
+## Rodada 0004 - painel, tela e menu (20/12/2026)
+Entregue (verificado pelas saidas do Termux, commit d081d8d):
+- [CONCLUIDA] orbit/painel2.py: painel HTML novo e palpites em texto (gera arquivos; ainda NAO ligado a rotina da nuvem).
+- [CONCLUIDA] orbit/tela.py: tela de palpites no Termux.
+- [CONCLUIDA] orbit/menu.sh: menu interativo do Termux (alias ptrio).
+- [CONCLUIDA] .github/workflows/aviso-alteracoes.yml: aviso no Telegram a cada commit de codigo.
+Abertas:
+- [R4-1 ALTA] Conferir o sorteio 2026-12-20 18:00 na base antes da hora: possivel resultado repetido de outro dia/horario (alias).
+- [R4-2 ALTA] Escolher UM leitor do bot do Telegram (tg_comandos.py ou menu_telegram.py); dois juntos perdem mensagens.
+- [R4-3 MEDIA] Ligar painel2 e palpites em texto ao orbit.sh 1.1 (o orbit.sh mudou; envio via tg.py).
+- [R4-4 MEDIA] Agenda do GitHub pula rodadas (7 em ~26 h, esperado ~16/dia); com palpites na hora, isso custa palpites. Decidir gatilho externo.
+- [R4-5 MEDIA] Painel online com link: decidir publico ou privado.
+- [R4-6 BAIXA] Revisar o visual do painel no celular; tela deve mostrar quando abre o proximo palpite (janela de 60 min).
+- [R4-7 BAIXA] Documento de passagem unico e regra de um mantenedor por vez.

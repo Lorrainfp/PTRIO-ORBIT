@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 0021 - Claude (rodada 0021) - 2026-12-20
+- orbit/plots.py (NOVO): gera PNGs via matplotlib (Agg) - H1 (2 eixos), estrategias (barh com acaso e marcador ★ para p ajustado<0.05), heatmap (hora x dia), sorteios por dia. Dark theme. Degrada silenciosamente se matplotlib faltar.
+- orbit/relatorio.py (NOVO): gera site/relatorio.pdf (fpdf2) com capa, KPIs, grafico H1 embedado, tabela de estrategias, fontes, alertas e perguntas. ASCII-safe.
+- orbit/tg_comandos.py: send_photo (multipart sendPhoto), MAIN_MENU (9 botoes inline), _do_action (despacha act:h1/strat/pdf/pacote/fontes/...), _pack_all (ZIP com estado + PDF + HTML + PNGs). Comandos novos: /menu (menu interativo), /grafico (/h1), /estrategias, /heatmap, /pacote (/zip, /tudo), /relatorio. /pdf agora envia PDF real se existir. handle_callback trata dl: e act:.
+- orbit.yml: steps 'Instalar dependencias de graficos' (pip install matplotlib fpdf2) e 'Gerar graficos PNG + PDF' antes de 'Comandos do Telegram'. continue-on-error.
+- Testado: ast.parse; yaml.safe_load. NAO testado: execucao real dos plots/PDF na nuvem (proximo dispatch confirma).
+- Nao toquei em runtime/ nem data/.
+
 ## 0020 - Claude (rodada 0020) - 2026-12-20
 - orbit/dashboard.py: NOVO painel visual completo. Gera site/index.html com:
   * 5 KPI cards no topo (amostra H1 com barra de progresso, acertos, sorteios completos, divergencias+quarentena, palpites pendentes).

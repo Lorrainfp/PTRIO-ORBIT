@@ -151,6 +151,144 @@ def send_document(chat_id, file_path, caption=""):
         return False
 
 
+def send_photo(chat_id, file_path, caption=""):
+    import uuid
+    if not os.path.isfile(file_path):
+        send_text(chat_id, f"Imagem nao encontrada: {os.path.basename(file_path)}")
+        return False
+    try:
+        boundary = uuid.uuid4().hex
+        def campo(nome, valor):
+            return (f'--{boundary}\r\n'
+                    f'Content-Disposition: form-data; name="{nome}"\r\n\r\n'
+                    f'{valor}\r\n').encode("utf-8")
+        corpo = campo("chat_id", chat_id)
+        if caption:
+            corpo += campo("caption", caption[:900])
+        nome = os.path.basename(file_path)
+        corpo += (f'--{boundary}\r\n'
+                  f'Content-Disposition: form-data; name="photo"; filename="{nome}"\r\n'
+                  'Content-Type: image/png\r\n\r\n').encode("utf-8")
+        with open(file_path, "rb") as fh:
+            corpo += fh.read()
+        corpo += f"\r\n--{boundary}--\r\n".encode("utf-8")
+        req = urllib.request.Request(
+            f"{API}/bot{TOKEN}/sendPhoto",
+            data=corpo,
+            headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return json.loads(r.read().decode("utf-8")).get("ok", False)
+    except Exception as exc:
+        print(f"send_photo falhou: {type(exc).__name__}: {exc}", flush=True)
+        return False
+
+
+def _pack_all():
+    import zipfile
+    zp = os.path.join(raiz, "site", "pacote.zip")
+    os.makedirs(os.path.dirname(zp), exist_ok=True)
+    with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED) as z:
+        for rel in ["ESTADO.md", "CHANGELOG.md", "PENDENCIAS.md",
+                    "site/index.html", "site/critica.html", "site/relatorio.pdf"]:
+            p = os.path.join(raiz, rel)
+            if os.path.isfile(p):
+                z.write(p, rel)
+        plot_dir = os.path.join(raiz, "site", "plots")
+        if os.path.isdir(plot_dir):
+            for fn in sorted(os.listdir(plot_dir)):
+                p = os.path.join(plot_dir, fn)
+                if os.path.isfile(p) and fn.endswith(".png"):
+                    z.write(p, f"site/plots/{fn}")
+    return zp
+
+
+MAIN_MENU = {
+    "inline_keyboard": [
+        [{"text": "\U0001F4CA Grafico H1", "callback_data": "act:h1"},
+         {"text": "\U0001F3AF Estrategias", "callback_data": "act:strat"}],
+        [{"text": "\U0001F4C4 PDF completo", "callback_data": "act:pdf"},
+         {"text": "\U0001F50D Critica", "callback_data": "act:critica"}],
+        [{"text": "\U0001F4CB Estado", "callback_data": "act:estado"},
+         {"text": "\U0001F4DA Fontes", "callback_data": "act:fontes"}],
+        [{"text": "\U0001F5BC Painel HTML", "callback_data": "act:painel"},
+         {"text": "\U0001F4E6 Pacote ZIP", "callback_data": "act:pacote"}],
+        [{"text": "\U0001F551 Hoje", "callback_data": "act:hoje"},
+         {"text": "\U0001F504 Atualizar", "callback_data": "act:refresh"}],
+    ]
+}
+
+
+def _do_action(cid, act):
+    act = (act or "").strip().lower()
+    if act in ("menu", "start", ""):
+        send_text_kb(cid, "PT-RIO ORBIT - escolha uma acao:", MAIN_MENU)
+        return
+    if act in ("h1", "grafico"):
+        p = os.path.join(raiz, "site", "plots", "h1.png")
+        if os.path.isfile(p):
+            send_photo(cid, p, "H1 - progresso (taxa x p-valor)")
+        else:
+            send_text(cid, "Grafico H1 ainda nao gerado. Aguarde o proximo ciclo.")
+        return
+    if act in ("strat", "estrategias"):
+        p = os.path.join(raiz, "site", "plots", "strategies.png")
+        if os.path.isfile(p):
+            send_photo(cid, p, "Estrategias ao vivo x acaso")
+        else:
+            send_text(cid, "Grafico de estrategias ainda nao gerado.")
+        return
+    if act == "heatmap":
+        p = os.path.join(raiz, "site", "plots", "heatmap.png")
+        if os.path.isfile(p):
+            send_photo(cid, p, "Cobertura hora x dia")
+        else:
+            send_text(cid, "Heatmap ainda nao gerado.")
+        return
+    if act == "pdf":
+        p = os.path.join(raiz, "site", "relatorio.pdf")
+        if os.path.isfile(p):
+            send_document(cid, p, "PT-RIO - relatorio completo")
+        else:
+            send_text(cid, "PDF ainda nao gerado. Aguarde o proximo ciclo.")
+        return
+    if act == "pacote":
+        try:
+            zp = _pack_all()
+            send_document(cid, zp, "PT-RIO - pacote completo (estado + PDF + HTML + PNGs)")
+        except Exception as exc:
+            send_text(cid, f"Falha ao montar pacote: {type(exc).__name__}")
+        return
+    if act == "critica":
+        _do_baixar(cid, "critica")
+        return
+    if act == "painel":
+        _do_baixar(cid, "painel")
+        return
+    if act == "estado":
+        _do_baixar(cid, "estado")
+        return
+    if act == "hoje":
+        try:
+            send_text(cid, cmd_hoje())
+        except Exception:
+            pass
+        return
+    if act == "refresh":
+        send_text(cid, "Proximo ciclo roda em ate 20 min. Use /status para ver o estado atual.")
+        return
+    if act == "fontes":
+        try:
+            import subprocess
+            out = subprocess.check_output(
+                [sys.executable, os.path.join(raiz, "orbit", "revisao.py"), raiz, "auditoria"],
+                text=True, stderr=subprocess.STDOUT, timeout=60, cwd=raiz)
+            send_text(cid, out[:4000])
+        except Exception as e:
+            send_text(cid, f"erro em /fontes: {type(e).__name__}")
+        return
+    send_text(cid, f"Acao desconhecida: {act}")
+
+
 def cmd_baixar(arg):
     nome = (arg or "estado").strip().lower()
     alvo = ALLOWED_FILES.get(nome)
@@ -186,11 +324,12 @@ STATUS_KB = {
 
 
 def handle_callback(cid, data):
-    if not data.startswith("dl:"):
+    if data.startswith("dl:"):
+        _do_baixar(cid, data[3:])
+    elif data.startswith("act:"):
+        _do_action(cid, data[4:])
+    else:
         send_text(cid, f"Acao desconhecida: {data}")
-        return
-    nome = data[3:]
-    _do_baixar(cid, nome)
 
 
 def cmd_status():
@@ -300,21 +439,33 @@ for upd in resultado:
                 send_text(cid, out[:4000])
             except Exception as e:
                 send_text(cid, f"erro em /fontes: {type(e).__name__}")
-        elif cmd == "/pdf":
-            send_text(cid, "PDF nao e gerado na nuvem (sem fpdf2). Use /baixar estado, /painel ou /critica. "
-                           "Para PDF, rode no Termux: bash ~/pdf_sistema.sh")
+        elif cmd in ("/pdf", "/relatorio"):
+            _do_action(cid, "pdf")
+        elif cmd in ("/grafico", "/h1"):
+            _do_action(cid, "h1")
+        elif cmd in ("/estrategias", "/strat"):
+            _do_action(cid, "strat")
+        elif cmd in ("/heatmap",):
+            _do_action(cid, "heatmap")
+        elif cmd in ("/pacote", "/zip", "/tudo"):
+            _do_action(cid, "pacote")
+        elif cmd == "/menu":
+            send_text_kb(cid, "PT-RIO ORBIT - escolha uma acao:", MAIN_MENU)
         elif cmd in ("/start", "/ajuda", "/help", "/menu"):
             send_text(cid,
                 "PT-RIO ORBIT - comandos:\n"
-                "/status - ESTADO.md (com botoes para baixar)\n"
+                "/menu - menu interativo (botoes)\n"
+                "/status - ESTADO.md (com botoes)\n"
                 "/hoje - sorteios de hoje\n"
+                "/grafico ou /h1 - grafico H1 (PNG)\n"
+                "/estrategias - grafico de estrategias (PNG)\n"
+                "/heatmap - heatmap hora x dia (PNG)\n"
+                "/pdf ou /relatorio - PDF completo\n"
+                "/pacote - ZIP com tudo\n"
                 "/baixar [nome] - baixar arquivo\n"
                 "  nomes: " + ", ".join(sorted(ALLOWED_FILES.keys())) + "\n"
-                "/estado - atalho /baixar estado\n"
-                "/painel - atalho /baixar painel\n"
-                "/critica - atalho /baixar critica\n"
-                "/fontes - auditoria das fontes (texto)\n"
-                "/pdf - explicacao (PDF so no Termux)")
+                "/estado /painel /critica - atalhos\n"
+                "/fontes - auditoria das fontes (texto)")
         else:
             send_text(cid, f"Comando desconhecido: {cmd}. Envie /ajuda para a lista.")
     except Exception:

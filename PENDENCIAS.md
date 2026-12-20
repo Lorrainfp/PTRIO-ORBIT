@@ -1,5 +1,7 @@
 # Pendencias (escolha UMA por rodada)
 
+_Revisado em 2026-12-20 (rodada 0021): menu interativo (/menu) com 9 botoes inline; graficos PNG via matplotlib (H1 2 eixos, estrategias, heatmap, draws/dia); PDF completo via fpdf2 na nuvem; pacote ZIP com tudo. Comandos: /grafico /estrategias /heatmap /pacote /relatorio. send_photo para enviar PNGs. Aguardando confirmacao visual no Telegram (mandar /menu)._
+
 _Revisado em 2026-12-20 (rodada 0020): orbit/dashboard.py criado - substitui painel2.py como fonte de site/index.html na nuvem. Graficos de 2 eixos (H1), barras (sorteios/dia), heatmap (hora x dia), tabela visual de estrategias, KPI cards, alertas e perguntas. Autocontido, dark mode, responsivo._
 
 _Revisado em 2026-12-20 (rodada 0019): orbit.yml ganhou step 'Gerar HTML' (site/index.html + site/critica.html) para /painel e /critica na nuvem; send_document agora loga falha. PENDENTE (decisao humana): 53/113 sorteios completos dependem de fonte unica (JB_PREMIADO=38). PENDENTE (investigacao): parser OJOGODOBICHO rejeita 30 linhas com 'grupo inconsistente (informado 0, derivado 25)' - aguardar amostra do proximo dispatch._

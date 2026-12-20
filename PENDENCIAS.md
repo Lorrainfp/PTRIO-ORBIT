@@ -6,8 +6,8 @@ Atualizado em 2026-12-19 (rodada 0005). Itens 1, 2 e 8 tem codigo/instrucoes; 3,
 
 1. [instrucoes prontas - acao externa] Gatilho externo (agendador gratuito ou celular) para nao depender so da agenda do GitHub, que perde disparos. Ver EXTERNO.md (cron-job.org + PAT fine-grained) e orbit/trigger_remoto.sh.
 2. [codigo pronto - falta configurar] Vigia externo de verdade: avisar quando a nuvem para. orbit.yml pinga HEALTHCHECKS_PING_URL (sucesso) e .../fail (falha); criar check no healthchecks.io e segredo (ver EXTERNO.md). Pausar o check quando ORBIT_ATIVO=false.
-3. [bloqueado: anexar tg_comandos.py e orbit/orbit.sh] Comandos /status e /hoje no Telegram com offset guardado em data/ (a versao da 0002 repetia respostas e foi desativada).
-4. [bloqueado: anexar gerador do painel e orbit/orbit.sh] Painel: tabela dos palpites de hoje por estrategia e placar ao vivo com comparacao ao acaso.
+3. [RESOLVIDO 0007-0008] Comandos /status e /hoje no Telegram: tg_comandos.py v2 com offset em data/state.json (chave tg_offset) e passo 'Comandos do Telegram' no orbit.yml; warmup evita replay.
+4. [RESOLVIDO 0007-0008] Painel: tabela dos palpites de hoje por estrategia e placar ao vivo com comparacao ao acaso (painel_melhoria.py v2; Acaso so para G1 k=3 = 12% — G5 pendente documentar runtime/ptrio_lab_core.chance).
 5. [bloqueado: anexar coleta/orbit.sh e testar rede do GitHub] Segunda fonte de dados que a nuvem alcance (o Resultado Facil bloqueia o GitHub): hoje ha uma fonte so.
 6. [decisao do titular] Painel com link publico: decidir hospedagem (repositorio publico so do painel ou outro servico). Precisa do caminho do HTML gerado e de token de publicacao.
 7. [bloqueado: anexar schema/consultas do livro-razao] Auditoria do livro-razao considerando lacunas preenchidas depois ("as-of").

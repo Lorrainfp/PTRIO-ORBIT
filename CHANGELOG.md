@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 0007-0008 - Claude (rodada unica) - 2026-12-19
+- Item 4 (painel): orbit/painel_melhoria.py v2 — secao 'Palpites de Hoje - Todas as Estrategias' (LIVE, 5 estrategias x G1/G5, deduplicado por (slot, estrategia, alvo), ordenado por slot); tabela de evidencia ganha colunas 'Acaso' e 'vs Acaso' (12,0% para G1 k=3; '—' para as demais).
+- Item 3 (Telegram): orbit/tg_comandos.py v2 — offset em data/state.json (chave tg_offset, preservando painel_msg/painel_dia/pred_id/out_rowid); le TG_TOKEN/TG_CHAT do ambiente; responde so a chats da lista; warmup na 1a execucao descarta updates antigos sem responder (evita o replay da 0002). Passo novo no orbit.yml: 'Comandos do Telegram' rodando depois de Rotina e antes de Salvar estado (always(), continue-on-error).
+- Correcao de cron: '10,40 3 * * *' -> '10,30,50 3 * * *' (BRT 00:10, 00:30, 00:50; '10 4' = 01:10).
+- runtime/SHA256SUMS NAO foi alterado (os scripts editados ficam em orbit/, nao em runtime/).
+- Testado: ast.parse em orbit/*.py e runtime/*.py, sha256sum -c runtime/SHA256SUMS, YAML parse de orbit.yml, grep de marcadores (palpites-hoje-todos, tg_offset, 10,30,50 3, Comandos do Telegram). NAO testado: execucao real no GitHub, getUpdates real, cron disparando 00:10/00:30/00:50.
+- Nao toquei em data/ nem em orbit/orbit.sh. Chamada a tg_comandos vem do orbit.yml.
+
 ## 0006 - Claude (rodada 0006) - 2026-12-19
 - Endurecimento de CI (anomalias apontadas na verificacao dos workflows):
   - pr-check.yml: concurrency (cancela execucoes antigas), submodules:false explicito, persist-credentials:false, diff-filter=ACMRD em data/, recusa alteracao de .gitmodules, bash -n em todos os .sh do repo, ast.parse em orbit/*.py e runtime/*.py (sem __pycache__), validacao YAML dos workflows (PyYAML; instala se faltar), tab check, SHA256SUMS.

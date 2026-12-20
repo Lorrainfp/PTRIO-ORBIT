@@ -6,13 +6,19 @@ Autocontido, leitura somente, ASCII-safe.
 import os
 import sys
 import unicodedata
+import traceback
 
 try:
     from fpdf import FPDF
+    try:
+        from fpdf.enums import XPos, YPos
+    except Exception:
+        XPos = YPos = None
     HAS_FPDF = True
 except Exception as e:
     HAS_FPDF = False
     FPDF_ERR = str(e)
+    XPos = YPos = None
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 try:
@@ -41,6 +47,28 @@ def pn(x):
     return f"{x:.3g}"
 
 
+def _nl(pdf, w, h, text, border=0):
+    if XPos is not None and YPos is not None:
+        pdf.cell(w, h, text, border=border, new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+    else:
+        pdf.cell(w, h, text, border=border, ln=1)
+
+
+def _nl_multi(pdf, w, h, text):
+    if XPos is not None and YPos is not None:
+        pdf.multi_cell(w, h, text, new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+    else:
+        pdf.multi_cell(w, h, text, ln=1)
+
+
+def _scale_widths(widths, epw):
+    total = sum(widths)
+    if total <= epw - 2:
+        return widths
+    scale = (epw - 2) / total
+    return [w * scale for w in widths]
+
+
 def build(raiz, outpath):
     if not HAS_FPDF:
         print(f"relatorio: fpdf2 indisponivel ({FPDF_ERR}); pulando")
@@ -51,24 +79,23 @@ def build(raiz, outpath):
 
     D = DASH.collect(raiz)
     h1 = D["h1"]
+
     pdf = FPDF()
     pdf.set_auto_page_break(auto=True, margin=15)
 
-    # ---- capa ----
     pdf.add_page()
     pdf.set_font("Helvetica", "B", 20)
-    pdf.cell(0, 12, T("PT-RIO ORBIT"), ln=True)
+    _nl(pdf, 0, 12, T("PT-RIO ORBIT"))
     pdf.set_font("Helvetica", "", 11)
-    pdf.cell(0, 8, T(f"Relatorio gerado em {D['generated'].strftime('%d/%m/%Y %H:%M')}"), ln=True)
+    _nl(pdf, 0, 8, T(f"Relatorio gerado em {D['generated'].strftime('%d/%m/%Y %H:%M')}"))
     pdf.set_text_color(200, 0, 0)
     pdf.set_font("Helvetica", "B", 10)
-    pdf.cell(0, 8, T("TESTE / NAO HOMOLOGADO - nao e recomendacao de aposta"), ln=True)
+    _nl(pdf, 0, 8, T("TESTE / NAO HOMOLOGADO - nao e recomendacao de aposta"))
     pdf.set_text_color(0, 0, 0)
     pdf.ln(4)
 
-    # ---- KPIs ----
     pdf.set_font("Helvetica", "B", 13)
-    pdf.cell(0, 8, T("1. Numeros principais"), ln=True)
+    _nl(pdf, 0, 8, T("1. Numeros principais"))
     pdf.set_font("Helvetica", "", 10)
     kpis = [
         ("Amostra H1", f"{h1['n']}/{h1['goal']}"),
@@ -81,27 +108,26 @@ def build(raiz, outpath):
     ]
     for k, v in kpis:
         pdf.cell(80, 6, T(k), border=0)
-        pdf.cell(0, 6, T(v), ln=True)
+        _nl(pdf, 0, 6, T(v))
     pdf.ln(3)
 
-    # ---- H1 grafico ----
     h1_png = os.path.join(raiz, "site", "plots", "h1.png")
     if os.path.isfile(h1_png):
         pdf.set_font("Helvetica", "B", 13)
-        pdf.cell(0, 8, T("2. Grafico H1 (2 eixos)"), ln=True)
+        _nl(pdf, 0, 8, T("2. Grafico H1 (2 eixos)"))
         try:
-            pdf.image(h1_png, w=180)
-        except Exception:
-            pdf.cell(0, 6, T("(grafico indisponivel)"), ln=True)
+            w = min(180, pdf.epw - 10)
+            pdf.image(h1_png, w=w)
+        except Exception as e:
+            _nl(pdf, 0, 6, T(f"(grafico indisponivel: {type(e).__name__})"))
         pdf.ln(3)
 
-    # ---- estrategias ----
     pdf.set_font("Helvetica", "B", 13)
-    pdf.cell(0, 8, T("3. Estrategias ao vivo"), ln=True)
+    _nl(pdf, 0, 8, T("3. Estrategias ao vivo"))
     if D["strategies"]:
         pdf.set_font("Helvetica", "B", 8)
         headers = ["estrategia", "alvo", "n", "hits", "taxa", "bt", "acaso", "p", "p aj.", "leitura"]
-        widths = [30, 12, 12, 12, 16, 16, 14, 20, 20, 36]
+        widths = _scale_widths([30, 12, 12, 12, 16, 16, 14, 20, 20, 36], pdf.epw)
         for h, w in zip(headers, widths):
             pdf.cell(w, 6, T(h), border=1)
         pdf.ln()
@@ -118,16 +144,15 @@ def build(raiz, outpath):
             pdf.ln()
     else:
         pdf.set_font("Helvetica", "I", 9)
-        pdf.cell(0, 6, T("(sem estrategias ao vivo)"), ln=True)
+        _nl(pdf, 0, 6, T("(sem estrategias ao vivo)"))
     pdf.ln(3)
 
-    # ---- fontes ----
     pdf.set_font("Helvetica", "B", 13)
-    pdf.cell(0, 8, T("4. Fontes de dados"), ln=True)
+    _nl(pdf, 0, 8, T("4. Fontes de dados"))
     if D["sources"]:
         pdf.set_font("Helvetica", "B", 8)
         hd = ["fonte", "paginas", "linhas", "de", "ate", "sozinha"]
-        ws = [50, 25, 25, 30, 30, 25]
+        ws = _scale_widths([50, 25, 25, 30, 30, 25], pdf.epw)
         for h, w in zip(hd, ws):
             pdf.cell(w, 6, T(h), border=1)
         pdf.ln()
@@ -141,34 +166,33 @@ def build(raiz, outpath):
             pdf.ln()
     else:
         pdf.set_font("Helvetica", "I", 9)
-        pdf.cell(0, 6, T("(sem fontes)"), ln=True)
+        _nl(pdf, 0, 6, T("(sem fontes)"))
     pdf.ln(3)
 
-    # ---- alertas ----
     pdf.set_font("Helvetica", "B", 13)
-    pdf.cell(0, 8, T("5. Alertas automaticos"), ln=True)
+    _nl(pdf, 0, 8, T("5. Alertas automaticos"))
     pdf.set_font("Helvetica", "", 9)
     if D["alerts"]:
         for i, a in enumerate(D["alerts"], 1):
-            pdf.multi_cell(0, 5, T(f"{i}. {a}"))
+            _nl_multi(pdf, 0, 5, T(f"{i}. {a}"))
     else:
-        pdf.cell(0, 5, T("Nenhum alerta."), ln=True)
+        _nl(pdf, 0, 5, T("Nenhum alerta."))
     pdf.ln(3)
 
-    # ---- perguntas ----
     pdf.set_font("Helvetica", "B", 13)
-    pdf.cell(0, 8, T("6. Perguntas para o revisor"), ln=True)
+    _nl(pdf, 0, 8, T("6. Perguntas para o revisor"))
     pdf.set_font("Helvetica", "", 9)
-    for i, q in enumerate(D["questions"], 1):
-        pdf.multi_cell(0, 5, T(f"[ ] {q}"))
+    for q in D["questions"]:
+        _nl_multi(pdf, 0, 5, T(f"[ ] {q}"))
     pdf.ln(4)
 
-    # ---- rodape ----
     pdf.set_font("Helvetica", "I", 8)
     pdf.set_text_color(120, 120, 120)
-    pdf.multi_cell(0, 4, T(
-        "PT-RIO ORBIT - leitura humana e revisao. Nada aqui e previsao nem garantia. "
-        "Decisao formal da H1 so em n=250."))
+    _nl_multi(
+        pdf, 0, 4,
+        T("PT-RIO ORBIT - leitura humana e revisao. Nada aqui e previsao nem garantia. "
+          "Decisao formal da H1 so em n=250.")
+    )
 
     os.makedirs(os.path.dirname(outpath), exist_ok=True)
     pdf.output(outpath)
@@ -184,4 +208,5 @@ if __name__ == "__main__":
         sys.exit(0 if ok else 0)
     except Exception as e:
         print(f"ERRO: {type(e).__name__}: {e}", file=sys.stderr)
+        traceback.print_exc()
         sys.exit(1)

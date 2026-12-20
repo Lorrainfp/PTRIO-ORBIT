@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 0022 - Claude (rodada 0022) - 2026-12-20
+- orbit/relatorio.py: corrigido para API moderna do fpdf2 (new_x/new_y), larguras de tabela escaladas para pdf.epw e traceback completo em erro.
+- orbit/tg_comandos.py: mensagens que nao comecam com / sao ignoradas (cmd vazio); cmd normalizado (remove @bot, minusculas); fallback 'Comando desconhecido' so responde quando cmd nao e vazio.
+- Diagnostico adicionado no script para revisar getUpdates/offset e branches /ajuda /menu.
+
 ## 0021 - Claude (rodada 0021) - 2026-12-20
 - orbit/plots.py (NOVO): gera PNGs via matplotlib (Agg) - H1 (2 eixos), estrategias (barh com acaso e marcador ★ para p ajustado<0.05), heatmap (hora x dia), sorteios por dia. Dark theme. Degrada silenciosamente se matplotlib faltar.
 - orbit/relatorio.py (NOVO): gera site/relatorio.pdf (fpdf2) com capa, KPIs, grafico H1 embedado, tabela de estrategias, fontes, alertas e perguntas. ASCII-safe.

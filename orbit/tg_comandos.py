@@ -408,7 +408,10 @@ for upd in resultado:
     txt = (msg.get("text") or "").strip()
     if not txt or cid not in CHATS:
         continue
-    cmd = txt.split()[0].split("@")[0].lower()
+    cmd = ""
+    if str(txt.split()[0].split("@")[0].lower()).strip().startswith('/'):
+        cmd = str(txt.split()[0].split("@")[0].lower()).strip().split()[0].split('@')[0].lower()
+
     try:
         if cmd == "/status":
             send_text_kb(cid, cmd_status(), STATUS_KB)
@@ -467,7 +470,8 @@ for upd in resultado:
                 "/estado /painel /critica - atalhos\n"
                 "/fontes - auditoria das fontes (texto)")
         else:
-            send_text(cid, f"Comando desconhecido: {cmd}. Envie /ajuda para a lista.")
+            if cmd:
+                send_text(cid, f"Comando desconhecido: {cmd}. Envie /ajuda para a lista.")
     except Exception:
         pass
 

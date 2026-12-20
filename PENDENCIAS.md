@@ -1,5 +1,7 @@
 # Pendencias (escolha UMA por rodada)
 
+_Revisado em 2026-12-20 (rodada 0022): relatorio.py corrigido; tg_comandos ignora textos sem / e normaliza comandos. GitHub Actions nao e bot 24h: mensagens sao lidas no proximo run/dispatch. Aguardando teste de /ajuda e /menu._
+
 _Revisado em 2026-12-20 (rodada 0021): menu interativo (/menu) com 9 botoes inline; graficos PNG via matplotlib (H1 2 eixos, estrategias, heatmap, draws/dia); PDF completo via fpdf2 na nuvem; pacote ZIP com tudo. Comandos: /grafico /estrategias /heatmap /pacote /relatorio. send_photo para enviar PNGs. Aguardando confirmacao visual no Telegram (mandar /menu)._
 
 _Revisado em 2026-12-20 (rodada 0020): orbit/dashboard.py criado - substitui painel2.py como fonte de site/index.html na nuvem. Graficos de 2 eixos (H1), barras (sorteios/dia), heatmap (hora x dia), tabela visual de estrategias, KPI cards, alertas e perguntas. Autocontido, dark mode, responsivo._

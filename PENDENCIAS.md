@@ -1,5 +1,7 @@
 # Pendencias (escolha UMA por rodada)
 
+_Revisado em 2026-12-20 (rodada 0018): tg_comandos.py ganhou /baixar + /estado + /painel + /critica + /arquivo + /fontes; /status mostra botoes inline para baixar arquivos. Callback_query tratado. 0016b (menu_telegram.py) pode ser descartado ou ampliado._
+
 _Revisado em 2026-12-20 (rodada 0016a): orbit/revisao.py instalado (auditoria+cronica); step Menu do Telegram guardado no orbit.yml. Falta 0016b: menu_telegram.py + remover step Comandos do Telegram._
 
 _Revisado em 2026-12-20 (rodada 0014): cron do GitHub perdeu 10 disparos desde 00:10 UTC; orbit.yml ganha input backup=true para forcar backup semanal via dispatch; pendencia 1 (cron-job.org) virou prioridade._

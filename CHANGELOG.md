@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 0018 - Claude (rodada 0018) - 2026-12-20
+- orbit/tg_comandos.py: download via Telegram (sendDocument) + botoes inline no /status.
+  Comandos novos: /baixar [nome] (alias /download), /estado, /painel, /critica, /arquivo <nome>, /fontes (auditoria texto), /ajuda. /pdf explica que PDF so no Termux.
+  Botoes no /status: Baixar ESTADO.md (dl:estado), Painel HTML (dl:painel), Critica (dl:critica), PENDENCIAS (dl:pendencias). callback_query tratado no loop (answer + handle_callback).
+  Whitelist ALLOWED_FILES evita path traversal. sendDocument multipart com Content-Type application/octet-stream, legenda com data/hora.
+- Testado: ast.parse + sanity estatico. NAO testado: chamada real ao Telegram (proximo dispatch confirma com um /baixar da sua parte).
+- Observacao: quando 0016b (menu_telegram.py) for aplicada, esses comandos devem ser portados para la (ou 0016b pode ser descartado em favor de ampliar tg_comandos).
+- Nao toquei em runtime/ nem data/.
+
 ## 0016a - Claude (rodada 0016a) - 2026-12-20
 - orbit/revisao.py: auditoria das fontes (fontes, alias, unica, divergencias, quarentena, rejeicoes) + painel de critica HTML (criticas automaticas, H1, estrategias com p ajustado, perguntas humanas). Leitura somente; try/except em tabelas opcionais (quarantine, rejected_rows).
 - orbit.yml: step 'Menu do Telegram (botoes e perguntas)' antes de 'Salvar estado', guardado por [ -f orbit/menu_telegram.py ] (no-op enquanto o arquivo nao existir). continue-on-error: true. 'Comandos do Telegram' (tg_comandos.py) mantido ate 0016b.

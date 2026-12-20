@@ -10,6 +10,7 @@ UA = "PTRIO-pesquisa-pessoal/1.0 (uso individual; ~1 requisicao a cada 4 s)"
 SITES = {
     "RESULTADO_FACIL": (os.environ.get("PTRIO_BASE_RF", "https://www.resultadofacil.com.br"), "/resultados-pt-rio-do-dia-{iso}"),
     "PIXNOBICHO": (os.environ.get("PTRIO_BASE_PIX", "https://www.pixnobicho.com"), "/resultados/deu-no-poste/{br}"),
+    "OJOGODOBICHO": (os.environ.get("PTRIO_BASE_OJOGO", "https://www.ojogodobicho.com"), "/deu_no_poste.htm"),
 }
 MAX_REQ, MAX_BYTES = 40, 5 * 1024 * 1024
 PAUSA = float(os.environ.get("PTRIO_PAUSA", "4"))

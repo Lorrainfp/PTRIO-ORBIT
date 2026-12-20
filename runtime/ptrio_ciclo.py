@@ -24,6 +24,7 @@ SOURCES = [
                          raw_base + "/COLETA_AUTOMATICA/RESULTADO_FACIL/*/*.html"]),
     ("JB_PREMIADO", [raw_base + "/CONFRONTO_EXTERNO/*/*/JBPREMIADO.html"]),
     ("PIXNOBICHO", [raw_base + "/CONFRONTO_EXTERNO/*/*/PIXNOBICHO.html", raw_base + "/COLETA_AUTOMATICA/PIXNOBICHO/*/*.html"]),
+    ("OJOGODOBICHO", [raw_base + "/COLETA_AUTOMATICA/OJOGODOBICHO/*/*.html"]),
 ]
 store, lab = DataStore(store_root), Lab(lab_root)
 

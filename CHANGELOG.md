@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 0015 - Claude (rodada 0015) - 2026-12-20
+- Item 5 [PARCIAL, 5/6 slots]: fonte OJOGODOBICHO adicionada (ojogodobicho.com/deu_no_poste.htm). parser parse_ojogodobicho extrai PPT/PTM/PT/PTV/PTN -> 09:00/11:00/14:00/16:00/18:00 (FED=Loteria Federal ignorada; Coruja=21:00 fica em outra tabela, a localizar na 0016).
+- runtime/ptrio_parsers.py v2, runtime/ptrio_coletor.py v2, runtime/ptrio_ciclo.py v2 + SHA256SUMS (3 linhas) + DESVIOS.md registrado.
+- Coleta: 3 requests extras por execucao (1 por dia do range); dedupe por SHA-256 no store.
+- Testado: ast.parse nos 3; parser sobre ~/ojogo_sample.html (19/12/2026) + validate_row.
+- NAO testado: execucao no GitHub (dispatch no fim da rodada); 21:00.
+
 ## 0014-validacao - Claude (fechamento) - 2026-12-20
 - Item 8 [VALIDADO em producao]: run 50581676752 (workflow_dispatch backup=true, modo=diagnostico, 04:37 UTC) fechou os 4 steps: backup semanal + testar_restore (lab.db e data.db integrity=ok), backup_raw.sh (89 arquivos compactados em 2.2M, restauracao byte-a-byte OK), upload de 2 artifacts (ptrio-backup-semanal 2.4MB, ptrio-raw-semanal 2.2MB, retencao 30 dias ate 2027-01-19). Step 9 (Salvar estado) skipped porque modo=diagnostico; state.json intacto (tg_offset=906930548). Nao houve commit do bot (diagnostico nao commita data/).
 - Item 8 pode ser forcado a qualquer momento sem depender do cron: gh workflow run orbit.yml -f modo=diagnostico -f backup=true --ref main.

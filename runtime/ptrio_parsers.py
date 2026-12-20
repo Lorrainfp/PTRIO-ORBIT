@@ -207,10 +207,76 @@ def parse_pixnobicho(html: str) -> dict:
     return {"rows": rows, "derived": [], "labels": labels, "ignored_tables": ignored}
 
 
+
+
+# ---------------- OJOGODOBICHO ----------------
+# PPT=09:00  PTM=11:00  PT=14:00  PTV=16:00  PTN=18:00
+# FED (Loteria Federal) ignorada; Coruja (21:00) em outra tabela.
+OJOGO_COLS = {"PPT": "09:00", "PTM": "11:00", "PT": "14:00", "PTV": "16:00", "PTN": "18:00"}
+OJOGO_CELL = re.compile(r"^\s*(\d{4})\s*-\s*(\d{1,2})\s*$")
+OJOGO_DATE = re.compile(r"\b(\d{2}/\d{2}/\d{4})\b")
+
+
+def _pos_int(s):
+    if not s:
+        return None
+    m = POS.match(s)
+    if m:
+        return int(m.group(1))
+    s = s.strip() if isinstance(s, str) else ""
+    if s.isdigit() and 1 <= int(s) <= 7:
+        return int(s)
+    return None
+
+
+def parse_ojogodobicho(html: str) -> dict:
+    m_date = OJOGO_DATE.search(html)
+    dt = m_date.group(1) if m_date else None
+    rows, labels, ignored = [], [], 0
+    for it in _items(html):
+        if it[0] != "table":
+            continue
+        attrs, trs = it[1], it[2]
+        if not trs or len(trs) < 2:
+            ignored += 1
+            continue
+        head = trs[0]
+        col_idx = {}
+        for j, cell in enumerate(head):
+            t = ("".join(cell) if isinstance(cell, list) else str(cell)).strip().upper()
+            if t in OJOGO_COLS:
+                col_idx[j] = OJOGO_COLS[t]
+        if not col_idx or dt is None:
+            ignored += 1
+            continue
+        for j, slot in col_idx.items():
+            nm = head[j] if j < len(head) else ""
+            if isinstance(nm, list):
+                nm = "".join(nm)
+            labels.append({"data": dt, "slot": slot, "rotulo": slot, "nome": nm.strip()})
+        for r in trs[1:]:
+            if not r:
+                continue
+            pos = _pos_int(r[0])
+            if pos is None or not (1 <= pos <= 5):
+                continue
+            for j, slot in col_idx.items():
+                if j >= len(r):
+                    continue
+                cell = r[j]
+                cell = "".join(cell) if isinstance(cell, list) else str(cell)
+                mc = OJOGO_CELL.match(cell)
+                if not mc:
+                    continue
+                rows.append(_row(dt, slot, pos, mc.group(1), mc.group(2)))
+    return {"rows": rows, "derived": [], "labels": labels, "ignored_tables": ignored}
+
+
 PARSERS = {
     "RESULTADO_FACIL": ("rf_v1", parse_resultado_facil),
     "JB_PREMIADO": ("jb_v1", parse_jbpremiado),
     "PIXNOBICHO": ("pix_v1", parse_pixnobicho),
+    "OJOGODOBICHO": ("ojogo_v1", parse_ojogodobicho),
 }
 
 

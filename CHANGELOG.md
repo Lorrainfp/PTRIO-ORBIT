@@ -1,5 +1,19 @@
 # CHANGELOG
 
+## 0020 - Claude (rodada 0020) - 2026-12-20
+- orbit/dashboard.py: NOVO painel visual completo. Gera site/index.html com:
+  * 5 KPI cards no topo (amostra H1 com barra de progresso, acertos, sorteios completos, divergencias+quarentena, palpites pendentes).
+  * Grafico de 2 eixos para H1: taxa acumulada (eixo esq) + -log10(p) (eixo dir). Linhas de referencia: acaso (0.12), meta (n=250) e significancia (p=0.05).
+  * Tabela de estrategias com barra visual inline, p-valor ajustado por Bonferroni e tag de leitura (amostra pequena / acima do acaso / indistinguivel).
+  * Grafico de barras de sorteios por dia (ultimos 30 dias).
+  * Heatmap hora x dia (ultimos 14 dias) mostrando posicoes coletadas (1-5).
+  * Tabela de fontes com coluna 'sozinha' (sorteios sem conferencia cruzada).
+  * Alertas automaticos e perguntas para revisor.
+  * Layout responsivo, dark mode por prefers-color-scheme, sem CDN (SVG inline).
+- orbit.yml: step 'Gerar HTML' chama dashboard.py depois de painel2.py. site/index.html = novo dashboard; site/txt_*.txt do painel2 preservados.
+- Testado: ast.parse + execucao local. NAO testado: render na nuvem (proximo dispatch valida).
+- Nao toquei em runtime/ nem data/.
+
 ## 0019 - Claude (rodada 0019) - 2026-12-20
 - orbit.yml: step 'Gerar HTML (painel + critica)' antes de 'Comandos do Telegram'. Gera site/index.html (painel2) e site/critica.html (revisao) para /painel e /critica funcionarem na nuvem. continue-on-error: true.
   Diagnostico inline: imprime PRAGMA table_info(rejected_rows) e amostra de linhas rejeitadas com reason contendo 'grupo' (para investigar bug do parser OJOGO).

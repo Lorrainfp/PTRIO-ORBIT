@@ -60,6 +60,49 @@ def probe(name, base, path, ua):
     return out
 
 
+def probe_jogodobicho_results():
+    """Busca links de resultados na homepage da JOGODOBICHO e sonda cada um."""
+    base = "https://www.jogodobicho.com.br"
+    try:
+        req = urllib.request.Request(base + "/", headers={"User-Agent": UA})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            html = r.read(500000).decode("utf-8", "replace")
+    except Exception as e:
+        print(f"  JOGODOBICHO homepage: erro {type(e).__name__}: {e}")
+        return
+    import re
+    links = re.findall(r'href=["\']([^"\']*(?:resultado|pt.?rio|bicho|rio)[^"\']*)["\']', html, re.I)
+    links = [l for l in links if l and not l.startswith(("#", "javascript", "mailto"))]
+    seen, uniq = set(), []
+    for l in links:
+        if l not in seen:
+            seen.add(l)
+            uniq.append(l)
+    uniq = uniq[:12]
+    print(f"  JOGODOBICHO: {len(uniq)} links candidatos na homepage")
+    for l in uniq:
+        print(f"    {l}")
+    for l in uniq[:6]:
+        url = l if l.startswith("http") else base + (l if l.startswith("/") else "/" + l)
+        print(f"  --- probe {url} ---")
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": UA})
+            with urllib.request.urlopen(req, timeout=20) as r:
+                data = r.read(5000)
+            print(f"    status={r.status} size={len(data)} is_html={b'<html' in data.lower()}")
+            if b"<html" in data.lower():
+                low = data.lower()
+                hits = [w for w in (b"pt-rio", b"pt rio", b"ptrio") if w in low]
+                if hits:
+                    print(f"    contem: {hits}")
+        except urllib.error.HTTPError as e:
+            print(f"    HTTP {e.code}")
+        except Exception as e:
+            print(f"    erro: {type(e).__name__}: {e}")
+        import time
+        time.sleep(1)
+
+
 def main():
     print(f"Sondagem de fontes | UA={UA}")
     print(f"Ambiente: {platform.platform()}")
@@ -77,6 +120,9 @@ def main():
             print(f"  ERRO: {type(e).__name__}: {e}")
         print()
         time.sleep(2)
+    print("=== JOGODOBICHO results (extended probe) ===")
+    probe_jogodobicho_results()
+    print()
     return 0
 
 

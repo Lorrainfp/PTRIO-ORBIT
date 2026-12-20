@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 0012 - Claude (rodada 0012) - 2026-12-20
+- Item 7 [VALIDADO em producao]: run 50573543798 (diagnostico, 03:03 UTC) confirmou o as-of_audit: n=28, hits=2, p=0.8656, backfill=0, sem_data=0. Nenhuma predicao LIVE (gap_v1 G1 k=3) da H1 foi criada depois do sorteio (margem +20min apos o slot). Livro-razao limpo; H1 em andamento.
+- Item 5 [PARCIAL]: probe_sources rodou na nuvem; JOGODOBICHO-RJ e a unica candidata viavel (robots_ok=true, 200, is_html=true, 3000 bytes). PIXNOBICHO (controle ok) e RESULTADO_FACIL (controle bloqueado) confirmam a metodologia. JBPREMIADO/LOOKGOTEO inalcancaveis (URLError); DEUNOPOSTE retorna 200 mas 480 bytes = captcha; RESULTADO_FACIL 403. probe_sources.py estendido com probe_jogodobicho_results (busca links de resultado na homepage e sonda cada um).
+- Falta para fechar item 5: anexar runtime/ptrio_parsers.py (interface PARSERS usada por ptrio_ciclo).
+- Testado: ast.parse em probe_sources.py; numeros do item 7 vem do log da nuvem.
+- Nao toquei runtime/ nem data/.
+
 ## 0011 - Claude (rodada 0011) - 2026-12-19
 - Item 7 (as-of audit): orbit/asof_audit.py — le data/lab/lab.db em modo ro; detecta preds LIVE (gap_v1 G1 k=3) com created_at > draw_date+draw_slot+20min (backfill); reconstroi H1 com e sem backfill; binomial exato unilateral (p0=0.12); saida texto e --json. Detalhe: created_at e epoch (ptrio_painel usa time.localtime); draw_slot em America/Sao_Paulo; margem +20min porque o sorteio real costuma ser :20.
 - Item 5 (parcial): orbit/probe_sources.py — HEAD/GET em 6 candidatas (pixnobicho + resultado facil como controles; jbpremiado, deunoposte, lookgoteo, jogodobicho-rj como candidatas). Checa robots.txt, content-type, tamanho, is_html. Rodado via diagnostico-inicial.yml (nuvem) para saber o que o GitHub alcanca; nao grava nada. Item 5 completo depende de ptrio_parsers.py (nao tenho) para adicionar parser da fonte vencedora.

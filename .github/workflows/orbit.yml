@@ -83,6 +83,17 @@ jobs:
         run: |
           set -euo pipefail
           python3 orbit/tg_comandos.py .
+      - name: Menu do Telegram (botoes e perguntas)
+        if: ${{ always() && env.MODO == 'auto' }}
+        shell: bash
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          if [ -f orbit/menu_telegram.py ]; then
+            python3 orbit/menu_telegram.py .
+          else
+            echo 'menu_telegram.py ausente; pulando'
+          fi
       - name: Salvar estado no repositorio
         if: ${{ always() && env.MODO == 'auto' }}
         shell: bash

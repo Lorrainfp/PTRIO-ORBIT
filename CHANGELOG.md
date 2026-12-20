@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 0016a - Claude (rodada 0016a) - 2026-12-20
+- orbit/revisao.py: auditoria das fontes (fontes, alias, unica, divergencias, quarentena, rejeicoes) + painel de critica HTML (criticas automaticas, H1, estrategias com p ajustado, perguntas humanas). Leitura somente; try/except em tabelas opcionais (quarantine, rejected_rows).
+- orbit.yml: step 'Menu do Telegram (botoes e perguntas)' antes de 'Salvar estado', guardado por [ -f orbit/menu_telegram.py ] (no-op enquanto o arquivo nao existir). continue-on-error: true. 'Comandos do Telegram' (tg_comandos.py) mantido ate 0016b.
+- Testado: ast.parse + auditoria + critica local; yaml.safe_load.
+- Proximo (0016b): menu_telegram.py + remover Comandos do Telegram.
+
 ## 0017 - Claude (rodada 0017) - 2026-12-20
 - Fix R4-1 (alias): OJOGO PTN = 19:00 (era 18:00); parse_ojogodobicho usa caption date ('Sabado, 19 de Dezembro de 2026') em vez do title ('Hoje DD/MM') — em coleta noturna o title diz hoje mas a tabela mostra ontem.
 - data/store/data.db: obs OJOGO 20/12 18:00 removidas; re-parse popula em 19/12 19:00 e 20/12 19:00 (quando o dia 20 tiver resultado proprio).

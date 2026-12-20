@@ -1,5 +1,7 @@
 # Pendencias (escolha UMA por rodada)
 
+_Revisado em 2026-12-19 (rodada 0011): item 7 implementado (orbit/asof_audit.py); item 5 sondado via diagnostico (orbit/probe_sources.py). Itens 1 e 2 seguem dependendo de acao externa (healthchecks.io e cron-job.org)._
+
 _Revisado em 2026-12-19 (rodada 0010): pr-check.yml consertado (YAML quebrado em 0006 bloqueava schedule); 0005-0009 nunca rodaram em producao por isso. Itens 3 e 4 seguem como codigo pronto — aguardando verificacao em producao (dispatch feito apos o push desta rodada)._
 
 _Revisado em 2026-12-19 (rodada 0009): polish — G5 Acaso, runlog do exit 3, warmup em laco, alerta H1 n=250. Pendencias da lista inalteradas._

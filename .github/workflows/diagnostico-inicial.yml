@@ -7,8 +7,12 @@ jobs:
   diagnostico:
     name: Teste seguro da nuvem
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 5
     steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+          persist-credentials: false
       - name: Identificar ambiente
         shell: bash
         run: |
@@ -25,6 +29,19 @@ jobs:
           set -euo pipefail
           python3 --version
           python3 -c "print('PYTHON_OK')"
+      - name: Auditoria as-of do livro-razao (item 7)
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "--- texto ---"
+          python3 orbit/asof_audit.py .
+          echo "--- JSON ---"
+          python3 orbit/asof_audit.py . --json
+      - name: Sondar fontes candidatas (item 5 parcial)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 orbit/probe_sources.py .
       - name: Resultado
         shell: bash
         run: |

@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 0011 - Claude (rodada 0011) - 2026-12-19
+- Item 7 (as-of audit): orbit/asof_audit.py — le data/lab/lab.db em modo ro; detecta preds LIVE (gap_v1 G1 k=3) com created_at > draw_date+draw_slot+20min (backfill); reconstroi H1 com e sem backfill; binomial exato unilateral (p0=0.12); saida texto e --json. Detalhe: created_at e epoch (ptrio_painel usa time.localtime); draw_slot em America/Sao_Paulo; margem +20min porque o sorteio real costuma ser :20.
+- Item 5 (parcial): orbit/probe_sources.py — HEAD/GET em 6 candidatas (pixnobicho + resultado facil como controles; jbpremiado, deunoposte, lookgoteo, jogodobicho-rj como candidatas). Checa robots.txt, content-type, tamanho, is_html. Rodado via diagnostico-inicial.yml (nuvem) para saber o que o GitHub alcanca; nao grava nada. Item 5 completo depende de ptrio_parsers.py (nao tenho) para adicionar parser da fonte vencedora.
+- diagnostico-inicial.yml: agora faz checkout do repo (nao fazia antes) e inclui os dois passos acima. Continua sem write permissions — so leitura + HTTP de sondagem.
+- Testado: ast.parse nos dois scripts; yaml.safe_load no diagnostico-inicial.yml; asof_audit executado localmente sobre data/lab/lab.db (leitura). NAO testado: execucao no GitHub, probe_sources sobre a rede do GitHub.
+- Nao toquei runtime/ nem data/. Itens 3 e 4 seguem validados em producao (run 50572746743).
+
 ## 0010 - Claude (rodada 0010) - 2026-12-19
 - Diagnostico: 3 push failures entre 00:17-00:36 UTC (19/12) = GitHub reportando workflow invalido. PyYAML instalado no Termux mostrou: .github/workflows/pr-check.yml tinha YAML quebrado desde 0006 (linha 50: dentro do bloco run, o heredoc python3 -B -c ' ... ' com linhas em coluna 0 fecha o bloco escalar do run e o YAML acusa ScannerError). Isso bloqueou o schedule do orbit.yml: ultima execucao agendada bem-sucedida foi 50557835897 (00:10 UTC, ainda em 0004). 0005, 0006, 0007-0008 e 0009 nunca rodaram em producao; data/state.json continua sem tg_offset.
 - Fix 1: orbit/ci_check.py (novo, em orbit/ — nao entra em runtime/SHA256SUMS): bash -n em todo .sh, ast.parse em orbit/*.py e runtime/*.py, yaml.safe_load em .github/workflows/*.yml (best-effort, instala PyYAML se ausente), tabs em workflows, e SHA256SUMS de runtime/. Sai 1 em qualquer falha.

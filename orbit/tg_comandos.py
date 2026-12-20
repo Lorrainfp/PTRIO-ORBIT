@@ -146,7 +146,8 @@ def send_document(chat_id, file_path, caption=""):
             headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
         with urllib.request.urlopen(req, timeout=60) as r:
             return json.loads(r.read().decode("utf-8")).get("ok", False)
-    except Exception:
+    except Exception as exc:
+        print(f'send_document falhou: {type(exc).__name__}: {exc}', flush=True)
         return False
 
 

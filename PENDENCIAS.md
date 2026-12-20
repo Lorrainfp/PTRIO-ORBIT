@@ -1,5 +1,7 @@
 # Pendencias (escolha UMA por rodada)
 
+_Revisado em 2026-12-20 (rodada 0019): orbit.yml ganhou step 'Gerar HTML' (site/index.html + site/critica.html) para /painel e /critica na nuvem; send_document agora loga falha. PENDENTE (decisao humana): 53/113 sorteios completos dependem de fonte unica (JB_PREMIADO=38). PENDENTE (investigacao): parser OJOGODOBICHO rejeita 30 linhas com 'grupo inconsistente (informado 0, derivado 25)' - aguardar amostra do proximo dispatch._
+
 _Revisado em 2026-12-20 (rodada 0018): tg_comandos.py ganhou /baixar + /estado + /painel + /critica + /arquivo + /fontes; /status mostra botoes inline para baixar arquivos. Callback_query tratado. 0016b (menu_telegram.py) pode ser descartado ou ampliado._
 
 _Revisado em 2026-12-20 (rodada 0016a): orbit/revisao.py instalado (auditoria+cronica); step Menu do Telegram guardado no orbit.yml. Falta 0016b: menu_telegram.py + remover step Comandos do Telegram._

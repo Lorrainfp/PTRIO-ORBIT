@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 0019 - Claude (rodada 0019) - 2026-12-20
+- orbit.yml: step 'Gerar HTML (painel + critica)' antes de 'Comandos do Telegram'. Gera site/index.html (painel2) e site/critica.html (revisao) para /painel e /critica funcionarem na nuvem. continue-on-error: true.
+  Diagnostico inline: imprime PRAGMA table_info(rejected_rows) e amostra de linhas rejeitadas com reason contendo 'grupo' (para investigar bug do parser OJOGO).
+- orbit/tg_comandos.py: send_document agora loga a excecao (antes: except silencioso retornando False). Proximo dispatch mostra no log por que /baixar falhou (se falhar).
+- PENDENCIAS: registrado que 53/113 sorteios completos dependem de uma fonte so (JB_PREMIADO=38, PIXNOBICHO=6, RESULTADO_FACIL=6, OJOGODOBICHO=3); decisao humana pendente.
+- PENDENCIAS: registrado bug OJOGODOBICHO 'grupo inconsistente (informado 0, derivado 25)' x30; investigar com a amostra do log do proximo dispatch.
+- H1 nao foi tocada (n=25, ainda longe de 250).
+- Nao toquei em runtime/ nem data/.
+
 ## 0018 - Claude (rodada 0018) - 2026-12-20
 - orbit/tg_comandos.py: download via Telegram (sendDocument) + botoes inline no /status.
   Comandos novos: /baixar [nome] (alias /download), /estado, /painel, /critica, /arquivo <nome>, /fontes (auditoria texto), /ajuda. /pdf explica que PDF so no Termux.

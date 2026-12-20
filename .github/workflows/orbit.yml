@@ -76,6 +76,26 @@ jobs:
           path: /tmp/ptrio_raw/ptrio_raw_*.tar.gz
           retention-days: 30
           if-no-files-found: ignore
+      - name: Gerar HTML (painel + critica)
+        if: ${{ always() && env.MODO == 'auto' }}
+        shell: bash
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          mkdir -p site
+          python3 orbit/revisao.py . critica >/dev/null 2>&1 || echo 'revisao.py critica falhou'
+          if [ -f data/lab/lab.db ] && [ -f data/store/data.db ]; then
+            python3 orbit/painel2.py data/lab/lab.db data/store/data.db site/index.html site/txt >/dev/null 2>&1 || echo 'painel2.py falhou'
+          else
+            echo 'lab.db ou data.db ausente; painel2 pulado'
+          fi
+          ls -la site/ 2>/dev/null || true
+          if command -v sqlite3 >/dev/null 2>&1 && [ -f data/store/data.db ]; then
+            echo '== rejected_rows schema =='
+            sqlite3 data/store/data.db 'PRAGMA table_info(rejected_rows)' 2>/dev/null || true
+            echo '== rejected_rows grupo sample =='
+            sqlite3 data/store/data.db "SELECT * FROM rejected_rows WHERE reason LIKE '%grupo%' LIMIT 2" 2>/dev/null || true
+          fi
       - name: Comandos do Telegram (/status /hoje)
         if: ${{ always() && env.MODO == 'auto' }}
         shell: bash

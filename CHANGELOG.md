@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 0014-validacao - Claude (fechamento) - 2026-12-20
+- Item 8 [VALIDADO em producao]: run 50581676752 (workflow_dispatch backup=true, modo=diagnostico, 04:37 UTC) fechou os 4 steps: backup semanal + testar_restore (lab.db e data.db integrity=ok), backup_raw.sh (89 arquivos compactados em 2.2M, restauracao byte-a-byte OK), upload de 2 artifacts (ptrio-backup-semanal 2.4MB, ptrio-raw-semanal 2.2MB, retencao 30 dias ate 2027-01-19). Step 9 (Salvar estado) skipped porque modo=diagnostico; state.json intacto (tg_offset=906930548). Nao houve commit do bot (diagnostico nao commita data/).
+- Item 8 pode ser forcado a qualquer momento sem depender do cron: gh workflow run orbit.yml -f modo=diagnostico -f backup=true --ref main.
+
 ## 0014 - Claude (rodada 0014) - 2026-12-20
 - Diagnostico: cron do GitHub parou de disparar. Ultimo schedule OK foi 50557835897 em 00:10:57Z (20/12). Desde entao 10 crons foram perdidos (00:30/00:50/01:10/01:30/01:50/02:30/03:10/03:30/03:50/04:10 UTC), ~90% de perda. O workflow esta valido (dispatch 50572746743 rodou 0005-0009 com sucesso; tg_offset=906930548 em state.json). Confirma a pendencia 1 (gatilho externo) como prioridade.
 - Fix: orbit.yml ganha input backup (string true/false). As 4 etapas de backup semanal (tar+testar_restore, upload artifact, backup_raw.sh, upload brutos) agora rodam em schedule='0 5 * * 0' OU workflow_dispatch com backup=true. Permite testar item 8 sem depender do cron. Uso: gh workflow run orbit.yml -f modo=diagnostico -f backup=true (backup so, sem tocar dados) ou -f modo=auto -f backup=true (rotina + backup).

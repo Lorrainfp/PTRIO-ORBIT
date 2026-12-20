@@ -25,6 +25,7 @@ cal_py() { python3 "$RT/ptrio_ciclo_cal.py" "$RT" "$RT" "$STORE" "$LAB" "$RAW" "
 if ! ( cd "$RT" && sha256sum -c SHA256SUMS >/dev/null 2>&1 ); then
   echo "ERRO: codigo do laboratorio difere do registrado (runtime/SHA256SUMS); rotina nao executada"
   tg "PT-RIO ALERTA (nuvem): codigo do laboratorio difere do registrado; rotina nao executada"
+  python3 "$ORB/extras.py" runlog "$RUNS" "$MODO" 3 "$(( $(date +%s) - T0 ))" || true
   exit 3
 fi
 case "$MODO" in auto|diagnostico|convite) ;; manha|coleta|noite) MODO=auto ;; *) echo "modo invalido: $MODO"; exit 2 ;; esac

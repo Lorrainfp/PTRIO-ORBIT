@@ -124,9 +124,23 @@ for upd in resultado:
         max_upd = uid + 1
 
 if warmup:
+    batches = 1
+    while len(resultado) >= 100 and batches < 10:
+        try:
+            res2 = api_call("getUpdates", {"offset": max_upd, "timeout": 0})
+        except Exception:
+            break
+        if not res2.get("ok"):
+            break
+        resultado = res2.get("result", []) or []
+        for upd in resultado:
+            uid = int(upd.get("update_id", 0))
+            if uid >= max_upd:
+                max_upd = uid + 1
+        batches += 1
     state["tg_offset"] = max_upd
     save_state(state)
-    print("tg_comandos: warmup (descartados", len(resultado), "updates antigos; tg_offset=", max_upd, ")")
+    print("tg_comandos: warmup (batches=", batches, "tg_offset=", max_upd, ")")
     sys.exit(0)
 
 for upd in resultado:

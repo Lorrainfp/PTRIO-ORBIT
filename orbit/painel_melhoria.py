@@ -1,6 +1,8 @@
 """Encurta linha de coleta em Saude, insere evidencia das estrategias (com Acaso)
 e palpites de hoje por estrategia.
-V2 (rodada 0007): adiciona secao PALPITES DE HOJE (todas estrategias) e colunas Acaso / vs Acaso."""
+V2   (rodada 0007): secao PALPITES DE HOJE (todas estrategias) + colunas Acaso / vs Acaso (so G1 k=3).
+V2.1 (rodada 0009): usa chance() de runtime/ptrio_lab_core para TODAS as combinacoes (inclui G5).
+"""
 import json, os, re, sqlite3, sys, time
 from datetime import datetime
 
@@ -9,15 +11,21 @@ raiz = sys.argv[1] if len(sys.argv) > 1 else "."
 html_path = os.path.join(raiz, "site", "index.html")
 lab_path = os.path.join(raiz, "data", "lab", "lab.db")
 
+_CHANCE_OK = False
 try:
     sys.path.insert(0, os.path.join(raiz, "runtime"))
-    from ptrio_lab_core import BICHOS
+    from ptrio_lab_core import BICHOS, chance as _chance
 
     def nome_grupo(g):
         return f"{int(g):02d}-{BICHOS[int(g) - 1]}"
+
+    _CHANCE_OK = True
 except Exception:
     def nome_grupo(g):
         return f"{int(g):02d}"
+
+    def _chance(t, k):
+        return None
 
 
 ORDEM = ("random_v1", "freq_all_v1", "freq_recent20_v1", "gap_v1", "repeat_prev_v1")
@@ -28,7 +36,18 @@ EST = {
     "gap_v1": "atraso (gap)",
     "repeat_prev_v1": "repete anterior",
 }
-ACASO_DOC = {("G1", 3): 0.12}
+ACASO_DOC = {("G1", 3): 0.12, ("G5", 3): 0.4723}
+
+
+def acaso_de(tgt, k):
+    try:
+        if _CHANCE_OK:
+            v = _chance(tgt, int(k))
+            if v is not None:
+                return float(v)
+    except Exception:
+        pass
+    return ACASO_DOC.get((tgt, int(k)))
 
 
 def read_html():
@@ -72,10 +91,10 @@ def build_evidencia():
             ).fetchall()
             for mode, pred, tgt, k, n_av, hits in rows:
                 taxa = (hits / n_av * 100) if n_av else None
-                acaso = ACASO_DOC.get((tgt, int(k)))
-                acaso_str = f"{acaso * 100:.1f}%" if acaso else "—"
+                acaso = acaso_de(tgt, k)
+                acaso_str = f"{acaso * 100:.1f}%" if acaso is not None else "—"
                 delta_str = "—"
-                if acaso and taxa is not None:
+                if acaso is not None and taxa is not None:
                     delta = taxa - acaso * 100
                     delta_str = f"{delta:+.1f} p.p."
                 taxa_str = f"{taxa:.1f}%" if taxa is not None else "—"
@@ -193,8 +212,8 @@ def main():
         bloco = (
             '\n<section id="evidencia-estrategias">\n'
             "<h2>Evidencia das Estrategias (Ao Vivo e Backtest)</h2>\n"
-            "<p><em>Acaso documentado: G1 k=3 = 12,0% (3 de 25 grupos). "
-            "Outras combinacoes: ver runtime/ptrio_lab_core.</em></p>\n"
+            "<p><em>Acaso por combinacao (alvo, k): G1 = k/25; G5 = 1-(1-k/25)^5. "
+            "Ex.: G1 k=3 = 12,0%; G5 k=3 = 47,2%.</em></p>\n"
             '<table border="1" cellpadding="6" cellspacing="0">\n'
             "<thead><tr><th>Modo</th><th>Estrategia</th><th>Alvo</th><th>k</th>"
             "<th>Avaliados</th><th>Acertos</th><th>Taxa</th><th>Acaso</th><th>vs Acaso</th></tr></thead>\n"
@@ -206,7 +225,7 @@ def main():
             html += bloco
 
     write_html(html)
-    print("Painel atualizado (evidencia:", len(linhas), "linhas + palpites hoje)")
+    print("Painel atualizado (evidencia:", len(linhas), "linhas + palpites hoje; chance_ok=", _CHANCE_OK, ")")
 
 
 if __name__ == "__main__":

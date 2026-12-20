@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 0009 - Claude (rodada 0009) - 2026-12-19
+- orbit/orbit.sh: registra falha de SHA256SUMS em data/runs.jsonl antes do exit 3 (antes, exit 3 saia sem runlog e a falha de codigo adulterado/inconsistente ficava invisivel no historico).
+- orbit/painel_melhoria.py v2.1: usa chance() de runtime/ptrio_lab_core para TODAS as combinacoes. Agora a coluna Acaso preenche G5 k=3 = 47,2% (1-(1-3/25)^5) e qualquer outra combinacao que apareca no banco; fallback ACASO_DOC mantido se ptrio_lab_core nao importar.
+- orbit/tg_comandos.py v2.1: warmup em laco (a Bot API devolve no max 100 updates por getUpdates; a v2 descartava so os 100 primeiros e deixava o resto para o ciclo seguinte). Teto de 10 lotes.
+- orbit/h1_relatorio.py: alerta de n=250 chama orbit/tg.py msg (era runtime/ptrio_telegram.py enviar, arquivo inexistente — o aviso nunca saia). Corrigido caminho e subcomando.
+- Testado: ast.parse em orbit/*.py e runtime/*.py, bash -n em orbit/*.sh, sha256sum -c runtime/SHA256SUMS (nao alterado), grep de marcadores. NAO testado: getUpdates real, execucao no GitHub, cron.
+- Nao toquei em runtime/ nem em data/. orbit/orbit.sh nao chama tg_comandos.py — o unico caminho continua sendo o passo 'Comandos do Telegram' do orbit.yml (0007-0008).
+
 ## 0007-0008 - Claude (rodada unica) - 2026-12-19
 - Item 4 (painel): orbit/painel_melhoria.py v2 — secao 'Palpites de Hoje - Todas as Estrategias' (LIVE, 5 estrategias x G1/G5, deduplicado por (slot, estrategia, alvo), ordenado por slot); tabela de evidencia ganha colunas 'Acaso' e 'vs Acaso' (12,0% para G1 k=3; '—' para as demais).
 - Item 3 (Telegram): orbit/tg_comandos.py v2 — offset em data/state.json (chave tg_offset, preservando painel_msg/painel_dia/pred_id/out_rowid); le TG_TOKEN/TG_CHAT do ambiente; responde so a chats da lista; warmup na 1a execucao descarta updates antigos sem responder (evita o replay da 0002). Passo novo no orbit.yml: 'Comandos do Telegram' rodando depois de Rotina e antes de Salvar estado (always(), continue-on-error).

@@ -1,5 +1,7 @@
 # Pendencias (escolha UMA por rodada)
 
+_Revisado em 2026-12-19 (rodada 0009): polish — G5 Acaso, runlog do exit 3, warmup em laco, alerta H1 n=250. Pendencias da lista inalteradas._
+
 _Revisado em 2026-12-19 (rodada 0006): endurecimento de CI; nenhuma pendencia da lista fechada._
 
 Atualizado em 2026-12-19 (rodada 0005). Itens 1, 2 e 8 tem codigo/instrucoes; 3, 4, 5, 6 e 7 aguardam arquivos ou decisao.

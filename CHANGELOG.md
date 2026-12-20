@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 0014 - Claude (rodada 0014) - 2026-12-20
+- Diagnostico: cron do GitHub parou de disparar. Ultimo schedule OK foi 50557835897 em 00:10:57Z (20/12). Desde entao 10 crons foram perdidos (00:30/00:50/01:10/01:30/01:50/02:30/03:10/03:30/03:50/04:10 UTC), ~90% de perda. O workflow esta valido (dispatch 50572746743 rodou 0005-0009 com sucesso; tg_offset=906930548 em state.json). Confirma a pendencia 1 (gatilho externo) como prioridade.
+- Fix: orbit.yml ganha input backup (string true/false). As 4 etapas de backup semanal (tar+testar_restore, upload artifact, backup_raw.sh, upload brutos) agora rodam em schedule='0 5 * * 0' OU workflow_dispatch com backup=true. Permite testar item 8 sem depender do cron. Uso: gh workflow run orbit.yml -f modo=diagnostico -f backup=true (backup so, sem tocar dados) ou -f modo=auto -f backup=true (rotina + backup).
+- Testado: yaml.safe_load + introspeccao dos inputs do workflow_dispatch.
+- NAO testado: execucao real do dispatch (proximo passo).
+
 ## 0013 - Claude (rodada 0013) - 2026-12-20
 - Item 5 [PARCIAL]: 0012 revelou que a homepage de jogodobicho.com.br aponta para www.ojogodobicho.com (dominio real das paginas de resultado). 0013 adiciona orbit/probe_ojogo.py (sonda direta: robots.txt + 5 paginas candidatas + primeiros 1200 chars do <body>) e o passo 'Sonda ojogodobicho.com' no diagnostico-inicial.yml. Nao modifica runtime/ nem data/.
 - Falta para fechar item 5: anexar runtime/ptrio_parsers.py (interface PARSERS) e o resultado desta sonda para escrever o parser + adicionar a fonte ao ptrio_coletor.py / ptrio_ciclo.py / SHA256SUMS / DESVIOS.md.

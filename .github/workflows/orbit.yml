@@ -13,6 +13,10 @@ on:
         type: choice
         options: [auto, diagnostico, convite]
         default: auto
+      backup:
+        description: "forcar backup semanal agora (true/false); nao afeta a rotina"
+        type: string
+        default: "false"
 permissions:
   contents: write
 concurrency:
@@ -40,7 +44,7 @@ jobs:
           set -euo pipefail
           bash orbit/orbit.sh "$MODO"
       - name: Backup semanal e teste de restauracao (domingos)
-        if: ${{ github.event.schedule == '0 5 * * 0' }}
+        if: ${{ github.event.schedule == '0 5 * * 0' || github.event.inputs.backup == 'true' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -51,7 +55,7 @@ jobs:
           (cd /tmp/ptrio_backup && sha256sum "$(basename "$TAR_FILE")" > "$(basename "$TAR_FILE").sha256")
           python3 orbit/testar_restore.py "$TAR_FILE"
       - name: Guardar backup semanal
-        if: ${{ github.event.schedule == '0 5 * * 0' && always() }}
+        if: ${{ (github.event.schedule == '0 5 * * 0' || github.event.inputs.backup == 'true') && always() }}
         uses: actions/upload-artifact@v4
         with:
           name: ptrio-backup-semanal
@@ -59,13 +63,13 @@ jobs:
           retention-days: 30
           if-no-files-found: ignore
       - name: Compactar brutos e testar restauracao (domingos, sem apagar originais)
-        if: ${{ github.event.schedule == '0 5 * * 0' }}
+        if: ${{ github.event.schedule == '0 5 * * 0' || github.event.inputs.backup == 'true' }}
         shell: bash
         run: |
           set -euo pipefail
           bash orbit/backup_raw.sh /tmp/ptrio_raw
       - name: Guardar brutos compactados
-        if: ${{ github.event.schedule == '0 5 * * 0' && always() }}
+        if: ${{ (github.event.schedule == '0 5 * * 0' || github.event.inputs.backup == 'true') && always() }}
         uses: actions/upload-artifact@v4
         with:
           name: ptrio-raw-semanal

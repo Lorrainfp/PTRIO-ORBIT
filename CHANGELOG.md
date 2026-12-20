@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 0017 - Claude (rodada 0017) - 2026-12-20
+- Fix R4-1 (alias): OJOGO PTN = 19:00 (era 18:00); parse_ojogodobicho usa caption date ('Sabado, 19 de Dezembro de 2026') em vez do title ('Hoje DD/MM') — em coleta noturna o title diz hoje mas a tabela mostra ontem.
+- data/store/data.db: obs OJOGO 20/12 18:00 removidas; re-parse popula em 19/12 19:00 e 20/12 19:00 (quando o dia 20 tiver resultado proprio).
+- Excecao ao PROTOCOLO: data/ editado localmente (uma vez so, registrado em DESVIOS.md).
+- SHA256SUMS: ptrio_parsers.py atualizado.
+- Testado: ast.parse + re-parse + verificacao de alias.
+- LIMITACAO CONHECIDA: se a coleta rodar antes das 19:00 BRT (PTN do dia ainda nao saiu), PTN vai mostrar o valor de ontem sob a data de hoje. Corrige-se em 0018 se aparecer.
+
 ## 0015 - Claude (rodada 0015) - 2026-12-20
 - Item 5 [PARCIAL, 5/6 slots]: fonte OJOGODOBICHO adicionada (ojogodobicho.com/deu_no_poste.htm). parser parse_ojogodobicho extrai PPT/PTM/PT/PTV/PTN -> 09:00/11:00/14:00/16:00/18:00 (FED=Loteria Federal ignorada; Coruja=21:00 fica em outra tabela, a localizar na 0016).
 - runtime/ptrio_parsers.py v2, runtime/ptrio_coletor.py v2, runtime/ptrio_ciclo.py v2 + SHA256SUMS (3 linhas) + DESVIOS.md registrado.

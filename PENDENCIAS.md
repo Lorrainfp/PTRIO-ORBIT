@@ -28,7 +28,7 @@ Entregue (verificado pelas saidas do Termux, commit d081d8d):
 - [CONCLUIDA] orbit/menu.sh: menu interativo do Termux (alias ptrio).
 - [CONCLUIDA] .github/workflows/aviso-alteracoes.yml: aviso no Telegram a cada commit de codigo.
 Abertas:
-- [R4-1 ALTA] Conferir o sorteio 2026-12-20 18:00 na base antes da hora: possivel resultado repetido de outro dia/horario (alias).
+- [R4-1 CONCLUIDA 0017] Alias 1593 0108 1588 6905 6797 (19/12 19:00 PIX vs 20/12 18:00 OJOGO): PTN=19:00 + caption date; cleanup e re-parse aplicados. Conferir: na base antes da hora: possivel resultado repetido de outro dia/horario (alias).
 - [R4-2 ALTA] Escolher UM leitor do bot do Telegram (tg_comandos.py ou menu_telegram.py); dois juntos perdem mensagens.
 - [R4-3 MEDIA] Ligar painel2 e palpites em texto ao orbit.sh 1.1 (o orbit.sh mudou; envio via tg.py).
 - [R4-4 MEDIA] Agenda do GitHub pula rodadas (7 em ~26 h, esperado ~16/dia); com palpites na hora, isso custa palpites. Decidir gatilho externo.

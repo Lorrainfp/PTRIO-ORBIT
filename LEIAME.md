@@ -8,4 +8,5 @@ Rotina automatica do laboratorio PT-RIO no GitHub Actions. TESTE / NAO HOMOLOGAD
 - Liga/desliga (pelo celular): bash ~/ptrio_nuvem.sh ativar | voltar | status
 - Diagnostico (nao altera dados): gh workflow run orbit.yml -f modo=diagnostico
 - Segredos (Settings > Secrets): TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID. Nunca no codigo. Repositorio PRIVADO.
+- Opcional: HEALTHCHECKS_PING_URL (vigia externo). Gatilho externo e vigia: ver EXTERNO.md.
 - Depois de ativar, NAO rode a rotina no celular: dois livros-razao diferentes.

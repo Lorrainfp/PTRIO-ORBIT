@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 0005 - Claude (rodada 0005) - 2026-12-19
+- Item 1: EXTERNO.md com o passo a passo do gatilho externo (PAT fine-grained + cron-job.org; alternativa no celular); orbit/trigger_remoto.sh para disparo manual/agendado.
+- Item 2: orbit.yml pinga healthchecks.io no fim da execucao auto (sucesso: HEALTHCHECKS_PING_URL; falha: .../fail). Silencioso se o segredo nao existir. Vigia externo de verdade (ve a ausencia).
+- Item 8: orbit/backup_raw.sh compacta data/raw_in e data/store/raw em tar.gz SEM apagar originais, restaura em diretorio temporario e compara byte a byte (cmp); passo dominical no orbit.yml e artifact ptrio-raw-semanal. git gc nao se aplica ao runner efemero.
+- Testado: bash -n em orbit.sh, backup_raw.sh e trigger_remoto.sh; ast.parse em runtime/*.py; YAML validado (PyYAML, se presente) e checagem de tabs; backup_raw.sh executado localmente sobre data/ quando tar/cmp disponiveis (saida no log da rodada).
+- NAO testado: execucao real no GitHub, cron-job.org, healthchecks.io, upload de artifact.
+- Nao mexi em runtime/ nem data/. Itens 3, 4, 5, 6 e 7 seguem abertos (precisam de arquivos ou decisao do titular).
+
 ## 0004 - Claude (rodada 0004) - 2026-12-19
 - LEIAME.md atualizado para a agenda real da 0003: a cada 20 min das 07:10 as 22:50, mais 23:30 e 00:10-01:10 (horario de Sao Paulo); menciona ORBIT_ATIVO.
 - Testado: conferencia visual do diff; SHA-256 impresso para comparacao; bash -n em orbit/orbit.sh e ast.parse em runtime/*.py (sem alteracao nesta rodada).

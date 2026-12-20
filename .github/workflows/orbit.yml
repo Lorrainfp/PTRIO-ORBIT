@@ -48,6 +48,16 @@ jobs:
           name: ptrio-backup-semanal
           path: /tmp/ptrio_backup/ptrio_estado_*.tar.gz*
           if-no-files-found: ignore
+      - name: Compactar brutos e testar restauracao (domingos, sem apagar originais)
+        if: ${{ github.event.schedule == '0 5 * * 0' }}
+        run: bash orbit/backup_raw.sh /tmp/ptrio_raw
+      - name: Guardar brutos compactados
+        if: ${{ github.event.schedule == '0 5 * * 0' && always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ptrio-raw-semanal
+          path: /tmp/ptrio_raw/ptrio_raw_*.tar.gz
+          if-no-files-found: ignore
       - name: Salvar estado no repositorio
         if: ${{ always() && env.MODO == 'auto' }}
         run: |
@@ -66,4 +76,32 @@ jobs:
               echo "tentativa $i falhou; repetindo"; sleep 5
             done
             [ "$ok" = 1 ] || { echo "ERRO: nao consegui salvar o estado"; exit 1; }
+          fi
+      - name: Ping healthchecks (sucesso)
+        if: ${{ always() && env.MODO == 'auto' && job.status == 'success' }}
+        env:
+          HC_URL: ${{ secrets.HEALTHCHECKS_PING_URL }}
+        run: |
+          if [ -z "$HC_URL" ]; then
+            echo "HEALTHCHECKS_PING_URL ausente; pulando ping"
+            exit 0
+          fi
+          if curl -fsS -m 10 --retry 3 "$HC_URL" > /dev/null; then
+            echo "healthchecks: ping OK"
+          else
+            echo "AVISO: ping healthchecks falhou (nao derruba a rotina)"
+          fi
+      - name: Ping healthchecks (falha)
+        if: ${{ always() && env.MODO == 'auto' && job.status != 'success' }}
+        env:
+          HC_URL: ${{ secrets.HEALTHCHECKS_PING_URL }}
+        run: |
+          if [ -z "$HC_URL" ]; then
+            echo "HEALTHCHECKS_PING_URL ausente; pulando ping de falha"
+            exit 0
+          fi
+          if curl -fsS -m 10 --retry 3 "${HC_URL%/}/fail" > /dev/null; then
+            echo "healthchecks: falha sinalizada"
+          else
+            echo "AVISO: ping de falha falhou"
           fi

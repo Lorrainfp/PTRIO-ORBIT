@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 0010 - Claude (rodada 0010) - 2026-12-19
+- Diagnostico: 3 push failures entre 00:17-00:36 UTC (19/12) = GitHub reportando workflow invalido. PyYAML instalado no Termux mostrou: .github/workflows/pr-check.yml tinha YAML quebrado desde 0006 (linha 50: dentro do bloco run, o heredoc python3 -B -c ' ... ' com linhas em coluna 0 fecha o bloco escalar do run e o YAML acusa ScannerError). Isso bloqueou o schedule do orbit.yml: ultima execucao agendada bem-sucedida foi 50557835897 (00:10 UTC, ainda em 0004). 0005, 0006, 0007-0008 e 0009 nunca rodaram em producao; data/state.json continua sem tg_offset.
+- Fix 1: orbit/ci_check.py (novo, em orbit/ — nao entra em runtime/SHA256SUMS): bash -n em todo .sh, ast.parse em orbit/*.py e runtime/*.py, yaml.safe_load em .github/workflows/*.yml (best-effort, instala PyYAML se ausente), tabs em workflows, e SHA256SUMS de runtime/. Sai 1 em qualquer falha.
+- Fix 2: .github/workflows/pr-check.yml reescrito — o passo de sintaxe agora so chama 'python3 orbit/ci_check.py .' sem heredoc inline. Mantem concurrency/permissions/submodules:false/diff-filter=ACMRD. orbit.yml e diagnostico-inicial.yml nao foram tocados (passaram no PyYAML).
+- Testado: python3 orbit/ci_check.py . localmente apos a gravacao; PyYAML 6.0.5 no Termux. NAO testado: dispatch (feito em seguida) e schedule (proximo ciclo).
+- Nao toquei runtime/ nem data/. Depois deste fix: dispatch de orbit.yml para validar 0005-0009.
+
 ## 0009 - Claude (rodada 0009) - 2026-12-19
 - orbit/orbit.sh: registra falha de SHA256SUMS em data/runs.jsonl antes do exit 3 (antes, exit 3 saia sem runlog e a falha de codigo adulterado/inconsistente ficava invisivel no historico).
 - orbit/painel_melhoria.py v2.1: usa chance() de runtime/ptrio_lab_core para TODAS as combinacoes. Agora a coluna Acaso preenche G5 k=3 = 47,2% (1-(1-3/25)^5) e qualquer outra combinacao que apareca no banco; fallback ACASO_DOC mantido se ptrio_lab_core nao importar.

@@ -39,53 +39,8 @@ jobs:
             exit 1
           fi
           echo "OK: nenhuma alteracao em data/ ou .gitmodules"
-      - name: Sintaxe Bash, Python, YAML e SHA256SUMS
+      - name: Validacoes (bash, python, yaml, tabs, SHA256SUMS)
         shell: bash
         run: |
           set -euo pipefail
-          while IFS= read -r f; do
-            bash -n "$f"
-          done < <(find . -path ./.git -prune -o -type f -name '*.sh' -print)
-          python3 -B -c '
-import ast, glob, sys
-falhas = 0
-files = sorted(glob.glob("orbit/*.py") + glob.glob("runtime/*.py"))
-for f in files:
-    try:
-        with open(f, encoding="utf-8") as fh:
-            ast.parse(fh.read(), filename=f)
-    except SyntaxError as e:
-        print("ERRO de sintaxe em %s: %s" % (f, e))
-        falhas += 1
-if falhas:
-    sys.exit(1)
-print("Sintaxe Python OK (%d arquivos)" % len(files))
-'
-          if ! python3 -c "import yaml" >/dev/null 2>&1; then
-            python3 -m pip install --quiet --disable-pip-version-check pyyaml || echo "AVISO: PyYAML indisponivel"
-          fi
-          python3 -B -c '
-import glob, sys
-try:
-    import yaml
-except ImportError:
-    print("AVISO: PyYAML ausente; validacao YAML pulada")
-    sys.exit(0)
-for f in sorted(glob.glob(".github/workflows/*.yml") + glob.glob(".github/workflows/*.yaml")):
-    with open(f, encoding="utf-8") as fh:
-        try:
-            yaml.safe_load(fh)
-        except Exception as e:
-            print("ERRO YAML em %s: %s" % (f, e))
-            sys.exit(1)
-print("YAML dos workflows OK")
-'
-          if grep -rn "$(printf '\t')" .github/workflows/ ; then
-            echo "ERRO: tab encontrado em workflow"
-            exit 1
-          fi
-          if [ -f runtime/SHA256SUMS ]; then
-            (cd runtime && sha256sum -c SHA256SUMS)
-          else
-            echo "AVISO: runtime/SHA256SUMS ausente"
-          fi
+          python3 orbit/ci_check.py .

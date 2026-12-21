@@ -72,5 +72,13 @@ class IntegracaoSistemaTests(unittest.TestCase):
         for command, _description in CATALOGO.COMANDOS:
             self.assertIn('"/' + command + '"', cloud, "handler/alias ausente: " + command)
 
+    def test_auditoria_dependencias_e_somente_leitura(self):
+        src = self.read("orbit/auditoria_dependencias.py")
+        self.assertIn("CANDIDATOS PARA INVESTIGACAO MANUAL", src)
+        self.assertIn("NAO SAO DECLARADOS OBSOLETOS", src)
+        self.assertIn("Nenhum arquivo foi removido", src)
+        self.assertNotIn("os.remove(", src)
+        self.assertNotIn("unlink(", src)
+
 if __name__ == "__main__":
     unittest.main()

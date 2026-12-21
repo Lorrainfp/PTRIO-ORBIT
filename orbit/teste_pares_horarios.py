@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Regressoes locais para comparacao pareada e horario PTN de sabado."""
 import pathlib
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -8,6 +9,8 @@ import tempfile
 ROOT = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
 sys.path.insert(0, str(ROOT / "runtime"))
 from ptrio_parsers import parse_ojogodobicho
+sys.path.insert(0, str(ROOT / 'orbit'))
+from revisao import divergencias_ativas
 
 def html(caption):
     return f"""<table><caption>{caption}</caption>
@@ -42,3 +45,16 @@ assert "Acompanhar três grupos" not in panel, "rotulo de tres grupos ainda exis
 assert "third_to_second" not in panel, "transicao de terceiro grupo ainda existe"
 assert '[1,2].map(n=>' in panel and '[1,2].forEach((n,i)=>' in panel, "painel nao limita graficos a dois grupos"
 print("regressoes 0049: OK (pares, PTN sabado 19:00, domingo 18:00)")
+
+# Divergencia antiga com os dois lados em quarentena nao pode continuar como alerta ativo.
+con = sqlite3.connect(":memory:")
+con.executescript("""
+CREATE TABLE divergences(id INTEGER, obs_a INTEGER, obs_b INTEGER);
+CREATE TABLE quarantine(observation_id INTEGER);
+INSERT INTO divergences VALUES(1, 10, 11), (2, 20, 21);
+INSERT INTO quarantine VALUES(10), (11), (20);
+""")
+assert divergencias_ativas(con) == 1, "contador nao separa par resolvido de divergencia ativa"
+con.execute("INSERT INTO quarantine VALUES(21)")
+assert divergencias_ativas(con) == 0, "par totalmente isolado continua como divergencia ativa"
+con.close()

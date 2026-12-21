@@ -68,7 +68,7 @@ def p_acaso(target):
     if target == "G1":
         return 0.12
     if target == "G5":
-        return 0.40
+        return 1 - (1 - 3 / 25) ** 5
     return 0.20
 
 

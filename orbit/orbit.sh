@@ -69,6 +69,7 @@ main() {
   now_s="$(date -d "$HOJE $AGORA" +%s)"
   for s in $SLOTS; do
     [[ "$s" > "$AGORA" ]] || continue
+    python3 "$ORB/calendario.py" "$HOJE" "$s" || continue
     dt=$(( $(date -d "$HOJE $s" +%s) - now_s ))
     if [ "$dt" -gt $((JAN * 60)) ]; then continue; fi
     if cal_py prever "$HOJE" "$s" > "$T/p_$s.txt" 2>&1; then

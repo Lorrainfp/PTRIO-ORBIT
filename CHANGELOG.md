@@ -217,3 +217,6 @@
 
 ## 0038 - Claude - 2026-12-21
 - orbit/sentinela.py (alerta de resultado repetido) no orbit.sh; orbit/teste_parser.py; hook pre-push no Termux.
+
+## 0039 - Claude - 2026-12-21
+- dashboard: acaso G5 corrigido de 40% para 47,2%. calendario.py evita palpite em sorteio inexistente (quarta 18:00 e grade de Natal). acertos.py.

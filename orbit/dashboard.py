@@ -757,7 +757,7 @@ def integrated_navigation():
     """Hub institucional: liga os modulos gerados pela mesma execucao."""
     groups = [
         ("Painel e revisão", [
-            ("Painel institucional", "Visão consolidada e indicadores do sistema.", "#inicio"),
+            ("Painel institucional", "Visão consolidada e indicadores do sistema.", "#"),
             ("Crítica técnica", "Revisão dos dados, hipóteses e alertas.", "critica.html"),
             ("Auditoria forense", "Originais, hashes, divergências e consistência.", "forense.html"),
             ("Resumo forense", "Resumo textual da auditoria.", "forense_resumo.txt"),
@@ -783,7 +783,8 @@ def integrated_navigation():
         )
         sections.append(f'<section class="orbit-module-group"><h3>{title}</h3><div class="orbit-module-grid">{cards}</div></section>')
     return (
-        '<section id="modulos-integrados" class="orbit-hub" aria-label="Módulos integrados">'
+        '<style>.orbit-hub{margin:28px 0 18px;padding:20px;border:1px solid #d0d5dd;border-radius:16px;background:#fff;color:#101828}.orbit-hub-head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;flex-wrap:wrap}.orbit-hub h2{margin:4px 0 6px;font-size:22px}.orbit-hub p{margin:0;color:#475467}.orbit-kicker{font-size:11px;font-weight:800;letter-spacing:.12em;color:#175cd3}.orbit-hub-status{border:1px solid #b2ddff;border-radius:999px;padding:6px 10px;color:#175cd3;font-size:10px;font-weight:800}.orbit-module-group{margin-top:20px}.orbit-module-group h3{font-size:14px;margin:0 0 10px}.orbit-module-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}.orbit-module,.orbit-ops>div{display:flex;flex-direction:column;gap:6px;padding:13px;border:1px solid #eaecf0;border-radius:12px;text-decoration:none;color:#101828;background:#fcfcfd}.orbit-module:hover{border-color:#84caff;background:#f5faff}.orbit-module span,.orbit-ops span{font-size:12px;color:#475467}.orbit-ops{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}.orbit-code{font:11px ui-monospace,monospace;color:#344054!important;overflow-wrap:anywhere}.orbit-module b,.orbit-ops b{font-size:13px}</style>'
+        + '<section id="modulos-integrados" class="orbit-hub" aria-label="Módulos integrados">'
         '<div class="orbit-hub-head"><div><span class="orbit-kicker">CENTRAL INSTITUCIONAL</span>'
         '<h2>PT-RIO ORBIT · módulos integrados</h2>'
         '<p>Uma entrada oficial; cada módulo mantém sua função, seus dados e sua evidência.</p></div>'

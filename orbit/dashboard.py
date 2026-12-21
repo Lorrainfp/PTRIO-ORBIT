@@ -338,9 +338,10 @@ def collect(raiz):
             ).fetchall()
             live = [r for r in strat if r[0] == "LIVE"]
             bt = {(r[1], r[2], r[3]): (r[4], r[5]) for r in strat if r[0] == "BACKTEST"}
-            # Familia predefinida: 5 metodos x 2 alvos para cada k.
+            # Familia predefinida: 5 metodos x 2 alvos para cada k observado.
             # Nunca reduzir Bonferroni so porque algumas linhas ainda nao existem.
-            m = max(len(live), 10)
+            ks = {r[3] for r in live}
+            m = max(len(live), 10 * max(len(ks), 1))
 
             for _, pred, target, k, nn, hh in live:
                 p0 = p_acaso(target, k)

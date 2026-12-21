@@ -13,7 +13,9 @@ class T(unittest.TestCase):
   self.assertEqual(m.gamma_q(12,0),1);self.assertGreaterEqual(m.gamma_q(12,100),0);self.assertLessEqual(m.gamma_q(12,100),1)
  def test_jsonl(self):
   with tempfile.TemporaryDirectory() as d:
-   p=os.path.join(d,"a.jsonl");open(p,"w").write('{"a":1}\nnope\n');rows,b=m.jsonl(p);self.assertEqual((len(rows),b),(1,1))
+   p=os.path.join(d,"a.jsonl")
+   with open(p,"w") as f:f.write('{"a":1}\nnope\n')
+   rows,b=m.jsonl(p);self.assertEqual((len(rows),b),(1,1))
  def test_csv_readonly(self):
   with tempfile.TemporaryDirectory() as d:
    os.makedirs(d+"/lab");os.makedirs(d+"/store")

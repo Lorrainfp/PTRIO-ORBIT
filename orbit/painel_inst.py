@@ -138,7 +138,7 @@ def secao_comparador(st):
             return '<tr><td>'+(r.self?'—':(i+1))+'</td><td>'+String(r.id).padStart(2,'0')+' '+r.name+
               (r.self?' (controle)':'')+'</td><td><b>'+r.both+'</b></td>'+
               '<td>'+pct(r.cond_a)+'</td><td>'+r.count+' ('+pct(r.rate)+')</td>'+
-              '<td>'+pct(r.cond_a)+'</td><td>'+pct(r.cond_not)+'</td>'+
+              '<td>'+pct(r.cond_not)+'</td>'+
               '<td>'+(delta===null?'—':(delta>0?'+':'')+delta.toFixed(1))+'</td>'+
               '<td>'+num(r.phi)+'</td><td>'+signal+'</td></tr>';
           }}).join('');

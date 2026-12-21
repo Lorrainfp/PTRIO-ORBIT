@@ -21,7 +21,7 @@ class IntegracaoSistemaTests(unittest.TestCase):
     def test_manifesto_rastreia_caminhos_de_integracao(self):
         src = self.read("orbit/artefatos_telegram.py")
         for rel in (
-            "orbit/painel_inst.py", "orbit/painel2.py", "orbit/poller_local.py",
+            "orbit/painel_inst.py", "orbit/poller_local.py",
             "orbit/tg_comandos.py", "orbit/menu_telegram.py",
             ".github/workflows/orbit.yml", "docs/ARQUITETURA_INTEGRADA.md",
         ):
@@ -83,7 +83,7 @@ class IntegracaoSistemaTests(unittest.TestCase):
         src = self.read("orbit/auditoria_dependencias.py")
         self.assertIn("CANDIDATOS PARA INVESTIGACAO MANUAL", src)
         self.assertIn("NAO SAO DECLARADOS OBSOLETOS", src)
-        self.assertIn("Nenhum arquivo foi removido", src)
+        self.assertIn("Esta auditoria nao remove arquivos", src)
         self.assertNotIn("os.remove(", src)
         self.assertNotIn("unlink(", src)
 

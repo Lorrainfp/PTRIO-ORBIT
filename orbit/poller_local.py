@@ -691,8 +691,8 @@ def handle_local_callback(cid, cb_id, data):
     if act in ("ajuda", "help"):
         send_msg(cid, AJUDA, MENU_KB); return True
     if act == "refresh":
-        pull_now()
-        send_msg(cid, "Dados atualizados localmente."); return True
+        ok = pull_now()
+        send_msg(cid, "Código sincronizado. Os dados não foram coletados neste comando; o painel será regenerado após a próxima rotina de coleta." if ok else "Falha ao sincronizar o código. Nenhuma coleta ou atualização de dados foi executada."); return True
     return False
 
 

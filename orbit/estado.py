@@ -4,9 +4,9 @@ from datetime import datetime
 raiz, modo, rc = sys.argv[1:4]
 ro = lambda p: sqlite3.connect(f"file:{p}?mode=ro", uri=True)
 def sf(x, n, p):
-    if x <= 0 or n == 0:
+    if x <= 0:
         return 1.0
-    if x > n or p <= 0:
+    if n <= 0 or x > n or p <= 0:
         return 0.0
     if p >= 1:
         return 1.0

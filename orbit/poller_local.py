@@ -71,7 +71,7 @@ AJUDA = (
     "/menu - menu interativo\n"
     "/status - ESTADO.md\n"
     "/hoje - sorteios de hoje\n"
-    "/versao /saude /diagnostico /integridade /testes /logs /historico\n"
+    "/versao /saude /diagnostico /integracao /integridade /testes /logs /historico\n"
     "/analisar /auditoria /fontes /agenda\n"
     "/painel - index.html\n"
     "/critica - critica.html\n"
@@ -554,7 +554,7 @@ def handle_local_text(cid, txt):
         send_msg(cid, AG.versao(RAIZ) if AG else "agent.py ausente"); return True
     if cmd in ("/saude", "/health"):
         send_msg(cid, AG.saude(RAIZ)[:4000] if AG else "agent.py ausente"); return True
-    if cmd in ("/diagnostico", "/diag"):
+    if cmd == "/integracao":\n        r = subprocess.run([sys.executable, os.path.join(RAIZ, "orbit/integracao.py"), RAIZ], cwd=RAIZ, capture_output=True, text=True, timeout=150)\n        send_msg(cid, (r.stdout or r.stderr or "Sem retorno")[-3800:]); return True\n    if cmd in ("/diagnostico", "/diag"):
         send_msg(cid, AG.diagnostico(RAIZ)[:4000] if AG else "agent.py ausente"); return True
     if cmd in ("/integridade", "/integrity"):
         send_msg(cid, AG.integridade(RAIZ)[:4000] if AG else "agent.py ausente"); return True
@@ -636,7 +636,7 @@ def handle_local_callback(cid, cb_id, data):
         send_msg(cid, AG.versao(RAIZ) if AG else "agent.py ausente"); return True
     if act == "saude":
         send_msg(cid, AG.saude(RAIZ)[:4000] if AG else "agent.py ausente"); return True
-    if act in ("diag", "diagnostico"):
+    if act == "integracao":\n        r = subprocess.run([sys.executable, os.path.join(RAIZ, "orbit/integracao.py"), RAIZ], cwd=RAIZ, capture_output=True, text=True, timeout=150)\n        send_msg(cid, (r.stdout or r.stderr or "Sem retorno")[-3800:]); return True\n    if act in ("diag", "diagnostico"):
         send_msg(cid, AG.diagnostico(RAIZ)[:4000] if AG else "agent.py ausente"); return True
     if act in ("audit", "auditoria", "fontes"):
         send_msg(cid, AG.auditoria(RAIZ) if AG else "agent.py ausente"); return True

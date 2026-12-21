@@ -19,7 +19,7 @@ class T(unittest.TestCase):
    os.makedirs(d+"/lab");os.makedirs(d+"/store")
    lp=d+"/lab/l.db";sp=d+"/store/s.db"
    c=sqlite3.connect(lp);c.executescript("CREATE TABLE preds(id,draw_date,draw_slot,predictor,target,k,picks,created_at,mode);CREATE TABLE outcomes(pred_id,hit);INSERT INTO preds VALUES(1,'2026-01-01','10','gap','G1',3,'[1]','x','LIVE');");c.commit();c.close()
-   c=sqlite3.connect(sp);c.executescript("CREATE TABLE v_clean_results(draw_date,draw_time,position,milhar,grupo,source_name);INSERT INTO v_clean_results VALUES('2026-01-01','10',1,'1234',1,'x');");c.commit();c.close()
+   c=sqlite3.connect(sp);c.executescript("CREATE TABLE raw_sources(id INTEGER,source_name TEXT);INSERT INTO raw_sources VALUES(1,'x');CREATE TABLE observations(draw_date,draw_time,position,milhar,grupo,raw_id);INSERT INTO observations VALUES('2026-01-01','10',1,'1234',1,1);CREATE VIEW v_clean_results AS SELECT * FROM observations;");c.commit();c.close()
    a,b=m.export_csv(d,sp,lp,d+"/out");self.assertTrue(os.path.isfile(d+"/"+a));self.assertTrue(os.path.isfile(d+"/"+b))
    for p in (lp,sp):
     c=sqlite3.connect(p);self.assertEqual(c.execute("PRAGMA integrity_check").fetchone()[0],"ok");c.close()

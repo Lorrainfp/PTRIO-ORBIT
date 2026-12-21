@@ -96,6 +96,11 @@ ALLOWED_FILES = {
     "painel": "site/index.html",
     "critica": "site/critica.html",
     "forense": "site/forense.html",
+    "forense_json": "site/forense.json",
+    "resumo_forense": "site/forense_resumo.txt",
+    "sistema": "site/ptrio_sistema.pdf",
+    "relatorio_pdf": "site/relatorio.pdf",
+    "manifesto": "site/manifesto_artefatos.txt",
     "state": "data/state.json",
 }
 
@@ -186,6 +191,9 @@ def send_photo(chat_id, file_path, caption=""):
 
 def _pack_all():
     import zipfile
+    pacote_atual = os.path.join(raiz, "site", "ptrio_documentos.zip")
+    if os.path.isfile(pacote_atual) and os.path.getsize(pacote_atual) > 0:
+        return pacote_atual
     zp = os.path.join(raiz, "site", "pacote.zip")
     os.makedirs(os.path.dirname(zp), exist_ok=True)
     with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED) as z:
@@ -213,6 +221,10 @@ MAIN_MENU = {
          {"text": "Fontes", "callback_data": "act:fontes"}],
         [{"text": "Painel HTML", "callback_data": "act:painel"},
          {"text": "Pacote ZIP", "callback_data": "act:pacote"}],
+        [{"text": "Todos os documentos", "callback_data": "act:documentos"},
+         {"text": "Verificar hashes", "callback_data": "act:verificar"}],
+        [{"text": "Sistema PDF", "callback_data": "act:sistema"},
+         {"text": "Auditoria forense", "callback_data": "act:forense"}],
         [{"text": "Hoje", "callback_data": "act:hoje"},
          {"text": "Atualizar", "callback_data": "act:refresh"}],
         [{"text": "Versao", "callback_data": "act:versao"},
@@ -357,6 +369,50 @@ def cmd_comparar():
 
 
 
+def _ensure_artifacts():
+    import subprocess
+    cmd = [sys.executable, os.path.join(raiz, "orbit", "artefatos_telegram.py"), raiz, "build"]
+    r = subprocess.run(cmd, cwd=raiz, capture_output=True, text=True, timeout=900)
+    if r.returncode != 0:
+        raise RuntimeError((r.stderr or r.stdout or "geracao/validacao dos documentos falhou")[-2500:])
+    return r.stdout
+
+
+def _send_documentos(cid):
+    _ensure_artifacts()
+    documentos = [
+        ("site/ptrio_documentos.zip", "Pacote completo — documentos, HTML, JSON, PDFs, PNGs e manifestos"),
+        ("site/ptrio_sistema.pdf", "PT-RIO — PDF completo do sistema"),
+        ("site/relatorio.pdf", "PT-RIO — relatorio estatistico PDF"),
+        ("site/index.html", "PT-RIO — painel HTML"),
+        ("site/critica.html", "PT-RIO — critica HTML"),
+        ("site/forense.html", "PT-RIO — auditoria forense HTML"),
+        ("site/forense.json", "PT-RIO — dados da auditoria forense (JSON)"),
+        ("site/forense_resumo.txt", "PT-RIO — resumo da auditoria forense"),
+        ("site/manifesto_artefatos.txt", "PT-RIO — manifesto SHA-256"),
+    ]
+    imagens = [
+        ("site/plots/h1.png", "Grafico H1 — progresso"),
+        ("site/plots/strategies.png", "Grafico de estrategias — ao vivo x acaso"),
+        ("site/plots/heatmap.png", "Heatmap — cobertura por hora e dia"),
+        ("site/plots/draws.png", "Sorteios completos por dia"),
+    ]
+    send_text(cid, "Geracao concluida. PDFs, HTMLs, JSON, resumo, manifestos e PNGs foram regenerados e validados.")
+    docs_ok = sum(bool(send_document(cid, os.path.join(raiz, rel), caption))
+                  for rel, caption in documentos)
+    imgs_ok = sum(bool(send_photo(cid, os.path.join(raiz, rel), caption))
+                  for rel, caption in imagens)
+    send_text(cid, f"Entrega Telegram: documentos {docs_ok}/{len(documentos)}; imagens {imgs_ok}/{len(imagens)}. O ZIP completo inclui todos os arquivos e documentos de referencia.")
+
+
+def _verificar_documentos(cid):
+    import subprocess
+    cmd = [sys.executable, os.path.join(raiz, "orbit", "artefatos_telegram.py"), raiz, "check"]
+    r = subprocess.run(cmd, cwd=raiz, capture_output=True, text=True, timeout=120)
+    saida = (r.stdout or "") + (r.stderr or "")
+    send_text(cid, ("VERIFICACAO OK\n" if r.returncode == 0 else "VERIFICACAO REPROVADA\n") + saida[-3500:])
+
+
 def _do_action(cid, act):
     act = (act or "").strip().lower()
     if act in ("analisar", "analise"):
@@ -372,10 +428,27 @@ def _do_action(cid, act):
     if act in ("ajuda", "help"):
         _run_command_text(cid, "/ajuda", force=True); return
     act = (act or "").strip().lower()
-    if act in ("forense", "auditoria-html"):
-        import subprocess
+    if act == "sistema":
+        _ensure_artifacts()
+        dst = os.path.join(raiz, "site", "ptrio_sistema.pdf")
+        if not send_document(cid, dst, "PT-RIO sistema atual (PDF completo)"):
+            send_text(cid, "Falha no envio do PDF do sistema.")
+        return
+    if act in ("documentos", "docs"):
         try:
-            subprocess.run([sys.executable, os.path.join(raiz, "orbit", "forense.py"), raiz], cwd=raiz, check=True, timeout=180)
+            _send_documentos(cid)
+        except Exception as e:
+            send_text(cid, f"Falha em /documentos: {type(e).__name__}: {e}")
+        return
+    if act in ("verificar", "check"):
+        try:
+            _verificar_documentos(cid)
+        except Exception as e:
+            send_text(cid, f"Falha em /verificar: {type(e).__name__}: {e}")
+        return
+    if act in ("forense", "auditoria-html"):
+        try:
+            _ensure_artifacts()
             _do_baixar(cid, "forense")
         except Exception as e:
             send_text(cid, f"Falha na auditoria forense: {type(e).__name__}: {e}")
@@ -409,6 +482,7 @@ def _do_action(cid, act):
             send_text(cid, f"falha no backup: {type(e).__name__}: {e}")
         return
     if act in ("h1", "grafico"):
+        _ensure_artifacts()
         p = os.path.join(raiz, "site", "plots", "h1.png")
         if os.path.isfile(p):
             send_photo(cid, p, "H1 - progresso (taxa x p-valor)")
@@ -416,6 +490,7 @@ def _do_action(cid, act):
             send_text(cid, "Grafico H1 ainda nao gerado. Aguarde o proximo ciclo.")
         return
     if act in ("strat", "estrategias"):
+        _ensure_artifacts()
         p = os.path.join(raiz, "site", "plots", "strategies.png")
         if os.path.isfile(p):
             send_photo(cid, p, "Estrategias ao vivo x acaso")
@@ -423,6 +498,7 @@ def _do_action(cid, act):
             send_text(cid, "Grafico de estrategias ainda nao gerado.")
         return
     if act == "heatmap":
+        _ensure_artifacts()
         p = os.path.join(raiz, "site", "plots", "heatmap.png")
         if os.path.isfile(p):
             send_photo(cid, p, "Cobertura hora x dia")
@@ -430,6 +506,7 @@ def _do_action(cid, act):
             send_text(cid, "Heatmap ainda nao gerado.")
         return
     if act == "pdf":
+        _ensure_artifacts()
         p = os.path.join(raiz, "site", "relatorio.pdf")
         if os.path.isfile(p):
             send_document(cid, p, "PT-RIO - relatorio completo")
@@ -437,6 +514,7 @@ def _do_action(cid, act):
             send_text(cid, "PDF ainda nao gerado. Aguarde o proximo ciclo.")
         return
     if act == "pacote":
+        _ensure_artifacts()
         try:
             zp = _pack_all()
             send_document(cid, zp, "PT-RIO - pacote completo (estado + PDF + HTML + PNGs)")
@@ -444,9 +522,11 @@ def _do_action(cid, act):
             send_text(cid, f"Falha ao montar pacote: {type(exc).__name__}")
         return
     if act == "critica":
+        _ensure_artifacts()
         _do_baixar(cid, "critica")
         return
     if act == "painel":
+        _ensure_artifacts()
         _do_baixar(cid, "painel")
         return
     if act == "estado":
@@ -570,6 +650,12 @@ AJUDA_TXT = (
     "/heatmap - heatmap (PNG)\n"
     "/pdf ou /relatorio - PDF completo\n"
     "/pacote - ZIP com tudo\n"
+    "/painel - painel HTML atualizado\n"
+    "/critica - critica HTML atualizada\n"
+    "/forense - auditoria forense HTML/JSON\n"
+    "/sistema - PDF completo do sistema\n"
+    "/documentos - regenera, valida e envia todos os documentos\n"
+    "/verificar - confere hashes e atualizacao dos documentos\n"
     "/versao /logs /historico /saude /diagnostico\n"
     "/auditoria /testes /integridade /backup /comparar\n"
     "/analisar - analise somente leitura\n"
@@ -587,8 +673,8 @@ _TG_SENT_TXT = []
 _TG_SENT_DOC = []
 _TG_SENT_PHO = []
 _TG_MAX_TXT = int(os.environ.get("TG_MAX_TXT", "10"))
-_TG_MAX_DOC = int(os.environ.get("TG_MAX_DOC", "6"))
-_TG_MAX_PHO = int(os.environ.get("TG_MAX_PHO", "6"))
+_TG_MAX_DOC = int(os.environ.get("TG_MAX_DOC", "12"))
+_TG_MAX_PHO = int(os.environ.get("TG_MAX_PHO", "8"))
 
 _orig_send_text = send_text
 def send_text(chat_id, text):
@@ -648,11 +734,15 @@ def _run_command_text(cid, raw, force=False):
         elif cmd == "/hoje":
             send_text(cid, cmd_hoje())
         elif cmd in ("/estado", "/painel", "/critica", "/arquivo"):
+            if cmd in ("/painel", "/critica"):
+                _ensure_artifacts()
             _do_baixar(cid, cmd[1:])
         elif cmd == "/baixar":
             if not arg:
                 send_text(cid, "Uso: /baixar <nome>\nNomes: " + ", ".join(sorted(ALLOWED_FILES.keys())))
             else:
+                if arg.strip().lower() in ("painel", "critica", "forense", "forense_json", "resumo_forense", "relatorio", "relatorio_pdf", "sistema", "manifesto"):
+                    _ensure_artifacts()
                 _do_baixar(cid, arg)
         elif cmd in ("/forense", "/auditoria-html"):
             _do_action(cid, "forense")
@@ -721,12 +811,15 @@ def _run_command_text(cid, raw, force=False):
             else:
                 AG.set_owner_file(raiz, ow)
                 send_text(cid, "tg_mode definido para " + ow)
+        elif cmd in ("/documentos", "/docs"):
+            _send_documentos(cid)
+        elif cmd in ("/verificar", "/check"):
+            _verificar_documentos(cid)
         elif cmd == "/sistema":
-            import subprocess
+            _ensure_artifacts()
             dst = os.path.join(raiz, "site", "ptrio_sistema.pdf")
-            os.makedirs(os.path.dirname(dst), exist_ok=True)
-            subprocess.run([sys.executable, os.path.join(raiz, "orbit", "pdf_sistema.py"), dst], cwd=raiz, check=True, timeout=90)
-            send_document(cid, dst, "PT-RIO sistema atual (nuvem)")
+            if not send_document(cid, dst, "PT-RIO sistema atual (gerado e validado agora)"):
+                send_text(cid, "Falha no envio do PDF do sistema.")
         elif cmd == "/menu":
             send_text_kb(cid, "PT-RIO ORBIT - escolha uma acao:", MAIN_MENU)
         elif cmd in ("/start", "/ajuda", "/help"):

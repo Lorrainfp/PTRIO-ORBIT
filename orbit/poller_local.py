@@ -40,6 +40,8 @@ MENU_KB = {
          {"text": "Fontes", "callback_data": "act:fontes"}],
         [{"text": "Painel HTML", "callback_data": "act:painel"},
          {"text": "Pacote ZIP", "callback_data": "act:pacote"}],
+        [{"text": "Todos os documentos", "callback_data": "act:documentos"},
+         {"text": "Verificar hashes", "callback_data": "act:verificar"}],
         [{"text": "Hoje", "callback_data": "act:hoje"},
          {"text": "Atualizar", "callback_data": "act:refresh"}],
         [{"text": "Versao", "callback_data": "act:versao"},
@@ -78,6 +80,8 @@ AJUDA = (
     "/heatmap - heatmap.png\n"
     "/sistema - PDF do sistema atual\n"
     "/pacote - ZIP com tudo\n"
+    "/documentos - regenera, valida e envia todos os documentos\n"
+    "/verificar - confere hashes e atualizacao dos documentos\n"
     "/backup - ZIP rapido\n"
     "/agendar <nome> diario HH:MM <acao>\n"
     "/agendar <nome> cada <N> min <acao>\n"
@@ -388,16 +392,75 @@ def pack_zip():
     return zp
 
 
+def deliver_documentos(cid):
+    cmd = [sys.executable, os.path.join(RAIZ, "orbit/artefatos_telegram.py"), RAIZ, "build"]
+    try:
+        r = subprocess.run(cmd, cwd=RAIZ, capture_output=True, text=True, timeout=900)
+        if r.returncode != 0:
+            send_msg(cid, "Falha ao gerar/validar documentos.\n" + (r.stderr or r.stdout)[-2500:])
+            return True
+        send_msg(cid, "GERACAO E VALIDACAO CONCLUIDAS. Todos os artefatos foram regenerados e validados; o ZIP contem HTML, JSON, resumos, PDFs, PNGs e documentos de referencia.")
+        enviados = 0
+        documentos = [
+            ("site/ptrio_documentos.zip", "Pacote completo — documentos, HTML, JSON, PDFs, PNGs e manifestos"),
+            ("site/ptrio_sistema.pdf", "PT-RIO — PDF completo do sistema"),
+            ("site/relatorio.pdf", "PT-RIO — relatorio estatistico PDF"),
+            ("site/index.html", "PT-RIO — painel HTML"),
+            ("site/critica.html", "PT-RIO — critica HTML"),
+            ("site/forense.html", "PT-RIO — auditoria forense HTML"),
+            ("site/forense.json", "PT-RIO — dados da auditoria forense (JSON)"),
+            ("site/forense_resumo.txt", "PT-RIO — resumo da auditoria forense"),
+            ("site/manifesto_artefatos.txt", "PT-RIO — manifesto SHA-256"),
+        ]
+        for rel, legenda in documentos:
+            if send_file(cid, os.path.join(RAIZ, rel), legenda, "document"):
+                enviados += 1
+            else:
+                send_msg(cid, "Falha no envio de " + rel + ". O arquivo validado permanece no Termux e no ZIP.")
+        imagens = [
+            ("site/plots/h1.png", "Grafico H1 — progresso"),
+            ("site/plots/strategies.png", "Grafico de estrategias — ao vivo x acaso"),
+            ("site/plots/heatmap.png", "Heatmap — cobertura hora x dia"),
+            ("site/plots/draws.png", "Sorteios completos por dia"),
+        ]
+        imagens_ok = 0
+        for rel, legenda in imagens:
+            if send_file(cid, os.path.join(RAIZ, rel), legenda, "photo"):
+                imagens_ok += 1
+        send_msg(cid, f"Entrega Telegram: {enviados}/{len(documentos)} documentos; {imagens_ok}/{len(imagens)} imagens. ZIP contem todos os artefatos.")
+    except Exception as e:
+        send_msg(cid, f"Erro em /documentos: {type(e).__name__}: {e}")
+    return True
+
+
+def verificar_documentos(cid):
+    cmd = [sys.executable, os.path.join(RAIZ, "orbit/artefatos_telegram.py"), RAIZ, "check"]
+    try:
+        r = subprocess.run(cmd, cwd=RAIZ, capture_output=True, text=True, timeout=120)
+        saida = (r.stdout or "") + (r.stderr or "")
+        send_msg(cid, ("VERIFICACAO OK\n" if r.returncode == 0 else "VERIFICACAO REPROVADA\n") + saida[-3500:])
+    except Exception as e:
+        send_msg(cid, f"Erro em /verificar: {type(e).__name__}: {e}")
+    return True
+
+
 def deliver(kind, cid):
     kind = (kind or "").lower()
+    if kind in ("documentos", "docs"):
+        return deliver_documentos(cid)
+    if kind == "sistema":
+        return enviar_sistema(cid)
+    if kind in ("verificar", "check"):
+        return verificar_documentos(cid)
     if kind in ("painel", "html"):
         p = gen_painel()
         if p and send_file(cid, p, "PT-RIO painel (HTML)", "document"):
             return True
         forward_cloud(cid, "act:painel"); return True
     if kind == "forense":
-        p = _run_gen([sys.executable, os.path.join(RAIZ, "orbit/forense.py"), RAIZ],
-                     os.path.join(_site_dir(), "forense.html"))
+        out = _site_dir()
+        p = _run_gen([sys.executable, os.path.join(RAIZ, "orbit/forense.py"), RAIZ, out],
+                     os.path.join(out, "forense.html"))
         if p and send_file(cid, p, "PT-RIO auditoria forense (HTML)", "document"):
             return True
         send_msg(cid, "Falha ao gerar a auditoria forense. Verifique os logs do Termux.")
@@ -467,6 +530,10 @@ def handle_local_text(cid, txt):
     cmd = parts[0].split("@")[0].lower()
     arg = parts[1].strip() if len(parts) > 1 else ""
 
+    if cmd in ("/documentos", "/docs"):
+        return deliver_documentos(cid)
+    if cmd in ("/verificar", "/check"):
+        return verificar_documentos(cid)
     if cmd in ("/menu", "/start", "/ajuda", "/help"):
         send_msg(cid, AJUDA, MENU_KB); return True
     if cmd == "/status":
@@ -528,10 +595,15 @@ def handle_local_text(cid, txt):
         return enviar_sistema(cid)
     if cmd == "/baixar":
         nome = arg.strip().lower()
-        mapa = {"painel": "painel", "critica": "critica", "relatorio": "pdf", "estado": "estado"}
+        mapa = {
+            "painel": "painel", "critica": "critica", "forense": "forense",
+            "relatorio": "pdf", "sistema": "sistema", "estado": "estado",
+            "documentos": "documentos", "h1": "h1", "grafico": "h1",
+            "estrategias": "strat", "heatmap": "heatmap", "pacote": "pacote",
+        }
         if nome in mapa:
             return deliver(mapa[nome], cid)
-        send_msg(cid, "Uso: /baixar painel|critica|relatorio|estado"); return True
+        send_msg(cid, "Uso: /baixar painel|critica|forense|relatorio|sistema|estado|documentos|h1|estrategias|heatmap|pacote"); return True
     return False
 
 
@@ -543,6 +615,8 @@ def handle_local_callback(cid, cb_id, data):
     if not data.startswith("act:"):
         return False
     act = data[4:].strip().lower()
+    if act in ("documentos", "docs", "verificar", "check"):
+        return deliver(act, cid)
     if act in ("h1", "grafico", "strat", "estrategias", "heatmap", "pdf", "relatorio",
                "critica", "painel", "html", "estado", "pacote", "backup", "forense"):
         return deliver(act, cid)

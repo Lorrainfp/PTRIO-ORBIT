@@ -186,6 +186,9 @@ def send_photo(chat_id, file_path, caption=""):
 
 def _pack_all():
     import zipfile
+    pacote_atual = os.path.join(raiz, "site", "ptrio_documentos.zip")
+    if os.path.isfile(pacote_atual) and os.path.getsize(pacote_atual) > 0:
+        return pacote_atual
     zp = os.path.join(raiz, "site", "pacote.zip")
     os.makedirs(os.path.dirname(zp), exist_ok=True)
     with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED) as z:

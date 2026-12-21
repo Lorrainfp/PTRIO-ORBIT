@@ -305,6 +305,7 @@ def collect(raiz):
         "alerts": [],
         "questions": [],
         "pending": 0,
+        "today_predictions": [],
     }
 
     lab = os.path.join(raiz, "data/lab/lab.db")
@@ -362,6 +363,30 @@ def collect(raiz):
                     "reading": reading, "tag": tag,
                 })
 
+            hoje = D["generated"].strftime("%Y-%m-%d")
+            today_rows = con.execute(
+                "SELECT draw_date, draw_slot, predictor, target, k, picks, created_at "
+                "FROM preds WHERE mode='LIVE' AND draw_date=? "
+                "ORDER BY draw_slot, predictor, CASE target WHEN 'G1' THEN 1 ELSE 2 END",
+                (hoje,)
+            ).fetchall()
+            bichos = ("Avestruz", "Aguia", "Burro", "Borboleta", "Cachorro", "Cabra", "Carneiro",
+                      "Camelo", "Cobra", "Coelho", "Cavalo", "Elefante", "Galo", "Gato", "Jacare",
+                      "Leao", "Macaco", "Porco", "Pavao", "Peru", "Touro", "Tigre", "Urso", "Veado", "Vaca")
+            nomes = {
+                "freq_all_v1": "Frequentes no historico completo",
+                "freq_recent20_v1": "Frequentes nos ultimos 20 sorteios",
+                "gap_v1": "Maior intervalo sem sair",
+                "random_v1": "Aleatorio de controle",
+                "repeat_prev_v1": "Repete grupos do sorteio anterior + frequentes",
+            }
+            D["today_predictions"] = [{
+                "slot": r["draw_slot"], "predictor": r["predictor"],
+                "strategy": nomes.get(r["predictor"], r["predictor"]),
+                "target": r["target"], "k": r["k"],
+                "picks": ", ".join(f"{int(g):02d} {bichos[int(g)-1]}" for g in __import__("json").loads(r["picks"])),
+                "created": r["created_at"],
+            } for r in today_rows]
             D["pending"] = con.execute(
                 "SELECT COUNT(*) FROM preds p LEFT JOIN outcomes o ON o.pred_id=p.id "
                 "WHERE p.mode='LIVE' AND o.pred_id IS NULL"
@@ -537,6 +562,21 @@ def render(D):
     h1 = D["h1"]
     pct = min(100.0, (h1["n"] / h1["goal"]) * 100) if h1["goal"] else 0
 
+    # palpites gerados para hoje — separados de resultados/acertos ja pontuados
+    today_rows = []
+    for p in D["today_predictions"]:
+        today_rows.append(
+            "<tr>"
+            f'<td>{esc(p["slot"])}</td><td><strong>{esc(p["strategy"])}</strong></td>'
+            f'<td>{esc(p["target"])}</td><td>{p["k"]}</td><td>{esc(p["picks"])}</td>'
+            "</tr>"
+        )
+    today_table = (
+        "<table><thead><tr><th>Horario-alvo</th><th>Metodo</th><th>Alvo</th><th>Qtd.</th><th>Palpite</th></tr></thead><tbody>"
+        + ("".join(today_rows) or '<tr><td colspan="5" class="empty">Nenhum palpite LIVE registrado para hoje.</td></tr>')
+        + "</tbody></table>"
+    )
+
     # estrategias
     sr = []
     for s in D["strategies"]:
@@ -650,6 +690,12 @@ def render(D):
   </section>
 
   <section class="card">
+    <h2>Palpites gerados para hoje — {D["generated"].strftime("%d/%m/%Y")}</h2>
+    {today_table}
+    <p class="note">Esta tabela mostra os palpites registrados antes de cada horario-alvo. G1 = somente o grupo do 1º premio; G5 = grupo de qualquer um dos cinco premios. Palpite nao e resultado nem acerto confirmado.</p>
+  </section>
+
+  <section class="card">
     <h2>H1 - progresso rumo a n={h1["goal"]}</h2>
     {h1_chart}
     <p class="note">Azul (esq): taxa acumulada. Vermelho tracejado (dir): -log10(p-valor). 
@@ -658,10 +704,10 @@ def render(D):
   </section>
 
   <section class="card">
-    <h2>Estrategias ao vivo</h2>
+    <h2>Desempenho dos palpites ao vivo (ja pontuados)</h2>
     {strat_table}
-    <p class="note">p ajustado por Bonferroni (m={len(D["strategies"])} comparacoes). 
-       Estrategias com n &lt; 30 sao amostra pequena.</p>
+    <p class="note">p ajustado por Bonferroni (m={len(D["strategies"])} comparacoes). Estrategias com n &lt; 30 sao amostra pequena. 
+       Freq. historico completo = conta os grupos em todo o historico; freq. ultimos 20 = conta apenas os 20 sorteios anteriores. Gap = maior intervalo sem aparecer; Aleatorio = controle; Repete = grupos do sorteio anterior completados pelos mais frequentes. As cinco linhas sao metodos diferentes, nao uma lista unica de palpites.</p>
   </section>
 
   <section class="card">

@@ -11,7 +11,7 @@ Manter um único sistema coerente entre GitHub Actions, repositório, Termux, Te
 1. **Dados históricos:** `data/raw_in/`, `data/store/data.db` e `data/lab/lab.db`. Preservar os originais. Painel, auditoria e PDF devem ler os bancos em modo somente leitura.
 2. **Motor central:** `runtime/` — coleta, parsers, normalização, calendário, hipóteses e laboratório. Mudanças em runtime exigem atualizar `runtime/SHA256SUMS`.
 3. **Apresentação:** `orbit/dashboard.py` coordena o HTML e `orbit/painel_inst.py` é o renderer web oficial. `orbit/painel2.py` e `orbit/tela.py` mantêm a interface local de terminal; não são fonte alternativa do painel web.
-4. **Comunicação:** `orbit/poller_local.py`, `orbit/tg_comandos.py`, `orbit/tg.py` e `orbit/menu_telegram.py`. Verificar o caminho local e o caminho da nuvem; os comandos e botões precisam ter handler funcional.
+4. **Comunicação:** `orbit/poller_local.py`, `orbit/tg_comandos.py`, `orbit/tg.py`, `orbit/menu_telegram.py` e `orbit/catalogo_comandos.py`. O catálogo central define comandos, descrições, ajuda e botões; verificar o caminho local e o caminho da nuvem e confirmar handler funcional.
 5. **Operação:** `orbit/orbit.sh` e `.github/workflows/` executam, validam e publicam. O Termux pode executar comandos locais, mas toda saída deve identificar a versão de origem.
 6. **Governança:** `ESTADO.md`, `CHANGELOG.md`, `PENDENCIAS.md`, `DIARIO_OPERACIONAL.md`, `PROTOCOLO.md`, `PROTOCOLO_IA.md` e este arquivo.
 

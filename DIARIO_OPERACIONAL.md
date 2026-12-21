@@ -1,0 +1,39 @@
+# Diario operacional — PT-RIO ORBIT
+
+Este arquivo e a memoria cronologica compartilhada do projeto. Toda IA, pessoa ou automacao que investigar ou alterar o repositorio deve acrescentar uma entrada. Nao substitui CHANGELOG.md (mudancas versionadas) nem PENDENCIAS.md (controle de trabalho aberto).
+
+## Regras do diario
+- Horario padrao: America/Sao_Paulo; registrar UTC quando vier de GitHub Actions.
+- Identificar agente/IA pelo nome informado. Se nao for conhecido, usar "IA nao identificada"; nunca inventar autoria.
+- Separar evidencia observada, hipotese, alteracao e teste.
+- Informar arquivos, commit/PR/run, comandos/testes e resultado.
+- Nao apagar entradas antigas; corrigir por adendo datado.
+- Uma pendencia so pode ser encerrada com causa, correcao e teste reproduzivel. "Verificada" ou "analisada" nao significa resolvida.
+- Nao registrar tokens, senhas, IDs privados de chat ou URLs secretas.
+
+## 2026-12-21 — Auditoria inicial de rastreabilidade e Telegram
+**Agente:** ChatGPT (GPT-6)  
+**Base examinada:** main, commit 6ccf6182e2b299129ecfc1c210b99323f790b191 (merge PR #9; sincronizacao do alvo G1/G5).  
+**Evidencia de operacao:** GitHub Actions run 50832866961, commit 0766b0131ab8c88a053bceadd7deb1344a8a2a3d, log consultado pelo usuario no Termux.
+
+### Observacoes confirmadas
+- A coleta reportou 4 arquivos salvos, 2 bloqueados e 0 erros; banco indicou 118 sorteios completos e ultimo 11:00. A pagina de horarios reportou 09:00, 11:00, 14:00, 16:00, 18:00 e 21:00.
+- O HTML do painel foi gerado no runner, mas a etapa Gerar HTML (painel + critica) esta com continue-on-error: true; comandos internos tambem capturam falhas. O sucesso geral do workflow nao comprova que cada artefato foi gerado/publicado/enviado.
+- O ping Healthchecks falhou nessa execucao, mas o step nao derrubou o workflow.
+- ESTADO.md consultado registra 118 sorteios completos, ultimo 11:00 e integridade dos dois bancos OK.
+- orbit/menu_telegram.py registra 28 comandos via setMyCommands, mas a lista nao inclui sistema.
+- orbit/poller_local.py e orbit/tg_comandos.py possuem tratamento para /sistema; PASSAGEM_IA.md documenta /sistema como comando Telegram.
+- Portanto, a funcao /sistema existe no codigo consultado, mas o comando nao aparece na lista publicada pelo menu_telegram.py. Nao foi feita chamada autenticada ao Telegram para confirmar o menu em producao.
+- A geracao/envio real do PDF /sistema e a atualidade de seu conteudo ainda precisam de validacao ponta a ponta.
+
+### Acoes desta rodada
+- Criacao do diario e protocolo de governanca multi-IA.
+- Abertura/registro das pendencias de rastreabilidade, menu Telegram e verificacao do PDF do sistema.
+- Nenhuma alteracao em data/, runtime/ ou segredos.
+- Nenhuma pendencia funcional declarada resolvida nesta auditoria.
+
+### Proximas verificacoes obrigatorias
+1. Atualizar o menu Telegram para listar /sistema e comprovar a execucao de setMyCommands.
+2. Verificar se /sistema gera o PDF a partir do HEAD atual, se o arquivo e enviado e se inclui os documentos operacionais atualizados.
+3. Fazer o workflow falhar ou emitir status explicito quando painel, critica, PDF, graficos ou Telegram falharem.
+4. Reconciliar cada item aberto de PENDENCIAS.md, mantendo evidencias e sem fechar por mera inspecao.

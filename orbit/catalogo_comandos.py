@@ -2,6 +2,9 @@
 
 COMANDOS = [
     ("menu", "Menu interativo com botoes"),
+    ("estado", "Arquivo de estado operacional"),
+    ("arquivo", "Baixar arquivo por nome"),
+    ("owner", "Definir poller local ou nuvem"),
     ("status", "Estado operacional do sistema"),
     ("hoje", "Resultados de hoje"),
     ("grafico", "Grafico H1 em PNG"),
@@ -27,6 +30,8 @@ COMANDOS = [
     ("backup", "Backup dos arquivos operacionais"),
     ("comparar", "Comparar alteracoes recentes"),
     ("analisar", "Analise estatistica somente leitura"),
+    ("agendar", "Agendar rotina: nome, frequencia e acao"),
+    ("cancelar", "Cancelar rotina agendada"),
     ("corrigir", "Preparar PR de correcao, sem merge"),
     ("atualizar", "Preparar PR de atualizacao, sem merge"),
     ("deploy", "Solicitar deploy com confirmacao"),

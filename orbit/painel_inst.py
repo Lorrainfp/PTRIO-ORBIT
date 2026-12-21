@@ -386,7 +386,9 @@ def render(D, raiz, g_h1, g_dias, g_horas):
     lab = sqlite3.connect(f"file:{raiz}/data/lab/lab.db?mode=ro", uri=True)
     st = sqlite3.connect(f"file:{raiz}/data/store/data.db?mode=ro", uri=True)
     sorteios = {}
-    for d, t, p, m in st.execute("SELECT draw_date,draw_time,position,milhar FROM v_clean_results"):
+    for d, t, p, m in st.execute(
+            "SELECT draw_date,draw_time,position,MIN(milhar) FROM v_clean_results "
+            "GROUP BY draw_date,draw_time,position HAVING COUNT(DISTINCT milhar)=1"):
         sorteios.setdefault((d, t), {})[p] = m
     comp = sorted(k for k, v in sorteios.items() if sorted(v) == [1, 2, 3, 4, 5])
     ultimo = f"{comp[-1][0][8:]}/{comp[-1][0][5:7]} {comp[-1][1]}" if comp else "sem dados"

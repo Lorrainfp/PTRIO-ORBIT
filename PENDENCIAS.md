@@ -63,3 +63,6 @@ Abertas:
 - [R4-5 MEDIA] Painel online com link: decidir publico ou privado.
 - [R4-6 BAIXA] Revisar o visual do painel no celular; tela deve mostrar quando abre o proximo palpite (janela de 60 min).
 - [R4-7 BAIXA] Documento de passagem unico e regra de um mantenedor por vez.
+
+## Manuais abertas (0038)
+1. Conferir run da nuvem. 2. Leitor do bot (/owner local|cloud). 3. healthchecks.io. 4. Gatilho externo 1x/hora (atencao aos minutos do Actions). 5. Painel: privado ou publico. 6. Sorteios de fonte unica.

@@ -17,3 +17,6 @@ Excecoes ao protocolo / versoes novas de arquivos originais.
 - `data/store/data.db`: obs OJOGO 20/12 18:00 removidas; re-parse com parser corrigido.
 - Motivo: R4-1 (1593 0108 1588 6905 6797 entre 19/12 19:00 e 20/12 18:00).
 - EXCECAO: data/ editado localmente pelo titular (uma vez so). Proximo estado vem da nuvem.
+
+## 2026-12-20 - 20/12 falso e nuvem parada
+- OJOGODOBICHO gravou 19/12 como 20/12 (25 linhas anuladas na 0036, nada apagado). 0035 alterou o parser sem atualizar SHA256SUMS e travou a rotina ate a 0037a.

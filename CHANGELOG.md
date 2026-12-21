@@ -214,3 +214,6 @@
 
 ## 0037 - Claude - 2026-12-21
 - OJOGODOBICHO religado: data lida do caption de cada tabela; testado na pagina real 88654bc4. 0035 havia travado a nuvem (SHA256SUMS).
+
+## 0038 - Claude - 2026-12-21
+- orbit/sentinela.py (alerta de resultado repetido) no orbit.sh; orbit/teste_parser.py; hook pre-push no Termux.

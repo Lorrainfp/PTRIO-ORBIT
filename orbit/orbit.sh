@@ -54,6 +54,7 @@ main() {
   ciclo_py pontuar
   ciclo_py backtest
   ciclo_py status
+  S="$(python3 "$ORB/sentinela.py" "$STORE/data.db" "$HOJE" || echo "PT-RIO ALERTA: sentinela falhou")"; [ -z "$S" ] || { echo "$S"; tg "$S"; }
   echo "== palpites (gerados na hora: ate $JAN min antes de cada sorteio) =="
   if SLOTS="$(python3 "$RT/ptrio_horarios.py" "$RAW/COLETA_AUTOMATICA" "$HOJE")"; then
     echo "horarios de hoje (pagina do PixNoBicho): $SLOTS"

@@ -39,6 +39,7 @@ SOURCES = [
     "orbit/plots.py", "orbit/relatorio.py", "orbit/pdf_sistema.py",
     "orbit/artefatos_telegram.py", "orbit/poller_local.py",
     "orbit/tg_comandos.py", "orbit/tg.py", "orbit/menu_telegram.py",
+    "orbit/catalogo_comandos.py",
     "orbit/agent.py", "orbit/integracao.py", "orbit/test_integracao_sistema.py",
     "orbit/test_dashboard_pairs.py", "orbit/orbit.sh", "docs/ARQUITETURA_INTEGRADA.md",
     "runtime/ptrio_ciclo.py", "runtime/ptrio_data.py",

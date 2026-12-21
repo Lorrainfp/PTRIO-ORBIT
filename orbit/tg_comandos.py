@@ -103,26 +103,10 @@ def send_text(chat_id, texto):
         return False
 
 
-ALLOWED_FILES = {
-    "estado": "ESTADO.md",
-    "leiame": "LEIAME.md",
-    "changelog": "CHANGELOG.md",
-    "pendencias": "PENDENCIAS.md",
-    "protocolo": "PROTOCOLO.md",
-    "passagem": "PASSAGEM_IA.md",
-    "externo": "EXTERNO.md",
-    "desvios": "DESVIOS.md",
-    "relatorio": "RELATORIO_H1_N250.md",
-    "painel": "site/index.html",
-    "critica": "site/critica.html",
-    "forense": "site/forense.html",
-    "forense_json": "site/forense.json",
-    "resumo_forense": "site/forense_resumo.txt",
-    "sistema": "site/ptrio_sistema.pdf",
-    "relatorio_pdf": "site/relatorio.pdf",
-    "manifesto": "site/manifesto_artefatos.txt",
-    "state": "data/state.json",
-}
+from catalogo_comandos import (
+    ARQUIVO_PATHS as ALLOWED_FILES, ARQUIVO_TIPOS,
+    ENTREGAS_INDIVIDUAIS, ROTULOS_ARQUIVOS,
+)
 
 
 def send_text_kb(chat_id, texto, reply_markup=None):
@@ -250,28 +234,6 @@ def send_photo(chat_id, file_path, caption=""):
         return False
 
 
-def _pack_all():
-    import zipfile
-    pacote_atual = os.path.join(raiz, "site", "ptrio_documentos.zip")
-    if os.path.isfile(pacote_atual) and os.path.getsize(pacote_atual) > 0:
-        return pacote_atual
-    zp = os.path.join(raiz, "site", "pacote.zip")
-    os.makedirs(os.path.dirname(zp), exist_ok=True)
-    with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED) as z:
-        for rel in ["ESTADO.md", "CHANGELOG.md", "PENDENCIAS.md",
-                    "site/index.html", "site/critica.html", "site/relatorio.pdf"]:
-            p = os.path.join(raiz, rel)
-            if os.path.isfile(p):
-                z.write(p, rel)
-        plot_dir = os.path.join(raiz, "site", "plots")
-        if os.path.isdir(plot_dir):
-            for fn in sorted(os.listdir(plot_dir)):
-                p = os.path.join(plot_dir, fn)
-                if os.path.isfile(p) and fn.endswith(".png"):
-                    z.write(p, f"site/plots/{fn}")
-    return zp
-
-
 from catalogo_comandos import ajuda_texto, inline_keyboard, MENUS
 
 MAIN_MENU = inline_keyboard()
@@ -368,26 +330,8 @@ def cmd_testes():
 
 
 def cmd_backup():
-    import zipfile
-    from datetime import datetime
-    ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-    zp = os.path.join("/tmp", f"ptrio_backup_{ts}.zip")
-    alvos = [
-        "ESTADO.md", "CHANGELOG.md", "PENDENCIAS.md",
-        "data/state.json", "site/index.html", "site/relatorio.pdf",
-    ]
-    with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED) as z:
-        for rel in alvos:
-            fp = os.path.join(raiz, rel)
-            if os.path.isfile(fp):
-                z.write(fp, rel)
-        pdir = os.path.join(raiz, "site", "plots")
-        if os.path.isdir(pdir):
-            for fn in sorted(os.listdir(pdir)):
-                fp = os.path.join(pdir, fn)
-                if os.path.isfile(fp) and fn.endswith(".png"):
-                    z.write(fp, f"site/plots/{fn}")
-    return zp
+    """Compatibilidade: backup agora entrega arquivos selecionados separadamente."""
+    return ["estado", "changelog", "pendencias", "state", "painel", "relatorio_pdf"]
 
 
 def cmd_comparar():
@@ -405,19 +349,27 @@ def _ensure_artifacts():
     return r.stdout
 
 
-def _send_documentos(cid):
-    send_text(cid, "Pedido recebido. Gerando e validando o pacote integrado; consultas curtas continuam disponiveis.")
+def _send_documentos(cid, keys=None):
+    from catalogo_comandos import ARQUIVO_PATHS, ARQUIVO_TIPOS, ENTREGAS_INDIVIDUAIS, ROTULOS_ARQUIVOS
+    send_text(cid, "Pedido recebido. Gerando e validando os arquivos individuais; nenhum ZIP sera criado ou enviado.")
     _ensure_artifacts()
-    # Tres entregas principais. O ZIP contem todos os HTMLs, JSONs, PDFs,
-    # PNGs e documentos; o PDF do sistema incorpora o texto dos tres HTMLs.
-    documentos = [
-        ("site/ptrio_documentos.zip", "Pacote integral — HTMLs, PDFs, PNGs, JSON, governanca e hashes"),
-        ("site/ptrio_sistema.pdf", "PDF consolidado — sistema + painel + critica + forense"),
-        ("site/index.html", "Painel HTML oficial (painel_inst)"),
-    ]
-    docs_ok = sum(bool(send_document(cid, os.path.join(raiz, rel), caption))
-                  for rel, caption in documentos)
-    send_text(cid, f"Entrega Telegram: {docs_ok}/{len(documentos)} arquivos principais. Todos os artefatos adicionais estao no ZIP.")
+    rotulos = {key: label for label, key in ROTULOS_ARQUIVOS}
+    selecionados = list(keys or ENTREGAS_INDIVIDUAIS)
+    ok = falhas = 0
+    for key in selecionados:
+        rel = ARQUIVO_PATHS[key]
+        path = os.path.join(raiz, rel)
+        caption = "PT-RIO — " + rotulos.get(key, key) + " | arquivo individual"
+        if ARQUIVO_TIPOS[key] == "photo":
+            enviado = send_photo(cid, path, caption)
+        else:
+            enviado = send_document(cid, path, caption)
+        if enviado:
+            ok += 1
+        else:
+            falhas += 1
+            send_text(cid, "Falha ao enviar individualmente: " + rel)
+    send_text(cid, f"Entrega individual concluida: {ok} enviados; {falhas} falhas. PDF, HTML, JSON, TXT, Markdown e PNG foram tratados separadamente.")
 
 
 def _verificar_documentos(cid):
@@ -516,8 +468,7 @@ def _do_action(cid, act):
         send_text(cid, cmd_comparar()[:4000]); return
     if act == "backup":
         try:
-            zp = cmd_backup()
-            send_document(cid, zp, "PT-RIO backup rapido")
+            _send_documentos(cid, cmd_backup())
         except Exception as e:
             send_text(cid, f"falha no backup: {type(e).__name__}: {e}")
         return
@@ -554,12 +505,7 @@ def _do_action(cid, act):
             send_text(cid, "PDF ainda nao gerado. Aguarde o proximo ciclo.")
         return
     if act == "pacote":
-        _ensure_artifacts()
-        try:
-            zp = _pack_all()
-            send_document(cid, zp, "PT-RIO - pacote completo (estado + PDF + HTML + PNGs)")
-        except Exception as exc:
-            send_text(cid, f"Falha ao montar pacote: {type(exc).__name__}")
+        _send_documentos(cid)
         return
     if act == "critica":
         _ensure_artifacts()
@@ -695,8 +641,8 @@ _TG_SENT_TXT = []
 _TG_SENT_DOC = []
 _TG_SENT_PHO = []
 _TG_MAX_TXT = int(os.environ.get("TG_MAX_TXT", "10"))
-_TG_MAX_DOC = int(os.environ.get("TG_MAX_DOC", "12"))
-_TG_MAX_PHO = int(os.environ.get("TG_MAX_PHO", "8"))
+_TG_MAX_DOC = int(os.environ.get("TG_MAX_DOC", "32"))
+_TG_MAX_PHO = int(os.environ.get("TG_MAX_PHO", "12"))
 
 _orig_send_text = send_text
 def send_text(chat_id, text):

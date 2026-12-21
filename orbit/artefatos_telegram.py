@@ -177,7 +177,22 @@ def check(root):
         print("DESATUALIZADO:")
         print("\n".join(problems))
         return 1
-    print("ATUALIZADO: artefatos e fontes conferem com o manifesto.")
+    zp = root / "site/ptrio_documentos.zip"
+    if not zp.is_file() or zp.stat().st_size == 0:
+        problems.append("pacote ZIP ausente/vazio")
+    else:
+        try:
+            with zipfile.ZipFile(zp) as z:
+                bad = z.testzip()
+            if bad:
+                problems.append("arquivo corrompido no ZIP: " + bad)
+        except Exception as exc:
+            problems.append("ZIP invalido: " + type(exc).__name__)
+    if problems:
+        print("DESATUALIZADO:")
+        print("\n".join(problems))
+        return 1
+    print("ATUALIZADO: artefatos, pacote e fontes conferem com o manifesto.")
     print("Gerado:", manifest.get("generated_at"))
     print("Commit:", manifest.get("git_commit"))
     print("Artefatos verificados:", len(manifest.get("artifacts", {})))

@@ -6,12 +6,26 @@ trap ':' INT
 pausa() { echo; read -r -p "Enter para voltar ao menu... " _; }
 confirma() { read -r -p "$1 [s/N] " r; [ "$r" = s ] || [ "$r" = S ]; }
 atualizar() {
-  if git pull -q --ff-only origin main; then echo "Celular atualizado: $(git log -1 --format='%h %s' | cut -c1-70)"
-  else echo "Nao consegui atualizar (conexao ou alteracao local pendente)."; fi
+  local ref
+  ref="$(git branch --show-current 2>/dev/null)"
+  [ -n "$ref" ] || { echo "Nao consegui identificar a branch atual."; return 1; }
+  if git pull -q --ff-only; then
+    echo "Celular atualizado: branch=$ref commit=$(git log -1 --format='%h %s' | cut -c1-70)"
+  else
+    echo "Nao consegui atualizar a branch $ref (conexao ou alteracao local pendente)."
+    return 1
+  fi
 }
 disparar() {
-  if gh workflow run orbit.yml -f modo="$1" >/dev/null; then echo "Disparado: modo $1. O resultado chega no Telegram."
-  else echo "Falhou ao disparar (conexao ou permissao)."; fi
+  local ref
+  ref="$(git branch --show-current 2>/dev/null)"
+  [ -n "$ref" ] || { echo "Nao consegui identificar a branch atual."; return 1; }
+  if gh workflow run orbit.yml -f modo="$1" --ref "$ref" >/dev/null; then
+    echo "Disparado: modo $1 | branch=$ref. Confira o run e a entrega no Telegram."
+  else
+    echo "Falhou ao disparar na branch $ref (conexao ou permissao)."
+    return 1
+  fi
 }
 estado() {
   atualizar; echo
@@ -20,8 +34,10 @@ estado() {
   gh run list --limit 6 2>/dev/null | cut -c1-90
 }
 alteracoes() {
-  git fetch -q origin 2>/dev/null
-  git log origin/main -12 --format='%ad %an: %s' --date=format:'%d/%m %H:%M' -- . ':!data' ':!ESTADO.md' | cut -c1-100
+  local ref
+  ref="$(git branch --show-current 2>/dev/null)"
+  echo "Branch: ${ref:-desconhecida}"
+  git log -12 --format='%ad %h %an: %s' --date=format:'%d/%m %H:%M' -- . ':!data' ':!ESTADO.md' | cut -c1-110
 }
 painel_navegador() {
   atualizar || return 1

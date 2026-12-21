@@ -48,3 +48,7 @@ Este arquivo e a memoria cronologica compartilhada do projeto. Toda IA, pessoa o
 - Alteracao: incluido comando sistema com descricao do PDF de passagem de servico.
 - Teste: inspecao estatica do ponto de insercao e confirmacao do commit remoto. Nao foi possivel comprovar setMyCommands no Telegram nesta rodada; depende de execucao autenticada do workflow/poller.
 - Estado: CORRIGIDO NO CODIGO; PUBLICACAO DO MENU E ENVIO REAL DO PDF AINDA PENDENTES.
+
+
+## 2026-12-21 — Integração operacional v1
+Branch `feat/integracao-sistema-v1`: correções de falha fechada do painel, manifesto de dependências e commit, PDF com os HTMLs oficiais, entrega documental mais curta no Telegram, diagnóstico `/integracao` e contrato de passagem entre IAs. Nenhuma exclusão de arquivo ou alteração dos bancos históricos. Aguardar CI e validação operacional de ponta a ponta.

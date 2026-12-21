@@ -43,6 +43,120 @@ def calor(sorteios):
     cel = lambda n: f"<span class=ok>{n}</span>" if n == 5 else (f"<span class=no>{n}</span>" if n else "-")
     return tab(["Dia"] + horas, [[f"{d[8:]}/{d[5:7]}"] + [cel(len(sorteios.get((d, t), {}))) for t in horas] for d in dias])
 
+
+def comparar_grupos(st):
+    """Compara presenca por sorteio, deduplicando fontes e excluindo posicoes conflitantes."""
+    draws = {}
+    for d, h, p, milhar, grupo in st.execute(
+            "SELECT draw_date,draw_time,position,milhar,grupo FROM v_clean_results "
+            "ORDER BY draw_date,draw_time,position"):
+        key = (d, h)
+        draws.setdefault(key, {}).setdefault(int(p), set()).add((str(milhar), int(grupo)))
+    presencas = []
+    for key in sorted(draws):
+        posicoes = draws[key]
+        if sorted(posicoes) != [1, 2, 3, 4, 5]:
+            continue
+        if any(len(posicoes[p]) != 1 for p in range(1, 6)):
+            continue
+        gs = {next(iter(posicoes[p]))[1] for p in range(1, 6)}
+        if all(1 <= g <= 25 for g in gs):
+            presencas.append(gs)
+    n = len(presencas)
+    if not n:
+        return {"n": 0, "groups": []}
+    counts = [sum(g in draw for draw in presencas) for g in range(1, 26)]
+    groups = []
+    for a in range(1, 26):
+        rows = []
+        na = counts[a - 1]
+        for b in range(1, 26):
+            nb = counts[b - 1]
+            both = sum(a in draw and b in draw for draw in presencas)
+            n10, n01, n00 = na - both, nb - both, n - na - nb + both
+            den = math.sqrt((both + n10) * (both + n01) * (n01 + n00) * (n10 + n00))
+            phi = (both * n00 - n10 * n01) / den if den else None
+            if a == b:
+                phi = 1.0 if 0 < na < n else None
+                delta = 1.0 if na else 0.0
+                cond_a, cond_not = 1.0 if na else 0.0, 0.0
+            else:
+                cond_a = both / na if na else None
+                cond_not = (nb - both) / (n - na) if n > na else None
+                delta = (cond_a - cond_not) if cond_a is not None and cond_not is not None else None
+            rows.append({"id": b, "name": B[b - 1], "count": nb, "rate": nb / n,
+                         "both": both, "joint": both / n, "cond_a": cond_a,
+                         "cond_not": cond_not, "delta": delta, "phi": phi, "self": a == b})
+        rows.sort(key=lambda x: (-x["count"], x["id"]))
+        groups.append({"id": a, "name": B[a - 1], "count": na, "rate": na / n, "rows": rows})
+    return {"n": n, "groups": groups}
+
+
+def secao_comparador(st):
+    data = comparar_grupos(st)
+    if not data["n"]:
+        return sec("Comparador de grupos", "<p>Sem sorteios completos e sem posicoes conflitantes suficientes para comparar.</p>")
+    payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    opts = "".join(
+        f'<option value="{g["id"]}"{" selected" if g["id"] == 8 else ""}>'
+        f'{g["id"]:02d} - {E(g["name"])}</option>'
+        for g in sorted(data["groups"], key=lambda x: (-x["count"], x["id"]))
+    )
+    body = f"""
+      <p class=n>Base: presenca/ausencia do grupo em cada sorteio completo. Universo: {data["n"]} sorteios.
+      A tabela fica em frequencia decrescente. Selecione qualquer grupo de referencia; 08 Camelo e 24 Veado estao disponiveis.</p>
+      <label for=grupo-base><b>Grupo fixo de referencia</b></label>
+      <select id=grupo-base style="padding:8px;margin:8px 0;max-width:100%;font:inherit">{opts}</select>
+      <div id=grupo-resumo class=n></div>
+      <div id=grupo-grafico style="margin:12px 0;min-width:600px"></div>
+      <div style="overflow-x:auto"><table id=grupo-tabela>
+        <thead><tr><th>Ordem</th><th>Grupo comparado</th><th>Freq.</th><th>Juntos</th>
+        <th>P(B|A)</th><th>P(B|nao A)</th><th>Saldo p.p.</th><th>Phi</th><th>Sinal</th></tr></thead>
+        <tbody></tbody></table></div>
+      <p class=n>Saldo = P(B|A) - P(B|nao A). Positivo: associacao conjunta; negativo: associacao inversa.
+      Phi mede associacao binaria. Autocomparacao aparece como controle (100%). Associacao nao prova causalidade nem antecipa sorteio.</p>
+      <script>
+      (function(){{
+        const DATA={payload};
+        const sel=document.getElementById('grupo-base');
+        const tbody=document.querySelector('#grupo-tabela tbody');
+        const resumo=document.getElementById('grupo-resumo');
+        const graf=document.getElementById('grupo-grafico');
+        const pct=v=>v===null||v===undefined?'—':(100*v).toFixed(1)+'%';
+        const num=v=>v===null||v===undefined?'—':v.toFixed(3);
+        function draw(){{
+          const g=DATA.groups.find(x=>x.id===Number(sel.value));
+          resumo.textContent='Referencia: '+String(g.id).padStart(2,'0')+' '+g.name+
+            ' | presente em '+g.count+'/'+DATA.n+' sorteios ('+pct(g.rate)+').';
+          tbody.innerHTML=g.rows.map((r,i)=>{{
+            const delta=r.delta===null?null:r.delta*100;
+            const signal=r.self?'AUTOCONTROLE':(delta>0.0001?'POSITIVO':(delta< -0.0001?'NEGATIVO':'NEUTRO'));
+            const cls=signal==='POSITIVO'?'ok':(signal==='NEGATIVO'?'no':'');
+            return '<tr><td>'+(i+1)+'</td><td>'+String(r.id).padStart(2,'0')+' '+r.name+
+              (r.self?' (mesmo grupo)':'')+'</td><td>'+r.count+' ('+pct(r.rate)+')</td>'+
+              '<td>'+r.both+' ('+pct(r.joint)+')</td><td>'+pct(r.cond_a)+'</td>'+
+              '<td>'+pct(r.cond_not)+'</td><td class="'+cls+'">'+(delta===null?'—':(delta>0?'+':'')+delta.toFixed(1))+
+              '</td><td>'+num(r.phi)+'</td><td class="'+cls+'">'+signal+'</td></tr>';
+          }}).join('');
+          const max=Math.max(10,...g.rows.filter(r=>!r.self&&r.delta!==null).map(r=>Math.abs(r.delta*100)));
+          const mid=270, scale=230/max;
+          const bars=g.rows.map((r,i)=>{{
+            const v=r.self?0:(r.delta||0)*100, y=18+i*17;
+            const x=v>=0?mid:mid+v*scale, w=Math.abs(v*scale);
+            const color=v>0?'#16865d':(v<0?'#c2413b':'#98a2b3');
+            return '<text x=0 y="'+(y+10)+'" font-size=10 fill="#344054">'+
+              String(r.id).padStart(2,'0')+' '+r.name+'</text><rect x="'+x.toFixed(1)+
+              '" y="'+y+'" width="'+Math.max(1,w).toFixed(1)+'" height=11 rx=2 fill="'+color+'"/>';
+          }}).join('');
+          graf.innerHTML='<svg viewBox="0 0 520 450" role="img" aria-label="Saldo de associacao em pontos percentuais">'+
+            '<line x1="'+mid+'" x2="'+mid+'" y1=8 y2=440 stroke="#98a2b3"/>'+bars+'</svg>';
+        }}
+        sel.addEventListener('change',draw);draw();
+      }})();
+      </script>"""
+    return sec("Comparador de grupos | referencia x todos", body)
+
+
 def integridade(raiz):
     try:
         rt = os.path.join(raiz, "runtime")
@@ -101,6 +215,22 @@ def render(D, raiz, g_h1, g_dias, g_horas):
                       f"stroke='#b42318' stroke-dasharray=4 /><polyline fill=none stroke='#1d4ed8' stroke-width=2 points='{' '.join(pts)}' /></svg></div>")
     pend = lab.execute("""SELECT p.draw_date,p.draw_slot,COUNT(*) FROM preds p LEFT JOIN outcomes o ON o.pred_id=p.id
         WHERE p.mode='LIVE' AND o.pred_id IS NULL GROUP BY 1,2 ORDER BY 1,2""").fetchall()
+    pend_status = []
+    try:
+        import calendario
+    except Exception:
+        calendario = None
+    for d, t, q in pend:
+        npos = len(sorteios.get((d, t), {}))
+        if calendario is not None and not calendario.existe(d, t):
+            estado = "slot bloqueado no calendario; nao realocar automaticamente"
+        elif npos == 5:
+            estado = "resultado completo coletado; conferir vinculo com outcome"
+        elif npos:
+            estado = f"resultado parcial: {npos}/5 posicoes; revisar coleta"
+        else:
+            estado = "slot permitido, mas sem resultado observado; conferir horario e fontes"
+        pend_status.append((f"{d[8:]}/{d[5:7]}", t, q, E(estado)))
     res = [(f"{d[8:]}/{d[5:7]} {t}", *[sorteios[(d, t)][i] for i in range(1, 6)]) for d, t in comp[-12:][::-1]]
     h1, au = D["h1"], D["audit"]
     limite = date.fromordinal(D["generated"].date().toordinal() - 1).isoformat()
@@ -123,13 +253,15 @@ def render(D, raiz, g_h1, g_dias, g_horas):
             "p ajustado por Bonferroni. n menor que 30 e amostra pequena."),
         sec("Intervalo de confianca x acaso", f"<svg viewBox='0 0 600 {20 * len(floresta) + 10}'>{''.join(floresta)}</svg>",
             "Barra azul: IC 95%. Ponto: taxa observada. Marca vermelha: acaso."),
+        secao_comparador(st),
         sec("Taxa acumulada por combinacao", f"<div class=m>{''.join(curvas)}</div>", "Sobe no acerto, desce no erro. Linha vermelha: acaso."),
         sec("Acertos ao vivo recentes", tab(["Sorteio", "Estrategia", "Alvo", "Bicho"], acertos[-20:][::-1])),
         dobra("Ultimos resultados", tab(["Sorteio", "1o", "2o", "3o", "4o", "5o"], res)),
         dobra("Sorteios por dia", g_dias), sec("Cobertura por hora", calor(sorteios), "Posicoes coletadas por sorteio; 5 = completo."),
         dobra("Fontes", tab(["Fonte", "Paginas", "Linhas", "De", "Ate", "Sozinha"],
             [(E(k), *[E(str(v)) for v in t], au["unica"].get(k, 0)) for k, t in D["sources"].items()])),
-        dobra("Palpites sem resultado", tab(["Data", "Hora", "Quantidade"], pend)),
+        dobra("Palpites sem resultado | diagnostico de horario", tab(["Data", "Hora", "Quantidade", "Situacao"], pend_status),
+            "Bloqueio do calendario nao e prova de que o resultado foi coletado. Nenhum palpite e realocado ou pontuado automaticamente."),
         sec("Alertas", "<ol>" + "".join(f"<li>{E(a)}</li>" for a in D["alerts"]) + "</ol>"),
         dobra("Perguntas para o revisor", "<ol>" + "".join(f"<li>{E(q)}</li>" for q in D["questions"]) + "</ol>"),
         "<p class=n>Uso em pesquisa. Nao e recomendacao de aposta.</p>"]

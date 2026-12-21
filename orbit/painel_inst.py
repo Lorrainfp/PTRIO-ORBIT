@@ -140,8 +140,8 @@ def secao_comparador(st):
           }}).join('');
           const max=Math.max(10,...g.rows.filter(r=>!r.self&&r.delta!==null).map(r=>Math.abs(r.delta*100)));
           const mid=270, scale=230/max;
-          const bars=g.rows.map((r,i)=>{{
-            const v=r.self?0:(r.delta||0)*100, y=18+i*17;
+          const bars=g.rows.filter(r=>!r.self).map((r,i)=>{{
+            const v=(r.delta||0)*100, y=18+i*17;
             const x=v>=0?mid:mid+v*scale, w=Math.abs(v*scale);
             const color=v>0?'#16865d':(v<0?'#c2413b':'#98a2b3');
             return '<text x=0 y="'+(y+10)+'" font-size=10 fill="#344054">'+

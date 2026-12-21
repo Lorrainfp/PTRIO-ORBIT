@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 0050 — ChatGPT (GPT-6) — 2026-12-21
+- Criados DIARIO_OPERACIONAL.md e PROTOCOLO_IA.md para memoria compartilhada, rastreabilidade e governanca de trabalho multi-IA.
+- PENDENCIAS.md recebeu os itens 12–16: automacao do registro multi-IA, menu /sistema ausente em setMyCommands, validacao ponta a ponta do PDF /sistema, falhas mascaradas no workflow e acompanhamento dos horarios/coleta da run 50832866961.
+- Auditoria Telegram: /sistema existe em orbit/poller_local.py e orbit/tg_comandos.py, mas nao consta na lista COMANDOS de orbit/menu_telegram.py. Envio real do PDF e atualizacao do menu ainda nao comprovados.
+- Evidencia da run 50832866961: coleta 4 salvos/2 bloqueados/0 erros; 118 sorteios completos; ultimo 11:00; pagina de horarios listou 09/11/14/16/18/21; ping Healthchecks falhou. Nenhum desses fatos foi declarado resolvido.
+- Testes: inspecao de codigo e log remoto; nao executados testes de codigo nem chamada autenticada ao Telegram nesta rodada.
+- Limites: nenhuma alteracao em runtime/, data/ ou segredos. Nenhum deploy ou envio de PDF foi alegado.
+
+# CHANGELOG
+
 ## 0035 - Claude (rodada 0035) - 2026-12-21
 - runtime/ptrio_parsers.py: parse_ojogodobicho agora exige len(r)==len(head), evitando que linhas da tabela 'Resultados anteriores' (7 celulas) vazem para a tabela principal (5 celulas). Simulacao local em raw_id 70 confirma o bloqueio das linhas PTN 19/12 em 20/12 18:00.
 - orbit/tg_comandos.py: cmd_hoje substituido por SELECT DISTINCT (dedup na nuvem).

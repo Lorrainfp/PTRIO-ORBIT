@@ -1,5 +1,9 @@
 import pathlib
 import unittest
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / 'orbit'))
+import catalogo_comandos as CATALOGO
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -54,6 +58,18 @@ class IntegracaoSistemaTests(unittest.TestCase):
         self.assertIn('("integracao",', menu)
         self.assertIn('act:integracao', local)
         self.assertIn('act:integracao', cloud)
+
+    def test_catalogo_unico_alimenta_menu_ajuda_e_botoes(self):
+        menu = self.read("orbit/menu_telegram.py")
+        local = self.read("orbit/poller_local.py")
+        cloud = self.read("orbit/tg_comandos.py")
+        self.assertIn("from catalogo_comandos import COMANDOS", menu)
+        self.assertIn("from catalogo_comandos import ajuda_texto, inline_keyboard", local)
+        self.assertIn("from catalogo_comandos import ajuda_texto, inline_keyboard", cloud)
+        self.assertIn("MENU_KB = inline_keyboard()", local)
+        self.assertIn("MAIN_MENU = inline_keyboard()", cloud)
+        for command, _description in CATALOGO.COMANDOS:
+            self.assertIn('"/' + command + '"', cloud, "handler/alias ausente: " + command)
 
 if __name__ == "__main__":
     unittest.main()

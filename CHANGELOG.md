@@ -300,3 +300,10 @@
 - `orbit/test_painel_estudo.py`: testes com SQLite temporário; CI executa a suíte dedicada.
 - Integrado ao renderer institucional depois do pacote 0048. Nenhuma alteração em `data/`, `runtime/`, outcomes, cron, credenciais ou envio Telegram.
 - Os números do dossiê reconstruído a partir do PDF são referência histórica, não validação independente dos bancos atuais. O painel recalcula métricas com os bancos disponíveis em cada execução.
+
+
+## 0049 — padronização visual e pacote documental
+- Criado `orbit/painel_tema.py` para compartilhar a identidade visual entre overview, crítica e auditoria forense.
+- Os três HTMLs passam a compartilhar largura, cabeçalho, paleta, cartões, tabelas e ajustes móveis; conteúdo e função de cada relatório permanecem distintos.
+- `DOSSIE_PAINEL.md` e `orbit/painel_tema.py` adicionados às fontes rastreadas pelo manifesto; o dossiê passa a integrar o ZIP.
+- Teste de integração cobre os três renderers e a inclusão do dossiê.

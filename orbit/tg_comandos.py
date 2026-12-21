@@ -576,7 +576,12 @@ def handle_callback(cid, data):
             send_text(cid, "agent.py ausente")
         return
     if data.startswith("dl:"):
-        _do_baixar(cid, data[3:])
+        nome = data[3:].strip().lower()
+        if nome in ("painel", "critica", "forense", "forense_json",
+                    "resumo_forense", "relatorio", "relatorio_pdf",
+                    "sistema", "manifesto"):
+            _ensure_artifacts()
+        _do_baixar(cid, nome)
     elif data.startswith("act:"):
         _do_action(cid, data[4:])
     else:
@@ -864,8 +869,12 @@ for upd in resultado:
             if cid in CHATS:
                 answer_callback(cb.get("id", ""))
                 handle_callback(cid, cb.get("data", ""))
-        except Exception:
-            pass
+        except Exception as exc:
+            if cid in CHATS:
+                try:
+                    send_text(cid, f"Erro callback: {type(exc).__name__}: {exc}"[:3900])
+                except Exception:
+                    pass
         continue
     msg = upd.get("message") or upd.get("edited_message") or {}
     cid = str((msg.get("chat") or {}).get("id", ""))

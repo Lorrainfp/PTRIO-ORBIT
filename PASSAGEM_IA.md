@@ -67,3 +67,10 @@ Esta evolução introduz:
 ## Continuação
 
 Ler `ESTADO.md`, `PENDENCIAS.md`, `CHANGELOG.md` e `docs/ARQUITETURA_INTEGRADA.md`. Rodar `/integracao` e `/verificar`; para regenerar tudo, usar `/documentos`. Registrar cada alteração e manter este documento atualizado.
+
+
+## Complemento de experiência humana e operação
+- O painel institucional apresenta resumo de data/runs.jsonl e COLETA_LOG.jsonl; os arquivos continuam append-only e são lidos sem escrita.
+- O explorador de dados permite variar janela, prêmio/posição, ordenação e grupo, sem alterar as bases.
+- orbit/pendencias.py listar distingue item investigado de item resolvido; somente ESTADO: RESOLVIDA fecha o item.
+- Para orientação de uso, consultar docs/GUIA_OPERACIONAL_HUMANO.md. README é a entrada do projeto; LEIAME é o atalho operacional.

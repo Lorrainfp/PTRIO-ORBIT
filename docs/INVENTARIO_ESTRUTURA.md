@@ -68,3 +68,10 @@ Em particular:
 ## Limitações desta auditoria
 
 O inventário cobre a árvore versionada e referências textuais conhecidas. Não afirma cobertura de arquivos locais não versionados, secrets, variáveis GitHub, arquivos criados em runtime ou configurações externas do bot. A integridade dos bancos deve ser verificada no ambiente de execução por `/integracao` e `/integridade`.
+
+
+## Complemento — experiência e leitura operacional
+- orbit/dashboard.py agrega os logs JSONL em memória e entrega resumo ao renderer institucional; não escreve em data/.
+- orbit/painel_inst.py contém filtros de resultados por banca/data/prêmio, rankings, Top Shot, explorador de frequências, comparador pareado e mapa.
+- orbit/pendencias.py é ferramenta de leitura e anotação append-only; a listagem não confunde INVESTIGADA com RESOLVIDA.
+- docs/GUIA_OPERACIONAL_HUMANO.md é o manual de leitura para quem opera o painel sem precisar conhecer a implementação.

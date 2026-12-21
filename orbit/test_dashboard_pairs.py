@@ -179,6 +179,65 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertIn('windows[String(size)]', html_map)
         con.close()
 
+    def test_top_shot_uses_only_complete_draws_and_discloses_denominator(self):
+        con = sqlite3.connect(":memory:")
+        con.execute("CREATE TABLE observations(draw_date TEXT,draw_time TEXT,position INTEGER,milhar TEXT,grupo INTEGER)")
+        con.execute("CREATE VIEW v_clean_results AS SELECT * FROM observations")
+        for day, groups in (
+            ("2026-12-19", [1, 1, 2, 3, 4]),
+            ("2026-12-20", [1, 2, 2, 3, 4]),
+        ):
+            for pos, group in enumerate(groups, 1):
+                con.execute("INSERT INTO observations VALUES(?,?,?,?,?)",
+                            (day, "09:00", pos, f"{group:02d}00", group))
+        con.execute("INSERT INTO observations VALUES('2026-12-21','09:00',1,'2500',25)")
+        html = painel_inst.secao_top_shot(con, 50)
+        self.assertIn("Top Shot", html)
+        self.assertIn("usados 2 (10 posições)", html)
+        self.assertIn("10 posições", html)
+        self.assertIn("01 🦩", html)
+        self.assertIn("não é previsão", html)
+        con.close()
+
+    def test_explorer_filters_period_position_and_search(self):
+        con = sqlite3.connect(":memory:")
+        con.execute("CREATE TABLE observations(draw_date TEXT,draw_time TEXT,position INTEGER,milhar TEXT,grupo INTEGER)")
+        con.execute("CREATE VIEW v_clean_results AS SELECT * FROM observations")
+        for day, groups in (
+            ("2026-12-19", [1, 8, 2, 3, 4]),
+            ("2026-12-20", [8, 8, 2, 3, 4]),
+        ):
+            for pos, group in enumerate(groups, 1):
+                con.execute("INSERT INTO observations VALUES(?,?,?,?,?)",
+                            (day, "09:00", pos, f"{group:02d}00", group))
+        # Um evento parcial não entra na base do explorador.
+        con.execute("INSERT INTO observations VALUES('2026-12-21','09:00',1,'2500',25)")
+        html = painel_inst.secao_explorador(con)
+        for control in ("ex-janela", "ex-posicao", "ex-ordem", "ex-busca"):
+            self.assertIn(f"id={control}", html)
+        self.assertIn("Histórico completo", html)
+        self.assertIn("G5 · qualquer dos cinco", html)
+        self.assertIn("Frequência histórica é descritiva", html)
+        con.close()
+
+    def test_operational_section_distinguishes_run_from_source_failure(self):
+        data = {"operation": {
+            "last_run": {"at": "21/12/2026 19:13", "mode": "auto", "rc": 0, "seconds": 19},
+            "collections": [
+                {"name": "FONTE_A", "date": "2026-12-21", "at": "21/12/2026 19:13",
+                 "result": "salvo", "bytes": 120},
+                {"name": "FONTE_B", "date": "2026-12-21", "at": "21/12/2026 19:13",
+                 "result": "robots.txt indisponivel: pulado", "bytes": 0},
+            ],
+            "invalid_run_lines": 0, "invalid_collection_lines": 0
+        }}
+        html = painel_inst.secao_operacao(data)
+        self.assertIn("Rotina", html)
+        self.assertIn("OK", html)
+        self.assertIn("FONTE_A", html)
+        self.assertIn("ATENÇÃO", html)
+        self.assertIn("Execução e coleta são verificações diferentes", html)
+
     def test_orphan_raw_file_is_reused_only_when_hash_matches(self):
         with tempfile.TemporaryDirectory() as tmp:
             parent = pathlib.Path(tmp) / "data"

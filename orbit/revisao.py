@@ -33,9 +33,20 @@ def fontes(raiz):
         sl = sorted({tm for tm, f in v})
         if len(sl) > 1:
             R["alias"].append((dt, k[0], sl, sorted({f for tm, f in v})))
-    for tab, key in (("divergences", "div"), ("quarantine", "quar")):
-        try: R[key] = st.execute(f"SELECT COUNT(*) FROM {tab}").fetchone()[0]
-        except sqlite3.OperationalError: R[key] = 0
+    # Pares totalmente isolados em quarentena sao historico, nao alertas atuais.
+    # Uma divergencia so segue ativa se ao menos um dos lados ainda estiver limpo.
+    try:
+        R["div"] = st.execute(
+            "SELECT COUNT(*) FROM divergences d "
+            "WHERE NOT EXISTS (SELECT 1 FROM quarantine q WHERE q.observation_id=d.obs_a) "
+            "OR NOT EXISTS (SELECT 1 FROM quarantine q WHERE q.observation_id=d.obs_b)"
+        ).fetchone()[0]
+    except sqlite3.OperationalError:
+        R["div"] = 0
+    try:
+        R["quar"] = st.execute("SELECT COUNT(*) FROM quarantine").fetchone()[0]
+    except sqlite3.OperationalError:
+        R["quar"] = 0
     try:
         R["rej"] = st.execute(
             "SELECT p.parser_name, x.reason, COUNT(*) FROM rejected_rows x "
@@ -52,7 +63,7 @@ def auditoria(raiz):
     R = fontes(raiz); L = ["AUDITORIA DAS FONTES (somente leitura)"]
     for n, (d, o, a, b) in R["fontes"].items():
         L.append(f"- {n}: {d} paginas, {o} linhas, de {a} a {b}")
-    L.append(f"- sorteios completos: {R['comp']} | divergencias abertas: {R['div']} | em quarentena: {R['quar']}")
+    L.append(f"- sorteios completos: {R['comp']} | divergencias ativas: {R['div']} | isoladas em quarentena (historico): {R['quar']}")
     L.append("- sorteios cobertos por UMA fonte so: " + (", ".join(f"{k} {v}" for k, v in R["unica"].items()) or "nenhum"))
     if R["alias"]:
         L.append(f"ATENCAO: {len(R['alias'])} sorteio(s) com o MESMO resultado em horarios diferentes:")
@@ -104,8 +115,8 @@ def critica(raiz, saida=None):
                                            or "uma fonte so") + ". Sem conferencia cruzada nesses sorteios.")
     if R["alias"]:
         crit.append(f"ALIAS DE HORARIO em {len(R['alias'])} sorteio(s). Corrigir a fonte.")
-    if R["div"] or R["quar"]:
-        crit.append(f"{R['div']} divergencias abertas e {R['quar']} linhas em quarentena: revisar a mao.")
+    if R["div"]:
+        crit.append(f"{R['div']} divergencias ainda ativas (ha observacoes fora da quarentena): revisar.")
     if pend > 12:
         crit.append(f"{pend} palpites ao vivo sem resultado.")
     crit.append("Nada aqui e previsao nem garantia.")

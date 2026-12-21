@@ -35,7 +35,7 @@ REQUIRED = [
 # invalida o manifesto anterior e exige nova geracao.
 SOURCES = [
     "orbit/revisao.py", "orbit/forense.py", "orbit/dashboard.py",
-    "orbit/painel_inst.py", "orbit/painel2.py", "orbit/grupos.py", "orbit/tela.py",
+    "orbit/painel_inst.py", "orbit/grupos.py", "orbit/tela.py",
     "orbit/plots.py", "orbit/relatorio.py", "orbit/pdf_sistema.py",
     "orbit/artefatos_telegram.py", "orbit/poller_local.py",
     "orbit/tg_comandos.py", "orbit/tg.py", "orbit/menu_telegram.py",

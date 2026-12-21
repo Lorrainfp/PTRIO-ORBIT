@@ -33,7 +33,7 @@ Inventário baseado na árvore versionada da branch `main`, sem mover, apagar ou
 |---|---|---|
 | `orbit/painel_inst.py` | Renderer do painel web oficial | Ativo |
 | `orbit/dashboard.py` | Coleta agregada e coordenação do HTML | Ativo |
-| `orbit/painel2.py` | Geração de painel local/alternativo | Ativo no menu Termux; não é o painel web oficial |
+| `orbit/menu.sh` | Abre o mesmo painel institucional gerado por `orbit/dashboard.py` | Ativo; renderer único |
 | `orbit/tela.py` | Interface textual/local | Ativo no Termux |
 | `orbit/menu.sh` | Menu operacional do Termux | Ativo |
 | `orbit/tg_comandos.py` | Recepção e despacho de comandos Telegram | Ativo |
@@ -50,7 +50,7 @@ Inventário baseado na árvore versionada da branch `main`, sem mover, apagar ou
 Nenhum arquivo foi classificado como obsoleto apenas por nome, idade ou falta de referência textual. A busca estática não prova ausência de uso dinâmico, execução por workflow, comando manual no Termux ou dependência humana.
 
 Em particular:
-- `painel2.py` não deve ser apagado: o menu do Termux o chama.
+- `painel2.py` foi retirado do caminho operacional: o menu Termux agora chama `dashboard.py`, igual ao fluxo oficial do Telegram e da nuvem. A exclusão do arquivo deve ocorrer somente junto da atualização de todos os inventários e testes.
 - `tg.py` não deve ser apagado: a rotina usa seu caminho de envio.
 - `runtime/ptrio_telegram.py` não substitui `tg_comandos.py`: um envia; o outro recebe e despacha.
 - Os documentos da raiz não devem ser movidos enquanto os caminhos forem usados por Telegram, scripts ou workflows.

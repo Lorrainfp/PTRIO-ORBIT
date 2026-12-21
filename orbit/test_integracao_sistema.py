@@ -39,8 +39,9 @@ class IntegracaoSistemaTests(unittest.TestCase):
         src = self.read("orbit/poller_local.py")
         self.assertIn("Pedido recebido. Estou gerando", src)
         self.assertIn('threading.Thread(target=worker', src)
-        self.assertIn('site/ptrio_documentos.zip', src)
-        self.assertIn('site/ptrio_sistema.pdf', src)
+        self.assertIn("nenhum ZIP sera criado ou enviado", src)
+        self.assertIn('"sistema": "site/ptrio_sistema.pdf"', self.read("orbit/catalogo_comandos.py"))
+        self.assertNotIn("ptrio_documentos.zip", src)
 
     def test_contrato_cobre_as_seis_camadas_e_ia(self):
         src = self.read("docs/ARQUITETURA_INTEGRADA.md")
@@ -79,15 +80,20 @@ class IntegracaoSistemaTests(unittest.TestCase):
         for command, _description in CATALOGO.COMANDOS:
             self.assertIn('"/' + command + '"', cloud, "handler/alias ausente: " + command)
 
-    def test_tres_relatorios_compartilham_tema_e_dossie_vai_no_zip(self):
+    def test_tres_relatorios_compartilham_tema_e_entrega_e_individual(self):
         theme = self.read("orbit/painel_tema.py")
         self.assertIn("CSS_DOCUMENTOS", theme)
         for rel in ("orbit/painel_inst.py", "orbit/revisao.py", "orbit/forense.py"):
             self.assertIn("CSS_DOCUMENTOS", self.read(rel), rel)
         artifacts = self.read("orbit/artefatos_telegram.py")
         self.assertIn('"DOSSIE_PAINEL.md"', artifacts)
-        self.assertIn('"PASSAGEM_IA.md", "DOSSIE_PAINEL.md", "EXTERNO.md"', artifacts)
         self.assertIn('"orbit/painel_tema.py"', artifacts)
+        self.assertNotIn("import zipfile", artifacts)
+        self.assertNotIn("zipfile.ZipFile", artifacts)
+        self.assertIn("arquivos_individuais_sem_zip", artifacts)
+        catalog = self.read("orbit/catalogo_comandos.py")
+        self.assertIn('"dossie": "DOSSIE_PAINEL.md"', catalog)
+        self.assertIn('"h1": "site/plots/h1.png"', catalog)
 
     def test_auditoria_dependencias_e_somente_leitura(self):
         src = self.read("orbit/auditoria_dependencias.py")

@@ -307,3 +307,13 @@
 - Os três HTMLs passam a compartilhar largura, cabeçalho, paleta, cartões, tabelas e ajustes móveis; conteúdo e função de cada relatório permanecem distintos.
 - `DOSSIE_PAINEL.md` e `orbit/painel_tema.py` adicionados às fontes rastreadas pelo manifesto; o dossiê passa a integrar o ZIP.
 - Teste de integração cobre os três renderers e a inclusão do dossiê.
+
+
+## 0050 — árvore Telegram/Termux única e entrega sem ZIP
+- `orbit/catalogo_comandos.py` passa a ser a fonte única de menus, ordem, rótulos, caminhos, chaves e tipos de envio.
+- `orbit/exportar_catalogo_telegram.py` gera `docs/CATALOGO_TELEGRAM.md`; `docs/INVENTARIO_ESTRUTURA.md` registra a árvore e os papéis dos módulos ativos.
+- Criado `orbit/telegram_termux.py` para listar a árvore, gerar, validar e enviar os arquivos diretamente pelo Termux.
+- `orbit/poller_local.py` e `orbit/tg_comandos.py` passam a entregar os mesmos arquivos, com PDF/HTML/JSON/TXT/Markdown como documentos e PNG como foto.
+- A ação de documentos completos envia arquivos separados. Os aliases históricos `/pacote`, `/zip` e `/tudo` passam a encaminhar para a entrega individual.
+- O gerador e o overview deixam de exigir ou anunciar ZIP documental. Nenhum banco histórico, raw ou credencial foi alterado.
+- Testes de integração e CI atualizados para exigir a árvore compartilhada e a ausência de ZIP na entrega.

@@ -46,7 +46,6 @@ jobs:
         with:
           name: ptrio-documentos-ci-${{ github.run_number }}
           path: |
-            site/ptrio_documentos.zip
             site/ptrio_sistema.pdf
             site/relatorio.pdf
             site/index.html

@@ -11,6 +11,7 @@ ENTRYPOINTS = {
     "orbit/artefatos_telegram.py", "orbit/pdf_sistema.py",
     "orbit/integracao.py", "orbit/auditoria_dependencias.py",
     "orbit/agent.py", "orbit/tela.py", "orbit/plots.py",
+    "orbit/telegram_termux.py", "orbit/exportar_catalogo_telegram.py",
 }
 EXTS = {".py", ".sh", ".yml", ".yaml", ".md", ".json", ".txt", ".toml", ".ini"}
 

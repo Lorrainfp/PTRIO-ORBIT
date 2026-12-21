@@ -24,13 +24,15 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertIn('id="modulos-integrados"', html)
         for target in (
             "critica.html", "forense.html", "forense_resumo.txt",
-            "ptrio_sistema.pdf", "relatorio.pdf", "ptrio_documentos.zip",
+            "ptrio_sistema.pdf", "relatorio.pdf", "manifesto_artefatos.txt",
             "manifesto_artefatos.json", "plots/h1.png",
             "plots/strategies.png", "plots/heatmap.png", "plots/draws.png",
             "python3 orbit/tela.py", "/integracao",
         ):
             self.assertIn(target, html)
         self.assertIn("não é um segundo painel web", html)
+        self.assertNotIn("ptrio_documentos.zip", html)
+        self.assertNotIn("Pacote integral", html)
 
     def test_binomial_tail_is_stable_and_matches_lab(self):
         for h, n, p in ((3, 20, .12), (200, 1000, .12), (60, 500, .472)):

@@ -2,7 +2,7 @@
 
 ## Estado observado no Git
 
-Inventário baseado na árvore versionada da branch `main`, sem mover, apagar ou reescrever bases:
+Inventário baseado na árvore versionada da integração 0050, sem mover, apagar ou reescrever bases:
 
 - Diretórios funcionais de primeiro nível: `.github/`, `data/`, `docs/`, `orbit/` e `runtime/`.
 - `site/` é saída gerada e está excluída do Git por `.gitignore`.
@@ -24,7 +24,7 @@ Inventário baseado na árvore versionada da branch `main`, sem mover, apagar ou
 | `runtime/` | Motor central de coleta e processamento | Regras de domínio ficam aqui |
 | `orbit/` | Interfaces, relatórios, Telegram, auditorias e testes | Adaptadores não duplicam regras do motor |
 | `docs/` | Contratos, catálogos e arquitetura | Documentação institucional |
-| `site/` | HTML, PDF, PNG, JSON e ZIP gerados | Saída regenerável; não é fonte histórica |
+| `site/` | HTML, PDF, PNG, JSON, TXT e manifesto gerados individualmente | Saída regenerável; não é fonte histórica |
 | raiz | Estado, protocolo, changelog, passagem e governança | Manter caminhos existentes enquanto houver referências |
 
 ## Inventário dos módulos de interface e operação
@@ -40,10 +40,16 @@ Inventário baseado na árvore versionada da branch `main`, sem mover, apagar ou
 | `orbit/menu_telegram.py` | Registro de comandos Telegram | Ativo |
 | `orbit/catalogo_comandos.py` | Fonte única do catálogo Telegram | Ativo |
 | `orbit/tg.py` | Envio de mensagens/arquivos e gestão de chat | Ativo |
+| `orbit/telegram_termux.py` | Gera, valida e envia os artefatos individualmente no Termux | Ativo; envio sob demanda |
+| `orbit/exportar_catalogo_telegram.py` | Gera o documento de árvore a partir do catálogo | Ativo; evita divergência de ordem |
 | `runtime/ptrio_telegram.py` | Configuração e envio local, sem recepção de comandos | Ativo; função diferente de tg_comandos |
 | `orbit/orbit.sh` | Orquestração de rotina | Ativo |
 | `orbit/integracao.py` | Diagnóstico integrado somente leitura | Ativo |
 | `orbit/auditoria_dependencias.py` | Mapa estático de referências | Ativo; não remove arquivos |
+
+## Fluxo único de menus e documentos
+
+`orbit/catalogo_comandos.py` define a ordem, os rótulos, as chaves, os caminhos e os tipos de envio. `orbit/menu_telegram.py`, `orbit/tg_comandos.py`, `orbit/poller_local.py`, `orbit/telegram_termux.py` e `orbit/exportar_catalogo_telegram.py` consomem essa fonte. A lista de arquivos no Telegram e no Termux é a mesma. PDFs, HTMLs, JSON, TXT, Markdown e PNGs são entregues separadamente; nenhum ZIP documental é criado ou enviado. Os aliases antigos `/pacote`, `/zip` e `/tudo` chamam a entrega individual.
 
 ## Candidatos a obsolescência
 

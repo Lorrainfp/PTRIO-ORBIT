@@ -78,6 +78,11 @@ O painel deve ser gerado sobre os bancos reais da cópia de trabalho. A geraçã
 
 ## 8. Integração visual e três documentos
 
-A arquitetura mantém um único painel web oficial em `site/index.html`. A crítica técnica (`site/critica.html`) e a auditoria forense (`site/forense.html`) são relatórios complementares, não cópias concorrentes do overview. Os três usam agora o tema compartilhado de `orbit/painel_tema.py`: largura máxima, cabeçalho, cores claras/escuras, cartões, tabelas, espaçamento e comportamento móvel. O estudo 0049 e as ferramentas 0048 continuam dentro do overview institucional. O PDF do sistema incorpora o conteúdo dos três HTMLs; o ZIP integral inclui também este dossiê, a passagem IA e o changelog.
+A arquitetura mantém um único painel web oficial em `site/index.html`. A crítica técnica (`site/critica.html`) e a auditoria forense (`site/forense.html`) são relatórios complementares, não cópias concorrentes do overview. Os três usam agora o tema compartilhado de `orbit/painel_tema.py`: largura máxima, cabeçalho, cores claras/escuras, cartões, tabelas, espaçamento e comportamento móvel. O estudo 0049 e as ferramentas 0048 continuam dentro do overview institucional. O PDF do sistema incorpora o conteúdo dos três HTMLs. Dossiê, passagem IA e changelog são entregues como documentos separados; o fluxo Telegram não cria nem envia ZIP.
 
 A consistência visual é verificada por teste estrutural automatizado; recomenda-se ainda abrir os três HTMLs no celular após gerar para revisão visual humana, pois teste de CSS não substitui inspeção de renderização.
+
+
+## 9. Entrega Telegram sem compactação
+
+A árvore pública é /orbit e as categorias/arquivos são gerados a partir de orbit/catalogo_comandos.py. O mesmo catálogo é consumido pelo bot na nuvem e pelo poller do Termux. A ação de entrega completa envia cada PDF, HTML, JSON, TXT, Markdown e PNG individualmente. PNGs usam envio de foto; os demais formatos seguem como documento. O script orbit/telegram_termux.py permite gerar, validar, listar a árvore e enviar os arquivos localmente. /pacote, /zip e /tudo ficam apenas como aliases antigos para a entrega individual; nenhum ZIP é gerado pelo fluxo documental.

@@ -1,48 +1,41 @@
 #!/usr/bin/env python3
-"""Gera, valida e empacota os artefatos oficiais para entrega no Telegram.
+"""Gera e valida documentos individuais para Telegram, Termux e painel.
 
-Uso:
-  python3 orbit/artefatos_telegram.py . build
-  python3 orbit/artefatos_telegram.py . check
-
-Os geradores existentes são executados sem alterar os bancos históricos.
+Nenhum ZIP e criado ou enviado. PDF, HTML, JSON, TXT, Markdown e PNG
+permanecem arquivos separados. Os bancos historicos sao somente leitura.
 """
 import hashlib
 import json
 import os
 import subprocess
 import sys
-import zipfile
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from catalogo_comandos import ARQUIVO_PATHS, ARQUIVO_TIPOS, ENTREGAS_INDIVIDUAIS
+
 REQUIRED = [
-    "site/index.html",
-    "site/critica.html",
-    "site/forense.html",
-    "site/forense.json",
-    "site/forense_resumo.txt",
-    "site/relatorio.pdf",
-    "site/ptrio_sistema.pdf",
-    "site/plots/h1.png",
-    "site/plots/strategies.png",
-    "site/plots/heatmap.png",
-    "site/plots/draws.png",
+    "site/index.html", "site/critica.html", "site/forense.html",
+    "site/forense.json", "site/forense_resumo.txt",
+    "site/relatorio.pdf", "site/ptrio_sistema.pdf",
+    "site/plots/h1.png", "site/plots/strategies.png",
+    "site/plots/heatmap.png", "site/plots/draws.png",
 ]
-# Entrypoints, motores, adaptadores e workflows que determinam o que chega
-# ao painel, Termux, Telegram, GitHub e aos documentos. Qualquer mudanca
-# invalida o manifesto anterior e exige nova geracao.
 SOURCES = [
     "orbit/revisao.py", "orbit/forense.py", "orbit/dashboard.py",
     "orbit/painel_inst.py", "orbit/painel2.py", "orbit/tela.py",
     "orbit/plots.py", "orbit/relatorio.py", "orbit/pdf_sistema.py",
-    "orbit/artefatos_telegram.py", "orbit/poller_local.py",
+    "orbit/artefatos_telegram.py", "orbit/exportar_catalogo_telegram.py", "orbit/poller_local.py",
     "orbit/tg_comandos.py", "orbit/tg.py", "orbit/menu_telegram.py",
-    "orbit/catalogo_comandos.py", "orbit/teste_telegram_routing.py",
-    "orbit/agent.py", "orbit/integracao.py", "orbit/auditoria_dependencias.py",
-    "orbit/catalogo_comandos.py", "orbit/test_integracao_sistema.py",
-    "orbit/test_dashboard_pairs.py", "orbit/test_painel_estudo.py", "orbit/painel_tema.py", "orbit/orbit.sh", "docs/ARQUITETURA_INTEGRADA.md",
+    "orbit/catalogo_comandos.py", "orbit/telegram_termux.py",
+    "orbit/teste_telegram_routing.py", "orbit/test_telegram_catalog.py",
+    "orbit/test_integracao_sistema.py", "orbit/pacote_0048.py", "orbit/test_pacote_0048.py",
+    "orbit/painel_estudo.py", "orbit/agent.py",
+    "orbit/integracao.py", "orbit/auditoria_dependencias.py",
+    "orbit/test_dashboard_pairs.py", "orbit/test_painel_estudo.py",
+    "orbit/painel_tema.py", "orbit/orbit.sh",
+    "docs/ARQUITETURA_INTEGRADA.md", "docs/CATALOGO_TELEGRAM.md", "docs/INVENTARIO_ESTRUTURA.md",
     "runtime/ptrio_ciclo.py", "runtime/ptrio_data.py",
     "runtime/ptrio_coletor.py", "runtime/ptrio_parsers.py",
     "runtime/ptrio_lab.py", "runtime/ptrio_lab_core.py",
@@ -54,21 +47,7 @@ SOURCES = [
     "ESTADO.md", "LEIAME.md", "CHANGELOG.md", "PENDENCIAS.md",
     "DIARIO_OPERACIONAL.md", "PROTOCOLO.md", "PROTOCOLO_IA.md",
     "PASSAGEM_IA.md", "DOSSIE_PAINEL.md", "EXTERNO.md", "DESVIOS.md",
-    "RELATORIO_H1_N250.md", "data/lab/lab.db", "data/store/data.db",
-]
-SEND = [
-    ("site/ptrio_documentos.zip", "Pacote completo: todos os documentos, HTMLs, JSON, resumo e PNGs"),
-    ("site/ptrio_sistema.pdf", "PT-RIO — PDF completo do sistema"),
-    ("site/relatorio.pdf", "PT-RIO — relatório estatístico PDF"),
-    ("site/index.html", "PT-RIO — painel HTML"),
-    ("site/critica.html", "PT-RIO — crítica HTML"),
-    ("site/forense.html", "PT-RIO — auditoria forense HTML"),
-    ("site/forense.json", "PT-RIO — dados completos da auditoria forense (JSON)"),
-    ("site/forense_resumo.txt", "PT-RIO — resumo da auditoria forense"),
-    ("site/plots/h1.png", "PT-RIO — gráfico H1"),
-    ("site/plots/strategies.png", "PT-RIO — gráfico de estratégias"),
-    ("site/plots/heatmap.png", "PT-RIO — mapa de calor de cobertura"),
-    ("site/plots/draws.png", "PT-RIO — gráfico de sorteios por dia"),
+    "data/lab/lab.db", "data/store/data.db",
 ]
 
 def sha(path):
@@ -79,9 +58,8 @@ def sha(path):
     return h.hexdigest()
 
 def run(root, *args):
-    cmd = [sys.executable, *[str(Path(root) / x) if i == 0 else str(x)
-                             for i, x in enumerate(args)]]
-    p = subprocess.run(cmd, cwd=root, text=True, capture_output=True, timeout=240)
+    cmd = [sys.executable, str(Path(root) / args[0]), *map(str, args[1:])]
+    p = subprocess.run(cmd, cwd=root, text=True, capture_output=True, timeout=300)
     if p.stdout:
         print(p.stdout.rstrip())
     if p.stderr:
@@ -89,14 +67,18 @@ def run(root, *args):
     if p.returncode:
         raise RuntimeError(f"gerador falhou ({p.returncode}): {' '.join(cmd)}")
 
-def validate(root):
+def individual_paths():
+    return [ARQUIVO_PATHS[k] for k in ENTREGAS_INDIVIDUAIS]
+
+def validate(root, include_manifests=True):
     root = Path(root)
-    missing = [r for r in REQUIRED if not (root / r).is_file() or (root / r).stat().st_size == 0]
+    extras = [p for k, p in ARQUIVO_PATHS.items() if k not in ("manifesto", "manifesto_json") or include_manifests]
+    required = list(REQUIRED) + extras
+    missing = sorted({r for r in required if not (root / r).is_file() or (root / r).stat().st_size == 0})
     if missing:
-        raise RuntimeError("artefatos ausentes/vazios: " + ", ".join(missing))
-    for rel in ("site/forense.json",):
-        with open(root / rel, encoding="utf-8") as f:
-            json.load(f)
+        raise RuntimeError("arquivos individuais ausentes/vazios: " + ", ".join(missing))
+    with open(root / "site/forense.json", encoding="utf-8") as f:
+        json.load(f)
     for rel in ("site/relatorio.pdf", "site/ptrio_sistema.pdf"):
         if not (root / rel).read_bytes().startswith(b"%PDF-"):
             raise RuntimeError(f"PDF invalido: {rel}")
@@ -114,23 +96,22 @@ def validate(root):
     if 'id="modulos-integrados"' not in panel:
         raise RuntimeError("central institucional de modulos ausente; build incompleto")
     for target in ("critica.html", "forense.html", "ptrio_sistema.pdf",
-                   "relatorio.pdf", "ptrio_documentos.zip", "plots/h1.png",
-                   "plots/strategies.png", "plots/heatmap.png", "plots/draws.png"):
+                   "relatorio.pdf", "manifesto_artefatos.json",
+                   "plots/h1.png", "plots/strategies.png", "plots/heatmap.png", "plots/draws.png"):
         if target not in panel:
             raise RuntimeError("modulo nao integrado ao painel institucional: " + target)
+    if "ptrio_documentos.zip" in panel or "pacote.zip" in panel:
+        raise RuntimeError("painel ainda anuncia material ZIP; entrega deve ser individual")
     return True
 
 def source_fingerprint(root):
-    out = {}
-    for rel in SOURCES:
-        p = Path(root) / rel
-        out[rel] = sha(p) if p.is_file() else None
-    return out
+    return {rel: sha(Path(root) / rel) if (Path(root) / rel).is_file() else None
+            for rel in SOURCES}
 
 def make_manifest(root):
     root = Path(root)
     commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root,
-                             text=True, capture_output=True).stdout.strip() or "sem-git"
+                            text=True, capture_output=True).stdout.strip() or "sem-git"
     artifacts = {}
     for rel in REQUIRED:
         p = root / rel
@@ -141,6 +122,7 @@ def make_manifest(root):
         "git_commit": commit,
         "sources_sha256": source_fingerprint(root),
         "artifacts": artifacts,
+        "delivery": "arquivos_individuais_sem_zip",
         "validation": "OK",
     }
     site = root / "site"
@@ -150,9 +132,8 @@ def make_manifest(root):
         "PT-RIO ORBIT — CONTROLE DE ATUALIZACAO",
         "Gerado: " + manifest["generated_at"],
         "Commit: " + commit,
-        "Validacao estrutural: OK",
-        "",
-        "ARTEFATOS:",
+        "Entrega: arquivos individuais; nenhum ZIP",
+        "Validacao estrutural: OK", "", "ARTEFATOS:",
     ]
     for rel, meta in artifacts.items():
         lines.append(f"OK | {rel} | {meta['bytes']} bytes | SHA256 {meta['sha256']}")
@@ -165,37 +146,34 @@ def make_manifest(root):
 def build(root):
     root = os.path.abspath(root)
     os.makedirs(os.path.join(root, "site", "plots"), exist_ok=True)
+    for obsolete in ("site/ptrio_documentos.zip", "site/pacote.zip"):
+        stale = Path(root) / obsolete
+        if stale.is_file():
+            stale.unlink()
+    run(root, "orbit/exportar_catalogo_telegram.py", root)
     run(root, "orbit/revisao.py", root, "critica")
     run(root, "orbit/forense.py", root, os.path.join(root, "site"))
     run(root, "orbit/dashboard.py", root, os.path.join(root, "site"))
     run(root, "orbit/plots.py", root, os.path.join(root, "site", "plots"))
     run(root, "orbit/relatorio.py", root, os.path.join(root, "site", "relatorio.pdf"))
     run(root, "orbit/pdf_sistema.py", os.path.join(root, "site", "ptrio_sistema.pdf"))
-    validate(root)
+    validate(root, include_manifests=False)
     make_manifest(root)
-    zip_path = os.path.join(root, "site", "ptrio_documentos.zip")
-    include = list(REQUIRED) + ["site/manifesto_artefatos.json", "site/manifesto_artefatos.txt"]
-    for rel in ("ESTADO.md", "LEIAME.md", "CHANGELOG.md", "PENDENCIAS.md",
-                "DIARIO_OPERACIONAL.md", "PROTOCOLO.md", "PROTOCOLO_IA.md",
-                "PASSAGEM_IA.md", "DOSSIE_PAINEL.md", "EXTERNO.md", "DESVIOS.md",
-                "RELATORIO_H1_N250.md", "docs/ARQUITETURA_INTEGRADA.md"):
-        if os.path.isfile(os.path.join(root, rel)):
-            include.append(rel)
-    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
-        for rel in include:
-            p = os.path.join(root, rel)
-            if os.path.isfile(p):
-                z.write(p, rel)
-    print("ARTEFATOS_TELEGRAM: OK")
-    print("ZIP:", zip_path)
-    print("ARQUIVOS_ENVIAVEIS:", len(SEND))
+    validate(root, include_manifests=True)
+    print("ARTEFATOS_INDIVIDUAIS: OK")
+    print("ZIP: desativado — nenhum arquivo compactado foi criado")
+    documentos = sum(ARQUIVO_TIPOS[k] == "document" for k in ENTREGAS_INDIVIDUAIS)
+    fotos = sum(ARQUIVO_TIPOS[k] == "photo" for k in ENTREGAS_INDIVIDUAIS)
+    print("ARQUIVOS_DOCUMENTAIS:", documentos)
+    print("FOTOS_PNG:", fotos)
+    print("TOTAL_ARQUIVOS:", len(ENTREGAS_INDIVIDUAIS))
     return 0
 
 def check(root):
     root = Path(root)
     mp = root / "site/manifesto_artefatos.json"
     if not mp.is_file():
-        raise RuntimeError("manifesto ausente; execute /documentos para gerar")
+        raise RuntimeError("manifesto ausente; execute build")
     manifest = json.loads(mp.read_text(encoding="utf-8"))
     problems = []
     for rel, old in manifest.get("artifacts", {}).items():
@@ -203,42 +181,22 @@ def check(root):
         if not p.is_file() or p.stat().st_size != old.get("bytes") or sha(p) != old.get("sha256"):
             problems.append("artefato alterado/ausente: " + rel)
     commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root,
-                             text=True, capture_output=True).stdout.strip() or "sem-git"
+                            text=True, capture_output=True).stdout.strip() or "sem-git"
     current = source_fingerprint(root)
     if current != manifest.get("sources_sha256"):
-        changed = [
-            rel for rel, digest in current.items()
-            if manifest.get("sources_sha256", {}).get(rel) != digest
-        ]
-        problems.append(
-            "fontes, integracoes ou bancos mudaram desde a ultima geracao: "
-            + ", ".join(changed[:12])
-        )
+        changed = [rel for rel, digest in current.items()
+                   if manifest.get("sources_sha256", {}).get(rel) != digest]
+        problems.append("fontes, integracoes ou bancos mudaram: " + ", ".join(changed[:15]))
     if manifest.get("git_commit") != commit:
-        problems.append(
-            "commit mudou desde a geracao: manifesto="
-            + str(manifest.get("git_commit")) + " atual=" + str(commit)
-        )
+        problems.append("commit mudou desde a geracao: manifesto=" +
+                        str(manifest.get("git_commit")) + " atual=" + commit)
+    if manifest.get("delivery") != "arquivos_individuais_sem_zip":
+        problems.append("manifesto nao identifica entrega individual sem ZIP")
     if problems:
-        print("DESATUALIZADO:")
-        print("\n".join(problems))
+        print("DESATUALIZADO:\n" + "\n".join(problems))
         return 1
-    zp = root / "site/ptrio_documentos.zip"
-    if not zp.is_file() or zp.stat().st_size == 0:
-        problems.append("pacote ZIP ausente/vazio")
-    else:
-        try:
-            with zipfile.ZipFile(zp) as z:
-                bad = z.testzip()
-            if bad:
-                problems.append("arquivo corrompido no ZIP: " + bad)
-        except Exception as exc:
-            problems.append("ZIP invalido: " + type(exc).__name__)
-    if problems:
-        print("DESATUALIZADO:")
-        print("\n".join(problems))
-        return 1
-    print("ATUALIZADO: artefatos, pacote e fontes conferem com o manifesto.")
+    validate(root)
+    print("ATUALIZADO: PDFs, HTMLs, JSON, TXT, Markdown, PNGs e fontes conferem.")
     print("Gerado:", manifest.get("generated_at"))
     print("Commit de origem:", manifest.get("git_commit"))
     print("Artefatos verificados:", len(manifest.get("artifacts", {})))
@@ -248,8 +206,7 @@ if __name__ == "__main__":
     root = sys.argv[1] if len(sys.argv) > 1 else "."
     mode = sys.argv[2] if len(sys.argv) > 2 else "build"
     try:
-        raise SystemExit(build(root) if mode == "build" else check(root) if mode == "check"
-                         else 2)
+        raise SystemExit(build(root) if mode == "build" else check(root) if mode == "check" else 2)
     except Exception as exc:
         print(f"ERRO ARTEFATOS: {type(exc).__name__}: {exc}", file=sys.stderr)
         raise SystemExit(1)

@@ -673,8 +673,8 @@ _TG_SENT_TXT = []
 _TG_SENT_DOC = []
 _TG_SENT_PHO = []
 _TG_MAX_TXT = int(os.environ.get("TG_MAX_TXT", "10"))
-_TG_MAX_DOC = int(os.environ.get("TG_MAX_DOC", "6"))
-_TG_MAX_PHO = int(os.environ.get("TG_MAX_PHO", "6"))
+_TG_MAX_DOC = int(os.environ.get("TG_MAX_DOC", "12"))
+_TG_MAX_PHO = int(os.environ.get("TG_MAX_PHO", "8"))
 
 _orig_send_text = send_text
 def send_text(chat_id, text):

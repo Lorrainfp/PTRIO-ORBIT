@@ -27,3 +27,24 @@ jobs:
         run: python -m unittest orbit/test_dashboard_pairs.py -v
       - name: Testar regressao de horarios e seletores pareados
         run: python orbit/teste_pares_horarios.py .
+      - name: Auditar bancos e HTMLs reais versionados (somente leitura)
+        run: |
+          set -euo pipefail
+          python runtime/ptrio_data.py data/store verify
+          python runtime/ptrio_ciclo.py runtime runtime data/store data/lab data/raw_in verificar
+          python orbit/forense.py . site
+          python orbit/dashboard.py . site
+          test -s site/index.html
+          test -s site/forense.html
+          test -s site/forense.json
+          test -s site/forense_resumo.txt
+      - name: Testar atualizacao dos graficos e PDF com dados reais
+        run: |
+          set -euo pipefail
+          python -m pip install --quiet --disable-pip-version-check matplotlib fpdf2
+          mkdir -p site/plots
+          python orbit/plots.py . site/plots
+          python orbit/relatorio.py . site/relatorio.pdf
+          test -s site/plots/heatmap.png
+          test -s site/plots/draws.png
+          test -s site/relatorio.pdf

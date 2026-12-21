@@ -248,6 +248,10 @@ def render_html(report):
             ("Conflitos na mesma fonte", s["same_source_conflicts"]),
             ("Arquivos brutos", s["raw_files"]), ("HTMLs ausentes", s["raw_missing_files"]),
             ("HTMLs com symlink", s["raw_symlink_files"]),
+            ("Sem observacoes", s["raw_unreferenced_files"]),
+            ("Sem parse registrado", s["raw_without_parse_run"]),
+            ("Parse sem linhas validas", s["raw_parsed_zero_rows"]),
+            ("Linhas rejeitadas", s["parse_rows_rejected"]),
             ("Hashes divergentes", s["hash_mismatch_files"]),
             ("Milhar nao localizada (observacoes)", s["milhar_not_found_observations"]),
             ("Grupos inconsistentes (observacoes)", s["group_mismatch_observations"]),
@@ -282,6 +286,18 @@ def render_html(report):
                 "</td><td>" + esc(x.get("html_context", "")) + "</td><td>" +
                 ("OK" if x["grupo_confere"] else "DIVERGE") + "</td></tr>"
             )
+    raw_trs = []
+    for x in report["raw_file_details"]:
+        estado = "SYMLINK" if x["raw_symlink"] else ("OK" if x["raw_exists"] else "AUSENTE")
+        sha = "OK" if x["hash_ok"] else ("FALHA" if x["hash_ok"] is False else "—")
+        raw_trs.append(
+            "<tr><td>" + str(x["raw_id"]) + "</td><td>" + esc(x["source_name"]) +
+            "</td><td>" + esc(x["original_name"]) + "</td><td>" + esc(x["stored_rel"]) +
+            "</td><td>" + estado + "</td><td>" + sha + "</td><td>" +
+            str(x["observation_count"]) + "</td><td>" + str(x["parse_runs"]) +
+            "</td><td>" + str(x["rows_ok"]) + "</td><td>" + str(x["rows_rejected"]) +
+            "</td></tr>"
+        )
     return """<!doctype html><html lang="pt-BR"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>PT-RIO - auditoria forense</title>
 <style>
@@ -299,6 +315,7 @@ table{border-collapse:collapse;width:100%;font-size:12px}th,td{padding:6px;borde
 <section><h2>Posicoes divergentes</h2><p class="note">Contagem de coletas mede repeticao, nao independencia estatistica. Fontes podem compartilhar o mesmo fornecedor.</p>
 <table><tr><th>Banca</th><th>Sorteio</th><th>Horario</th><th>Pos.</th><th>Valores e fontes</th><th>Primeiro → ultimo</th></tr>""" + "".join(trs) + """</table></section>
 <section><h2>Evidencias por observacao</h2><table><tr><th>Banca</th><th>Sorteio</th><th>Pos.</th><th>Milhar</th><th>Fonte</th><th>Run</th><th>Raw</th><th>Captura UTC</th><th>SHA</th><th>Milhar no HTML</th><th>Trecho HTML</th><th>Grupo</th></tr>""" + "".join(detail) + """</table></section>
+<section><h2>Inventario completo de arquivos brutos</h2><table><tr><th>Raw ID</th><th>Fonte</th><th>Arquivo original</th><th>Caminho</th><th>Arquivo</th><th>SHA</th><th>Observacoes</th><th>Execucoes parser</th><th>Linhas validas</th><th>Rejeitadas</th></tr>""" + "".join(raw_trs) + """</table></section>
 <section><h2>Conflitos dentro da mesma fonte</h2><ul>""" + "".join(
         "<li>" + esc(x["source_name"]) + " — " + esc(x["banca"]) + " — " + esc(x["draw_date"]) + " " +
         esc(x["draw_time"]) + " pos. " + str(x["position"]) + ": " +

@@ -39,6 +39,8 @@ Alias de entrada: /menu, /start, /ajuda e /help abrem a mesma central.
 - Diagnóstico integrado.
 - Diagnóstico rápido.
 - Auditoria das fontes.
+- Árvore do sistema (MD) — inventário dos diretórios, módulos ativos e candidatos a obsolescência.
+- Catálogo Telegram (MD) — árvore de comandos gerada a partir do catálogo único.
 - Integridade SQLite.
 - Testes de sintaxe.
 - Saúde dos arquivos.

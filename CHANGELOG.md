@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 0029 - Claude (rodada 0029) - 2026-12-21
+- Corrige insercao de env da 0028: o orbit.yml ja tinha env: no nivel do job (indentacao 4), entao a busca por ^env: no nivel raiz falhou e a insercao no step quebrou o YAML (inseriu antes do \n).
+- Agora localiza o env: de menor indentacao (job), insere TG_CMD e GH_TOKEN com indentacao correta e valida YAML antes de commitar.
+- Dispatch com tg_cmd=/versao para confirmar execucao real na nuvem.
+
 ## 0027 - Claude (rodada 0027) - 2026-12-21
 - Corrige erro de dispatch da 0026: 'permissions is already defined'. O orbit.yml tinha dois blocos permissions no nivel raiz (o script 0026 inseriu outro antes de on: porque a condicao so checava 'pull-requests: write').
 - Deduplicacao automatica de permissions, tg_cmd e TG_CMD. permissions unico com contents: write + pull-requests: write.

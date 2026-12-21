@@ -1,5 +1,7 @@
 # Pendencias (escolha UMA por rodada)
 
+_Revisado em 2026-12-21 (rodada 0029): TG_CMD/GH_TOKEN inseridos no env do job (indentacao correta). Aguardando confirmacao de tg_cmd=/versao no Telegram e teste do poller local com ~/.ptrio_tg.env._
+
 _Revisado em 2026-12-21 (rodada 0027): YAML deduplicado (permissions, tg_cmd, TG_CMD). Workflow dispatchavel novamente. Aguardando confirmacao de tg_cmd=/versao e teste do poller local no Termux._
 
 _Revisado em 2026-12-21 (rodada 0026): corrigido IndentationError da 0025; tres vertentes aplicadas (poller local, debounce, agente PR/agenda/deploy). Aguardando validacao da nuvem e teste do poller no Termux._

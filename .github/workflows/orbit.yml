@@ -40,6 +40,8 @@ jobs:
       PTRIO_JANELA_MIN: ${{ vars.PTRIO_JANELA_MIN || '60' }}
       TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TG_CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+      TG_CMD: ${{ github.event.inputs.tg_cmd || '' }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
         with:

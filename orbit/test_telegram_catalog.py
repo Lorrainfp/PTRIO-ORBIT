@@ -79,5 +79,18 @@ class TelegramCatalogTests(unittest.TestCase):
             self.assertIn(key, help_text)
 
 
+    def test_individual_delivery_counts_documents_photos_and_total(self):
+        documentos = sum(
+            catalogo.ARQUIVO_TIPOS[key] == "document"
+            for key in catalogo.ENTREGAS_INDIVIDUAIS
+        )
+        fotos = sum(
+            catalogo.ARQUIVO_TIPOS[key] == "photo"
+            for key in catalogo.ENTREGAS_INDIVIDUAIS
+        )
+        self.assertEqual(documentos, 22)
+        self.assertEqual(fotos, 4)
+        self.assertEqual(len(catalogo.ENTREGAS_INDIVIDUAIS), 26)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

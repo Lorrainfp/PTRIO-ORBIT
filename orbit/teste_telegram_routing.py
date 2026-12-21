@@ -52,3 +52,13 @@ assert '_ensure_artifacts()' in callback and 'data[3:]' in callback, (
 assert 'Erro callback:' in cloud, "falhas de callback precisam ser reportadas no Telegram"
 
 print("telegram routing: OK (retry de rede, erro HTTP definitivo e dl:painel)")
+
+# O painel web local e o Telegram devem usar o mesmo renderer e a mesma branch.
+menu = (ROOT / "orbit" / "menu.sh").read_text(encoding="utf-8")
+assert "orbit/dashboard.py" in menu and "orbit/painel2.py" not in menu
+assert not (ROOT / "orbit" / "painel2.py").exists()
+poller = (ROOT / "orbit" / "poller_local.py").read_text(encoding="utf-8")
+cloud = poller[poller.index("def forward_cloud"):poller.index("\ndef maybe_pull")]
+assert '["git", "branch", "--show-current"]' in cloud
+assert '"--ref", ref' in cloud and '"--ref", "main"' not in cloud
+print("unified panel routing: OK (Termux + Telegram + cloud branch)")

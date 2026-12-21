@@ -281,3 +281,15 @@
 - Validacao local do CI ainda depende da execucao do workflow; nao declarar entrega Telegram, healthchecks ou gatilho externo como resolvidos.
 
 - Complemento 0049: revisao.py/dashboard.py distinguem divergencias ativas de pares historicos totalmente isolados em quarentena; quarentena permanece contabilizada, sem falso alerta de erro ativo. Teste de regressao cobre ambos os estados.
+
+
+## 2026-12-21 — Integração operacional v1
+- Painel web passa a falhar de forma explícita quando `painel_inst` falha; removido fallback silencioso para renderer legado.
+- HTML oficial identifica renderer e commit de origem.
+- Manifesto passa a rastrear motores, adaptadores, workflows, bancos, documentação e testes; validação reprova quando commit ou dependências mudam.
+- PDF de sistema incorpora conteúdo legível do painel, crítica e auditoria forense.
+- Entrega documental do Telegram reduzida a pacote ZIP, PDF consolidado e painel HTML; poller local confirma recebimento e executa a geração em worker.
+- Adicionado diagnóstico somente leitura `/integracao` aos caminhos local e nuvem e contrato de arquitetura/colaboração entre IAs.
+- Dados históricos não foram alterados e nenhum arquivo foi removido. CI e validação operacional ainda são critérios de aceite.
+
+- Complemento: comandos, descrições, ajuda e botões Telegram passam a usar `orbit/catalogo_comandos.py`; foi incluído mapa estático de dependências que lista candidatos para investigação sem excluir arquivos.

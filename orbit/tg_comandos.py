@@ -211,43 +211,9 @@ def _pack_all():
     return zp
 
 
-MAIN_MENU = {
-    "inline_keyboard": [
-        [{"text": "Grafico H1", "callback_data": "act:h1"},
-         {"text": "Estrategias", "callback_data": "act:strat"}],
-        [{"text": "PDF completo", "callback_data": "act:pdf"},
-         {"text": "Critica", "callback_data": "act:critica"}],
-        [{"text": "Estado", "callback_data": "act:estado"},
-         {"text": "Fontes", "callback_data": "act:fontes"}],
-        [{"text": "Painel HTML", "callback_data": "act:painel"},
-         {"text": "Pacote ZIP", "callback_data": "act:pacote"}],
-        [{"text": "Todos os documentos", "callback_data": "act:documentos"},
-         {"text": "Verificar hashes", "callback_data": "act:verificar"}],
-        [{"text": "Sistema PDF", "callback_data": "act:sistema"},
-         {"text": "Auditoria forense", "callback_data": "act:forense"}],
-        [{"text": "Hoje", "callback_data": "act:hoje"},
-         {"text": "Atualizar", "callback_data": "act:refresh"}],
-        [{"text": "Versao", "callback_data": "act:versao"},
-         {"text": "Saude", "callback_data": "act:saude"}],
-        [{"text": "Diagnostico", "callback_data": "act:diag"},
-         {"text": "Logs", "callback_data": "act:logs"}],
-        [{"text": "Auditoria", "callback_data": "act:audit"},
-         {"text": "Forense HTML", "callback_data": "act:forense"}],
-        [{"text": "Testes", "callback_data": "act:testes"}],
-        [{"text": "Integridade", "callback_data": "act:integridade"},
-         {"text": "Backup", "callback_data": "act:backup"}],
-        [{"text": "Comparar", "callback_data": "act:comparar"},
-         {"text": "Historico", "callback_data": "act:historico"}],
-        [{"text": "Analisar", "callback_data": "act:analisar"},
-         {"text": "Corrigir PR", "callback_data": "act:corrigir"}],
-        [{"text": "Atualizar PR", "callback_data": "act:atualizar"},
-         {"text": "Deploy", "callback_data": "act:deploy"}],
-        [{"text": "Agenda", "callback_data": "act:agenda"},
-         {"text": "Ajuda", "callback_data": "act:ajuda"}],
-    ]
-}
+from catalogo_comandos import ajuda_texto, inline_keyboard
 
-
+MAIN_MENU = inline_keyboard()
 
 
 def _sh(args, timeout=30):
@@ -379,30 +345,18 @@ def _ensure_artifacts():
 
 
 def _send_documentos(cid):
+    send_text(cid, "Pedido recebido. Gerando e validando o pacote integrado; consultas curtas continuam disponiveis.")
     _ensure_artifacts()
+    # Tres entregas principais. O ZIP contem todos os HTMLs, JSONs, PDFs,
+    # PNGs e documentos; o PDF do sistema incorpora o texto dos tres HTMLs.
     documentos = [
-        ("site/ptrio_documentos.zip", "Pacote completo — documentos, HTML, JSON, PDFs, PNGs e manifestos"),
-        ("site/ptrio_sistema.pdf", "PT-RIO — PDF completo do sistema"),
-        ("site/relatorio.pdf", "PT-RIO — relatorio estatistico PDF"),
-        ("site/index.html", "PT-RIO — painel HTML"),
-        ("site/critica.html", "PT-RIO — critica HTML"),
-        ("site/forense.html", "PT-RIO — auditoria forense HTML"),
-        ("site/forense.json", "PT-RIO — dados da auditoria forense (JSON)"),
-        ("site/forense_resumo.txt", "PT-RIO — resumo da auditoria forense"),
-        ("site/manifesto_artefatos.txt", "PT-RIO — manifesto SHA-256"),
+        ("site/ptrio_documentos.zip", "Pacote integral — HTMLs, PDFs, PNGs, JSON, governanca e hashes"),
+        ("site/ptrio_sistema.pdf", "PDF consolidado — sistema + painel + critica + forense"),
+        ("site/index.html", "Painel HTML oficial (painel_inst)"),
     ]
-    imagens = [
-        ("site/plots/h1.png", "Grafico H1 — progresso"),
-        ("site/plots/strategies.png", "Grafico de estrategias — ao vivo x acaso"),
-        ("site/plots/heatmap.png", "Heatmap — cobertura por hora e dia"),
-        ("site/plots/draws.png", "Sorteios completos por dia"),
-    ]
-    send_text(cid, "Geracao concluida. PDFs, HTMLs, JSON, resumo, manifestos e PNGs foram regenerados e validados.")
     docs_ok = sum(bool(send_document(cid, os.path.join(raiz, rel), caption))
                   for rel, caption in documentos)
-    imgs_ok = sum(bool(send_photo(cid, os.path.join(raiz, rel), caption))
-                  for rel, caption in imagens)
-    send_text(cid, f"Entrega Telegram: documentos {docs_ok}/{len(documentos)}; imagens {imgs_ok}/{len(imagens)}. O ZIP completo inclui todos os arquivos e documentos de referencia.")
+    send_text(cid, f"Entrega Telegram: {docs_ok}/{len(documentos)} arquivos principais. Todos os artefatos adicionais estao no ZIP.")
 
 
 def _verificar_documentos(cid):
@@ -415,6 +369,12 @@ def _verificar_documentos(cid):
 
 def _do_action(cid, act):
     act = (act or "").strip().lower()
+    if act == "integracao":
+        import subprocess
+        r = subprocess.run([sys.executable, os.path.join(raiz, "orbit", "integracao.py"), raiz],
+                           cwd=raiz, capture_output=True, text=True, timeout=150)
+        send_text(cid, (r.stdout or r.stderr or "Sem retorno")[-3800:])
+        return
     if act in ("analisar", "analise"):
         _run_command_text(cid, "/analisar", force=True); return
     if act in ("corrigir",):
@@ -640,34 +600,7 @@ except Exception as _e_ag:
     AG = None
     print("agent import falhou:", _e_ag)
 
-AJUDA_TXT = (
-    "PT-RIO ORBIT - comandos:\n"
-    "/menu - menu interativo\n"
-    "/status - ESTADO.md\n"
-    "/hoje - sorteios de hoje\n"
-    "/grafico ou /h1 - grafico H1 (PNG)\n"
-    "/estrategias - grafico de estrategias (PNG)\n"
-    "/heatmap - heatmap (PNG)\n"
-    "/pdf ou /relatorio - PDF completo\n"
-    "/pacote - ZIP com tudo\n"
-    "/painel - painel HTML atualizado\n"
-    "/critica - critica HTML atualizada\n"
-    "/forense - auditoria forense HTML/JSON\n"
-    "/sistema - PDF completo do sistema\n"
-    "/documentos - regenera, valida e envia todos os documentos\n"
-    "/verificar - confere hashes e atualizacao dos documentos\n"
-    "/versao /logs /historico /saude /diagnostico\n"
-    "/auditoria /testes /integridade /backup /comparar\n"
-    "/analisar - analise somente leitura\n"
-    "/corrigir - prepara PR de correcao (sem merge)\n"
-    "/atualizar - prepara PR de atualizacao (sem merge)\n"
-    "/deploy - solicita deploy com confirmacao\n"
-    "/agendar <nome> diario HH:MM <acao>\n"
-    "/agendar <nome> cada <N> min <acao>\n"
-    "/cancelar <nome> /agenda\n"
-    "/owner local|cloud - alterna poller\n"
-    "/baixar [nome] /estado /painel /critica /fontes"
-)
+AJUDA_TXT = ajuda_texto()
 
 _TG_SENT_TXT = []
 _TG_SENT_DOC = []
@@ -768,6 +701,11 @@ def _run_command_text(cid, raw, force=False):
             send_text(cid, cmd_saude()[:4000])
         elif cmd in ("/diagnostico", "/diag"):
             send_text(cid, cmd_diagnostico()[:4000])
+        elif cmd == "/integracao":
+            import subprocess
+            r = subprocess.run([sys.executable, os.path.join(raiz, "orbit", "integracao.py"), raiz],
+                               cwd=raiz, capture_output=True, text=True, timeout=150)
+            send_text(cid, (r.stdout or r.stderr or "Sem retorno")[-3800:])
         elif cmd in ("/auditoria", "/audit"):
             send_text(cid, cmd_auditoria())
         elif cmd in ("/testes", "/test"):

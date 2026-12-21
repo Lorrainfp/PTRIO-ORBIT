@@ -1,0 +1,48 @@
+# PT-RIO ORBIT — contrato de integração operacional
+
+**Objetivo:** uma única cadeia operacional, com interfaces distintas, mas dados, regras, versões e artefatos coerentes entre Termux, GitHub Actions, Telegram e IAs colaboradoras.
+
+## Fonte oficial por camada
+
+1. **Histórico e dados:** `data/raw_in/`, `data/store/data.db` e `data/lab/lab.db`. Originais são imutáveis para os consumidores; consultas analíticas usam conexão somente leitura. `data/store/data.db` guarda observações/resultados e `data/lab/lab.db` guarda previsões, avaliações e resultados associados.
+2. **Motor central:** `runtime/` é responsável por coleta, parsers, normalização, calendário, hipóteses e laboratório. Não duplicar regras estatísticas em painéis ou bots.
+3. **Apresentação:** `orbit/dashboard.py` coordena a renderização web e `orbit/painel_inst.py` é o renderer oficial. `orbit/painel2.py` é a interface textual/local do Termux, não uma segunda fonte de verdade nem o painel web oficial.
+4. **Comunicação:** `orbit/poller_local.py` e `orbit/tg_comandos.py` são adaptadores de execução/recepção; `orbit/tg.py` envia mensagens e arquivos; `orbit/menu_telegram.py` publica o menu. `orbit/catalogo_comandos.py` é a fonte única das descrições, ajuda e botões; os dois handlers consomem o mesmo catálogo. `orbit/auditoria_dependencias.py` identifica arquivos sem referência textual para investigação manual, sem remover nada. Cada comando deve ter tratamento e saída definidos nos dois caminhos quando aplicável.
+5. **Operação:** `orbit/orbit.sh` coordena a rotina local de execução da nuvem; `.github/workflows/` agenda e valida; Termux fornece execução e leitura local. A versão usada precisa ser identificável por commit.
+6. **Governança:** `ESTADO.md`, `CHANGELOG.md`, `PENDENCIAS.md`, `DIARIO_OPERACIONAL.md`, `PROTOCOLO.md`, `PROTOCOLO_IA.md` e `PASSAGEM_IA.md` registram estado, alterações, pendências, decisões e contexto transferível.
+
+## Regras obrigatórias de integração
+
+- Nunca substituir silenciosamente o painel institucional por um renderer legado. Falha do renderer oficial deve interromper a publicação e gerar alerta.
+- Não atualizar nem corrigir dados históricos automaticamente durante geração de painel, PDF, ZIP ou respostas do Telegram.
+- Toda entrega de documentos deve partir de uma única geração e compartilhar o mesmo commit e manifesto SHA-256.
+- O manifesto deve identificar dependências de código, workflows, bancos e artefatos; se qualquer dependência ou commit mudar, a verificação deve reprovar e pedir regeneração.
+- O ZIP é o pacote integral de consulta e transferência. O PDF de sistema deve incluir os conteúdos legíveis do painel, crítica e auditoria forense, além do inventário e contexto de operação.
+- Respostas rápidas no Telegram: consultas curtas devem responder diretamente; operações demoradas devem enviar confirmação imediata e só depois entregar os arquivos finais. Evitar regenerar o pacote inteiro para comandos de leitura simples.
+- Os comandos do menu precisam corresponder aos handlers locais e da nuvem. Um comando não pode ser anunciado se não houver implementação operacional.
+- Não apagar arquivos históricos ou candidatos a obsoletos apenas por não terem referências textuais. Exigir prova de não uso dinâmico, workflow, Termux, Telegram, documentação e dependências.
+- Alterações de arquitetura devem ser entregues em branch/PR, com testes e evidências; não fazer merge automático.
+
+## Contrato para colaboração com outras IAs
+
+Toda passagem deve incluir:
+- commit/base exatos e branch;
+- objetivo e escopo da tarefa;
+- arquivos autorizados a alterar;
+- arquivos e bancos que devem permanecer somente leitura;
+- regras funcionais que não podem ser alteradas;
+- testes executados e resultados;
+- dúvidas, riscos e decisões ainda abertas;
+- diff/PR e hashes dos artefatos relevantes.
+
+**Formato de resposta entre IAs:** diagnóstico → evidência (arquivo/linha/teste) → proposta → impacto → teste → risco → decisão necessária. Não aceitar recomendações sem referência concreta ao código ou aos dados.
+
+## Critérios de aceite
+
+- Painel web gerado por `painel_inst`, identificado no HTML e validado.
+- PDF contém painel, crítica e auditoria forense.
+- ZIP íntegro inclui HTMLs, PDFs, PNGs, JSONs, manifestos e documentos de governança.
+- Manifesto reprova se mudar o commit, qualquer dependência declarada ou qualquer artefato.
+- Comandos Telegram e botões possuem correspondência verificável entre menu, handlers e saída.
+- Banco histórico não é alterado por tarefas de apresentação ou governança.
+- CI executa sintaxe, testes funcionais, build e verificação dos artefatos.

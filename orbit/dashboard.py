@@ -13,6 +13,7 @@ import sys
 import math
 import sqlite3
 import time
+import subprocess
 import html as H
 from datetime import datetime, timezone, timedelta
 
@@ -760,13 +761,27 @@ def main(raiz, saida=None):
             FORENSE.gerar(raiz, pasta)
         except Exception as e:
             print(f"AVISO: auditoria forense nao gerada ({type(e).__name__}: {e})")
-    try:
-        import painel_inst
-        page = painel_inst.render(D, raiz, chart_h1(D['h1']['series'], D['h1']['goal'], D['h1']['p0']),
-                                 chart_draws_per_day(D['draws_per_day']), chart_heatmap(D['hourly']))
-    except Exception as e:
-        print(f'AVISO: painel novo falhou ({type(e).__name__}: {e}); usando o antigo')
-        page = render(D)
+    # O painel institucional e a unica apresentacao web oficial.
+    # Falha fechada: nunca publicar silenciosamente o renderer legado.
+    import painel_inst
+    page = painel_inst.render(
+        D, raiz,
+        chart_h1(D['h1']['series'], D['h1']['goal'], D['h1']['p0']),
+        chart_draws_per_day(D['draws_per_day']),
+        chart_heatmap(D['hourly']),
+    )
+    if not isinstance(page, str) or "<html" not in page.lower():
+        raise RuntimeError("painel_inst.render nao retornou um documento HTML valido")
+    commit = subprocess.run(
+        ["git", "rev-parse", "--short", "HEAD"], cwd=raiz,
+        text=True, capture_output=True,
+    ).stdout.strip() or "sem-git"
+    page = page.replace(
+        "</head>",
+        f'<meta name="ptrio-panel-engine" content="painel_inst">'
+        f'<meta name="ptrio-source-commit" content="{esc(commit)}"></head>',
+        1,
+    )
     os.makedirs(pasta, exist_ok=True)
     link_forense = '<section class="card"><h2>Auditoria forense</h2><p>Verificacao dos HTMLs originais, hashes SHA-256, divergencias por posicao e consistencia dos grupos.</p><p><a href="forense.html">Abrir auditoria forense</a></p></section>' if FORENSE is not None else ""
     page = page.replace("</body>", link_forense + "</body>")

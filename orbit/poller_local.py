@@ -11,6 +11,7 @@ import time
 import shutil
 import zipfile
 import subprocess
+import threading
 import urllib.request
 import urllib.error
 
@@ -30,64 +31,10 @@ TOKEN = ""
 TG_CHAT = ""
 LAST_PULL = 0.0
 
-MENU_KB = {
-    "inline_keyboard": [
-        [{"text": "Grafico H1", "callback_data": "act:h1"},
-         {"text": "Estrategias", "callback_data": "act:strat"}],
-        [{"text": "PDF completo", "callback_data": "act:pdf"},
-         {"text": "Critica", "callback_data": "act:critica"}],
-        [{"text": "Estado", "callback_data": "act:estado"},
-         {"text": "Fontes", "callback_data": "act:fontes"}],
-        [{"text": "Painel HTML", "callback_data": "act:painel"},
-         {"text": "Pacote ZIP", "callback_data": "act:pacote"}],
-        [{"text": "Todos os documentos", "callback_data": "act:documentos"},
-         {"text": "Verificar hashes", "callback_data": "act:verificar"}],
-        [{"text": "Hoje", "callback_data": "act:hoje"},
-         {"text": "Atualizar", "callback_data": "act:refresh"}],
-        [{"text": "Versao", "callback_data": "act:versao"},
-         {"text": "Saude", "callback_data": "act:saude"}],
-        [{"text": "Diagnostico", "callback_data": "act:diag"},
-         {"text": "Logs", "callback_data": "act:logs"}],
-        [{"text": "Auditoria", "callback_data": "act:audit"},
-         {"text": "Testes", "callback_data": "act:testes"}],
-        [{"text": "Integridade", "callback_data": "act:integridade"},
-         {"text": "Backup", "callback_data": "act:backup"}],
-        [{"text": "Comparar", "callback_data": "act:comparar"},
-         {"text": "Historico", "callback_data": "act:historico"}],
-        [{"text": "Analisar", "callback_data": "act:analisar"},
-         {"text": "Corrigir PR", "callback_data": "act:corrigir"}],
-        [{"text": "Atualizar PR", "callback_data": "act:atualizar"},
-         {"text": "Deploy", "callback_data": "act:deploy"}],
-        [{"text": "Sistema PDF", "callback_data": "act:sistema"},
-         {"text": "Auditoria forense", "callback_data": "act:forense"}],
-        [{"text": "Agenda", "callback_data": "act:agenda"},
-         {"text": "Ajuda", "callback_data": "act:ajuda"}],
-    ]
-}
+from catalogo_comandos import ajuda_texto, inline_keyboard
 
-AJUDA = (
-    "PT-RIO ORBIT - comandos (entrega direta local):\n"
-    "/menu - menu interativo\n"
-    "/status - ESTADO.md\n"
-    "/hoje - sorteios de hoje\n"
-    "/versao /saude /diagnostico /integridade /testes /logs /historico\n"
-    "/analisar /auditoria /fontes /agenda\n"
-    "/painel - index.html\n"
-    "/critica - critica.html\n"
-    "/pdf ou /relatorio - relatorio.pdf\n"
-    "/h1 ou /grafico - h1.png\n"
-    "/estrategias - strategies.png\n"
-    "/heatmap - heatmap.png\n"
-    "/sistema - PDF do sistema atual\n"
-    "/pacote - ZIP com tudo\n"
-    "/documentos - regenera, valida e envia todos os documentos\n"
-    "/verificar - confere hashes e atualizacao dos documentos\n"
-    "/backup - ZIP rapido\n"
-    "/agendar <nome> diario HH:MM <acao>\n"
-    "/agendar <nome> cada <N> min <acao>\n"
-    "/cancelar <nome> /owner cloud\n"
-    "Mutaveis (nuvem): /corrigir /atualizar /deploy"
-)
+MENU_KB = inline_keyboard()
+AJUDA = ajuda_texto()
 
 
 def load_env():
@@ -392,7 +339,7 @@ def pack_zip():
     return zp
 
 
-def deliver_documentos(cid):
+def _deliver_documentos_sync(cid):
     cmd = [sys.executable, os.path.join(RAIZ, "orbit/artefatos_telegram.py"), RAIZ, "build"]
     try:
         r = subprocess.run(cmd, cwd=RAIZ, capture_output=True, text=True, timeout=900)
@@ -401,35 +348,42 @@ def deliver_documentos(cid):
             return True
         send_msg(cid, "GERACAO E VALIDACAO CONCLUIDAS. Todos os artefatos foram regenerados e validados; o ZIP contem HTML, JSON, resumos, PDFs, PNGs e documentos de referencia.")
         enviados = 0
+        # Entrega curta: o ZIP contem todos os HTMLs, JSONs, PDFs, PNGs,
+        # documentos de governanca e manifestos. O PDF consolidado incorpora
+        # o texto do painel, critica e auditoria forense.
         documentos = [
-            ("site/ptrio_documentos.zip", "Pacote completo — documentos, HTML, JSON, PDFs, PNGs e manifestos"),
-            ("site/ptrio_sistema.pdf", "PT-RIO — PDF completo do sistema"),
-            ("site/relatorio.pdf", "PT-RIO — relatorio estatistico PDF"),
-            ("site/index.html", "PT-RIO — painel HTML"),
-            ("site/critica.html", "PT-RIO — critica HTML"),
-            ("site/forense.html", "PT-RIO — auditoria forense HTML"),
-            ("site/forense.json", "PT-RIO — dados da auditoria forense (JSON)"),
-            ("site/forense_resumo.txt", "PT-RIO — resumo da auditoria forense"),
-            ("site/manifesto_artefatos.txt", "PT-RIO — manifesto SHA-256"),
+            ("site/ptrio_documentos.zip", "Pacote integral — HTMLs, PDFs, PNGs, JSON, governanca e hashes"),
+            ("site/ptrio_sistema.pdf", "PDF consolidado — sistema + painel + critica + forense"),
+            ("site/index.html", "Painel HTML oficial (painel_inst)"),
         ]
         for rel, legenda in documentos:
             if send_file(cid, os.path.join(RAIZ, rel), legenda, "document"):
                 enviados += 1
             else:
                 send_msg(cid, "Falha no envio de " + rel + ". O arquivo validado permanece no Termux e no ZIP.")
-        imagens = [
-            ("site/plots/h1.png", "Grafico H1 — progresso"),
-            ("site/plots/strategies.png", "Grafico de estrategias — ao vivo x acaso"),
-            ("site/plots/heatmap.png", "Heatmap — cobertura hora x dia"),
-            ("site/plots/draws.png", "Sorteios completos por dia"),
-        ]
-        imagens_ok = 0
-        for rel, legenda in imagens:
-            if send_file(cid, os.path.join(RAIZ, rel), legenda, "photo"):
-                imagens_ok += 1
-        send_msg(cid, f"Entrega Telegram: {enviados}/{len(documentos)} documentos; {imagens_ok}/{len(imagens)} imagens. ZIP contem todos os artefatos.")
+        send_msg(cid, f"Entrega Telegram: {enviados}/{len(documentos)} arquivos principais. O ZIP contem os quatro PNGs e todos os demais artefatos.")
     except Exception as e:
         send_msg(cid, f"Erro em /documentos: {type(e).__name__}: {e}")
+    return True
+
+
+_DOC_BUILD_LOCK = threading.Lock()
+
+def deliver_documentos(cid):
+    """Confirma imediatamente e gera o pacote fora do loop de recebimento."""
+    if _DOC_BUILD_LOCK.locked():
+        send_msg(cid, "Ja existe uma geracao de documentos em andamento. Aguarde a entrega atual.")
+        return True
+    send_msg(cid, "Pedido recebido. Estou gerando e validando o pacote integrado; voce pode continuar usando os comandos de consulta.")
+    def worker():
+        if not _DOC_BUILD_LOCK.acquire(blocking=False):
+            send_msg(cid, "Outra geracao iniciou primeiro; este pedido foi colocado em espera? Reenvie /documentos ao terminar.")
+            return
+        try:
+            _deliver_documentos_sync(cid)
+        finally:
+            _DOC_BUILD_LOCK.release()
+    threading.Thread(target=worker, name="ptrio-documentos", daemon=True).start()
     return True
 
 
@@ -546,6 +500,9 @@ def handle_local_text(cid, txt):
         send_msg(cid, AG.versao(RAIZ) if AG else "agent.py ausente"); return True
     if cmd in ("/saude", "/health"):
         send_msg(cid, AG.saude(RAIZ)[:4000] if AG else "agent.py ausente"); return True
+    if cmd == "/integracao":
+        r = subprocess.run([sys.executable, os.path.join(RAIZ, "orbit/integracao.py"), RAIZ], cwd=RAIZ, capture_output=True, text=True, timeout=150)
+        send_msg(cid, (r.stdout or r.stderr or "Sem retorno")[-3800:]); return True
     if cmd in ("/diagnostico", "/diag"):
         send_msg(cid, AG.diagnostico(RAIZ)[:4000] if AG else "agent.py ausente"); return True
     if cmd in ("/integridade", "/integrity"):
@@ -628,6 +585,9 @@ def handle_local_callback(cid, cb_id, data):
         send_msg(cid, AG.versao(RAIZ) if AG else "agent.py ausente"); return True
     if act == "saude":
         send_msg(cid, AG.saude(RAIZ)[:4000] if AG else "agent.py ausente"); return True
+    if act == "integracao":
+        r = subprocess.run([sys.executable, os.path.join(RAIZ, "orbit/integracao.py"), RAIZ], cwd=RAIZ, capture_output=True, text=True, timeout=150)
+        send_msg(cid, (r.stdout or r.stderr or "Sem retorno")[-3800:]); return True
     if act in ("diag", "diagnostico"):
         send_msg(cid, AG.diagnostico(RAIZ)[:4000] if AG else "agent.py ausente"); return True
     if act in ("audit", "auditoria", "fontes"):

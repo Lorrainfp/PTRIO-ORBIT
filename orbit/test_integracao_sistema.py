@@ -57,8 +57,8 @@ class IntegracaoSistemaTests(unittest.TestCase):
         self.assertIn('elif cmd == "/integracao":', cloud)
         self.assertIn("from catalogo_comandos import COMANDOS", menu)
         self.assertIn('("integracao",', self.read("orbit/catalogo_comandos.py"))
-        self.assertIn('act:integracao', local)
-        self.assertIn('act:integracao', cloud)
+        self.assertIn("MENU_KB = inline_keyboard()", local)
+        self.assertIn("MAIN_MENU = inline_keyboard()", cloud)
 
     def test_catalogo_unico_alimenta_menu_ajuda_e_botoes(self):
         menu = self.read("orbit/menu_telegram.py")

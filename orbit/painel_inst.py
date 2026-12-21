@@ -309,11 +309,6 @@ def secao_mapa_propagacao(st):
           $("mp-resumo").innerHTML=[["Sorteios completos",d.n],["Janela analisada",size],["Linhas fortes do líder",top[0].strong+"/4"]].map(x=>'<div class=k><span>'+x[0]+'</span><b>'+x[1]+'</b></div>').join("");
           $("mp-ranking").innerHTML='<div class=n>0 a 4 = em quantos dos quatro métodos o grupo ficou entre os seis mais selecionados. Não é probabilidade nem quantidade de vezes que saiu.</div><div style="overflow-x:auto"><table><thead><tr><th>Pos.</th><th>Grupo</th><th>Força</th><th>Métodos que selecionaram</th><th>Média de inclusão</th></tr></thead><tbody>'+
             w.rank.slice(0,10).map((r,i)=>'<tr><td>'+(i+1)+'</td><td>'+String(r.id).padStart(2,"0")+' '+esc(bichos[r.id-1])+'</td><td><b>'+r.strong+'/4</b></td><td>'+r.methods.map(x=>esc(NAMES[x])).join(", ")+'</td><td>'+fmt(r.total/4)+'</td></tr>').join("")+'</tbody></table></div>';
-          [1,2].forEach((n,i)=>{
-            const sel=$("mp-g"+n),previous=Number(sel.value)||top[i].id;
-            sel.innerHTML=w.rank.map(r=>'<option value="'+r.id+'">'+String(r.id).padStart(2,"0")+' '+esc(bichos[r.id-1])+'</option>').join("");
-            sel.value=String(w.rank.some(r=>r.id===previous)?previous:top[i].id);
-          });
           const a=w.transitions.second_to_first;
           $("mp-transicoes").innerHTML='<div class=g><div class=k><span>Perfil do 2º grupo aproximou-se do 1º</span><b>'+fmt(a.rate)+'</b><span>'+a.improved+'/'+a.tested+' transições</span></div></div>';
         }
@@ -514,12 +509,11 @@ def secao_resultados_bancas(st, hoje):
         const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
         const dates=[...new Set(DATA.map(x=>x.date))].sort().reverse();
         const banks=[...new Set(DATA.map(x=>x.banca))].sort();
-        $("rb-banca").innerHTML+ = "";
         banks.forEach(x=>$("rb-banca").insertAdjacentHTML("beforeend",'<option value="'+esc(x)+'">'+esc(x)+'</option>'));
         dates.forEach(x=>$("rb-data").insertAdjacentHTML("beforeend",'<option value="'+x+'">'+x.split("-").reverse().join("/")+'</option>'));
         DAYS.forEach((x,i)=>$("rb-semana").insertAdjacentHTML("beforeend",'<option value="'+i+'">'+x+'</option>'));
         for(let i=1;i<=31;i++)$("rb-dia").insertAdjacentHTML("beforeend",'<option value="'+i+'">'+String(i).padStart(2,"0")+'</option>');
-        if(dates.includes(TODAY))$("rb-data").value=TODAY;
+        if(dates.includes(TODAY))$("rb-data").value=TODAY; else if(dates.length)$("rb-data").value=dates[0];
         function render(){
           const bank=$("rb-banca").value, day=$("rb-data").value, week=$("rb-semana").value,
                 monthDay=$("rb-dia").value, prize=Number($("rb-premio").value);

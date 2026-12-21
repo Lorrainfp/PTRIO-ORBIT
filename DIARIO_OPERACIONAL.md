@@ -54,3 +54,59 @@ Este arquivo e a memoria cronologica compartilhada do projeto. Toda IA, pessoa o
 Branch `feat/integracao-sistema-v1`: correções de falha fechada do painel, manifesto de dependências e commit, PDF com os HTMLs oficiais, entrega documental mais curta no Telegram, diagnóstico `/integracao` e contrato de passagem entre IAs. Nenhuma exclusão de arquivo ou alteração dos bancos históricos. Aguardar CI e validação operacional de ponta a ponta.
 
 - Complemento: centralizado o catálogo de comandos e botões dos dois caminhos Telegram; incluído diagnóstico de referências estáticas sem remoção automática de arquivos.
+
+
+## 2026-12-21 — Auditoria geral de organização e conforto operacional
+**Agente:** ChatGPT (GPT-6)  
+**Base examinada:** main em 4a4c63cb2332a3bf8c8b26a3f826d128b656114a; branch de trabalho feat/painel-executivo-topshot-2026-12.
+
+### Evidências observadas
+- README.md continha somente título e descrição curta; LEIAME.md mantinha rótulo de teste e uma agenda antiga.
+- data/runs.jsonl e data/raw_in/COLETA_AUTOMATICA/COLETA_LOG.jsonl já registravam execuções e tentativas por fonte, mas o painel não apresentava um resumo humano desses logs.
+- O painel já possuía filtros de banca/data/dia/prêmio, comparação pareada e mapa interativo; a evolução deve ampliar sem duplicar essas funções.
+- orbit/pendencias.py listar preservava apenas o último campo ESTADO, podendo mostrar INVESTIGADA mesmo após uma anotação RESOLUCAO_PENDENTE.
+- PR #27 é draft e propõe remover orbit/painel2.py; orbit/tela.py em main ainda importa painel2, exigindo reconciliação antes de qualquer remoção.
+
+### Alterações preparadas nesta branch
+- README, LEIAME e guia operacional humano.
+- Resumo de logs JSONL na camada de dashboard, sem editar os logs.
+- Explorador interativo de frequência por período, posição e grupo.
+- Estado da listagem de pendências com distinção entre investigação, correção, pendência e resolução.
+- CI passa a executar testes do painel e de governança.
+
+### Limites
+- Nenhuma alteração em data/, runtime/, segredos ou configurações externas.
+- Nenhum envio Telegram, merge ou execução de produção foi alegado nesta etapa.
+
+
+## 2026-12-21 — Sincronização da branch de implementação
+- Main estava um commit à frente da branch, com uma atualização operacional em data/ após o início da implementação.
+- A branch foi sincronizada com o commit atual de main sem sobrescrever o livro de dados; a comparação main...branch agora lista somente os 14 arquivos de código/documentação/testes desta PR.
+- A primeira falha do PR Check foi causada pelo branch desatualizado, que fazia o diff incluir os dados novos de main. Não houve edição de data/ nesta implementação.
+- A primeira execução dos testes do painel encontrou duas expectativas de texto incorretas; ambas foram ajustadas para corresponder às mensagens efetivamente renderizadas. Aguardar nova CI no HEAD sincronizado.
+
+
+## 2026-12-21 — Validação automatizada concluída
+**Commit testado:** 4066d60e6e07d745d8c37ed50c9fa31f5b8228d2  
+**PR:** #28 — feat(orbit): melhorar painel, logs e governança operacional
+
+- PR Check: SUCCESS; proteção contra alterações em data/ e .gitmodules passou.
+- Auditoria forense: SUCCESS; sintaxe, H1, comparador, horários, bancos versionados em somente leitura, recuperação isolada de raws, gráficos e PDF passaram.
+- Testes de painel: 11/11 OK.
+- Testes de governança: 4/4 OK (logs somente leitura, status de pendências, links e documentação).
+- CI de artefatos Telegram: SUCCESS; HTML, crítica, forense, gráficos, PDFs, manifesto e ZIP foram gerados e validados; upload do pacote para revisão concluído.
+- Nenhuma alteração em data/ ou runtime/ nesta PR; nenhuma remoção de módulo funcional.
+- Pendências 17, 18 e 19 desta auditoria marcadas como RESOLVIDAS com base nos testes acima.
+- PR permanece sem merge; a decisão de integração continua sob controle do responsável pelo repositório.
+
+
+## 2026-12-21 — Validação final da interface e compatibilidade
+**Commit testado:** b51cc19b9961a00742575e94b2354ae62bbbc495
+
+- PR Check: SUCCESS; proteção de data/ e .gitmodules, sintaxe, YAML, SHA256SUMS, regressões Telegram e painel.
+- Painel: 11/11 testes OK, incluindo Top Shot, explorador, filtros, comparador estritamente pareado, propagação e resumo operacional.
+- Governança: 5/5 testes OK, incluindo logs somente leitura, estado das pendências, links, documentação e proteção da dependência ativa orbit/tela.py -> orbit/painel2.py.
+- Auditoria forense: SUCCESS; banco e HTML real versionado, recuperação isolada dos raws, gráficos e PDF.
+- Artefatos: SUCCESS; HTML, crítica, forense, JSON, PNG, PDFs, manifesto e ZIP gerados, validados e enviados como artefato de revisão no Actions.
+- Comparação main...branch: somente 14 arquivos de código, testes e documentação; nenhuma alteração em data/ ou runtime/.
+- A PR #28 permanece sem merge. O item 20 de PENDENCIAS.md permanece aberto até a PR #27 preservar painel2.py ou migrar e testar a tela do Termux.

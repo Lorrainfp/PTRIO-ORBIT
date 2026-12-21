@@ -20,6 +20,7 @@ table{border-collapse:separate;border-spacing:0;width:100%;white-space:normal;fo
 .ok{color:var(--ok);font-weight:700}.no{color:var(--danger);font-weight:700}.tag.ok{background:color-mix(in srgb,var(--ok) 13%,transparent);color:var(--ok)}.tag.warn{background:color-mix(in srgb,var(--warn) 14%,transparent);color:var(--warn)}.tag.danger{background:color-mix(in srgb,var(--danger) 13%,transparent);color:var(--danger)}
 .note{color:var(--muted);font-size:12px;margin:12px 0 0;line-height:1.55}.chart{max-width:100%;height:auto}.m{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
 a{color:var(--accent)}select,input,button{font:inherit;color:var(--fg);background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:9px 11px;max-width:100%}label{font-size:12px;font-weight:650;color:var(--muted)}button{cursor:pointer}
+.topshot-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}.topshot-card{display:grid;grid-template-columns:34px 1fr;gap:7px 10px;align-items:center;padding:13px;border:1px solid var(--line);border-radius:13px;background:var(--surface-2)}.topshot-rank{grid-row:1/3;font-size:12px;font-weight:800;color:var(--muted)}.topshot-animal{display:flex;align-items:center;gap:8px}.topshot-animal b{font-size:20px}.topshot-animal span{font-size:12px;color:var(--muted)}.topshot-bar{grid-column:2;height:7px;border-radius:99px;background:var(--line);overflow:hidden}.topshot-bar i{display:block;height:100%;background:var(--accent);border-radius:99px}.topshot-metrics{grid-column:2;display:flex;flex-direction:column;gap:2px}.topshot-metrics b{font-size:13px}.topshot-metrics span{font-size:11px;color:var(--muted)}
 .rank-list{display:grid;gap:7px}.rank-row{display:grid;grid-template-columns:34px minmax(105px,1fr) minmax(70px,2fr) 78px;gap:9px;align-items:center;padding:7px 9px;border-radius:10px}.rank-row:nth-child(even){background:var(--surface-2)}.rank-pos{color:var(--muted);font-size:12px}.rank-name{font-weight:650}.rank-bar{height:9px;border-radius:99px;background:var(--line);overflow:hidden}.rank-bar>i{display:block;height:100%;border-radius:99px;background:var(--accent)}.rank-value{text-align:right;font-size:12px;font-variant-numeric:tabular-nums;color:var(--muted)}
 .today-grid{display:grid;grid-template-columns:1fr;gap:12px}.today-box{border:1px solid var(--line);border-radius:13px;padding:14px;background:var(--surface-2)}.animal{font-weight:700;white-space:normal}
 nav{display:flex;gap:7px;flex-wrap:wrap;margin:14px 0}nav a{font-size:12px;text-decoration:none;font-weight:650;color:var(--fg);background:var(--surface);border:1px solid var(--line);padding:8px 12px;border-radius:999px}nav a:hover{border-color:var(--accent)}
@@ -257,6 +258,163 @@ def secao_frequencia_posicional(st, janela=107):
     inicio, fim = amostra[0][0], amostra[-1][0]
     nota = f"Janela dos últimos {janela} sorteios completos; usados {n}. Período: {inicio[0]} {inicio[1]} até {fim[0]} {fim[1]}. G1 usa n sorteios por posição; G5 agregado usa n × 5 observações."
     return sec("Rankings de frequência dos bichos", "<p class=n>Selecione uma posição para abrir o ranking completo. Barras mostram a participação percentual dentro do denominador daquela visão.</p>" + "".join(blocos), nota)
+
+
+
+def secao_top_shot(st, janela=50):
+    """Destaque descritivo dos grupos mais frequentes nos últimos sorteios completos."""
+    draws = {}
+    rows = st.execute(
+        "SELECT draw_date,draw_time,position,MIN(grupo) FROM v_clean_results "
+        "GROUP BY draw_date,draw_time,position "
+        "HAVING COUNT(DISTINCT milhar)=1 AND COUNT(DISTINCT grupo)=1 "
+        "ORDER BY draw_date,draw_time,position"
+    )
+    for dia, hora, pos, grupo in rows:
+        if grupo is None or not 1 <= int(grupo) <= 25:
+            continue
+        draws.setdefault((str(dia), str(hora)), {})[int(pos)] = int(grupo)
+    completos = [
+        (key, pos) for key, pos in sorted(draws.items())
+        if sorted(pos) == [1, 2, 3, 4, 5]
+    ]
+    amostra = completos[-max(1, int(janela)):]
+    n = len(amostra)
+    if not n:
+        return sec(
+            "Top Shot · destaque estatístico recente",
+            "<p>Sem sorteios completos e válidos para formar o destaque.</p>",
+            "O Top Shot é descritivo; não representa previsão nem vantagem garantida."
+        )
+    counts = [0] * 26
+    for _, pos in amostra:
+        for grupo in pos.values():
+            counts[grupo] += 1
+    ordem = sorted(range(1, 26), key=lambda g: (-counts[g], g))
+    esperado = (n * 5) / 25
+    cards = []
+    for rank, grupo in enumerate(ordem[:5], 1):
+        qtd = counts[grupo]
+        pct = 100 * qtd / (n * 5)
+        rel = qtd / esperado if esperado else 0
+        largura = 100 * qtd / max(counts[ordem[0]], 1)
+        cards.append(
+            f'<article class="topshot-card"><div class="topshot-rank">#{rank:02d}</div>'
+            f'<div class="topshot-animal"><b>{grupo:02d} {EMOJI[grupo-1]}</b>'
+            f'<span>{E(B[grupo-1])}</span></div>'
+            f'<div class="topshot-bar"><i style="width:{largura:.2f}%"></i></div>'
+            f'<div class="topshot-metrics"><b>{qtd} ocorrências</b>'
+            f'<span>{pct:.1f}% das {n*5} posições · {rel:.2f}× média uniforme</span></div></article>'
+        )
+    inicio, fim = amostra[0][0], amostra[-1][0]
+    return sec(
+        "Top Shot · destaque estatístico recente",
+        '<div class="topshot-grid">' + "".join(cards) + '</div>',
+        f"Últimos até {janela} sorteios completos; usados {n} ({n*5} posições). "
+        f"Período: {inicio[0]} {inicio[1]} até {fim[0]} {fim[1]}. "
+        f"Média uniforme de referência: {esperado:.1f} ocorrências por grupo. "
+        "Ranking descritivo, não é previsão nem probabilidade do próximo resultado."
+    )
+
+
+def secao_explorador(st):
+    """Explorador interativo de frequencias por janela e posicao."""
+    draws = {}
+    for d, h, p, g in st.execute(
+        "SELECT draw_date,draw_time,position,MIN(grupo) FROM v_clean_results "
+        "GROUP BY draw_date,draw_time,position "
+        "HAVING COUNT(DISTINCT milhar)=1 AND COUNT(DISTINCT grupo)=1 "
+        "ORDER BY draw_date,draw_time,position"
+    ):
+        if g is not None and 1 <= int(g) <= 25:
+            draws.setdefault((str(d), str(h)), {})[int(p)] = int(g)
+    events = [
+        {"date": key[0], "time": key[1], "groups": [pos[i] for i in range(1, 6)]}
+        for key, pos in sorted(draws.items())
+        if sorted(pos) == [1, 2, 3, 4, 5]
+    ]
+    payload = json.dumps(events, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\\\/")
+    body = """
+      <p class=n>Explore frequências sem alterar os dados originais. Escolha uma janela,
+      uma posição ou o agregado G5 e pesquise um grupo. Só entram sorteios completos e sem ambiguidade.</p>
+      <div class=g>
+        <label>Período <select id=ex-janela>
+          <option value=20>Últimos 20 sorteios</option><option value=50>Últimos 50 sorteios</option>
+          <option value=107 selected>Últimos 107 sorteios</option><option value=0>Histórico completo</option>
+        </select></label>
+        <label>Posição <select id=ex-posicao>
+          <option value=1>1º prêmio · G1</option><option value=2>2º prêmio</option>
+          <option value=3>3º prêmio</option><option value=4>4º prêmio</option>
+          <option value=5>5º prêmio</option><option value=G5>G5 · qualquer dos cinco</option>
+        </select></label>
+        <label>Ordenação <select id=ex-ordem>
+          <option value=desc>Mais frequentes</option><option value=asc>Menos frequentes</option>
+          <option value=num>Número do grupo</option>
+        </select></label>
+        <label>Pesquisar grupo <input id=ex-busca type=search maxlength=30 placeholder="Ex.: 08 ou Camelo"></label>
+      </div>
+      <p id=ex-resumo class=n aria-live=polite></p><div id=ex-ranking class=rank-list></div>
+      <script>
+      (function(){
+        const DATA=__DATA__;
+        const NAMES=["Avestruz","Águia","Burro","Borboleta","Cachorro","Cabra","Carneiro","Camelo","Cobra","Coelho","Cavalo","Elefante","Galo","Gato","Jacaré","Leão","Macaco","Porco","Pavão","Peru","Touro","Tigre","Urso","Veado","Vaca"];
+        const EMOJI=["🦩","🦅","🫏","🦋","🐕","🐐","🐏","🐪","🐍","🐇","🐎","🐘","🐓","🐈","🐊","🦁","🐒","🐖","🦚","🦃","🐂","🐅","🐻","🦌","🐄"];
+        const $=id=>document.getElementById(id);
+        function render(){
+          const size=Number($("ex-janela").value), pos=$("ex-posicao").value;
+          const sample=size?DATA.slice(-size):DATA, counts=Array(26).fill(0);
+          sample.forEach(ev=>{if(pos==="G5")ev.groups.forEach(g=>counts[g]++);else counts[ev.groups[Number(pos)-1]]++;});
+          const den=sample.length*(pos==="G5"?5:1), query=$("ex-busca").value.trim().toLocaleLowerCase("pt-BR");
+          let rows=Array.from({length:25},(_,i)=>({id:i+1,count:counts[i+1]}));
+          if(query)rows=rows.filter(r=>String(r.id).padStart(2,"0").includes(query)||NAMES[r.id-1].toLocaleLowerCase("pt-BR").includes(query));
+          const order=$("ex-ordem").value;
+          rows.sort((a,b)=>order==="num"?a.id-b.id:order==="asc"?(a.count-b.count||a.id-b.id):(b.count-a.count||a.id-b.id));
+          const max=Math.max(1,...rows.map(r=>r.count));
+          const start=sample.length?sample[0].date+" "+sample[0].time:"—", end=sample.length?sample[sample.length-1].date+" "+sample[sample.length-1].time:"—";
+          $("ex-resumo").textContent=sample.length+" sorteios completos · "+den+" observações · período "+start+" até "+end+
+            (pos==="G5"?" · denominador agregado dos cinco prêmios":" · denominador da posição selecionada");
+          $("ex-ranking").innerHTML=rows.map((r,i)=>{
+            const pct=den?100*r.count/den:0, width=100*r.count/max;
+            return '<div class=rank-row><span class=rank-pos>'+String(i+1).padStart(2,"0")+'</span>'+
+              '<span class=rank-name>'+String(r.id).padStart(2,"0")+' '+EMOJI[r.id-1]+' '+NAMES[r.id-1]+'</span>'+
+              '<span class=rank-bar><i style="width:'+width.toFixed(2)+'%"></i></span>'+
+              '<span class=rank-value>'+r.count+' · '+pct.toFixed(2)+'%</span></div>';
+          }).join('')||'<p class=n>Nenhum grupo corresponde à pesquisa.</p>';
+        }
+        ["ex-janela","ex-posicao","ex-ordem"].forEach(id=>$(id).addEventListener("change",render));
+        $("ex-busca").addEventListener("input",render);render();
+      })();
+      </script>""".replace("__DATA__", payload)
+    return sec("Explorador de dados · frequência por período e posição", body,
+               "Frequência histórica é descritiva; não altera a probabilidade teórica de um sorteio independente.")
+
+
+def secao_operacao(D):
+    """Resumo humano dos logs append-only da coleta e das execuções."""
+    op = D.get("operation", {}) or {}
+    run = op.get("last_run")
+    if run:
+        status = "OK" if run.get("rc") == 0 else f"ERRO · código {run.get('rc')}"
+        run_body = tab(["Última execução", "Modo", "Duração", "Resultado"],
+                       [[E(run.get("at", "—")), E(run.get("mode", "—")),
+                         f"{run.get('seconds', 0):.1f} s", E(status)]])
+    else:
+        run_body = "<p class=n>Sem registro de execução em data/runs.jsonl.</p>"
+    rows = []
+    for source in op.get("collections", []):
+        result = source.get("result", "sem status")
+        state = "SALVO" if result == "salvo" else "ATENÇÃO · " + result
+        rows.append([E(source.get("name", "—")), E(source.get("date", "—")),
+                     E(source.get("at", "—")), E(state),
+                     f"{int(source.get('bytes', 0)):,}".replace(",", ".")])
+    source_body = tab(["Fonte", "Data consultada", "Última tentativa", "Resultado", "Bytes"], rows) if rows else "<p class=n>Sem registros em COLETA_LOG.jsonl.</p>"
+    bad = int(op.get("invalid_run_lines", 0)) + int(op.get("invalid_collection_lines", 0))
+    note = ("Execução e coleta são verificações diferentes: uma rotina pode terminar corretamente "
+            "mesmo que uma fonte individual tenha sido bloqueada ou pulada. "
+            f"Linhas JSONL inválidas detectadas: {bad}. Os logs originais permanecem preservados.")
+    return sec("Operação · execuções e últimas tentativas de coleta",
+               "<h3>Rotina</h3>" + run_body + "<h3>Fontes</h3>" + source_body, note)
+
 
 
 def secao_mapa_propagacao(st):
@@ -549,20 +707,9 @@ def render(D, raiz, g_h1, g_dias, g_horas):
             "GROUP BY draw_date,draw_time,position HAVING COUNT(DISTINCT milhar)=1 AND COUNT(DISTINCT grupo)=1"):
         sorteios.setdefault((d, t), {})[p] = m
     comp = sorted(k for k, v in sorteios.items() if sorted(v) == [1, 2, 3, 4, 5])
-    # Resumo descritivo recente; nao e previsao nem probabilidade futura.
-    freq50 = {g: 0 for g in range(1, 26)}
-    for key in comp[-50:]:
-        for grupo in sorteios[key].values():
-            if 1 <= int(grupo) <= 25:
-                freq50[int(grupo)] += 1
-    n_freq50 = min(len(comp), 50)
-    top_freq50 = sorted(freq50, key=lambda g: (-freq50[g], g))[:5]
-    resumo_freq50 = ('<div class="insight-grid">' + "".join(
-        f'<div class="insight"><b>{g:02d} {EMOJI[g-1]}</b><span>{freq50[g]} ocorrencias em ate {n_freq50} sorteios completos</span></div>'
-        for g in top_freq50 if freq50[g] > 0) + '</div>') if n_freq50 else '<p>Sem amostra recente completa.</p>'
     ultimo = f"{comp[-1][0][8:]}/{comp[-1][0][5:7]} {comp[-1][1]}" if comp else "sem dados"
-    series, acertos, dia = {}, [], []
-    for d, s, pr, tg, picks, actual, hit in lab.execute("""SELECT p.draw_date,p.draw_slot,p.predictor,p.target,p.picks,o.actual,o.hit
+    dia = []
+    for d, s, pr, tg, picks, hit in lab.execute("""SELECT p.draw_date,p.draw_slot,p.predictor,p.target,p.picks,o.hit
         FROM preds p LEFT JOIN outcomes o ON o.pred_id=p.id WHERE p.mode='LIVE' ORDER BY p.draw_date,p.draw_slot,p.predictor,p.target"""):
         esc = json.loads(picks)
         if d == hoje:
@@ -570,12 +717,8 @@ def render(D, raiz, g_h1, g_dias, g_horas):
             dia.append((s, E(pr), tg, grupos_curto(esc), estado))
         if hit is None:
             continue
-        series.setdefault((pr, tg), []).append(hit)
-        if hit:
-            a = json.loads(actual)
-            acertos.append((f"{d[8:]}/{d[5:7]} {s}", E(pr), tg, nomes(sorted(set(esc) & set(a[:1] if tg == "G1" else a)))))
-    linhas, floresta, curvas, ic_rows, acima = [], [], [], [], 0
-    for i, s in enumerate(D["strategies"]):
+    linhas, ic_rows, acima = [], [], 0
+    for s in D["strategies"]:
         n, h, p0 = s["n"], s["hits"], s["p0"]
         if not n:
             continue
@@ -588,17 +731,6 @@ def render(D, raiz, g_h1, g_dias, g_horas):
                        f"{s['pv']:.3f}", f"{s['pa']:.3f}", E(s["reading"])))
         ic_rows.append((nome, n, h, f"{100*h/n:.1f}%", f"{100*lo:.1f}% a {100*hi:.1f}%",
                         f"{100*p0:.1f}%", f"{p0*n:.1f}", f"{100*(h/n-p0):+.1f} p.p."))
-        y = 14 + 20 * len(floresta)
-        x = lambda v: 190 + 400 * v
-        floresta.append(f"<text x=0 y={y + 4} font-size=11>{nome}</text><line x1={x(lo):.0f} x2={x(hi):.0f} y1={y} y2={y} stroke='#1d4ed8' stroke-width=3 />"
-                        f"<circle cx={x(h / n):.0f} cy={y} r=4 fill='#0b1f3a' /><line x1={x(p0):.0f} x2={x(p0):.0f} y1={y - 8} y2={y + 8} stroke='#b42318' stroke-width=2 />")
-        serie = series.get((s["predictor"], s["target"]), [])
-        soma, pts = 0, []
-        for j, v in enumerate(serie):
-            soma += v
-            pts.append(f"{300 * j / max(len(serie) - 1, 1):.1f},{100 - 100 * soma / (j + 1):.1f}")
-        curvas.append(f"<div><b>{nome}</b> {100 * h / n:.1f}%<svg viewBox='0 -2 300 104'><line x1=0 x2=300 y1={100 - 100 * p0:.1f} y2={100 - 100 * p0:.1f} "
-                      f"stroke='#b42318' stroke-dasharray=4 /><polyline fill=none stroke='#1d4ed8' stroke-width=2 points='{' '.join(pts)}' /></svg></div>")
     pend = lab.execute("""SELECT p.draw_date,p.draw_slot,COUNT(*) FROM preds p LEFT JOIN outcomes o ON o.pred_id=p.id
         WHERE p.mode='LIVE' AND o.pred_id IS NULL GROUP BY 1,2 ORDER BY 1,2""").fetchall()
     pend_status = []
@@ -637,35 +769,33 @@ def render(D, raiz, g_h1, g_dias, g_horas):
             ("Taxa H1", f"{100 * h1['hits'] / h1['n']:.1f}%" if h1["n"] else "-", f"{h1['hits']} acertos; acaso 12%"),
             ("Efeito detectavel", mde, "com a amostra atual"), ("Ultimo sorteio", ultimo, f"{len(comp)} completos"),
             ("Divergencias", au["div"], f"{au['quar']} em quarentena"), ("Aguardando", D["pending"] - antigos, f"+ {antigos} antigos sem resultado")]
-    nav = '<nav aria-label="Navegação do painel"><a href="#hoje">Hoje</a><a href="#h1">H1</a><a href="#rankings">Rankings</a><a href="#estrategias">Estratégias</a><a href="#propagacao">Propagação</a><a href="#operacao">Operação</a><a href="#auditoria">Auditoria</a></nav>'
+    nav = '<nav aria-label="Navegação do painel"><a href="#hoje">Hoje</a><a href="#topshot">Top Shot</a><a href="#rankings">Rankings</a><a href="#explorador">Explorar dados</a><a href="#h1">H1</a><a href="#estrategias">Estratégias</a><a href="#propagacao">Propagação</a><a href="#operacao">Operação</a><a href="#auditoria">Auditoria</a></nav>'
     hoje_secao = (
         sec("Resultados de hoje · grupos 01–25", hoje_table,
             "Somente resultados observados e limpos do dia. Parcial significa que nem todas as cinco posições foram observadas.")
         + sec("Palpites de hoje · grupos 01–25",
             tab(["Horário-alvo", "Estratégia", "Alvo", "Grupos", "Situação"], dia),
             "Palpites registrados antes do horário-alvo. Sem resultado confirmado, o palpite permanece aguardando; não é contado como erro.")
-        + detalhe("Frequência histórica recente · descritiva",
-            resumo_freq50,
-            "Indicador dos últimos até 50 sorteios completos; frequência passada e atraso não tornam um grupo mais provável no próximo sorteio.")
     )
     partes = [f"<header><h1>PT-RIO ORBIT</h1><p class=sub>Central de monitoramento e inteligência · posição em {D['generated'].strftime('%d/%m/%Y %H:%M')} (Brasília)</p>"
-              f"<p><span class=tag>TESTE / NÃO HOMOLOGADO</span> <span class=tag>Integridade {'OK' if ok else 'REVISAR'}</span></p>"
+              f"<p><span class=tag>PAINEL EXPERIMENTAL</span> <span class=tag>Integridade {'OK' if ok else 'REVISAR'}</span></p>"
               f"<p><b>{E(veredito)}</b></p></header>",
         nav,
         '<div class="g">' + "".join(f'<div class=k><span>{a}</span><b>{b}</b><span>{c}</span></div>' for a, b, c in kpis) + '</div>',
         '<div id="hoje"></div>' + hoje_secao,
-        '<div id="h1"></div>' + sec("H1 · estratégia Gap · G1 · 3 grupos por palpite", g_h1,
+        '<div id="h1"></div>' + sec("H1 · Gap · G1 · seleção de 3 grupos", g_h1,
             "Azul: taxa acumulada de acertos. Vermelho tracejado: -log10(p). Referência cinza: acaso; linha vermelha: p=0,05. Meta planejada: n=250. O gráfico não representa três grupos comparados."),
         '<div id="estrategias"></div>' + sec("Desempenho das estratégias ao vivo", tab(["Combinação", "n", "Acertos", "Esperado", "Taxa", "IC 95%", "Acaso", "Dif. p.p.", "Backtest", "p", "p ajustado", "Leitura"], linhas),
             "p ajustado por Bonferroni. Amostras pequenas devem ser interpretadas com cautela."),
         detalhe("Intervalo de confiança versus acaso", tab(["Combinação", "n", "Acertos", "Taxa observada", "IC95% Wilson", "Taxa de acaso", "Acertos esperados", "Diferença"], ic_rows),
             "Barra azul: IC95%; ponto: taxa observada; marca vermelha: taxa de acaso."),
+        '<div id="topshot"></div>' + secao_top_shot(st, 50),
         '<div id="rankings"></div>' + secao_frequencia_posicional(st, 107),
+        '<div id="explorador"></div>' + secao_explorador(st),
         '<div id="resultados-bancas"></div>' + secao_resultados_bancas(st, hoje),
         '<div id="propagacao"></div>' + secao_mapa_propagacao(lab),
-        detalhe("Evolução acumulada por combinação", f"<div class=m>{''.join(curvas)}</div>", "Cada curva é uma combinação estratégia/alvo; abrir para consultar."),
-        '<div id="operacao"></div>' + dobra("Últimos resultados · grupos 01–25", tab(["Sorteio", "1º", "2º", "3º", "4º", "5º"], res)),
-        dobra("Sorteios por dia", g_dias),
+        '<div id="operacao"></div>' + secao_operacao(D),
+        dobra("Últimos resultados · grupos 01–25", tab(["Sorteio", "1º", "2º", "3º", "4º", "5º"], res)),
         sec("Cobertura por hora", calor(sorteios), "Cada célula representa posições observadas no sorteio; 5 = completo."),
         dobra("Fontes e cobertura independente", tab(["Fonte", "Páginas", "Registros", "De", "Até", "Sozinha"], [(E(k), *[E(str(v)) for v in t], au["unica"].get(k, 0)) for k, t in D["sources"].items()]),
             "Fonte única indica ausência de confirmação independente, não divergência por si só."),
@@ -674,5 +804,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
         '<div id="auditoria"></div>' + sec("Alertas e auditoria", "<ol>" + "".join(f"<li>{E(a)}</li>" for a in D["alerts"]) + "</ol>"),
         dobra("Perguntas para revisão técnica", "<ol>" + "".join(f"<li>{E(q)}</li>" for q in D["questions"]) + "</ol>"),
         "<footer>PT-RIO ORBIT · leitura humana, pesquisa e revisão · não é recomendação de aposta</footer>"]
+    lab.close()
+    st.close()
     return ("<!doctype html><html lang=pt-BR><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
             f"<title>PT-RIO ORBIT - Painel</title><style>{CSS}</style></head><body><main>{''.join(partes)}</main></body></html>")

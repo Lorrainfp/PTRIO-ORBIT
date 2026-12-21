@@ -15,6 +15,7 @@ import sqlite3
 import time
 import subprocess
 import html as H
+import json
 from datetime import datetime, timezone, timedelta
 
 try:
@@ -291,6 +292,81 @@ def chart_heatmap(hourly):
     return "".join(out)
 
 
+
+def collect_operational_logs(raiz):
+    """Leitura resumida dos logs append-only; nunca altera os arquivos."""
+    def read_jsonl(rel, limit=1000):
+        path = os.path.join(raiz, rel)
+        rows, invalid = [], 0
+        if not os.path.isfile(path):
+            return rows, invalid
+        try:
+            with open(path, encoding="utf-8") as fh:
+                for line in fh:
+                    if not line.strip():
+                        continue
+                    try:
+                        rows.append(json.loads(line))
+                        if len(rows) > limit:
+                            rows.pop(0)
+                    except (json.JSONDecodeError, TypeError):
+                        invalid += 1
+        except OSError:
+            invalid += 1
+        return rows, invalid
+
+    def local_time(value):
+        try:
+            if isinstance(value, (int, float)):
+                dt = datetime.fromtimestamp(value, timezone.utc)
+            else:
+                dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=timezone.utc)
+            return dt.astimezone(SP).strftime("%d/%m/%Y %H:%M")
+        except (TypeError, ValueError, OverflowError, OSError):
+            return "horário indisponível"
+
+    runs, bad_runs = read_jsonl("data/runs.jsonl")
+    runs = [r for r in runs if isinstance(r, dict) and r.get("ts") is not None]
+    runs.sort(key=lambda r: float(r.get("ts", 0)))
+    last = None
+    if runs:
+        r = runs[-1]
+        try:
+            rc = int(r.get("rc", 1))
+        except (TypeError, ValueError):
+            rc = 1
+        try:
+            seconds = float(r.get("seg", 0))
+        except (TypeError, ValueError):
+            seconds = 0.0
+        last = {"at": local_time(r.get("ts")), "mode": str(r.get("modo", "desconhecido")),
+                "rc": rc, "seconds": max(0.0, seconds)}
+
+    captures, bad_captures = read_jsonl(
+        "data/raw_in/COLETA_AUTOMATICA/COLETA_LOG.jsonl"
+    )
+    latest = {}
+    for r in captures:
+        if not isinstance(r, dict) or not r.get("site"):
+            continue
+        key, stamp = str(r["site"]), str(r.get("ts", ""))
+        if key not in latest or stamp >= str(latest[key].get("ts", "")):
+            latest[key] = r
+    sources = []
+    for name, r in sorted(latest.items()):
+        try:
+            size = int(r.get("bytes") or 0)
+        except (TypeError, ValueError):
+            size = 0
+        sources.append({"name": name, "date": str(r.get("data", "—")),
+                        "at": local_time(r.get("ts")),
+                        "result": str(r.get("resultado", "sem status")), "bytes": size})
+    return {"last_run": last, "collections": sources,
+            "invalid_run_lines": bad_runs, "invalid_collection_lines": bad_captures}
+
+
 # ---------------- coleta ----------------
 def collect(raiz):
     D = {
@@ -307,6 +383,7 @@ def collect(raiz):
         "questions": [],
         "pending": 0,
         "today_predictions": [],
+        "operation": collect_operational_logs(raiz),
     }
 
     lab = os.path.join(raiz, "data/lab/lab.db")
@@ -450,6 +527,21 @@ def collect(raiz):
             }
         except Exception as e:
             D["alerts"].append(f"revisao: {type(e).__name__}: {e}")
+
+    # Execucao global e sucesso de cada fonte sao verificacoes distintas.
+    op = D.get("operation", {})
+    last_run = op.get("last_run")
+    if last_run and last_run.get("rc") != 0:
+        D["alerts"].append(
+            f"Ultima rotina terminou com codigo {last_run.get('rc')} em {last_run.get('at')}."
+        )
+    for source in op.get("collections", []):
+        if source.get("result") != "salvo":
+            D["alerts"].append(
+                f"Ultima tentativa de coleta de {source.get('name')}: {source.get('result')}."
+            )
+    if op.get("invalid_run_lines") or op.get("invalid_collection_lines"):
+        D["alerts"].append("Ha linhas invalidas nos logs JSONL; consultar os arquivos originais.")
 
     # alertas derivados
     if D["audit"]["div"]:

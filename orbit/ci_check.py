@@ -121,6 +121,21 @@ def check_regressions():
         log((tr.stdout or "").strip() or "telegram routing: sem saida")
         if tr.returncode:
             FAILS.append("telegram routing: " + (tr.stderr or tr.stdout).strip())
+    dashboard = ROOT / "orbit" / "test_dashboard_pairs.py"
+    if dashboard.exists():
+        dr = subprocess.run([sys.executable, "-m", "unittest", "orbit/test_dashboard_pairs.py", "-v"],
+                            cwd=ROOT, capture_output=True, text=True)
+        log((dr.stdout or "").strip() + "\n" + (dr.stderr or "").strip())
+        if dr.returncode:
+            FAILS.append("dashboard/regressoes: " + (dr.stderr or dr.stdout).strip())
+    governance = ROOT / "orbit" / "test_operational_docs.py"
+    if governance.exists():
+        gr = subprocess.run([sys.executable, str(governance)], cwd=ROOT,
+                            capture_output=True, text=True)
+        output = ((gr.stdout or "") + "\n" + (gr.stderr or "")).strip()
+        log(output or "governance docs: sem saida")
+        if gr.returncode:
+            FAILS.append("governance/docs: " + (gr.stderr or gr.stdout).strip())
 
 
 def main():

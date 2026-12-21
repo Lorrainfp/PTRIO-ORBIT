@@ -621,6 +621,14 @@ def handle_local_callback(cid, cb_id, data):
         pass
     data = (data or "").strip()
     if data.startswith("dl:"):
+        arquivo = data[3:].strip().lower()
+        # O painel e os artefatos gerados localmente devem ser entregues pelo poller;
+        # nao disparar Actions apenas para baixar um HTML que pode ser regenerado aqui.
+        if arquivo in ("painel", "html"):
+            return deliver("painel", cid)
+        if arquivo in ("critica", "forense", "sistema", "estado", "relatorio_pdf"):
+            mapa = {"relatorio_pdf": "pdf"}
+            return deliver(mapa.get(arquivo, arquivo), cid)
         forward_cloud(cid, data)
         return True
     if not data.startswith("act:"):

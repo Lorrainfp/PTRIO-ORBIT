@@ -216,7 +216,7 @@ class DashboardPairAudit(unittest.TestCase):
         for control in ("rb-banca", "rb-data", "rb-semana", "rb-dia", "rb-premio"):
             self.assertIn(f"id={control}", html)
         self.assertIn("cinco prêmios", html)
-        self.assertIn("Loterj", html.lower())
+        self.assertIn("loterj", html.lower())
         self.assertIn("rb-tabela", html)
         self.assertIn("1º prêmio", html)
         con.close()

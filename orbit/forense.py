@@ -87,7 +87,8 @@ def inspect_raw(root, row):
     if not out["raw_exists"]:
         return out
     try:
-        data = open(p, "rb").read()
+        with open(p, "rb") as fh:
+            data = fh.read()
         actual = hashlib.sha256(data).hexdigest()
         out["sha256_actual"] = actual
         out["hash_ok"] = actual.lower() == str(row.get("sha256") or "").lower()

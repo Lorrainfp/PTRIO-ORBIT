@@ -288,102 +288,87 @@ def secao_mapa_propagacao(st):
 
 
 def secao_comparador(st):
-    """Comparador sincronizado com G1/G5; cada alvo usa exclusivamente suas posicoes."""
-    data = {"targets": {alvo: comparar_grupos(st, alvo) for alvo in ("G1", "G5")}}
-    if not any(data["targets"][a]["n"] for a in ("G1", "G5")):
-        return sec("Comparador de grupos", "<p>Sem resultados validos para G1 ou G5.</p>")
+    """Comparacao estritamente pareada: exatamente dois grupos por analise, no universo G5."""
+    data = comparar_grupos(st, "G5")
+    if not data["n"]:
+        return sec("Comparador pareado de dois grupos",
+                   "<p>Sem sorteios completos e sem conflitos para comparar.</p>")
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
-    base_opts = data["targets"]["G5"]["groups"] or data["targets"]["G1"]["groups"]
-    if base_opts:
-        ordered = sorted(base_opts, key=lambda x: (-x["count"], x["id"]))
-        opts = "".join(
-            f'<option value="{g["id"]}"{" selected" if g["id"] == 8 else ""}>'
-            f'{g["id"]:02d} - {E(g["name"])}</option>'
-            for g in ordered
-        )
-    else:
-        opts = "".join(f'<option value="{i}"{" selected" if i == 8 else ""}>{i:02d} - {E(B[i-1])}</option>'
-                       for i in range(1, 26))
+    opts = "".join(
+        f'<option value="{g["id"]}"{" selected" if g["id"] == 8 else ""}>'
+        f'{g["id"]:02d} - {E(g["name"])}</option>'
+        for g in sorted(data["groups"], key=lambda x: (-x["count"], x["id"]))
+    )
     body = f"""
-      <p class=n>O alvo deste comparador acompanha o seletor do Mapa de Propagação. G1 considera exclusivamente o 1º prêmio; G5 considera exclusivamente as posições do 1º ao 5º prêmio. Cada grupo conta no máximo uma vez por sorteio.</p>
-      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:10px 0">
-        <label>Alvo <select id=grupo-alvo style="padding:8px;font:inherit">
-          <option value=G1>G1 · somente 1º prêmio</option>
-          <option value=G5>G5 · 1º ao 5º prêmio</option>
-        </select></label>
-        <label>Grupo de referência
-          <select id=grupo-base style="padding:8px;margin:8px 0;max-width:100%;font:inherit">{opts}</select>
+      <p class=n>Universo: sorteios completos e sem conflito, considerando os cinco premios.
+      Cada comparacao usa exatamente dois grupos; cada grupo conta no maximo uma vez por sorteio.
+      As taxas sao frequencias condicionais historicas, nao previsoes nem garantia de resultado futuro.</p>
+      <div class=g>
+        <label>Grupo A (referencia)
+          <select id=par-a style="padding:8px;margin:8px 0;max-width:100%;font:inherit">{opts}</select>
+        </label>
+        <label>Grupo B (comparado)
+          <select id=par-b style="padding:8px;margin:8px 0;max-width:100%;font:inherit">{opts.replace(' selected','')}</select>
         </label>
       </div>
-      <div id=grupo-resumo style="margin:10px 0;padding:12px;background:#f2f4f7;border-radius:8px;font-weight:600"></div>
-      <div style="font-weight:600;margin:12px 0 4px">Mais frequentes junto com a referência</div>
-      <div id=grupo-grafico style="margin:8px 0;width:100%;overflow-x:auto"></div>
-      <div style="overflow-x:auto"><table id=grupo-tabela>
-        <thead><tr><th>Rank</th><th>Grupo</th><th>Juntos (vezes)</th><th>Dentro da referência (%)</th>
-        <th>Freq. geral</th><th>P(B|não A)</th><th>Saldo p.p.</th><th>Phi</th><th>Sinal</th></tr></thead>
-        <tbody></tbody></table></div>
-      <p class=n>O ranking é calculado somente dentro do alvo selecionado. G1 não incorpora posições 2–5; G5 incorpora posições 1–5. Os indicadores condicionais e de associação usam exatamente o mesmo universo de sorteios válido exibido acima.</p>
+      <div id=par-resumo class=g></div>
+      <div id=par-matriz style="overflow-x:auto;margin-top:10px"></div>
+      <p class=n id=par-nota></p>
       <script>
       (function(){{
         const DATA={payload};
-        const targetSel=document.getElementById('grupo-alvo');
-        const sel=document.getElementById('grupo-base');
-        const tbody=document.querySelector('#grupo-tabela tbody');
-        const resumo=document.getElementById('grupo-resumo');
-        const graf=document.getElementById('grupo-grafico');
-        const pct=v=>v===null||v===undefined?'—':(100*v).toFixed(1)+'%';
-        const num=v=>v===null||v===undefined?'—':v.toFixed(3);
+        const A=document.getElementById('par-a'), B=document.getElementById('par-b');
+        const resumo=document.getElementById('par-resumo');
+        const matriz=document.getElementById('par-matriz');
+        const nota=document.getElementById('par-nota');
+        const pct=x=>x===null||x===undefined?'—':(100*x).toFixed(1)+'%';
+        const pp=x=>x===null||x===undefined?'—':(x>0?'+':'')+(100*x).toFixed(1)+' p.p.';
+        const wilson=(h,n)=>{{
+          if(!n)return null;
+          const z=1.96,p=h/n,d=1+z*z/n,c=p+z*z/(2*n);
+          const a=z*Math.sqrt(p*(1-p)/n+z*z/(4*n*n));
+          return [(c-a)/d,(c+a)/d];
+        }};
+        function card(label,value,sub){{
+          return '<div class=k><span>'+label+'</span><b>'+value+'</b><span>'+sub+'</span></div>';
+        }}
         function draw(){{
-          const base=DATA.targets[targetSel.value];
-          const g=base.groups.find(x=>x.id===Number(sel.value));
-          if(!base.n||!g){{
-            resumo.textContent='Sem sorteios válidos para '+targetSel.value+'.';
-            tbody.innerHTML='';graf.innerHTML='';return;
+          if(A.value===B.value){{
+            const alt=DATA.groups.find(x=>String(x.id)!==A.value);
+            if(alt)B.value=String(alt.id);
           }}
-          const ranked=g.rows.filter(r=>!r.self);
-          const self=g.rows.filter(r=>r.self);
-          const display=ranked.concat(self);
-          resumo.textContent=(targetSel.value==='G1'?'G1 · SOMENTE 1º PRÊMIO':'G5 · 1º AO 5º PRÊMIO')+
-            ' | REFERÊNCIA '+String(g.id).padStart(2,'0')+' '+g.name+
-            ' · apareceu em '+g.count+' de '+base.n+' sorteios válidos ('+pct(g.rate)+').';
-          tbody.innerHTML=display.map((r,i)=>{{
-            const delta=r.delta===null?null:r.delta*100;
-            const signal=r.self?'REFERÊNCIA':(delta>0.0001?'POSITIVO':(delta< -0.0001?'NEGATIVO':'NEUTRO'));
-            return '<tr><td>'+(r.self?'—':(i+1))+'</td><td>'+String(r.id).padStart(2,'0')+' '+r.name+
-              (r.self?' (controle)':'')+'</td><td><b>'+r.both+'</b></td>'+
-              '<td>'+pct(r.cond_a)+'</td><td>'+r.count+' ('+pct(r.rate)+')</td>'+
-              '<td>'+pct(r.cond_not)+'</td>'+
-              '<td>'+(delta===null?'—':(delta>0?'+':'')+delta.toFixed(1))+'</td>'+
-              '<td>'+num(r.phi)+'</td><td>'+signal+'</td></tr>';
-          }}).join('');
-          const max=Math.max(1,...ranked.map(r=>r.both));
-          const height=ranked.length*25+34;
-          const bars=ranked.map((r,i)=>{{
-            const y=12+i*25, w=430*r.both/max;
-            return '<text x=0 y="'+(y+13)+'" font-size=12 fill="#344054">'+
-              String(r.id).padStart(2,'0')+' '+r.name+'</text>'+
-              '<rect x=132 y="'+y+'" width="'+Math.max(1,w).toFixed(1)+
-              '" height=16 rx=3 fill="#2563eb"/>'+
-              '<text x="'+(140+w).toFixed(1)+'" y="'+(y+13)+
-              '" font-size=12 font-weight=600 fill="#101828">'+r.both+'</text>';
-          }}).join('');
-          graf.innerHTML='<svg viewBox="0 0 610 '+height+'" style="display:block;width:100%;height:auto" role="img" aria-label="Frequência observada junto com o grupo de referência">'+bars+'</svg>';
+          const ga=DATA.groups.find(x=>x.id===Number(A.value));
+          const rb=ga&&ga.rows.find(x=>x.id===Number(B.value));
+          if(!ga||!rb){{resumo.innerHTML='';matriz.innerHTML='';nota.textContent='Par sem dados.';return;}}
+          const n=DATA.n,both=rb.both,aOnly=ga.count-both,bOnly=rb.count-both;
+          const neither=n-ga.count-rb.count+both;
+          const ciA=wilson(both,ga.count),ciNot=wilson(bOnly,n-ga.count);
+          const ci=(x)=>x?'IC95% '+pct(x[0])+' a '+pct(x[1]):'IC95% indisponivel';
+          const signal=rb.delta===null?'sem denominador':(rb.delta>0?'associacao positiva observada':(rb.delta<0?'associacao negativa observada':'sem diferenca observada'));
+          resumo.innerHTML=[
+            card('Sorteios validos',String(n),'mesmo universo para todo o par'),
+            card('P(A) historica',pct(ga.rate),ga.count+' ocorrencias de A'),
+            card('P(B) historica',pct(rb.rate),rb.count+' ocorrencias de B'),
+            card('P(A e B) conjunta',pct(rb.joint),both+' sorteios com os dois'),
+            card('P(B | A)',pct(rb.cond_a),ci(ciA)),
+            card('P(B | nao A)',pct(rb.cond_not),ci(ciNot)),
+            card('Diferenca condicional',pp(rb.delta),signal),
+            card('Phi',rb.phi===null?'—':rb.phi.toFixed(3),'associacao entre -1 e +1')
+          ].join('');
+          matriz.innerHTML='<table><thead><tr><th>Distribuicao por sorteio</th><th>Grupo B presente</th><th>Grupo B ausente</th><th>Total</th></tr></thead><tbody>'+
+            '<tr><td>Grupo A presente</td><td><b>'+both+'</b></td><td>'+aOnly+'</td><td>'+ga.count+'</td></tr>'+
+            '<tr><td>Grupo A ausente</td><td>'+bOnly+'</td><td>'+neither+'</td><td>'+(n-ga.count)+'</td></tr>'+
+            '<tr><td>Total</td><td>'+(both+bOnly)+'</td><td>'+(aOnly+neither)+'</td><td>'+n+'</td></tr>'+
+            '</tbody></table>';
+          nota.textContent='Par analisado: '+String(ga.id).padStart(2,'0')+' '+ga.name+
+            ' × '+String(rb.id).padStart(2,'0')+' '+rb.name+
+            '. A mudanca de qualquer seletor recalcula os indicadores usando os mesmos '+n+
+            ' sorteios validos. Intervalos de Wilson sao descritivos; nao corrigem vies de selecao ou dependencia temporal.';
         }}
-        function syncTarget(value){{
-          if(value!=='G1'&&value!=='G5')return;
-          targetSel.value=value;
-          draw();
-        }}
-        targetSel.addEventListener('change',()=>{{
-          document.dispatchEvent(new CustomEvent('orbit-target-change',{{detail:targetSel.value}}));
-          draw();
-        }});
-        document.addEventListener('orbit-target-change',e=>syncTarget(e.detail));
-        sel.addEventListener('change',draw);
-        draw();
+        A.addEventListener('change',draw);B.addEventListener('change',draw);draw();
       }})();
       </script>"""
-    return sec("Comparador de grupos | referencia x todos", body)
+    return sec("Probabilidades historicas | comparacao pareada A x B", body)
 
 def integridade(raiz):
     try:
@@ -401,7 +386,9 @@ def render(D, raiz, g_h1, g_dias, g_horas):
     lab = sqlite3.connect(f"file:{raiz}/data/lab/lab.db?mode=ro", uri=True)
     st = sqlite3.connect(f"file:{raiz}/data/store/data.db?mode=ro", uri=True)
     sorteios = {}
-    for d, t, p, m in st.execute("SELECT draw_date,draw_time,position,milhar FROM v_clean_results"):
+    for d, t, p, m in st.execute(
+            "SELECT draw_date,draw_time,position,MIN(milhar) FROM v_clean_results "
+            "GROUP BY draw_date,draw_time,position HAVING COUNT(DISTINCT milhar)=1"):
         sorteios.setdefault((d, t), {})[p] = m
     comp = sorted(k for k, v in sorteios.items() if sorted(v) == [1, 2, 3, 4, 5])
     ultimo = f"{comp[-1][0][8:]}/{comp[-1][0][5:7]} {comp[-1][1]}" if comp else "sem dados"

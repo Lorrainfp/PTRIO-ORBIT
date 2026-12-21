@@ -314,8 +314,17 @@ class DataStore:
                 ext = ".bin"
             rel = f"raw/{sha}{ext}"
             dest = self.root / rel
-            _write_new(dest, data, 0o600)
-            os.chmod(dest, 0o400)
+            # Recupera com seguranca um bruto orfao de uma transacao interrompida.
+            if dest.is_symlink():
+                raise ValueError("Destino bruto simbolico: recusado.")
+            if dest.exists():
+                if not dest.is_file() or dest.stat().st_size != len(data):
+                    raise ValueError("Destino bruto existente com tamanho/tipo divergente.")
+                if hashlib.sha256(dest.read_bytes()).hexdigest() != sha:
+                    raise ValueError("Destino bruto existente com hash divergente.")
+            else:
+                _write_new(dest, data, 0o600)
+                os.chmod(dest, 0o400)
             cur = con.execute(
                 "INSERT INTO raw_sources(sha256,size,source_name,original_name,stored_rel,ingested_at)"
                 " VALUES(?,?,?,?,?,?)", (sha, len(data), name, p.name, rel, self._clock()))

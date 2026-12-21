@@ -56,25 +56,33 @@ def pn(x):
 
 
 def sf(h, n, p):
-    """Binomial exato unilateral: P(X >= h) com X ~ Bin(n, p)."""
-    if n <= 0:
+    """Cauda binomial exata, calculada em log para evitar overflow/underflow."""
+    if n <= 0 or h <= 0:
         return 1.0
-    h = max(0, min(h, n))
-    total = 0.0
+    if h > n or p <= 0:
+        return 0.0
+    if p >= 1:
+        return 1.0
+    termos = []
+    lp, lq = math.log(p), math.log1p(-p)
     for k in range(h, n + 1):
-        try:
-            total += math.comb(n, k) * (p ** k) * ((1 - p) ** (n - k))
-        except (OverflowError, ValueError):
-            pass
-    return min(1.0, total)
+        termos.append(
+            math.lgamma(n + 1) - math.lgamma(k + 1) - math.lgamma(n - k + 1)
+            + k * lp + (n - k) * lq
+        )
+    maior = max(termos)
+    return min(1.0, math.exp(maior) * sum(math.exp(x - maior) for x in termos))
 
 
-def p_acaso(target):
+def p_acaso(target, k=3):
+    if not 1 <= int(k) <= 24:
+        raise ValueError("k deve estar entre 1 e 24")
+    p = int(k) / 25
     if target == "G1":
-        return 0.12
+        return p
     if target == "G5":
-        return 1 - (1 - 3 / 25) ** 5
-    return 0.20
+        return 1 - (1 - p) ** 5
+    raise ValueError("alvo invalido")
 
 
 def ro(path):
@@ -303,17 +311,24 @@ def collect(raiz):
     if os.path.exists(lab):
         try:
             con = ro(lab)
-            rows = con.execute(
-                "SELECT p.created_at, o.hit FROM preds p JOIN outcomes o ON o.pred_id=p.id "
-                "WHERE p.mode='LIVE' AND p.predictor='gap_v1' AND p.target='G1' AND p.k=3 "
-                "ORDER BY p.created_at"
-            ).fetchall()
+            prereg = con.execute(
+                "SELECT event_time FROM lab_log WHERE event='HIPOTESE' ORDER BY id LIMIT 1"
+            ).fetchone()
             n = hits = 0
             series = []
-            for _, hit in rows:
-                n += 1
-                hits += int(hit or 0)
-                series.append((n, hits))
+            if prereg:
+                rows = con.execute(
+                    "SELECT p.created_at, o.hit FROM preds p JOIN outcomes o ON o.pred_id=p.id "
+                    "WHERE p.mode='LIVE' AND p.predictor='gap_v1' AND p.target='G1' AND p.k=3 "
+                    "AND p.created_at>? ORDER BY p.created_at, p.id",
+                    (prereg[0],)
+                ).fetchall()
+                for _, hit in rows:
+                    n += 1
+                    hits += int(hit or 0)
+                    series.append((n, hits))
+            else:
+                D["alerts"].append("H1 sem evento HIPOTESE no livro-razao; amostra confirmatoria nao calculada.")
             D["h1"] = {"n": n, "hits": hits, "goal": 250, "p0": 0.12, "series": series}
 
             strat = con.execute(
@@ -322,14 +337,16 @@ def collect(raiz):
                 "FROM preds p JOIN outcomes o ON o.pred_id=p.id GROUP BY 1,2,3,4"
             ).fetchall()
             live = [r for r in strat if r[0] == "LIVE"]
-            bt = {(r[1], r[2]): (r[4], r[5]) for r in strat if r[0] == "BACKTEST"}
-            m = max(len(live), 1)
+            bt = {(r[1], r[2], r[3]): (r[4], r[5]) for r in strat if r[0] == "BACKTEST"}
+            # Familia predefinida: 5 metodos x 2 alvos para cada k.
+            # Nunca reduzir Bonferroni so porque algumas linhas ainda nao existem.
+            m = max(len(live), 10)
 
             for _, pred, target, k, nn, hh in live:
-                p0 = p_acaso(target)
+                p0 = p_acaso(target, k)
                 pv = sf(hh, nn, p0)
                 pa = min(1.0, pv * m)
-                bt_data = bt.get((pred, target))
+                bt_data = bt.get((pred, target, k))
                 bt_rate = (bt_data[1] / bt_data[0]) if (bt_data and bt_data[0]) else None
                 if nn < 30:
                     reading, tag = "amostra pequena", "muted"
@@ -356,14 +373,24 @@ def collect(raiz):
     if os.path.exists(store):
         try:
             con = ro(store)
+            # Conta apenas posicoes sem ambiguidade; sorteio diario = 5 posicoes unicas.
             for row in con.execute(
-                "SELECT draw_date, COUNT(DISTINCT draw_time) FROM v_clean_results "
-                "GROUP BY 1 ORDER BY 1"
+                "SELECT draw_date, COUNT(*) FROM ("
+                " SELECT draw_date, draw_time FROM v_clean_results GROUP BY draw_date, draw_time "
+                " HAVING COUNT(DISTINCT position)=5 "
+                " AND COUNT(DISTINCT CASE WHEN position=1 THEN milhar END)=1 "
+                " AND COUNT(DISTINCT CASE WHEN position=2 THEN milhar END)=1 "
+                " AND COUNT(DISTINCT CASE WHEN position=3 THEN milhar END)=1 "
+                " AND COUNT(DISTINCT CASE WHEN position=4 THEN milhar END)=1 "
+                " AND COUNT(DISTINCT CASE WHEN position=5 THEN milhar END)=1"
+                ") GROUP BY draw_date ORDER BY draw_date"
             ):
                 D["draws_per_day"].append((row[0], row[1]))
             for row in con.execute(
-                "SELECT draw_date, draw_time, COUNT(DISTINCT position) "
-                "FROM v_clean_results GROUP BY 1,2"
+                "SELECT draw_date, draw_time, COUNT(*) FROM ("
+                " SELECT draw_date, draw_time, position FROM v_clean_results "
+                " GROUP BY draw_date, draw_time, position HAVING COUNT(DISTINCT milhar)=1"
+                ") GROUP BY draw_date, draw_time"
             ):
                 D["hourly"][(row[0], row[1])] = row[2]
             completos = [(dia, hora) for (dia, hora), npos in D["hourly"].items() if npos == 5]

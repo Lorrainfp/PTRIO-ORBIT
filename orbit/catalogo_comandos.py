@@ -76,6 +76,8 @@ ARQUIVO_PATHS = {
     "passagem": "PASSAGEM_IA.md",
     "dossie": "DOSSIE_PAINEL.md",
     "arquitetura": "docs/ARQUITETURA_INTEGRADA.md",
+    "catalogo": "docs/CATALOGO_TELEGRAM.md",
+    "inventario": "docs/INVENTARIO_ESTRUTURA.md",
     "externo": "EXTERNO.md",
     "desvios": "DESVIOS.md",
     "relatorio": "RELATORIO_H1_N250.md",
@@ -103,6 +105,7 @@ ROTULOS_ARQUIVOS = [
     ("Changelog", "changelog"), ("Pendências", "pendencias"),
     ("Protocolo", "protocolo"), ("Passagem IA", "passagem"),
     ("Dossiê do painel", "dossie"), ("Arquitetura integrada", "arquitetura"),
+    ("Catálogo Telegram", "catalogo"), ("Árvore do sistema", "inventario"),
     ("Externo", "externo"), ("Desvios", "desvios"),
     ("Relatório H1", "relatorio"), ("Painel HTML", "painel"),
     ("Crítica HTML", "critica"), ("Forense HTML", "forense"),
@@ -120,7 +123,7 @@ ENTREGAS_INDIVIDUAIS = [
     "sistema", "relatorio_pdf", "painel", "critica", "forense",
     "forense_json", "resumo_forense", "manifesto", "manifesto_json",
     "estado", "leiame", "changelog", "pendencias", "protocolo",
-    "passagem", "dossie", "arquitetura", "externo", "desvios", "relatorio", "state",
+    "passagem", "dossie", "arquitetura", "catalogo", "inventario", "externo", "desvios", "relatorio", "state",
     "h1", "estrategias", "cobertura", "sorteios",
 ]
 

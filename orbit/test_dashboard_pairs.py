@@ -110,12 +110,24 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertAlmostEqual(b["cond_not"], 0.0)
         self.assertAlmostEqual(b["joint"], 2 / 4)
 
+        # G1: referencia exclusivamente no 1o premio; comparado nos premios 2..5.
+        g1 = painel_inst.comparar_grupos(con, "G1")
+        self.assertEqual(g1["n"], 4)
+        a1 = next(g for g in g1["groups"] if g["id"] == 8)
+        b1 = next(r for r in a1["rows"] if r["id"] == 24)
+        self.assertEqual(a1["count"], 3)
+        self.assertEqual(b1["both"], 2)
+        self.assertAlmostEqual(b1["cond_a"], 2 / 3)
+        self.assertAlmostEqual(b1["cond_not"], 0.0)
+
         html = painel_inst.secao_comparador(con)
         self.assertIn('id=par-a', html)
         self.assertIn('id=par-b', html)
         self.assertNotIn('id=par-c', html)
         self.assertIn('P(A e B) conjunta', html)
         self.assertIn('P(B | nao A)', html)
+        self.assertIn('par-alvo', html)
+        self.assertIn('G1 · 1º contra 2º–5º', html)
         con.close()
 
     def test_orphan_raw_file_is_reused_only_when_hash_matches(self):

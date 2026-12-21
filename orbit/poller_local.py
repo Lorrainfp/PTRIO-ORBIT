@@ -375,7 +375,7 @@ def deliver_file_key(cid, key, build=True):
         send_msg(cid, "Arquivo invalido. Use /orbit > Arquivos.")
         return False
     rel = ARQUIVO_PATHS[key]
-    if build and rel.startswith("site/"):
+    if build and (rel.startswith("site/") or key == "catalogo"):
         _ensure_individual_artifacts()
     path = os.path.join(RAIZ, rel)
     label = dict((k, v) for v, k in ROTULOS_ARQUIVOS).get(key, key)
@@ -454,8 +454,9 @@ def deliver(kind, cid):
     if kind == "backup":
         return deliver_documentos(cid, ["estado", "changelog", "pendencias", "state", "painel", "relatorio_pdf"])
     if kind in ("painel", "critica", "forense", "sistema", "estado",
-                "relatorio_pdf", "h1", "estrategias", "cobertura"):
-        return deliver_file_key(cid, kind)
+                "relatorio_pdf", "h1", "estrategias", "cobertura", "arvore",
+                "catalogo_doc"):
+        return deliver_file_key(cid, {"arvore": "inventario", "catalogo_doc": "catalogo"}.get(kind, kind))
     return False
 
 def enviar_sistema(cid):
@@ -595,6 +596,8 @@ def handle_local_callback(cid, cb_id, data):
         return deliver(act, cid)
     if act == "sistema":
         return enviar_sistema(cid)
+    if act in ("arvore", "catalogo_doc"):
+        return deliver_file_key(cid, "inventario" if act == "arvore" else "catalogo")
     if act == "status":
         p = os.path.join(RAIZ, "ESTADO.md")
         body = open(p, "r", encoding="utf-8", errors="replace").read()[:3500] if os.path.isfile(p) else "ESTADO.md ausente"

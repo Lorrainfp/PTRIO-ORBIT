@@ -26,7 +26,7 @@ SOURCES = [
     "orbit/revisao.py", "orbit/forense.py", "orbit/dashboard.py",
     "orbit/painel_inst.py", "orbit/painel2.py", "orbit/tela.py",
     "orbit/plots.py", "orbit/relatorio.py", "orbit/pdf_sistema.py",
-    "orbit/artefatos_telegram.py", "orbit/poller_local.py",
+    "orbit/artefatos_telegram.py", "orbit/exportar_catalogo_telegram.py", "orbit/poller_local.py",
     "orbit/tg_comandos.py", "orbit/tg.py", "orbit/menu_telegram.py",
     "orbit/catalogo_comandos.py", "orbit/telegram_termux.py",
     "orbit/teste_telegram_routing.py", "orbit/test_telegram_catalog.py",
@@ -145,6 +145,7 @@ def make_manifest(root):
 def build(root):
     root = os.path.abspath(root)
     os.makedirs(os.path.join(root, "site", "plots"), exist_ok=True)
+    run(root, "orbit/exportar_catalogo_telegram.py", root)
     run(root, "orbit/revisao.py", root, "critica")
     run(root, "orbit/forense.py", root, os.path.join(root, "site"))
     run(root, "orbit/dashboard.py", root, os.path.join(root, "site"))

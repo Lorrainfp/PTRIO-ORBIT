@@ -18,3 +18,6 @@ Regras inviolaveis
 - Nenhuma promessa de acerto: a H1 so decide com n=250 palpites pontuados; resultado exploratorio nao e descoberta.
 - Nunca rodar 'ptrio_nuvem.sh iniciar' com a nuvem ativa: sobrescreve runtime/ (perde desvios) e regenera o SHA256SUMS.
 - Um Claude por vez: avise as outras pessoas antes de pedir uma rodada; confira o numero da ultima rodada no CHANGELOG.
+
+## Complemento multi-IA
+Ler tambem DIARIO_OPERACIONAL.md e PROTOCOLO_IA.md antes de cada rodada. Toda investigacao deve deixar evidencia no diario; toda alteracao deve atualizar CHANGELOG.md e PENDENCIAS.md. O comando Telegram /sistema e seu PDF devem ser conferidos ponta a ponta, nao apenas por existencia do codigo.

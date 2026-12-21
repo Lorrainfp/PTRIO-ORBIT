@@ -111,8 +111,8 @@ def secao_comparador(st):
       <div style="font-weight:600;margin:12px 0 4px">Mais frequentes junto com a referencia</div>
       <div id=grupo-grafico style="margin:8px 0;width:100%;overflow-x:auto"></div>
       <div style="overflow-x:auto"><table id=grupo-tabela>
-        <thead><tr><th>Rank</th><th>Grupo</th><th>Juntos (vezes)</th><th>% dos sorteios da referencia</th>
-        <th>Freq. geral</th><th>P(B|A)</th><th>P(B|nao A)</th><th>Saldo p.p.</th><th>Phi</th><th>Sinal</th></tr></thead>
+        <thead><tr><th>Rank</th><th>Grupo</th><th>Juntos (vezes)</th><th>Dentro da referencia (%)</th>
+        <th>Freq. geral</th><th>P(B|nao A)</th><th>Saldo p.p.</th><th>Phi</th><th>Sinal</th></tr></thead>
         <tbody></tbody></table></div>
       <p class=n>O ranking e ordenado somente pelo numero REAL de sorteios em que os dois grupos apareceram juntos.
       Freq. geral e os indicadores estatisticos ficam como informacao secundaria. A linha da propria referencia aparece no final como controle.</p>

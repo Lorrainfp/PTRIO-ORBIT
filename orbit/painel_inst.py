@@ -29,6 +29,10 @@ def sec(titulo, corpo, nota=""):
 def dobra(titulo, corpo, nota=""):
     return sec(titulo, corpo, nota).replace(f"<section><h2>{titulo}</h2>", f"<section><details open><summary>{titulo}</summary>", 1).replace("</section>", "</details></section>")
 
+
+def detalhe(titulo, corpo, nota=""):
+    return sec(titulo, corpo, nota).replace(f"<section><h2>{titulo}</h2>", f"<section><details><summary>{titulo}</summary>", 1).replace("</section>", "</details></section>")
+
 def wilson(h, n, z=1.96):
     p, d = h / n, 1 + z * z / n
     c, a = p + z * z / (2 * n), z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))
@@ -159,7 +163,7 @@ def dados_mapa_propagacao(st):
                     vec = [matrix[p]["rates"][g-1] for p in preds]
                     strong = sum(g in matrix[p]["top"] for p in preds)
                     prof[g] = vec
-                    rank_rows.append({"id": g, "strong": strong, "total": sum(vec)})
+                    rank_rows.append({"id": g, "strong": strong, "total": sum(vec), "methods": [p for p in preds if g in matrix[p]["top"]]})
                 rank_rows.sort(key=lambda x: (-x["strong"], -x["total"], x["id"]))
                 profiles.append(prof)
                 rankings.append(rank_rows)
@@ -179,7 +183,7 @@ def dados_mapa_propagacao(st):
             latest = rankings[-1]
             target_data["windows"][str(size)] = {
                 "available": True, "used": size, "labels": labels,
-                "rank": [{"id": x["id"], "strong": x["strong"], "total": x["total"]} for x in latest],
+                "rank": [{"id": x["id"], "strong": x["strong"], "total": x["total"], "methods": x["methods"]} for x in latest],
                 "profiles": {str(g): [p[g] for p in profiles] for g in range(1, 26)},
                 "transitions": {
                     k: {"improved": v[0], "tested": v[1], "rate": (v[0]/v[1] if v[1] else None)}
@@ -188,6 +192,42 @@ def dados_mapa_propagacao(st):
             }
         result["targets"][target] = target_data
     return result
+
+
+def secao_frequencia_posicional(st, janela=107):
+    """Frequencia observada por posicao nos ultimos sorteios completos."""
+    draws = {}
+    for d, h, p, g in st.execute(
+        "SELECT draw_date,draw_time,position,MIN(grupo) FROM v_clean_results "
+        "GROUP BY draw_date,draw_time,position "
+        "HAVING COUNT(DISTINCT milhar)=1 AND COUNT(DISTINCT grupo)=1 "
+        "ORDER BY draw_date,draw_time,position"
+    ):
+        if g is not None:
+            draws.setdefault((d, h), {}).setdefault(int(p), []).append(int(g))
+    completos = []
+    for key in sorted(draws):
+        pos = draws[key]
+        if sorted(pos) == [1, 2, 3, 4, 5] and all(len(pos[p]) == 1 and 1 <= pos[p][0] <= 25 for p in range(1, 6)):
+            completos.append((key, {p: pos[p][0] for p in range(1, 6)}))
+    amostra = completos[-janela:]
+    n = len(amostra)
+    if not n:
+        return sec("O que mais saiu por posicao — janela movel de 107 sorteios", "<p>Sem sorteios completos e validos para calcular frequencias.</p>")
+    contagens = {label: [0] * 26 for label in ("1º premio", "2º premio", "3º premio", "4º premio", "5º premio", "G5 agregado")}
+    for _, pos in amostra:
+        for p in range(1, 6):
+            contagens[f"{p}º premio"][pos[p]] += 1
+            contagens["G5 agregado"][pos[p]] += 1
+    linhas = []
+    for label, counts in contagens.items():
+        den = n if label != "G5 agregado" else n * 5
+        maior = max(counts[1:])
+        top = ", ".join(f"{g:02d} {E(B[g-1])}" for g in range(1, 26) if counts[g] == maior and maior > 0)
+        linhas.append([label, top or "—", str(maior), f"{100*maior/den:.2f}%", str(den)])
+    inicio, fim = amostra[0][0], amostra[-1][0]
+    nota = f"Janela solicitada: {janela}; sorteios completos usados: {n}. Periodo: {inicio[0]} {inicio[1]} ate {fim[0]} {fim[1]}. Empates preservados. G5 conta aparicoes em qualquer um dos cinco premios; denominador = sorteios x 5."
+    return sec("O que mais saiu por posicao — janela movel de 107 sorteios", tab(["Posicao", "Grupo(s) mais frequente(s)", "Ocorrencias", "Frequencia", "Observacoes validas"], linhas), nota)
 
 
 def secao_mapa_propagacao(st):
@@ -215,7 +255,7 @@ def secao_mapa_propagacao(st):
         <label>2º grupo <select id=mp-g2></select></label>
         
       </div>
-      <div id=mp-graficos></div>
+      <details><summary>Ver graficos de evolucao dos dois grupos</summary><div id=mp-graficos></div></details>
       <div style="font-weight:700;margin:16px 0 6px">Teste da hipótese de propagação</div>
       <div id=mp-transicoes></div>
       <p class=n>“Linha forte” significa estar entre os seis mais selecionados por uma estratégia na janela. A aproximação compara perfis em janelas consecutivas, mantendo como referência o perfil do grupo acima no ranking anterior. É uma associação descritiva, não causalidade nem previsão garantida. BACKTEST não substitui validação fora da amostra.</p>
@@ -258,8 +298,8 @@ def secao_mapa_propagacao(st):
           }
           const top=w.rank.slice(0,2);
           $("mp-resumo").innerHTML=[["Sorteios completos",d.n],["Janela analisada",size],["Linhas fortes do líder",top[0].strong+"/4"]].map(x=>'<div class=k><span>'+x[0]+'</span><b>'+x[1]+'</b></div>').join("");
-          $("mp-ranking").innerHTML='<div style="overflow-x:auto"><table><thead><tr><th>Posição</th><th>Grupo</th><th>Linhas fortes</th><th>Média de inclusão</th></tr></thead><tbody>'+
-            w.rank.slice(0,10).map((r,i)=>'<tr><td>'+(i+1)+'</td><td>'+String(r.id).padStart(2,"0")+' '+esc(bichos[r.id-1])+'</td><td><b>'+r.strong+'/4</b></td><td>'+fmt(r.total/4)+'</td></tr>').join("")+'</tbody></table></div>';
+          $("mp-ranking").innerHTML='<div class=n>0 a 4 = em quantos dos quatro métodos o grupo ficou entre os seis mais selecionados. Não é probabilidade nem quantidade de vezes que saiu.</div><div style="overflow-x:auto"><table><thead><tr><th>Pos.</th><th>Grupo</th><th>Força</th><th>Métodos que selecionaram</th><th>Média de inclusão</th></tr></thead><tbody>'+
+            w.rank.slice(0,10).map((r,i)=>'<tr><td>'+(i+1)+'</td><td>'+String(r.id).padStart(2,"0")+' '+esc(bichos[r.id-1])+'</td><td><b>'+r.strong+'/4</b></td><td>'+r.methods.map(x=>esc(NAMES[x])).join(", ")+'</td><td>'+fmt(r.total/4)+'</td></tr>').join("")+'</tbody></table></div>';
           [1,2].forEach((n,i)=>{
             const sel=$("mp-g"+n),previous=Number(sel.value)||top[i].id;
             sel.innerHTML=w.rank.map(r=>'<option value="'+r.id+'">'+String(r.id).padStart(2,"0")+' '+esc(bichos[r.id-1])+'</option>').join("");
@@ -308,7 +348,7 @@ def secao_comparador(st):
         for g in range(1, 26)
     )
     body = f"""
-      <p class=n>G1: grupo A no 1º prêmio versus grupo B nos prêmios 2º–5º. G5: ambos os grupos em qualquer posição dos cinco prêmios. Apenas sorteios completos e sem conflito entram no cálculo. As taxas são históricas, não previsões.</p>
+      <p class=n><b>Como ler:</b> A é a referência; B é o grupo comparado. G5 verifica se B aparece em qualquer dos cinco prêmios quando A aparece em algum deles, comparando com sorteios sem A. G1 verifica se B aparece do 2º ao 5º prêmio quando A saiu no 1º, comparando com sorteios em que A não saiu no 1º. Cada análise usa exatamente dois grupos. São associações históricas, não chances do próximo sorteio.</p>
       <div class=g>
         <label>Universo <select id=par-alvo><option value=G5>G5 · cinco prêmios</option><option value=G1>G1 · 1º contra 2º–5º</option></select></label>
         <label>Grupo A (referencia)
@@ -319,7 +359,7 @@ def secao_comparador(st):
         </label>
       </div>
       <div id=par-resumo class=g></div>
-      <div id=par-grafico style="margin:12px 0"></div>
+      <details><summary>Ver gráfico de comparação (detalhe opcional)</summary><div id=par-grafico style="margin:12px 0"></div></details>
       <div id=par-matriz style="overflow-x:auto;margin-top:10px"></div>
       <p class=n id=par-nota></p>
       <script>
@@ -375,12 +415,12 @@ def secao_comparador(st):
             card('P(A) historica',pct(ga.rate),ga.count+' ocorrencias de A'),
             card('P(B) historica',pct(rb.rate),rb.count+' ocorrencias de B'),
             card('P(A e B) conjunta',pct(rb.joint),both+' sorteios com os dois'),
-            card('P(B | A)',pct(rb.cond_a),ci(ciA)),
-            card('P(B | nao A)',pct(rb.cond_not),ci(ciNot)),
+            card('P(B | A)',pct(rb.cond_a),'Denominador: '+ga.count+' sorteios com A; '+ci(ciA)),
+            card('P(B | nao A)',pct(rb.cond_not),'Denominador: '+(n-ga.count)+' sorteios sem A; '+ci(ciNot)),
             card('Diferenca condicional',pp(rb.delta),signal),
             card('Phi',rb.phi===null?'—':rb.phi.toFixed(3),'associacao entre -1 e +1')
           ].join('');
-          matriz.innerHTML='<table><thead><tr><th>Distribuicao por sorteio</th><th>Grupo B presente</th><th>Grupo B ausente</th><th>Total</th></tr></thead><tbody>'+
+          matriz.innerHTML='<p><b>Tabela de conferência:</b> a linha A presente é o denominador de P(B | A); a linha A ausente é o denominador de P(B | não A).</p><table><thead><tr><th>Condição do grupo A</th><th>B presente</th><th>B ausente</th><th>Total (denominador)</th></tr></thead><tbody>'+
             '<tr><td>Grupo A presente</td><td><b>'+both+'</b></td><td>'+aOnly+'</td><td>'+ga.count+'</td></tr>'+
             '<tr><td>Grupo A ausente</td><td>'+bOnly+'</td><td>'+neither+'</td><td>'+(n-ga.count)+'</td></tr>'+
             '<tr><td>Total</td><td>'+(both+bOnly)+'</td><td>'+(aOnly+neither)+'</td><td>'+n+'</td></tr>'+
@@ -447,7 +487,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
         if hit:
             a = json.loads(actual)
             acertos.append((f"{d[8:]}/{d[5:7]} {s}", E(pr), tg, nomes(sorted(set(esc) & set(a[:1] if tg == "G1" else a)))))
-    linhas, floresta, curvas, acima = [], [], [], 0
+    linhas, floresta, curvas, ic_rows, acima = [], [], [], [], 0
     for i, s in enumerate(D["strategies"]):
         n, h, p0 = s["n"], s["hits"], s["p0"]
         if not n:
@@ -456,9 +496,11 @@ def render(D, raiz, g_h1, g_dias, g_horas):
         sinal = n >= 30 and s["pa"] < 0.05
         acima += sinal
         nome = E(f"{s['predictor']} {s['target']}")
-        linhas.append((nome, n, h, f"{p0 * n:.1f}", f"{100 * h / n:.1f}%", f"{100 * lo:.0f} a {100 * hi:.0f}%", f"{100 * p0:.1f}%",
+        linhas.append((nome, n, h, f"{p0 * n:.1f}", f"{100 * h / n:.1f}%", f"{100 * lo:.1f} a {100 * hi:.1f}%", f"{100 * p0:.1f}%",
                        f"{100 * (h / n - p0):+.1f}", "-" if s["bt_rate"] is None else f"{100 * s['bt_rate']:.1f}%",
                        f"{s['pv']:.3f}", f"{s['pa']:.3f}", E(s["reading"])))
+        ic_rows.append((nome, n, h, f"{100*h/n:.1f}%", f"{100*lo:.1f}% a {100*hi:.1f}%",
+                        f"{100*p0:.1f}%", f"{p0*n:.1f}", f"{100*(h/n-p0):+.1f} p.p."))
         y = 14 + 20 * len(floresta)
         x = lambda v: 190 + 400 * v
         floresta.append(f"<text x=0 y={y + 4} font-size=11>{nome}</text><line x1={x(lo):.0f} x2={x(hi):.0f} y1={y} y2={y} stroke='#1d4ed8' stroke-width=3 />"
@@ -508,11 +550,14 @@ def render(D, raiz, g_h1, g_dias, g_horas):
         sec("Hipotese H1 (gap_v1, G1, 3 grupos)", g_h1, "Decisao formal somente em n=250."),
         sec("Desempenho ao vivo", tab(["Combinacao", "n", "Acertos", "Esperado", "Taxa", "IC 95%", "Acaso", "Dif. p.p.", "Backtest", "p", "p aj.", "Leitura"], linhas),
             "p ajustado por Bonferroni. n menor que 30 e amostra pequena."),
-        sec("Intervalo de confianca x acaso", f"<svg viewBox='0 0 600 {20 * len(floresta) + 10}'>{''.join(floresta)}</svg>",
-            "Barra azul: IC 95%. Ponto: taxa observada. Marca vermelha: acaso."),
+        sec("Intervalo de confianca x acaso", tab(["Combinacao", "n", "Acertos", "Taxa observada", "IC95% Wilson", "Taxa de acaso", "Acertos esperados ao acaso", "Diferenca"], ic_rows),
+            "Taxa observada = acertos/n. IC95% = intervalo de Wilson. A taxa de acaso é uma referência teórica; o intervalo não precisa conter a linha de acaso. Diferença em pontos percentuais."),
+        detalhe("Grafico: intervalo de confianca x acaso", f"<svg viewBox='0 0 600 {20 * len(floresta) + 10}'>{''.join(floresta)}</svg>",
+            "Barra azul: IC95%; ponto: taxa observada; marca vermelha: acaso."),
+        secao_frequencia_posicional(st, 107),
         secao_mapa_propagacao(lab),
         secao_comparador(st),
-        sec("Taxa acumulada por combinacao", f"<div class=m>{''.join(curvas)}</div>", "Sobe no acerto, desce no erro. Linha vermelha: acaso."),
+        detalhe("Taxa acumulada por combinacao", f"<div class=m>{''.join(curvas)}</div>", "Sobe no acerto, desce no erro."),
         sec("Acertos ao vivo recentes", tab(["Sorteio", "Estrategia", "Alvo", "Bicho"], acertos[-20:][::-1])),
         dobra("Ultimos resultados", tab(["Sorteio", "1o", "2o", "3o", "4o", "5o"], res)),
         dobra("Sorteios por dia", g_dias), sec("Cobertura por hora", calor(sorteios), "Posicoes coletadas por sorteio; 5 = completo."),

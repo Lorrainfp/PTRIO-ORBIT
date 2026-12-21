@@ -325,6 +325,8 @@ def secao_comparador(st):
       <script>
       (function(){{
         const DATA={payload};
+        let CURRENT=DATA.G5;
+        const TARGET=document.getElementById('par-alvo');
         const A=document.getElementById('par-a'), B=document.getElementById('par-b');
         const resumo=document.getElementById('par-resumo');
         const matriz=document.getElementById('par-matriz');
@@ -348,7 +350,7 @@ def secao_comparador(st):
           const ga=CURRENT.groups.find(x=>x.id===Number(A.value));
           const rb=ga&&ga.rows.find(x=>x.id===Number(B.value));
           if(!ga||!rb){{resumo.innerHTML='';matriz.innerHTML='';nota.textContent='Par sem dados.';return;}}
-          const n=DATA.n,both=rb.both,aOnly=ga.count-both,bOnly=rb.count-both;
+          const n=CURRENT.n,both=rb.both,aOnly=ga.count-both,bOnly=rb.count-both;
           const neither=n-ga.count-rb.count+both;
           const ciA=wilson(both,ga.count),ciNot=wilson(bOnly,n-ga.count);
           const ci=(x)=>x?'IC95% '+pct(x[0])+' a '+pct(x[1]):'IC95% indisponivel';
@@ -382,6 +384,7 @@ def secao_comparador(st):
           A.value=String(oldA);B.value=String(oldB);
           if(A.value===B.value)B.value=String(groups.find(g=>g.id!==Number(A.value))?.id||15);
           draw();
+          document.dispatchEvent(new CustomEvent('orbit-target-change',{detail:TARGET.value}));
         }
         TARGET.addEventListener('change',updateTarget);
         A.addEventListener('change',draw);B.addEventListener('change',draw);updateTarget();

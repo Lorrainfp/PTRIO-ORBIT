@@ -103,6 +103,11 @@ if ! python3 "$ORB/dashboard.py" "$ROOT" "$SITE"; then
   echo "ERRO: painel nao gerado"
   RC=1
 fi
+# Atualiza tambem os PNGs exportaveis a partir do mesmo banco ja ingerido.
+if ! python3 "$ORB/plots.py" "$ROOT" "$SITE/plots"; then
+  echo "ERRO: graficos PNG nao atualizados"
+  RC=1
+fi
 if [ ! -s "$SITE/index.html" ] || [ ! -s "$SITE/forense.html" ] || [ ! -s "$SITE/forense.json" ]; then
   echo "ERRO: faltam artefatos obrigatorios do painel/forense"
   RC=1

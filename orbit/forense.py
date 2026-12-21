@@ -1,0 +1,279 @@
+#!/usr/bin/env python3
+"""Auditoria forense somente leitura dos resultados e HTMLs originais do PT-RIO ORBIT.
+
+Uso:
+  python3 orbit/forense.py . [pasta_saida]
+
+Nao altera SQLite, observacoes, fontes brutas ou arquivos HTML originais.
+"""
+import csv
+import hashlib
+import html
+import json
+import os
+import re
+import sqlite3
+import sys
+from collections import Counter, defaultdict
+from datetime import datetime, timezone
+
+
+def ro(path):
+    return sqlite3.connect("file:" + os.path.abspath(path) + "?mode=ro", uri=True)
+
+
+def grupo_calculado(milhar):
+    s = str(milhar).zfill(4)
+    n = int(s[-2:])
+    return 25 if n == 0 else ((n - 1) // 4) + 1
+
+
+def captured_at(name):
+    m = re.search(r"(20\d{6}T\d{6}Z)", str(name or ""))
+    if not m:
+        return None
+    try:
+        return datetime.strptime(m.group(1), "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc).isoformat()
+    except ValueError:
+        return None
+
+
+def resolve_raw(root, stored_rel):
+    rel = str(stored_rel or "")
+    if not rel:
+        return None
+    rel = rel.replace("\\", "/")
+    if os.path.isabs(rel) or ".." in rel.split("/"):
+        return None
+    candidates = [
+        os.path.join(root, "data", "store", rel),
+        os.path.join(root, "data", rel),
+        os.path.join(root, rel),
+    ]
+    for p in candidates:
+        if os.path.isfile(p):
+            return p
+    return candidates[0]
+
+
+def read_rows(db_path):
+    con = ro(db_path)
+    con.row_factory = sqlite3.Row
+    raw_cols = {r["name"] for r in con.execute("PRAGMA table_info(raw_sources)")}
+    obs_cols = {r["name"] for r in con.execute("PRAGMA table_info(observations)")}
+    required_raw = {"id", "source_name", "original_name", "sha256", "stored_rel"}
+    required_obs = {"raw_id", "draw_date", "draw_time", "position", "milhar", "grupo", "banca"}
+    if not required_raw.issubset(raw_cols):
+        raise RuntimeError("raw_sources sem colunas: " + ", ".join(sorted(required_raw - raw_cols)))
+    if not required_obs.issubset(obs_cols):
+        raise RuntimeError("observations sem colunas: " + ", ".join(sorted(required_obs - obs_cols)))
+    run_expr = "o.run_id" if "run_id" in obs_cols else "NULL AS run_id"
+    sql = (
+        "SELECT o.draw_date,o.draw_time,o.position,o.milhar,o.grupo,o.banca," + run_expr + ","
+        "r.id AS raw_id,r.source_name,r.original_name,r.sha256,r.stored_rel "
+        "FROM observations o JOIN raw_sources r ON r.id=o.raw_id "
+        "ORDER BY o.draw_date,o.draw_time,o.position,r.source_name,r.id"
+    )
+    rows = [dict(r) for r in con.execute(sql)]
+    con.close()
+    return rows
+
+
+def inspect_raw(root, row):
+    p = resolve_raw(root, row.get("stored_rel"))
+    out = {"raw_path": p, "raw_exists": bool(p and os.path.isfile(p)),
+           "sha256_expected": row.get("sha256"), "sha256_actual": None,
+           "hash_ok": None, "html_contains_milhar": None, "html_context": ""}
+    if not out["raw_exists"]:
+        return out
+    try:
+        data = open(p, "rb").read()
+        actual = hashlib.sha256(data).hexdigest()
+        out["sha256_actual"] = actual
+        out["hash_ok"] = actual.lower() == str(row.get("sha256") or "").lower()
+        text = data.decode("utf-8", "replace")
+        m = str(row.get("milhar") or "").zfill(4)
+        match = re.search(re.escape(m), text)
+        out["html_contains_milhar"] = bool(match)
+        if match:
+            a, b = max(0, match.start() - 100), min(len(text), match.end() + 100)
+            out["html_context"] = re.sub(r"\s+", " ", text[a:b])[:240]
+    except Exception as e:
+        out["read_error"] = type(e).__name__ + ": " + str(e)
+    return out
+
+
+def audit(root):
+    db = os.path.join(root, "data", "store", "data.db")
+    if not os.path.isfile(db):
+        raise FileNotFoundError("Banco nao encontrado: " + db)
+    rows = read_rows(db)
+    groups = defaultdict(list)
+    source_values = defaultdict(lambda: defaultdict(set))
+    for row in rows:
+        row["milhar"] = str(row.get("milhar") or "").zfill(4)
+        row["grupo_calculado"] = grupo_calculado(row["milhar"])
+        row["grupo_confere"] = int(row.get("grupo") or -1) == row["grupo_calculado"]
+        row["captured_at_utc"] = captured_at(row.get("original_name"))
+        row.update(inspect_raw(root, row))
+        key = (row["draw_date"], row["draw_time"], int(row["position"]))
+        groups[key].append(row)
+        source_values[(row["source_name"], key)][row["milhar"]].add(row["raw_id"])
+
+    events = []
+    for key, items in sorted(groups.items()):
+        vals = defaultdict(list)
+        for x in items:
+            vals[x["milhar"]].append(x)
+        sources_by_value = {
+            v: sorted({x["source_name"] for x in xs}) for v, xs in vals.items()
+        }
+        counts = {v: len(xs) for v, xs in vals.items()}
+        ordered = sorted(items, key=lambda x: (x.get("captured_at_utc") or "", x["raw_id"]))
+        earliest = ordered[0]["milhar"] if ordered else None
+        latest = ordered[-1]["milhar"] if ordered else None
+        events.append({
+            "draw_date": key[0], "draw_time": key[1], "position": key[2],
+            "distinct_values": sorted(vals),
+            "distinct_value_count": len(vals),
+            "capture_count": len(items),
+            "distinct_source_count": len({x["source_name"] for x in items}),
+            "sources_by_value": sources_by_value,
+            "counts_by_value": counts,
+            "earliest_value": earliest, "latest_value": latest,
+            "temporal_change": len(vals) > 1 and earliest != latest,
+            "status": "DIVERGENCIA" if len(vals) > 1 else "CONVERGENTE_NAS_COLETAS",
+            "observations": items,
+        })
+
+    source_conflicts = []
+    for (source, key), values in source_values.items():
+        if len(values) > 1:
+            source_conflicts.append({
+                "source_name": source, "draw_date": key[0], "draw_time": key[1],
+                "position": key[2], "values": sorted(values),
+            })
+
+    total = len(rows)
+    missing_raw = sum(not x["raw_exists"] for x in rows)
+    hash_bad = sum(x["hash_ok"] is False for x in rows)
+    html_missing = sum(x["html_contains_milhar"] is False for x in rows if x["raw_exists"])
+    group_bad = sum(not x["grupo_confere"] for x in rows)
+    summary = {
+        "observations": total,
+        "events": len(events),
+        "divergent_events": sum(e["distinct_value_count"] > 1 for e in events),
+        "same_source_conflicts": len(source_conflicts),
+        "raw_missing": missing_raw,
+        "hash_mismatch": hash_bad,
+        "milhar_not_found_in_html": html_missing,
+        "group_mismatch": group_bad,
+        "sources": sorted({x["source_name"] for x in rows}),
+        "read_only": True,
+    }
+    return {"summary": summary, "events": events, "source_conflicts": source_conflicts}
+
+
+def render_html(report):
+    s = report["summary"]
+    esc = html.escape
+    cards = "".join(
+        "<div class='k'><b>" + esc(str(v)) + "</b><span>" + esc(k) + "</span></div>"
+        for k, v in [
+            ("Observacoes", s["observations"]), ("Posicoes auditadas", s["events"]),
+            ("Posicoes divergentes", s["divergent_events"]),
+            ("Conflitos na mesma fonte", s["same_source_conflicts"]),
+            ("HTMLs ausentes", s["raw_missing"]), ("Hashes divergentes", s["hash_mismatch"]),
+            ("Milhar nao localizada no HTML", s["milhar_not_found_in_html"]),
+            ("Grupos inconsistentes", s["group_mismatch"]),
+        ]
+    )
+    trs = []
+    for e in report["events"]:
+        if e["distinct_value_count"] <= 1:
+            continue
+        vals = []
+        for v in e["distinct_values"]:
+            src = ", ".join(e["sources_by_value"].get(v, []))
+            vals.append(v + " (" + src + "; " + str(e["counts_by_value"].get(v, 0)) + " coletas)")
+        trs.append(
+            "<tr><td>" + esc(e["draw_date"]) + "</td><td>" + esc(e["draw_time"]) +
+            "</td><td>" + str(e["position"]) + "</td><td>" + esc(" | ".join(vals)) +
+            "</td><td>" + esc(str(e["earliest_value"])) + " → " + esc(str(e["latest_value"])) +
+            "</td></tr>"
+        )
+    detail = []
+    for e in report["events"]:
+        for x in e["observations"]:
+            detail.append(
+                "<tr><td>" + esc(x["draw_date"] + " " + x["draw_time"]) + "</td><td>" +
+                str(x["position"]) + "</td><td>" + esc(x["milhar"]) + "</td><td>" +
+                esc(x["source_name"]) + "</td><td>" + esc(str(x.get("run_id") or "-")) +
+                "</td><td>" + esc(str(x["raw_id"])) + "</td><td>" +
+                esc(str(x.get("captured_at_utc") or "-")) + "</td><td>" +
+                ("OK" if x["hash_ok"] else ("FALHA" if x["hash_ok"] is False else "AUSENTE")) +
+                "</td><td>" + ("SIM" if x["html_contains_milhar"] else ("NAO" if x["html_contains_milhar"] is False else "-")) +
+                "</td><td>" + ("OK" if x["grupo_confere"] else "DIVERGE") + "</td></tr>"
+            )
+    return """<!doctype html><html lang="pt-BR"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>PT-RIO - auditoria forense</title>
+<style>
+body{font:14px/1.5 system-ui,sans-serif;margin:0;background:#f5f6f8;color:#18202b}
+main{max-width:1200px;margin:auto;padding:18px}h1{font-size:22px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px}
+.k{background:white;border:1px solid #dfe3e8;border-radius:9px;padding:10px}
+.k b{display:block;font-size:22px}.k span{color:#596579}
+section{background:white;border:1px solid #dfe3e8;border-radius:9px;padding:12px;margin:14px 0;overflow:auto}
+table{border-collapse:collapse;width:100%;font-size:12px}th,td{padding:6px;border-bottom:1px solid #e6e9ed;text-align:left;vertical-align:top}
+.note{color:#5b6574}.bad{color:#a12b24;font-weight:600}
+</style><main><h1>PT-RIO ORBIT — auditoria forense</h1>
+<p class="note">Somente leitura. Nenhum resultado, banco ou HTML original foi alterado. Horarios de captura em UTC.</p>
+<div class="grid">""" + cards + """</div>
+<section><h2>Posicoes divergentes</h2><p class="note">Contagem de coletas mede repeticao, nao independencia estatistica. Fontes podem compartilhar o mesmo fornecedor.</p>
+<table><tr><th>Sorteio</th><th>Horario</th><th>Pos.</th><th>Valores e fontes</th><th>Primeiro → ultimo</th></tr>""" + "".join(trs) + """</table></section>
+<section><h2>Evidencias por observacao</h2><table><tr><th>Sorteio</th><th>Pos.</th><th>Milhar</th><th>Fonte</th><th>Run</th><th>Raw</th><th>Captura UTC</th><th>SHA</th><th>Milhar no HTML</th><th>Grupo</th></tr>""" + "".join(detail) + """</table></section>
+<section><h2>Conflitos dentro da mesma fonte</h2><ul>""" + "".join(
+        "<li>" + esc(x["source_name"]) + " — " + esc(x["draw_date"]) + " " +
+        esc(x["draw_time"]) + " pos. " + str(x["position"]) + ": " +
+        esc(", ".join(x["values"])) + "</li>" for x in report["source_conflicts"]
+    ) + """</ul></section></main></html>"""
+
+
+def gerar(root, outdir=None):
+    report = audit(root)
+    outdir = outdir or os.path.join(root, "site")
+    os.makedirs(outdir, exist_ok=True)
+    json_path = os.path.join(outdir, "forense.json")
+    html_path = os.path.join(outdir, "forense.html")
+    txt_path = os.path.join(outdir, "forense_resumo.txt")
+    with open(json_path, "w", encoding="utf-8") as f:
+        json.dump(report, f, ensure_ascii=False, indent=2)
+    with open(html_path, "w", encoding="utf-8") as f:
+        f.write(render_html(report))
+    s = report["summary"]
+    with open(txt_path, "w", encoding="utf-8") as f:
+        for k, v in s.items():
+            f.write(str(k) + ": " + str(v) + "\n")
+        for e in report["events"]:
+            if e["distinct_value_count"] > 1:
+                f.write(
+                    "DIVERGENCIA " + e["draw_date"] + " " + e["draw_time"] +
+                    " pos=" + str(e["position"]) + " valores=" +
+                    ",".join(e["distinct_values"]) + "\n"
+                )
+    return report, html_path
+
+
+def main():
+    root = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else ".")
+    out = os.path.abspath(sys.argv[2]) if len(sys.argv) > 2 else None
+    report, path = gerar(root, out)
+    print("AUDITORIA FORENSE — SOMENTE LEITURA")
+    for k, v in report["summary"].items():
+        print(k + ": " + str(v))
+    print("HTML:", path)
+    print("JSON:", os.path.join(out or os.path.join(root, "site"), "forense.json"))
+
+
+if __name__ == "__main__":
+    main()

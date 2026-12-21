@@ -133,7 +133,7 @@ def dados_mapa_propagacao(st):
             if set(item["picks"]) == set(preds) and item["actual"]:
                 events.append({"date": key[0], "slot": key[1], "picks": item["picks"]})
         target_data = {"n": len(events), "windows": {}}
-        for size in (20, 40, 60):
+        for size in range(10, min(len(events), 120) + 1):
             if len(events) < size:
                 target_data["windows"][str(size)] = {"available": False, "n": len(events)}
                 continue
@@ -141,7 +141,7 @@ def dados_mapa_propagacao(st):
             ends = list(range(size, len(events) + 1, step))
             if not ends or ends[-1] != len(events):
                 ends.append(len(events))
-            ends = ends[-40:]
+            ends = ends[-12:]
             profiles, rankings, labels = [], [], []
             for end in ends:
                 sample = events[end-size:end]

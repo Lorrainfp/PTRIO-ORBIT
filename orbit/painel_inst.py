@@ -4,19 +4,29 @@ from datetime import date
 E = html.escape
 B = ("Avestruz Aguia Burro Borboleta Cachorro Cabra Carneiro Camelo Cobra Coelho Cavalo Elefante Galo "
      "Gato Jacare Leao Macaco Porco Pavao Peru Touro Tigre Urso Veado Vaca").split()
-CSS = """:root{color-scheme:light}body{margin:0;background:#f2f4f7;color:#101828;font:14px/1.45 system-ui,sans-serif}
-main{max-width:1040px;margin:auto;padding:14px}header{background:#0b1f3a;color:#fff;border-radius:10px;padding:16px}
-h1{font-size:20px;margin:0}h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#475467;margin:0 0 10px}
-section{background:#fff;border:1px solid #e4e7ec;border-radius:10px;padding:14px;margin-top:12px;overflow-x:auto}
-.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px}
-.k{background:#fff;border:1px solid #e4e7ec;border-radius:10px;padding:12px}.k b{display:block;font-size:24px}
-.k span,.n{color:#667085;font-size:12px}table{border-collapse:collapse;width:100%;white-space:nowrap}
-th{text-align:left;font-size:11px;text-transform:uppercase;color:#667085}td,th{padding:5px 8px;border-bottom:1px solid #eef0f3}
-summary{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#475467;padding:4px 0}
-*{-webkit-print-color-adjust:exact;print-color-adjust:exact}
-@media print{table{white-space:normal;font-size:9px}th{font-size:8px}td,th{padding:3px}}
-.ok{color:#067647;font-weight:600}.no{color:#b42318}.tag{border-radius:4px;padding:2px 7px;background:#fff;color:#0b1f3a;font-size:12px}
-svg{max-width:100%;height:auto}.m{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}"""
+CSS = """:root{color-scheme:light dark;--bg:#f4f6fa;--surface:#fff;--surface-2:#f8fafc;--fg:#172033;--muted:#667085;--line:#e6eaf0;--accent:#4263eb;--ok:#16845b;--warn:#b7791f;--danger:#c0392b;--shadow:0 8px 24px rgba(16,24,40,.045)}
+@media(prefers-color-scheme:dark){:root{--bg:#0b1220;--surface:#121c2b;--surface-2:#172335;--fg:#e7edf7;--muted:#9aa9bd;--line:#26364b;--accent:#8aa5ff;--ok:#55c99a;--warn:#f0bd62;--danger:#ff8585;--shadow:0 8px 24px rgba(0,0,0,.16)}}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main{max-width:1180px;margin:auto;padding:22px 18px 48px}header{position:relative;overflow:hidden;background:linear-gradient(125deg,#12233f,#1d3b67 65%,#31518b);color:#fff;border-radius:20px;padding:26px 28px;box-shadow:var(--shadow)}
+header:after{content:"";position:absolute;width:220px;height:220px;border:1px solid rgba(255,255,255,.12);border-radius:50%;right:-70px;top:-105px;box-shadow:0 0 0 26px rgba(255,255,255,.035),0 0 0 54px rgba(255,255,255,.025)}
+h1{font-size:clamp(23px,4vw,32px);line-height:1.15;margin:0;letter-spacing:-.035em}h2{font-size:16px;letter-spacing:-.01em;color:var(--fg);margin:0 0 14px;text-transform:none;font-weight:700}
+header p{position:relative;z-index:1}.sub{color:rgba(255,255,255,.78);font-size:13px;margin:8px 0 0}.n{color:var(--muted);font-size:12px;line-height:1.55;margin:12px 0 0}
+.tag{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:4px 9px;background:rgba(255,255,255,.14);color:inherit;font-size:11px;font-weight:700;letter-spacing:.02em}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:12px;margin:14px 0}
+.k{min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:15px;padding:15px;box-shadow:var(--shadow)}.k b{display:block;font-size:clamp(21px,3vw,28px);letter-spacing:-.03em;font-variant-numeric:tabular-nums;margin:4px 0}.k span{display:block;color:var(--muted);font-size:12px}
+section{background:var(--surface);border:1px solid var(--line);border-radius:17px;padding:20px;margin-top:14px;box-shadow:var(--shadow);min-width:0}
+section details{min-width:0}summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px;font-size:15px;font-weight:700;color:var(--fg);padding:2px 0}summary::-webkit-details-marker{display:none}summary:after{content:"＋";margin-left:auto;color:var(--muted);font-size:18px}details[open]>summary:after{content:"−"}
+table{border-collapse:separate;border-spacing:0;width:100%;white-space:normal;font-size:13px;font-variant-numeric:tabular-nums}th{text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.055em;color:var(--muted);font-weight:700;background:var(--surface-2);position:sticky;top:0}td,th{padding:10px 11px;border-bottom:1px solid var(--line);vertical-align:middle}tr:last-child td{border-bottom:0}tbody tr:hover td{background:color-mix(in srgb,var(--accent) 5%,transparent)}td:first-child{font-weight:600}
+.ok{color:var(--ok);font-weight:700}.no{color:var(--danger);font-weight:700}.tag.ok{background:color-mix(in srgb,var(--ok) 13%,transparent);color:var(--ok)}.tag.warn{background:color-mix(in srgb,var(--warn) 14%,transparent);color:var(--warn)}.tag.danger{background:color-mix(in srgb,var(--danger) 13%,transparent);color:var(--danger)}
+.note{color:var(--muted);font-size:12px;margin:12px 0 0;line-height:1.55}.chart{max-width:100%;height:auto}.m{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+a{color:var(--accent)}select,input,button{font:inherit;color:var(--fg);background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:9px 11px;max-width:100%}label{font-size:12px;font-weight:650;color:var(--muted)}button{cursor:pointer}
+.rank-list{display:grid;gap:7px}.rank-row{display:grid;grid-template-columns:34px minmax(105px,1fr) minmax(70px,2fr) 78px;gap:9px;align-items:center;padding:7px 9px;border-radius:10px}.rank-row:nth-child(even){background:var(--surface-2)}.rank-pos{color:var(--muted);font-size:12px}.rank-name{font-weight:650}.rank-bar{height:9px;border-radius:99px;background:var(--line);overflow:hidden}.rank-bar>i{display:block;height:100%;border-radius:99px;background:var(--accent)}.rank-value{text-align:right;font-size:12px;font-variant-numeric:tabular-nums;color:var(--muted)}
+.today-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}.today-box{border:1px solid var(--line);border-radius:13px;padding:14px;background:var(--surface-2)}.animal{font-weight:700;white-space:normal}
+nav{display:flex;gap:7px;flex-wrap:wrap;margin:14px 0}nav a{font-size:12px;text-decoration:none;font-weight:650;color:var(--fg);background:var(--surface);border:1px solid var(--line);padding:8px 12px;border-radius:999px}nav a:hover{border-color:var(--accent)}
+footer{padding:22px 6px;color:var(--muted);font-size:12px;text-align:center}
+@media(max-width:600px){main{padding:12px 10px 32px}header{padding:20px 17px;border-radius:16px}section{padding:15px;border-radius:14px}.g{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.k{padding:11px}.k span{font-size:11px}table{font-size:12px}td,th{padding:8px 7px}.rank-row{grid-template-columns:25px minmax(92px,1fr) minmax(45px,1fr) 64px;gap:6px;padding:6px 4px}.rank-name{font-size:12px}.rank-value{font-size:11px}}
+@media print{body{background:#fff;color:#111}main{max-width:none;padding:0}header{box-shadow:none}section,.k{box-shadow:none;break-inside:avoid}nav{display:none}details>*{display:block!important}table{font-size:9px}th,td{padding:4px}}
+"""
 
 def tab(cab, linhas):
     corpo = "".join("<tr>" + "".join(f"<td>{c}</td>" for c in l) + "</tr>" for l in linhas)
@@ -38,8 +48,14 @@ def wilson(h, n, z=1.96):
     c, a = p + z * z / (2 * n), z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))
     return (c - a) / d, (c + a) / d
 
+EMOJI = ("🦩","🦅","🫏","🦋","🐕","🐐","🐏","🐪","🐍","🐇","🐎","🐘","🐓","🐈","🐊","🦁","🐒","🐖","🦚","🦃","🐂","🐅","🐻","🦌","🐄")
+
 def nomes(gs):
-    return ", ".join(f"{g:02d} {B[g - 1]}" for g in gs)
+    return ", ".join(f"{g:02d} {EMOJI[g - 1]} {B[g - 1]}" for g in gs if 1 <= int(g) <= 25)
+
+def grupo_milhar(milhar):
+    final = int(milhar) % 100
+    return ((final - 1) % 100) // 4 + 1
 
 def calor(sorteios):
     dias = sorted({d for d, _ in sorteios})[-14:]
@@ -195,7 +211,7 @@ def dados_mapa_propagacao(st):
 
 
 def secao_frequencia_posicional(st, janela=107):
-    """Frequencia observada por posicao nos ultimos sorteios completos."""
+    """Rankings completos de 01 a 25 por premio e no agregado G5."""
     draws = {}
     for d, h, p, g in st.execute(
         "SELECT draw_date,draw_time,position,MIN(grupo) FROM v_clean_results "
@@ -213,21 +229,31 @@ def secao_frequencia_posicional(st, janela=107):
     amostra = completos[-janela:]
     n = len(amostra)
     if not n:
-        return sec("O que mais saiu por posicao — janela movel de 107 sorteios", "<p>Sem sorteios completos e validos para calcular frequencias.</p>")
-    contagens = {label: [0] * 26 for label in ("1º premio", "2º premio", "3º premio", "4º premio", "5º premio", "G5 agregado")}
+        return sec("Rankings de frequência dos bichos", "<p>Sem sorteios completos e válidos para calcular frequências.</p>")
+    contagens = {label: [0] * 26 for label in ("1º prêmio", "2º prêmio", "3º prêmio", "4º prêmio", "5º prêmio", "G5 agregado")}
     for _, pos in amostra:
         for p in range(1, 6):
-            contagens[f"{p}º premio"][pos[p]] += 1
+            contagens[f"{p}º prêmio"][pos[p]] += 1
             contagens["G5 agregado"][pos[p]] += 1
-    linhas = []
+    blocos = []
     for label, counts in contagens.items():
         den = n if label != "G5 agregado" else n * 5
-        maior = max(counts[1:])
-        top = ", ".join(f"{g:02d} {E(B[g-1])}" for g in range(1, 26) if counts[g] == maior and maior > 0)
-        linhas.append([label, top or "—", str(maior), f"{100*maior/den:.2f}%", str(den)])
+        rows = []
+        for rank, g in enumerate(sorted(range(1, 26), key=lambda x: (-counts[x], x)), 1):
+            count = counts[g]
+            pct = 100 * count / den if den else 0
+            rows.append(
+                f'<div class="rank-row"><span class="rank-pos">{rank:02d}</span>'
+                f'<span class="rank-name">{g:02d} {EMOJI[g-1]} {E(B[g-1])}</span>'
+                f'<span class="rank-bar"><i style="width:{pct:.2f}%"></i></span>'
+                f'<span class="rank-value">{count} · {pct:.2f}%</span></div>'
+            )
+        body = '<div class="rank-list">' + "".join(rows) + '</div>'
+        blocos.append(dobra(f"{label} · ranking completo 01–25", body,
+            f"Denominador: {den} observações. Frequência = ocorrências / denominador. Empates ordenados pelo número do grupo."))
     inicio, fim = amostra[0][0], amostra[-1][0]
-    nota = f"Janela solicitada: {janela}; sorteios completos usados: {n}. Periodo: {inicio[0]} {inicio[1]} ate {fim[0]} {fim[1]}. Empates preservados. G5 conta aparicoes em qualquer um dos cinco premios; denominador = sorteios x 5."
-    return sec("O que mais saiu por posicao — janela movel de 107 sorteios", tab(["Posicao", "Grupo(s) mais frequente(s)", "Ocorrencias", "Frequencia", "Observacoes validas"], linhas), nota)
+    nota = f"Janela dos últimos {janela} sorteios completos; usados {n}. Período: {inicio[0]} {inicio[1]} até {fim[0]} {fim[1]}. G1 usa n sorteios por posição; G5 agregado usa n × 5 observações."
+    return sec("Rankings de frequência dos bichos", "<p class=n>Selecione uma posição para abrir o ranking completo. Barras mostram a participação percentual dentro do denominador daquela visão.</p>" + "".join(blocos), nota)
 
 
 def secao_mapa_propagacao(st):
@@ -250,12 +276,8 @@ def secao_mapa_propagacao(st):
       <div style="font-weight:700;margin:14px 0 6px">Ranking atual de força (0 a 4 linhas fortes)</div>
       <div id=mp-ranking></div>
       <div style="font-weight:700;margin:16px 0 6px">Comparar dois grupos</div>
-      <div class=g>
-        <label>1º grupo <select id=mp-g1></select></label>
-        <label>2º grupo <select id=mp-g2></select></label>
-        
-      </div>
-      <details><summary>Ver graficos de evolucao dos dois grupos</summary><div id=mp-graficos></div></details>
+      <div style="display:none"><select id=mp-g1></select><select id=mp-g2></select></div>
+      <div class=n>Os gráficos individuais de evolução foram retirados desta área. A comparação entre grupos fica concentrada na ferramenta pareada abaixo.</div><div id=mp-graficos style="display:none"></div>
       <div style="font-weight:700;margin:16px 0 6px">Teste da hipótese de propagação</div>
       <div id=mp-transicoes></div>
       <p class=n>“Linha forte” significa estar entre os seis mais selecionados por uma estratégia na janela. A aproximação compara perfis em janelas consecutivas, mantendo como referência o perfil do grupo acima no ranking anterior. É uma associação descritiva, não causalidade nem previsão garantida. BACKTEST não substitui validação fora da amostra.</p>
@@ -469,8 +491,8 @@ def render(D, raiz, g_h1, g_dias, g_horas):
     st = sqlite3.connect(f"file:{raiz}/data/store/data.db?mode=ro", uri=True)
     sorteios = {}
     for d, t, p, m in st.execute(
-            "SELECT draw_date,draw_time,position,MIN(milhar) FROM v_clean_results "
-            "GROUP BY draw_date,draw_time,position HAVING COUNT(DISTINCT milhar)=1"):
+            "SELECT draw_date,draw_time,position,MIN(grupo) FROM v_clean_results "
+            "GROUP BY draw_date,draw_time,position HAVING COUNT(DISTINCT grupo)=1"):
         sorteios.setdefault((d, t), {})[p] = m
     comp = sorted(k for k, v in sorteios.items() if sorted(v) == [1, 2, 3, 4, 5])
     ultimo = f"{comp[-1][0][8:]}/{comp[-1][0][5:7]} {comp[-1][1]}" if comp else "sem dados"
@@ -530,7 +552,15 @@ def render(D, raiz, g_h1, g_dias, g_horas):
         else:
             estado = "slot nao bloqueado pelas regras atuais, mas sem resultado observado; conferir horario e fontes"
         pend_status.append((f"{d[8:]}/{d[5:7]}", t, q, E(estado)))
-    res = [(f"{d[8:]}/{d[5:7]} {t}", *[sorteios[(d, t)][i] for i in range(1, 6)]) for d, t in comp[-12:][::-1]]
+    res = [(f"{d[8:]}/{d[5:7]} {t}", *[f"{sorteios[(d, t)][i]:02d} {EMOJI[sorteios[(d, t)][i]-1]}" for i in range(1, 6)]) for d, t in comp[-12:][::-1]]
+    hoje_slots = sorted((k, v) for k, v in sorteios.items() if k[0] == hoje)
+    hoje_rows = []
+    for (d, t), pos in hoje_slots:
+        qtd = len(pos)
+        estado = "Completo" if qtd == 5 else f"Parcial · {qtd}/5"
+        valores = [f"{pos[i]:02d} {EMOJI[pos[i]-1]}" if i in pos else "—" for i in range(1, 6)]
+        hoje_rows.append([t, *valores, estado])
+    hoje_table = tab(["Horário observado", "1º", "2º", "3º", "4º", "5º", "Situação"], hoje_rows)
     h1, au = D["h1"], D["audit"]
     limite = date.fromordinal(D["generated"].date().toordinal() - 1).isoformat()
     antigos = sum(q for d, _, q in pend if d < limite)
@@ -542,31 +572,38 @@ def render(D, raiz, g_h1, g_dias, g_horas):
             ("Taxa H1", f"{100 * h1['hits'] / h1['n']:.1f}%" if h1["n"] else "-", f"{h1['hits']} acertos; acaso 12%"),
             ("Efeito detectavel", mde, "com a amostra atual"), ("Ultimo sorteio", ultimo, f"{len(comp)} completos"),
             ("Divergencias", au["div"], f"{au['quar']} em quarentena"), ("Aguardando", D["pending"] - antigos, f"+ {antigos} antigos sem resultado")]
-    partes = [f"<header><h1>PT-RIO ORBIT | Painel de monitoramento</h1><p>Posicao em {D['generated'].strftime('%d/%m/%Y %H:%M')} "
-              f"&nbsp;<span class=tag>TESTE / NAO HOMOLOGADO</span> <span class=tag>Codigo {'integro' if ok else 'DIVERGENTE'}</span></p>"
-              f"<p><b>{veredito}</b></p></header>",
-        "<div class=g>" + "".join(f"<div class=k><span>{a}</span><b>{b}</b><span>{c}</span></div>" for a, b, c in kpis) + "</div>",
-        sec("Palpites de hoje", tab(["Hora", "Estrategia", "Alvo", "Grupos", "Situacao"], dia)),
-        sec("Hipotese H1 (gap_v1, G1, 3 grupos)", g_h1, "Decisao formal somente em n=250."),
-        sec("Desempenho ao vivo", tab(["Combinacao", "n", "Acertos", "Esperado", "Taxa", "IC 95%", "Acaso", "Dif. p.p.", "Backtest", "p", "p aj.", "Leitura"], linhas),
-            "p ajustado por Bonferroni. n menor que 30 e amostra pequena."),
-        sec("Intervalo de confianca x acaso", tab(["Combinacao", "n", "Acertos", "Taxa observada", "IC95% Wilson", "Taxa de acaso", "Acertos esperados ao acaso", "Diferenca"], ic_rows),
-            "Taxa observada = acertos/n. IC95% = intervalo de Wilson. A taxa de acaso é uma referência teórica; o intervalo não precisa conter a linha de acaso. Diferença em pontos percentuais."),
-        detalhe("Grafico: intervalo de confianca x acaso", f"<svg viewBox='0 0 600 {20 * len(floresta) + 10}'>{''.join(floresta)}</svg>",
-            "Barra azul: IC95%; ponto: taxa observada; marca vermelha: acaso."),
-        secao_frequencia_posicional(st, 107),
-        secao_mapa_propagacao(lab),
-        secao_comparador(st),
-        detalhe("Taxa acumulada por combinacao", f"<div class=m>{''.join(curvas)}</div>", "Sobe no acerto, desce no erro."),
-        sec("Acertos ao vivo recentes", tab(["Sorteio", "Estrategia", "Alvo", "Bicho"], acertos[-20:][::-1])),
-        dobra("Ultimos resultados", tab(["Sorteio", "1o", "2o", "3o", "4o", "5o"], res)),
-        dobra("Sorteios por dia", g_dias), sec("Cobertura por hora", calor(sorteios), "Posicoes coletadas por sorteio; 5 = completo."),
-        dobra("Fontes", tab(["Fonte", "Paginas", "Linhas", "De", "Ate", "Sozinha"],
-            [(E(k), *[E(str(v)) for v in t], au["unica"].get(k, 0)) for k, t in D["sources"].items()])),
-        dobra("Palpites sem resultado | diagnostico de horario", tab(["Data", "Hora", "Quantidade", "Situacao"], pend_status),
-            "O calendario registra excecoes conhecidas, nao uma grade completa de todos os horarios. Slot nao bloqueado nao confirma que houve sorteio. Nenhum palpite e realocado ou pontuado automaticamente."),
-        sec("Alertas", "<ol>" + "".join(f"<li>{E(a)}</li>" for a in D["alerts"]) + "</ol>"),
-        dobra("Perguntas para o revisor", "<ol>" + "".join(f"<li>{E(q)}</li>" for q in D["questions"]) + "</ol>"),
-        "<p class=n>Uso em pesquisa. Nao e recomendacao de aposta.</p>"]
+    nav = '<nav aria-label="Navegação do painel"><a href="#hoje">Hoje</a><a href="#h1">H1</a><a href="#rankings">Rankings</a><a href="#estrategias">Estratégias</a><a href="#propagacao">Propagação</a><a href="#comparador">Comparador</a><a href="#operacao">Operação</a><a href="#auditoria">Auditoria</a></nav>'
+    hoje_secao = sec("Resultados e palpites de hoje", 
+        '<div class="today-grid"><div class="today-box"><h3>Resultados observados</h3>' +
+        hoje_table + '</div><div class="today-box"><h3>Palpites registrados</h3>' +
+        tab(["Horário-alvo", "Estratégia", "Alvo", "Grupos", "Situação"], dia) +
+        '</div></div>',
+        "Resultados exibidos como grupos 01–25, nome e emoji. Parcial significa que nem todas as cinco posições foram observadas. Palpite sem outcome não é automaticamente erro.")
+    partes = [f"<header><h1>PT-RIO ORBIT</h1><p class=sub>Central de monitoramento e inteligência · posição em {D['generated'].strftime('%d/%m/%Y %H:%M')} (Brasília)</p>"
+              f"<p><span class=tag>TESTE / NÃO HOMOLOGADO</span> <span class=tag>Integridade {'OK' if ok else 'REVISAR'}</span></p>"
+              f"<p><b>{E(veredito)}</b></p></header>",
+        nav,
+        '<div class="g">' + "".join(f'<div class=k><span>{a}</span><b>{b}</b><span>{c}</span></div>' for a, b, c in kpis) + '</div>',
+        '<div id="hoje"></div>' + hoje_secao,
+        '<div id="h1"></div>' + sec("H1 · estratégia Gap · G1 · 3 grupos por palpite", g_h1,
+            "Azul: taxa acumulada de acertos. Vermelho tracejado: -log10(p). Referência cinza: acaso; linha vermelha: p=0,05. Meta planejada: n=250. O gráfico não representa três grupos comparados."),
+        '<div id="estrategias"></div>' + sec("Desempenho das estratégias ao vivo", tab(["Combinação", "n", "Acertos", "Esperado", "Taxa", "IC 95%", "Acaso", "Dif. p.p.", "Backtest", "p", "p ajustado", "Leitura"], linhas),
+            "p ajustado por Bonferroni. Amostras pequenas devem ser interpretadas com cautela."),
+        detalhe("Intervalo de confiança versus acaso", tab(["Combinação", "n", "Acertos", "Taxa observada", "IC95% Wilson", "Taxa de acaso", "Acertos esperados", "Diferença"], ic_rows),
+            "Barra azul: IC95%; ponto: taxa observada; marca vermelha: taxa de acaso."),
+        '<div id="rankings"></div>' + secao_frequencia_posicional(st, 107),
+        '<div id="propagacao"></div>' + secao_mapa_propagacao(lab),
+        '<div id="comparador"></div>' + secao_comparador(st),
+        detalhe("Evolução acumulada por combinação", f"<div class=m>{''.join(curvas)}</div>", "Cada curva é uma combinação estratégia/alvo; abrir para consultar."),
+        '<div id="operacao"></div>' + dobra("Últimos resultados · grupos 01–25", tab(["Sorteio", "1º", "2º", "3º", "4º", "5º"], res)),
+        dobra("Sorteios por dia", g_dias),
+        sec("Cobertura por hora", calor(sorteios), "Cada célula representa posições observadas no sorteio; 5 = completo."),
+        dobra("Fontes e cobertura independente", tab(["Fonte", "Páginas", "Registros", "De", "Até", "Sozinha"], [(E(k), *[E(str(v)) for v in t], au["unica"].get(k, 0)) for k, t in D["sources"].items()]),
+            "Fonte única indica ausência de confirmação independente, não divergência por si só."),
+        dobra("Palpites pendentes · diagnóstico de horário", tab(["Data", "Hora", "Quantidade", "Situação"], pend_status),
+            "O calendário contém exceções conhecidas, não uma grade completa. Slot sem bloqueio não confirma que houve sorteio. Nenhum palpite é realocado ou pontuado automaticamente."),
+        '<div id="auditoria"></div>' + sec("Alertas e auditoria", "<ol>" + "".join(f"<li>{E(a)}</li>" for a in D["alerts"]) + "</ol>"),
+        dobra("Perguntas para revisão técnica", "<ol>" + "".join(f"<li>{E(q)}</li>" for q in D["questions"]) + "</ol>"),
+        "<footer>PT-RIO ORBIT · leitura humana, pesquisa e revisão · não é recomendação de aposta</footer>"]
     return ("<!doctype html><html lang=pt-BR><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
             f"<title>PT-RIO ORBIT - Painel</title><style>{CSS}</style></head><body><main>{''.join(partes)}</main></body></html>")

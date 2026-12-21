@@ -76,7 +76,7 @@ def audit(root):
         "",
         "LIMITACAO: busca textual nao detecta todos os imports dinamicos, execucao por",
         "configuracao, comandos externos, uso local no Termux nem dependencias humanas.",
-        "Nenhum arquivo foi removido, movido ou alterado.",
+        "Esta auditoria nao remove arquivos nem altera o repositorio.",
     ]
     return "\n".join(lines)
 

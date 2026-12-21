@@ -38,3 +38,24 @@ Historico das rodadas: CHANGELOG.md. Versoes antigas deste arquivo: git log.
 11. runtime/ptrio_painel.py obsoleto (substituido por dashboard.py no orbit.sh em 0046): remover arquivo e linha correspondente em runtime/SHA256SUMS.
    - [2026-12-21 08:21] [tag=inv-11-20261221] ESTADO: INVESTIGADA -- em 21/12/2026: runtime/ptrio_painel.py existe=False; removido junto com linha do SHA256SUMS. Confirmado que nada em orbit/ ou .github/ o chama apos 0046.
    - [2026-12-21 08:25] [tag=res-11-20261221] ESTADO: RESOLVIDA -- runtime/ptrio_painel.py removido em commit 6f93694 junto com linha do SHA256SUMS (runtime/SHA256SUMS confere OK). Nenhum caller real restante: orbit/asof_audit.py:10 e so comentario; orbit/menu.sh:32 e so nome do arquivo de saida ptrio_painel.html (nao chama o script).
+
+
+## 0049 — reconciliacao de estados e horarios (2026-12-21)
+
+### Itens com correcao anterior comprovada — nao manter como falha atual
+- Item 5 (calendario): bloqueio do slot nominal 18:00 na quarta e no sabado ja foi implementado. Esta rodada complementa a regra operacional: PTN nominal 18h no sabado e normalizado para 19:00 no extrator de horarios e no parser OJOGODOBICHO.
+- Item 7 (workflow/painel2): resolvido na main atual; o workflow executa dashboard.py e painel2.py permanece para os usos locais. Nao reabrir como falha atual.
+- Item 10 (H1 2 versus 3 pendentes): resolvido; a previsao de 12/12 18:00 e anterior a formalizacao da H1 e fica fora da coorte. H1 permanece 23 pontuadas + 2 pendentes = n=25.
+- Item 11 (runtime/ptrio_painel.py): resolvido; arquivo e checksum foram removidos anteriormente.
+
+### Itens que continuam genuinamente abertos
+- Item 1: confirmar entrega do HTML atual ao Telegram; arquivo gerado nao comprova recebimento pelo usuario.
+- Item 2: healthchecks ainda nao confirmado; exige ping valido no servico externo.
+- Item 3: gatilho externo nao confirmado ativo.
+- Item 4: 30 previsoes LIVE antigas sem outcome continuam sem reconciliacao. 12/12 18:00 e slot legado desalinhado com PTN 19:00; 16/12 18:00 nao existiu; 19/12 21:00 nao teve observacao. Nao preencher outcomes manualmente. A politica append-only de void/invalidação ainda precisa ser aplicada e testada.
+- Item 6: cobertura de fonte unica continua como risco de qualidade. As 170 divergencias do episodio 20/12 foram isoladas em quarentena/anuladas no tratamento anterior; o contador OPEN do schema nao deve ser interpretado isoladamente como 170 divergencias atuais utilizaveis.
+- Item 8: decisao de privacidade do painel continua com o titular.
+- Item 9: duplicacao por reingestao esta confirmada; deduplicacao das novas coletas e reconciliacao historica continuam pendentes. Nenhum dado historico foi apagado nesta rodada.
+
+### Regra de estado
+VERIFICADA significa que a evidencia foi conferida; ANALISADA significa que a causa e o impacto foram avaliados; RESOLVIDA exige correcao aplicada e teste reproduzivel. Uma simples verificacao nao fecha uma pendencia.

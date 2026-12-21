@@ -22,6 +22,8 @@ class DashboardPairAudit(unittest.TestCase):
         for h, n, p in ((3, 20, .12), (200, 1000, .12), (60, 500, .472)):
             self.assertAlmostEqual(dashboard.sf(h, n, p), binom_sf(h, n, p), places=12)
         self.assertGreater(dashboard.sf(200, 1000, .12), 0.0)
+        self.assertEqual(dashboard.sf(1, 0, .12), 0.0)
+        self.assertEqual(dashboard.sf(0, 0, .12), 1.0)
 
     def test_chance_uses_selected_k(self):
         self.assertAlmostEqual(dashboard.p_acaso("G1", 2), 2 / 25)

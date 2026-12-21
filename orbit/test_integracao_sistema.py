@@ -55,7 +55,8 @@ class IntegracaoSistemaTests(unittest.TestCase):
         menu = self.read("orbit/menu_telegram.py")
         self.assertIn('if cmd == "/integracao":', local)
         self.assertIn('elif cmd == "/integracao":', cloud)
-        self.assertIn('("integracao",', menu)
+        self.assertIn("from catalogo_comandos import COMANDOS", menu)
+        self.assertIn('("integracao",', self.read("orbit/catalogo_comandos.py"))
         self.assertIn('act:integracao', local)
         self.assertIn('act:integracao', cloud)
 

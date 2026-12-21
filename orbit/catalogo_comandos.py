@@ -12,7 +12,7 @@ MENUS = {
     "painel": {
         "titulo": "PAINEL E DOCUMENTOS",
         "acoes": [
-            ("Painel oficial atualizado (HTML)", "painel", "Gerar, validar e enviar a versão atual do painel."),
+            ("PT-RIO painel (HTML)", "painel", "Gerar, validar e enviar a versão atual do painel institucional."),
             ("Crítica técnica (HTML)", "critica", "Gerar e enviar a crítica técnica atual."),
             ("Auditoria forense (HTML)", "forense", "Gerar e enviar a auditoria forense."),
             ("Manual consolidado do sistema (PDF)", "sistema", "PDF técnico consolidado do sistema."),

@@ -257,6 +257,8 @@ def parse_ojogodobicho(html: str) -> dict:
         for r in trs[1:]:
             if not r:
                 continue
+            if len(r) != len(head):
+                continue
             pos = _pos_int(r[0])
             if pos is None or not (1 <= pos <= 5):
                 continue

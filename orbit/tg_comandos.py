@@ -528,11 +528,13 @@ def cmd_hoje():
     if os.path.exists(st_p):
         try:
             con = sqlite3.connect(f"file:{st_p}?mode=ro", uri=True)
-            linhas = [f"{r[0]} ({r[1]})" for r in con.execute(
-                "SELECT draw_time, GROUP_CONCAT(position || ':' || milhar, ', ') "
-                "FROM v_clean_results WHERE draw_date = ? GROUP BY draw_time ORDER BY draw_time",
-                (hoje,),
-            ).fetchall()]
+            sql = (
+                "SELECT draw_time, GROUP_CONCAT(position || ':' || milhar, ', ') FROM ("
+                " SELECT DISTINCT draw_time, position, milhar FROM v_clean_results"
+                " WHERE draw_date = ? ORDER BY draw_time, position, milhar"
+                ") GROUP BY draw_time ORDER BY draw_time"
+            )
+            linhas = [f"{r[0]} ({r[1]})" for r in con.execute(sql, (hoje,)).fetchall()]
             con.close()
         except Exception as e:
             linhas = [f"erro ao ler data.db: {type(e).__name__}"]

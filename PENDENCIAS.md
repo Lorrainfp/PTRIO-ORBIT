@@ -1,5 +1,7 @@
 # Pendencias (escolha UMA por rodada)
 
+_Revisado em 2026-12-21 (rodada 0035): parser OJOGODOBICHO com guarda len(r)==len(head); cmd_hoje da nuvem deduplicado. Proximos passos: (a) corrigir atribuicao de data no coletor OJOGODOBICHO (URL sem data salva em 19/12 e 20/12), (b) reduzir duplicacao de raw_ids do mesmo HTML no ingestor, (c) opcionalmente criar view deduplicada para relatorios._
+
 _Revisado em 2026-12-21 (rodada 0034): inspecao de runtime/ptrio_parsers.py, ptrio_data.py e ptrio_coletor.py para corrigir banca, data e duplicacao na origem. Saida em ~/0034_inspect.txt. tg_comandos.py cmd_hoje tentou dedup. Proxima rodada: patch seguro em runtime/ com backup/restore._
 
 _Revisado em 2026-12-21 (rodada 0033): /hoje deduplicado em agent.py e tg_comandos.py. Achados 0032: banca sempre PT-RIO, duplicacao 15-18x em 19/12, PTN 19/12 gravado como 20/12 18:00, OJOGODOBICHO reingerido a cada run. Localizar/parser e ingestor para corrigir na origem._

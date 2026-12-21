@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 0035 - Claude (rodada 0035) - 2026-12-21
+- runtime/ptrio_parsers.py: parse_ojogodobicho agora exige len(r)==len(head), evitando que linhas da tabela 'Resultados anteriores' (7 celulas) vazem para a tabela principal (5 celulas). Simulacao local em raw_id 70 confirma o bloqueio das linhas PTN 19/12 em 20/12 18:00.
+- orbit/tg_comandos.py: cmd_hoje substituido por SELECT DISTINCT (dedup na nuvem).
+- Diagnostico: BANCA='PT-RIO' e intencional; duplicacao vem de varios raw_ids do mesmo HTML; PTN 19/12 gravado como 20/12 18:00 vinha do HTML unico /deu_no_poste.htm salvo em 19/12 e 20/12.
+
 ## 0034 - Claude (rodada 0034) - 2026-12-21
 - Inspecao de runtime/ (somente leitura): parse_ojogodobicho, INSERT/quarantine em ptrio_data.py, SITES em ptrio_coletor.py.
 - Diagnostico 0033 localizou origem dos problemas: parser/ingestor em runtime/, v_clean_results sem dedup, banca gravada como PT-RIO, PTN 19/12 gravado como 20/12 18:00.

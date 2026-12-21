@@ -51,10 +51,11 @@ class ForenseTest(unittest.TestCase):
                     "INSERT INTO raw_sources VALUES(?,?,?,?,?)",
                     (i, source, name, sha, rel),
                 )
+                banca = "BANCA_TESTE" if source == "BANCA_TESTE" else "PT-RIO"
                 con.execute(
                     "INSERT INTO observations(draw_date,draw_time,position,milhar,grupo,banca,run_id,raw_id) "
                     "VALUES(?,?,?,?,?,?,?,?)",
-                    ("2026-12-20", "09:00", 1, milhar, group, "PT-RIO", run, i),
+                    ("2026-12-20", "09:00", 1, milhar, group, banca, run, i),
                 )
             # Um raw simbolico deve ser detectado, nunca seguido.
             target = os.path.join(store, "raw", "1.html")

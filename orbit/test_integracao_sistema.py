@@ -45,5 +45,15 @@ class IntegracaoSistemaTests(unittest.TestCase):
                      "colaboração com outras IAs", "Critérios de aceite"):
             self.assertIn(term, src)
 
+    def test_comando_integracao_existe_nos_dois_caminhos_telegram(self):
+        local = self.read("orbit/poller_local.py")
+        cloud = self.read("orbit/tg_comandos.py")
+        menu = self.read("orbit/menu_telegram.py")
+        self.assertIn('if cmd == "/integracao":', local)
+        self.assertIn('elif cmd == "/integracao":', cloud)
+        self.assertIn('("integracao",', menu)
+        self.assertIn('act:integracao', local)
+        self.assertIn('act:integracao', cloud)
+
 if __name__ == "__main__":
     unittest.main()

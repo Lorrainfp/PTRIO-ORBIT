@@ -92,6 +92,180 @@ def comparar_grupos(st):
     return {"n": n, "groups": groups}
 
 
+
+def dados_mapa_propagacao(st):
+    """Perfis de quatro estrategias por grupo, usando somente previsoes BACKTEST pontuadas."""
+    preds = ("freq_all_v1", "freq_recent20_v1", "gap_v1", "repeat_prev_v1")
+    by_target = {"G1": {}, "G5": {}}
+    rows = st.execute(
+        "SELECT p.draw_date,p.draw_slot,p.predictor,p.target,p.picks,o.actual "
+        "FROM preds p JOIN outcomes o ON o.pred_id=p.id "
+        "WHERE p.mode='BACKTEST' AND p.k=3 AND p.predictor IN (?,?,?,?) "
+        "ORDER BY p.draw_date,p.draw_slot,p.predictor", preds
+    ).fetchall()
+    for d, h, pred, target, picks, actual in rows:
+        if target not in by_target or pred not in preds:
+            continue
+        slot = by_target[target].setdefault((d, h), {"picks": {}, "actual": None})
+        try:
+            pk = sorted({int(x) for x in json.loads(picks) if 1 <= int(x) <= 25})
+            ac = sorted({int(x) for x in json.loads(actual) if 1 <= int(x) <= 25})
+        except (TypeError, ValueError, json.JSONDecodeError):
+            continue
+        if len(pk) == 3 and ac:
+            slot["picks"][pred] = pk
+            slot["actual"] = ac
+    result = {"predictors": list(preds), "targets": {}}
+    for target in ("G1", "G5"):
+        events = []
+        for key in sorted(by_target[target]):
+            item = by_target[target][key]
+            if set(item["picks"]) == set(preds) and item["actual"]:
+                events.append({"date": key[0], "slot": key[1], "picks": item["picks"]})
+        target_data = {"n": len(events), "windows": {}}
+        for size in (20, 40, 60):
+            if len(events) < size:
+                target_data["windows"][str(size)] = {"available": False, "n": len(events)}
+                continue
+            step = max(1, size // 4)
+            ends = list(range(size, len(events) + 1, step))
+            if not ends or ends[-1] != len(events):
+                ends.append(len(events))
+            ends = ends[-40:]
+            profiles, rankings, labels = [], [], []
+            for end in ends:
+                sample = events[end-size:end]
+                matrix = {}
+                for pred in preds:
+                    freq = [0] * 26
+                    for ev in sample:
+                        for g in ev["picks"][pred]:
+                            freq[g] += 1
+                    rates = [freq[g] / len(sample) for g in range(1, 26)]
+                    top = set(sorted(range(1, 26), key=lambda g: (-rates[g-1], g))[:6])
+                    matrix[pred] = {"rates": rates, "top": top}
+                prof, rank_rows = {}, []
+                for g in range(1, 26):
+                    vec = [matrix[p]["rates"][g-1] for p in preds]
+                    strong = sum(g in matrix[p]["top"] for p in preds)
+                    prof[g] = vec
+                    rank_rows.append({"id": g, "strong": strong, "total": sum(vec)})
+                rank_rows.sort(key=lambda x: (-x["strong"], -x["total"], x["id"]))
+                profiles.append(prof)
+                rankings.append(rank_rows)
+                last = sample[-1]
+                labels.append(last["date"][5:] + " " + last["slot"])
+            transitions = {"second_to_first": [0, 0], "third_to_second": [0, 0]}
+            for i in range(len(profiles)-1):
+                before, after, r = profiles[i], profiles[i+1], rankings[i]
+                for key, source_rank, target_rank in (
+                    ("second_to_first", 1, 0), ("third_to_second", 2, 1)
+                ):
+                    source, target_group = r[source_rank]["id"], r[target_rank]["id"]
+                    ref = before[target_group]
+                    d0 = sum(abs(a-b) for a,b in zip(before[source], ref))
+                    d1 = sum(abs(a-b) for a,b in zip(after[source], ref))
+                    transitions[key][1] += 1
+                    if d1 < d0:
+                        transitions[key][0] += 1
+            latest = rankings[-1]
+            target_data["windows"][str(size)] = {
+                "available": True, "used": size, "labels": labels,
+                "rank": [{"id": x["id"], "strong": x["strong"], "total": x["total"]} for x in latest],
+                "profiles": {str(g): [p[g] for p in profiles] for g in range(1, 26)},
+                "transitions": {
+                    k: {"improved": v[0], "tested": v[1], "rate": (v[0]/v[1] if v[1] else None)}
+                    for k,v in transitions.items()
+                }
+            }
+        result["targets"][target] = target_data
+    return result
+
+
+def secao_mapa_propagacao(st):
+    data = dados_mapa_propagacao(st)
+    payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    pred_names = {
+        "freq_all_v1": "Frequência geral", "freq_recent20_v1": "Frequência recente",
+        "gap_v1": "Atraso (gap)", "repeat_prev_v1": "Repete anterior",
+    }
+    names_json = json.dumps(pred_names, ensure_ascii=False)
+    body = """
+      <p class=n>Quatro linhas independentes: frequência geral, frequência recente, atraso e repetição.
+      A força é o número de linhas em que cada grupo aparece entre os seis mais selecionados.
+      Base: previsões BACKTEST pontuadas, k=3, com os quatro métodos presentes no mesmo sorteio.</p>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:10px 0">
+        <label>Alvo <select id=mp-alvo><option value=G1>G1 · 1º prêmio</option><option value=G5>G5 · 5 prêmios</option></select></label>
+        <label>Janela <select id=mp-janela><option value=20>20 sorteios</option><option value=40 selected>40 sorteios</option><option value=60>60 sorteios</option></select></label>
+      </div>
+      <div id=mp-resumo class=g></div>
+      <div style="font-weight:700;margin:14px 0 6px">Ranking atual de força (0 a 4 linhas fortes)</div>
+      <div id=mp-ranking></div>
+      <div style="font-weight:700;margin:16px 0 6px">Acompanhar três grupos</div>
+      <div class=g>
+        <label>1º grupo <select id=mp-g1></select></label>
+        <label>2º grupo <select id=mp-g2></select></label>
+        <label>3º grupo <select id=mp-g3></select></label>
+      </div>
+      <div id=mp-graficos></div>
+      <div style="font-weight:700;margin:16px 0 6px">Teste da hipótese de propagação</div>
+      <div id=mp-transicoes></div>
+      <p class=n>“Linha forte” significa estar entre os seis mais selecionados por uma estratégia na janela. A aproximação compara perfis em janelas consecutivas, mantendo como referência o perfil do grupo acima no ranking anterior. É uma associação descritiva, não causalidade nem previsão garantida. BACKTEST não substitui validação fora da amostra.</p>
+      <script>
+      (function(){
+        const DATA=__PAYLOAD__, NAMES=__NAMES__;
+        const $=id=>document.getElementById(id);
+        const bichos=__BICHOS__;
+        const colors=["#2563eb","#0f9d78","#d97706","#8b5cf6"];
+        const fmt=x=>x==null?"—":(100*x).toFixed(1)+"%";
+        const esc=s=>String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});
+        function chart(g,series){
+          const W=560,H=170,L=36,R=10,T=12,B=28,n=Math.max(1,series.length);
+          const X=i=>L+i*(W-L-R)/Math.max(1,n-1),Y=v=>T+(1-Math.max(0,Math.min(1,v)))*(H-T-B);
+          let s="";
+          for(let q=0;q<=4;q++){const y=Y(q/4);s+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y+'" y2="'+y+'" stroke="#e5e7eb"/><text x="'+(L-6)+'" y="'+(y+3)+'" text-anchor="end" font-size="9" fill="#667085">'+(q*25)+'%</text>';}
+          series.forEach((arr,j)=>{const pts=arr.map((v,i)=>X(i)+","+Y(v)).join(" ");s+='<polyline points="'+pts+'" fill="none" stroke="'+colors[j]+'" stroke-width="2.4" stroke-linejoin="round"/>';});
+          const legend=Object.keys(NAMES).map((k,j)=>'<span style="display:inline-flex;align-items:center;gap:4px;margin:0 9px 4px 0;font-size:11px"><i style="width:15px;height:3px;background:'+colors[j]+';display:inline-block"></i>'+esc(NAMES[k])+'</span>').join("");
+          return '<div style="border:1px solid #e4e7ec;border-radius:8px;padding:10px;margin:10px 0"><b>'+String(g).padStart(2,"0")+' '+esc(bichos[g-1])+'</b><div>'+legend+'</div><svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto">'+s+'</svg><small class=n>Taxa de inclusão nas previsões por estratégia, em janelas móveis.</small></div>';
+        }
+        function drawGroups(){
+          const target=$("mp-alvo").value,size=$("mp-janela").value,w=DATA.targets[target].windows[size];
+          if(!w||!w.available)return;
+          $("mp-graficos").innerHTML=[1,2,3].map(n=>{
+            const g=Number($("mp-g"+n).value),arr=w.profiles[String(g)]||[];
+            return chart(g,[0,1,2,3].map(j=>arr.map(v=>v[j])));
+          }).join("");
+        }
+        function render(){
+          const target=$("mp-alvo").value,size=$("mp-janela").value,d=DATA.targets[target],w=d.windows[size];
+          if(!w||!w.available){
+            $("mp-resumo").innerHTML="";$("mp-ranking").innerHTML="<p>Dados insuficientes: "+d.n+" sorteios completos com os quatro métodos. Necessários: "+size+".</p>";
+            $("mp-graficos").innerHTML="";$("mp-transicoes").innerHTML="";return;
+          }
+          const top=w.rank.slice(0,3);
+          $("mp-resumo").innerHTML=[["Sorteios completos",d.n],["Janela analisada",size],["Linhas fortes do líder",top[0].strong+"/4"]].map(x=>'<div class=k><span>'+x[0]+'</span><b>'+x[1]+'</b></div>').join("");
+          $("mp-ranking").innerHTML='<div style="overflow-x:auto"><table><thead><tr><th>Posição</th><th>Grupo</th><th>Linhas fortes</th><th>Média de inclusão</th></tr></thead><tbody>'+
+            w.rank.slice(0,10).map((r,i)=>'<tr><td>'+(i+1)+'</td><td>'+String(r.id).padStart(2,"0")+' '+esc(bichos[r.id-1])+'</td><td><b>'+r.strong+'/4</b></td><td>'+fmt(r.total/4)+'</td></tr>').join("")+'</tbody></table></div>';
+          [1,2,3].forEach((n,i)=>{
+            const sel=$("mp-g"+n),previous=Number(sel.value)||top[i].id;
+            sel.innerHTML=w.rank.map(r=>'<option value="'+r.id+'">'+String(r.id).padStart(2,"0")+' '+esc(bichos[r.id-1])+'</option>').join("");
+            sel.value=String(w.rank.some(r=>r.id===previous)?previous:top[i].id);
+          });
+          drawGroups();
+          const a=w.transitions.second_to_first,b=w.transitions.third_to_second;
+          $("mp-transicoes").innerHTML='<div class=g><div class=k><span>2º perfil aproximou-se do 1º</span><b>'+fmt(a.rate)+'</b><span>'+a.improved+'/'+a.tested+' transições</span></div><div class=k><span>3º perfil aproximou-se do 2º</span><b>'+fmt(b.rate)+'</b><span>'+b.improved+'/'+b.tested+' transições</span></div></div>';
+        }
+        ["mp-alvo","mp-janela"].forEach(id=>$(id).addEventListener("change",render));
+        ["mp-g1","mp-g2","mp-g3"].forEach(id=>$(id).addEventListener("change",drawGroups));
+        render();
+      })();
+      </script>"""
+    body = body.replace("__PAYLOAD__", payload).replace("__NAMES__", names_json)
+    body = body.replace("__BICHOS__", json.dumps(B, ensure_ascii=False))
+    return sec("Mapa de propagação de força | hipótese experimental", body)
+
+
+
 def secao_comparador(st):
     data = comparar_grupos(st)
     if not data["n"]:
@@ -257,6 +431,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
             "p ajustado por Bonferroni. n menor que 30 e amostra pequena."),
         sec("Intervalo de confianca x acaso", f"<svg viewBox='0 0 600 {20 * len(floresta) + 10}'>{''.join(floresta)}</svg>",
             "Barra azul: IC 95%. Ponto: taxa observada. Marca vermelha: acaso."),
+        secao_mapa_propagacao(lab),
         secao_comparador(st),
         sec("Taxa acumulada por combinacao", f"<div class=m>{''.join(curvas)}</div>", "Sobe no acerto, desce no erro. Linha vermelha: acaso."),
         sec("Acertos ao vivo recentes", tab(["Sorteio", "Estrategia", "Alvo", "Bicho"], acertos[-20:][::-1])),

@@ -320,6 +320,7 @@ def secao_comparador(st):
         </label>
       </div>
       <div id=par-resumo class=g></div>
+      <div id=par-grafico style="margin:12px 0"></div>
       <div id=par-matriz style="overflow-x:auto;margin-top:10px"></div>
       <p class=n id=par-nota></p>
       <script>
@@ -330,6 +331,7 @@ def secao_comparador(st):
         const A=document.getElementById('par-a'), B=document.getElementById('par-b');
         const resumo=document.getElementById('par-resumo');
         const matriz=document.getElementById('par-matriz');
+        const grafico=document.getElementById('par-grafico');
         const nota=document.getElementById('par-nota');
         const pct=x=>x===null||x===undefined?'—':(100*x).toFixed(1)+'%';
         const pp=x=>x===null||x===undefined?'—':(x>0?'+':'')+(100*x).toFixed(1)+' p.p.';
@@ -349,11 +351,25 @@ def secao_comparador(st):
           }}
           const ga=CURRENT.groups.find(x=>x.id===Number(A.value));
           const rb=ga&&ga.rows.find(x=>x.id===Number(B.value));
-          if(!ga||!rb){{resumo.innerHTML='';matriz.innerHTML='';nota.textContent='Par sem dados.';return;}}
+          if(!ga||!rb){{resumo.innerHTML='';grafico.innerHTML='';matriz.innerHTML='';nota.textContent='Par sem dados.';return;}}
           const n=CURRENT.n,both=rb.both,aOnly=ga.count-both,bOnly=rb.count-both;
           const neither=n-ga.count-rb.count+both;
           const ciA=wilson(both,ga.count),ciNot=wilson(bOnly,n-ga.count);
           const ci=(x)=>x?'IC95% '+pct(x[0])+' a '+pct(x[1]):'IC95% indisponivel';
+          const chartRows=ga.rows.filter(r=>r.id!==ga.id&&r.cond_a!==null)
+            .sort((x,y)=>(y.cond_a??-1)-(x.cond_a??-1)).slice(0,10);
+          const maxBar=Math.max(0.01,...chartRows.flatMap(r=>[r.cond_a||0,r.cond_not||0]));
+          grafico.innerHTML='<div style="font-weight:700;margin:8px 0">Coocorrência por grupo quando A é referência</div>'+
+            '<div style="font-size:11px;color:#667085;margin-bottom:8px">Azul: P(B | A). Cinza: P(B | não A). Top 10 por P(B | A); valores históricos.</div>'+
+            chartRows.map(r=>{{
+              const chosen=r.id===Number(B.value),name=String(r.id).padStart(2,'0')+' '+r.name;
+              return '<div style="margin:7px 0;padding:6px;border-radius:7px;background:'+(chosen?'rgba(37,99,235,.08)':'transparent')+'">'+
+                '<div style="display:flex;justify-content:space-between;gap:8px;font-size:12px"><b>'+name+'</b><span>'+pct(r.cond_a)+' / '+pct(r.cond_not)+'</span></div>'+
+                '<div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:4px">'+
+                '<div style="height:8px;background:#e5e7eb;border-radius:8px;overflow:hidden"><div style="height:8px;width:'+(100*r.cond_a)+'%;background:#2563eb"></div></div>'+
+                '<div style="height:8px;background:#e5e7eb;border-radius:8px;overflow:hidden"><div style="height:8px;width:'+(100*(r.cond_not||0))+'%;background:#94a3b8"></div></div>'+
+                '</div></div>';
+            }}).join('');
           const signal=rb.delta===null?'sem denominador':(rb.delta>0?'associacao positiva observada':(rb.delta<0?'associacao negativa observada':'sem diferenca observada'));
           resumo.innerHTML=[
             card('Sorteios validos',String(n),'mesmo universo para todo o par'),

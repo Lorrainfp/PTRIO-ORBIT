@@ -53,10 +53,6 @@ EMOJI = ("🦩","🦅","🫏","🦋","🐕","🐐","🐏","🐪","🐍","🐇","
 def nomes(gs):
     return ", ".join(f"{g:02d} {EMOJI[g - 1]} {B[g - 1]}" for g in gs if 1 <= int(g) <= 25)
 
-def grupo_milhar(milhar):
-    final = int(milhar) % 100
-    return ((final - 1) % 100) // 4 + 1
-
 def calor(sorteios):
     dias = sorted({d for d, _ in sorteios})[-14:]
     horas = sorted({t for d, t in sorteios if d in dias})
@@ -242,14 +238,16 @@ def secao_frequencia_posicional(st, janela=107):
         for rank, g in enumerate(sorted(range(1, 26), key=lambda x: (-counts[x], x)), 1):
             count = counts[g]
             pct = 100 * count / den if den else 0
+            max_pct = 100 * max(counts[1:]) / den if den else 0
+            bar_pct = 100 * pct / max_pct if max_pct else 0
             rows.append(
                 f'<div class="rank-row"><span class="rank-pos">{rank:02d}</span>'
                 f'<span class="rank-name">{g:02d} {EMOJI[g-1]} {E(B[g-1])}</span>'
-                f'<span class="rank-bar"><i style="width:{pct:.2f}%"></i></span>'
+                f'<span class="rank-bar"><i style="width:{bar_pct:.2f}%"></i></span>'
                 f'<span class="rank-value">{count} · {pct:.2f}%</span></div>'
             )
         body = '<div class="rank-list">' + "".join(rows) + '</div>'
-        blocos.append(dobra(f"{label} · ranking completo 01–25", body,
+        blocos.append(detalhe(f"{label} · ranking completo 01–25", body,
             f"Denominador: {den} observações. Frequência = ocorrências / denominador. Empates ordenados pelo número do grupo."))
     inicio, fim = amostra[0][0], amostra[-1][0]
     nota = f"Janela dos últimos {janela} sorteios completos; usados {n}. Período: {inicio[0]} {inicio[1]} até {fim[0]} {fim[1]}. G1 usa n sorteios por posição; G5 agregado usa n × 5 observações."
@@ -492,7 +490,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
     sorteios = {}
     for d, t, p, m in st.execute(
             "SELECT draw_date,draw_time,position,MIN(grupo) FROM v_clean_results "
-            "GROUP BY draw_date,draw_time,position HAVING COUNT(DISTINCT grupo)=1"):
+            "GROUP BY draw_date,draw_time,position HAVING COUNT(DISTINCT milhar)=1 AND COUNT(DISTINCT grupo)=1"):
         sorteios.setdefault((d, t), {})[p] = m
     comp = sorted(k for k, v in sorteios.items() if sorted(v) == [1, 2, 3, 4, 5])
     ultimo = f"{comp[-1][0][8:]}/{comp[-1][0][5:7]} {comp[-1][1]}" if comp else "sem dados"

@@ -177,7 +177,7 @@ def build(root):
     include = list(REQUIRED) + ["site/manifesto_artefatos.json", "site/manifesto_artefatos.txt"]
     for rel in ("ESTADO.md", "LEIAME.md", "CHANGELOG.md", "PENDENCIAS.md",
                 "DIARIO_OPERACIONAL.md", "PROTOCOLO.md", "PROTOCOLO_IA.md",
-                "PASSAGEM_IA.md", "EXTERNO.md", "DESVIOS.md",
+                "PASSAGEM_IA.md", "DOSSIE_PAINEL.md", "EXTERNO.md", "DESVIOS.md",
                 "RELATORIO_H1_N250.md", "docs/ARQUITETURA_INTEGRADA.md"):
         if os.path.isfile(os.path.join(root, rel)):
             include.append(rel)

@@ -399,23 +399,33 @@ def deliver_documentos(cid):
             return True
         send_msg(cid, "GERACAO E VALIDACAO CONCLUIDAS. Todos os artefatos foram regenerados e validados; o ZIP contem HTML, JSON, resumos, PDFs, PNGs e documentos de referencia.")
         enviados = 0
-        for rel, legenda in [
-            ("site/ptrio_documentos.zip", "Pacote completo — todos os documentos e graficos"),
+        documentos = [
+            ("site/ptrio_documentos.zip", "Pacote completo — documentos, HTML, JSON, PDFs, PNGs e manifestos"),
             ("site/ptrio_sistema.pdf", "PT-RIO — PDF completo do sistema"),
             ("site/relatorio.pdf", "PT-RIO — relatorio estatistico PDF"),
             ("site/index.html", "PT-RIO — painel HTML"),
             ("site/critica.html", "PT-RIO — critica HTML"),
             ("site/forense.html", "PT-RIO — auditoria forense HTML"),
-        ]:
-            p = os.path.join(RAIZ, rel)
-            if not send_file(cid, p, legenda, "document"):
-                send_msg(cid, "Falha no envio de " + rel + ". O arquivo validado permanece no Termux e dentro do pacote ZIP quando aplicavel.")
-            else:
+            ("site/forense.json", "PT-RIO — dados da auditoria forense (JSON)"),
+            ("site/forense_resumo.txt", "PT-RIO — resumo da auditoria forense"),
+            ("site/manifesto_artefatos.txt", "PT-RIO — manifesto SHA-256"),
+        ]
+        for rel, legenda in documentos:
+            if send_file(cid, os.path.join(RAIZ, rel), legenda, "document"):
                 enviados += 1
-        resumo = os.path.join(RAIZ, "site/manifesto_artefatos.txt")
-        if os.path.isfile(resumo):
-            send_file(cid, resumo, "Manifesto SHA-256 e verificacao de atualizacao", "document")
-        send_msg(cid, f"Entrega concluida: {enviados}/6 arquivos principais enviados. Confira tambem o manifesto dentro do ZIP.")
+            else:
+                send_msg(cid, "Falha no envio de " + rel + ". O arquivo validado permanece no Termux e no ZIP.")
+        imagens = [
+            ("site/plots/h1.png", "Grafico H1 — progresso"),
+            ("site/plots/strategies.png", "Grafico de estrategias — ao vivo x acaso"),
+            ("site/plots/heatmap.png", "Heatmap — cobertura hora x dia"),
+            ("site/plots/draws.png", "Sorteios completos por dia"),
+        ]
+        imagens_ok = 0
+        for rel, legenda in imagens:
+            if send_file(cid, os.path.join(RAIZ, rel), legenda, "photo"):
+                imagens_ok += 1
+        send_msg(cid, f"Entrega Telegram: {enviados}/{len(documentos)} documentos; {imagens_ok}/{len(imagens)} imagens. ZIP contem todos os artefatos.")
     except Exception as e:
         send_msg(cid, f"Erro em /documentos: {type(e).__name__}: {e}")
     return True

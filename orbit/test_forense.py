@@ -67,7 +67,8 @@ class ForenseTest(unittest.TestCase):
                     ("2026-12-20", "09:00", 1, milhar, group, banca, run, i),
                 )
             con.execute("INSERT INTO parse_runs VALUES(1,1,'TEST','1',100,2,1,1)")
-            con.execute("INSERT INTO rejected_rows VALUES(1,1,2,'grupo_invalido','{\\"grupo\\":99}')")
+            con.execute("INSERT INTO rejected_rows VALUES(?,?,?,?,?)",
+                        (1, 1, 2, "grupo_invalido", '{"grupo":99}'))
             # Um raw simbolico deve ser detectado, nunca seguido.
             target = os.path.join(store, "raw", "1.html")
             link = os.path.join(store, "raw", "5.html")
@@ -109,7 +110,8 @@ class ForenseTest(unittest.TestCase):
             self.assertEqual(symlink["read_error"], "symlink recusado")
             _, html_path = forense.gerar(root)
             self.assertTrue(os.path.isfile(html_path))
-            self.assertIn("grupo_invalido", open(html_path, encoding="utf-8").read())
+            with open(html_path, encoding="utf-8") as fh:
+                self.assertIn("grupo_invalido", fh.read())
             after = sqlite3.connect(db).execute("SELECT COUNT(*) FROM observations").fetchone()[0]
             self.assertEqual(before, after)
 

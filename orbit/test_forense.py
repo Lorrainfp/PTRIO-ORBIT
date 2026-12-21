@@ -39,6 +39,7 @@ class ForenseTest(unittest.TestCase):
                 ("OJOGODOBICHO", "20261220T052925Z.html", "1086", 22, 64),
                 ("OJOGODOBICHO", "20261220T193815Z.html", "8374", 19, 73),
                 ("RESULTADO_FACIL", "20261221T024441Z.html", "8374", 19, 86),
+                ("BANCA_TESTE", "20261221T024500Z.html", "1086", 22, 87),
             ]
             for i, (source, name, milhar, group, run) in enumerate(captures, 1):
                 rel = "raw/" + str(i) + ".html"
@@ -55,19 +56,40 @@ class ForenseTest(unittest.TestCase):
                     "VALUES(?,?,?,?,?,?,?,?)",
                     ("2026-12-20", "09:00", 1, milhar, group, "PT-RIO", run, i),
                 )
+            # Um raw simbolico deve ser detectado, nunca seguido.
+            target = os.path.join(store, "raw", "1.html")
+            link = os.path.join(store, "raw", "5.html")
+            os.symlink(target, link)
+            payload = open(target, "rb").read()
+            sha = hashlib.sha256(payload).hexdigest()
+            con.execute("INSERT INTO raw_sources VALUES(?,?,?,?,?)",
+                        (5, "OJOGODOBICHO", "20261221T030000Z.html", sha, "raw/5.html"))
+            con.execute(
+                "INSERT INTO observations(draw_date,draw_time,position,milhar,grupo,banca,run_id,raw_id) "
+                "VALUES(?,?,?,?,?,?,?,?)",
+                ("2026-12-21", "09:00", 1, "1086", 22, "PT-RIO", 88, 5),
+            )
             con.commit()
             con.close()
 
             before = sqlite3.connect(db).execute("SELECT COUNT(*) FROM observations").fetchone()[0]
             report = forense.audit(root)
-            self.assertEqual(report["summary"]["observations"], 3)
+            self.assertEqual(report["summary"]["observations"], 5)
+            self.assertEqual(report["summary"]["events"], 3)
             self.assertEqual(report["summary"]["divergent_events"], 1)
+            self.assertEqual(report["summary"]["raw_files"], 5)
+            self.assertEqual(report["summary"]["raw_symlink_files"], 1)
+            self.assertEqual(report["summary"]["raw_unreferenced_files"], 0)
+            self.assertEqual(report["summary"]["repeated_observations"], 1)
             self.assertEqual(report["summary"]["same_source_conflicts"], 1)
             self.assertEqual(report["summary"]["raw_missing_files"], 0)
             self.assertEqual(report["summary"]["hash_mismatch_files"], 0)
             self.assertEqual(report["summary"]["milhar_not_found_observations"], 0)
             self.assertEqual(report["summary"]["group_mismatch_observations"], 0)
-            self.assertTrue(all(x["hash_ok"] for e in report["events"] for x in e["observations"]))
+            self.assertTrue(all(x["hash_ok"] for e in report["events"] for x in e["observations"] if not x["raw_symlink"]))
+            symlink = next(x for x in report["raw_file_details"] if x["raw_id"] == 5)
+            self.assertTrue(symlink["raw_symlink"])
+            self.assertEqual(symlink["read_error"], "symlink recusado")
             _, html_path = forense.gerar(root)
             self.assertTrue(os.path.isfile(html_path))
             after = sqlite3.connect(db).execute("SELECT COUNT(*) FROM observations").fetchone()[0]

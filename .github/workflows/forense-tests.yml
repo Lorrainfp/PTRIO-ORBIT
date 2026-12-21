@@ -38,6 +38,29 @@ jobs:
           test -s site/forense.html
           test -s site/forense.json
           test -s site/forense_resumo.txt
+      - name: Simular recuperacao dos raws pendentes em copia isolada
+        run: |
+          set -euo pipefail
+          TMP="$(mktemp -d)"
+          trap 'rm -rf "$TMP"' EXIT
+          mkdir -p "$TMP/data"
+          cp -a data/store "$TMP/data/store"
+          cp -a data/lab "$TMP/data/lab"
+          cp -a data/raw_in "$TMP/data/raw_in"
+          python runtime/ptrio_ciclo.py runtime runtime "$TMP/data/store" "$TMP/data/lab" "$TMP/data/raw_in" atualizar
+          python orbit/forense.py "$TMP" "$TMP/site"
+          python - "$TMP/site/forense.json" <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding="utf-8") as f:
+              report = json.load(f)
+          s = report["summary"]
+          print("RECUPERACAO:", {k: s[k] for k in (
+              "raw_files", "raw_without_parse_run", "raw_parsed_zero_rows",
+              "raw_unreferenced_files", "observations", "divergent_events")})
+          if s["raw_without_parse_run"]:
+              print("RAWS AINDA SEM PARSER:", s["raw_unparsed_ids"])
+              raise SystemExit(1)
+          PY
       - name: Testar atualizacao dos graficos e PDF com dados reais
         run: |
           set -euo pipefail

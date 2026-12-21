@@ -229,7 +229,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
         elif npos:
             estado = f"resultado parcial: {npos}/5 posicoes; revisar coleta"
         else:
-            estado = "slot permitido, mas sem resultado observado; conferir horario e fontes"
+            estado = "slot nao bloqueado pelas regras atuais, mas sem resultado observado; conferir horario e fontes"
         pend_status.append((f"{d[8:]}/{d[5:7]}", t, q, E(estado)))
     res = [(f"{d[8:]}/{d[5:7]} {t}", *[sorteios[(d, t)][i] for i in range(1, 6)]) for d, t in comp[-12:][::-1]]
     h1, au = D["h1"], D["audit"]
@@ -261,7 +261,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
         dobra("Fontes", tab(["Fonte", "Paginas", "Linhas", "De", "Ate", "Sozinha"],
             [(E(k), *[E(str(v)) for v in t], au["unica"].get(k, 0)) for k, t in D["sources"].items()])),
         dobra("Palpites sem resultado | diagnostico de horario", tab(["Data", "Hora", "Quantidade", "Situacao"], pend_status),
-            "Bloqueio do calendario nao e prova de que o resultado foi coletado. Nenhum palpite e realocado ou pontuado automaticamente."),
+            "O calendario registra excecoes conhecidas, nao uma grade completa de todos os horarios. Slot nao bloqueado nao confirma que houve sorteio. Nenhum palpite e realocado ou pontuado automaticamente."),
         sec("Alertas", "<ol>" + "".join(f"<li>{E(a)}</li>" for a in D["alerts"]) + "</ol>"),
         dobra("Perguntas para o revisor", "<ol>" + "".join(f"<li>{E(q)}</li>" for q in D["questions"]) + "</ol>"),
         "<p class=n>Uso em pesquisa. Nao e recomendacao de aposta.</p>"]

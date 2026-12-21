@@ -81,26 +81,30 @@ def read_rows(db_path):
     return rows
 
 
+def load_raw_info(root, raw_source):
+    p = resolve_raw(root, raw_source.get("stored_rel"))
+    entry = {"raw_path": p, "raw_exists": bool(p and os.path.isfile(p) and not os.path.islink(p)),
+             "raw_symlink": bool(p and os.path.islink(p)), "sha256_actual": None,
+             "hash_ok": None, "text": None, "read_error": None}
+    if entry["raw_symlink"]:
+        entry["read_error"] = "symlink recusado"
+    elif entry["raw_exists"]:
+        try:
+            with open(p, "rb") as fh:
+                data = fh.read()
+            entry["sha256_actual"] = hashlib.sha256(data).hexdigest()
+            entry["hash_ok"] = entry["sha256_actual"].lower() == str(raw_source.get("sha256") or "").lower()
+            entry["text"] = data.decode("utf-8", "replace")
+        except Exception as e:
+            entry["read_error"] = type(e).__name__ + ": " + str(e)
+    return entry
+
+
 def inspect_raw(root, row, cache=None):
     cache = cache if cache is not None else {}
     rid = row.get("raw_id")
     if rid not in cache:
-        p = resolve_raw(root, row.get("stored_rel"))
-        entry = {"raw_path": p, "raw_exists": bool(p and os.path.isfile(p) and not os.path.islink(p)),
-                 "raw_symlink": bool(p and os.path.islink(p)), "sha256_actual": None,
-                 "hash_ok": None, "text": None, "read_error": None}
-        if entry["raw_symlink"]:
-            entry["read_error"] = "symlink recusado"
-        elif entry["raw_exists"]:
-            try:
-                with open(p, "rb") as fh:
-                    data = fh.read()
-                entry["sha256_actual"] = hashlib.sha256(data).hexdigest()
-                entry["hash_ok"] = entry["sha256_actual"].lower() == str(row.get("sha256") or "").lower()
-                entry["text"] = data.decode("utf-8", "replace")
-            except Exception as e:
-                entry["read_error"] = type(e).__name__ + ": " + str(e)
-        cache[rid] = entry
+        cache[rid] = load_raw_info(root, row)
     entry = cache[rid]
     out = {"raw_path": entry["raw_path"], "raw_exists": entry["raw_exists"],
            "raw_symlink": entry["raw_symlink"], "sha256_expected": row.get("sha256"),
@@ -125,9 +129,24 @@ def audit(root):
     if not os.path.isfile(db):
         raise FileNotFoundError("Banco nao encontrado: " + db)
     rows = read_rows(db)
+    con = ro(db)
+    raw_sources = [dict(r) for r in con.execute(
+        "SELECT id,source_name,original_name,sha256,stored_rel FROM raw_sources ORDER BY id"
+    )]
+    try:
+        parse_rows = con.execute(
+            "SELECT raw_id,COUNT(*),COALESCE(SUM(rows_ok),0),COALESCE(SUM(rows_rejected),0) "
+            "FROM parse_runs GROUP BY raw_id"
+        ).fetchall()
+    except sqlite3.OperationalError:
+        parse_rows = []
+    con.close()
+    parse_stats = {r[0]: {"runs": r[1], "ok": r[2], "rejected": r[3]} for r in parse_rows}
+    obs_count = Counter(x["raw_id"] for x in rows)
+    raw_cache = {x["id"]: load_raw_info(root, x) for x in raw_sources}
+
     groups = defaultdict(list)
     source_values = defaultdict(lambda: defaultdict(set))
-    raw_cache = {}
     for row in rows:
         row["milhar"] = str(row.get("milhar") or "").zfill(4)
         row["grupo_calculado"] = grupo_calculado(row["milhar"])
@@ -172,13 +191,25 @@ def audit(root):
                 "position": key[3], "values": sorted(values),
             })
 
+    raw_file_details = []
+    for raw in raw_sources:
+        info = raw_cache[raw["id"]]
+        stats = parse_stats.get(raw["id"], {"runs": 0, "ok": 0, "rejected": 0})
+        raw_file_details.append({
+            "raw_id": raw["id"], "source_name": raw["source_name"],
+            "original_name": raw["original_name"], "stored_rel": raw["stored_rel"],
+            "sha256_expected": raw["sha256"], "sha256_actual": info["sha256_actual"],
+            "raw_exists": info["raw_exists"], "raw_symlink": info["raw_symlink"],
+            "hash_ok": info["hash_ok"], "read_error": info["read_error"],
+            "observation_count": obs_count.get(raw["id"], 0),
+            "parse_runs": stats["runs"], "rows_ok": stats["ok"], "rows_rejected": stats["rejected"],
+            "captured_at_utc": captured_at(raw["original_name"]),
+        })
+
     total = len(rows)
-    raw_files = {}
-    for x in rows:
-        raw_files[x["raw_id"]] = {"exists": x["raw_exists"], "symlink": x["raw_symlink"], "hash_ok": x["hash_ok"]}
-    missing_raw = sum(not x["exists"] and not x["symlink"] for x in raw_files.values())
-    symlink_raw = sum(x["symlink"] for x in raw_files.values())
-    hash_bad = sum(x["hash_ok"] is False for x in raw_files.values())
+    missing_raw = sum(not x["raw_exists"] and not x["raw_symlink"] for x in raw_file_details)
+    symlink_raw = sum(x["raw_symlink"] for x in raw_file_details)
+    hash_bad = sum(x["hash_ok"] is False for x in raw_file_details)
     repeated_observations = sum(max(0, e["capture_count"] - e["distinct_value_count"]) for e in events)
     html_missing = sum(x["html_contains_milhar"] is False for x in rows if x["raw_exists"])
     group_bad = sum(not x["grupo_confere"] for x in rows)
@@ -187,17 +218,22 @@ def audit(root):
         "events": len(events),
         "divergent_events": sum(e["distinct_value_count"] > 1 for e in events),
         "same_source_conflicts": len(source_conflicts),
-        "raw_files": len(raw_files),
+        "raw_files": len(raw_sources),
         "raw_missing_files": missing_raw,
         "raw_symlink_files": symlink_raw,
+        "raw_unreferenced_files": sum(x["observation_count"] == 0 for x in raw_file_details),
+        "raw_without_parse_run": sum(x["parse_runs"] == 0 for x in raw_file_details),
+        "raw_parsed_zero_rows": sum(x["parse_runs"] > 0 and x["rows_ok"] == 0 for x in raw_file_details),
+        "parse_rows_rejected": sum(x["rows_rejected"] for x in raw_file_details),
         "repeated_observations": repeated_observations,
         "hash_mismatch_files": hash_bad,
         "milhar_not_found_observations": html_missing,
         "group_mismatch_observations": group_bad,
-        "sources": sorted({x["source_name"] for x in rows}),
+        "sources": sorted({x["source_name"] for x in raw_sources}),
         "read_only": True,
     }
-    return {"summary": summary, "events": events, "source_conflicts": source_conflicts}
+    return {"summary": summary, "events": events, "source_conflicts": source_conflicts,
+            "raw_file_details": raw_file_details}
 
 
 def render_html(report):

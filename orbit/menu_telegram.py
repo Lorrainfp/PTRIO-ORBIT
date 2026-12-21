@@ -16,6 +16,8 @@ COMANDOS = [
     ("heatmap", "Cobertura hora x dia (PNG)"),
     ("pdf", "Relatorio PDF completo"),
     ("pacote", "ZIP com estado + PDF + HTML + PNGs"),
+    ("documentos", "Regenerar, validar e enviar todos os documentos"),
+    ("verificar", "Verificar hashes e atualizacao dos documentos"),
     ("sistema", "PDF completo do sistema e passagem de servico"),
     ("versao", "Commit/branch atual"),
     ("logs", "Ultimos runs e git log"),

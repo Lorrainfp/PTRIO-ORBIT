@@ -155,8 +155,11 @@ def audit(root):
             })
 
     total = len(rows)
-    missing_raw = sum(not x["raw_exists"] for x in rows)
-    hash_bad = sum(x["hash_ok"] is False for x in rows)
+    raw_files = {}
+    for x in rows:
+        raw_files[x["raw_id"]] = {"exists": x["raw_exists"], "hash_ok": x["hash_ok"]}
+    missing_raw = sum(not x["exists"] for x in raw_files.values())
+    hash_bad = sum(x["hash_ok"] is False for x in raw_files.values())
     html_missing = sum(x["html_contains_milhar"] is False for x in rows if x["raw_exists"])
     group_bad = sum(not x["grupo_confere"] for x in rows)
     summary = {
@@ -164,10 +167,11 @@ def audit(root):
         "events": len(events),
         "divergent_events": sum(e["distinct_value_count"] > 1 for e in events),
         "same_source_conflicts": len(source_conflicts),
-        "raw_missing": missing_raw,
-        "hash_mismatch": hash_bad,
-        "milhar_not_found_in_html": html_missing,
-        "group_mismatch": group_bad,
+        "raw_files": len(raw_files),
+        "raw_missing_files": missing_raw,
+        "hash_mismatch_files": hash_bad,
+        "milhar_not_found_observations": html_missing,
+        "group_mismatch_observations": group_bad,
         "sources": sorted({x["source_name"] for x in rows}),
         "read_only": True,
     }
@@ -183,9 +187,10 @@ def render_html(report):
             ("Observacoes", s["observations"]), ("Posicoes auditadas", s["events"]),
             ("Posicoes divergentes", s["divergent_events"]),
             ("Conflitos na mesma fonte", s["same_source_conflicts"]),
-            ("HTMLs ausentes", s["raw_missing"]), ("Hashes divergentes", s["hash_mismatch"]),
-            ("Milhar nao localizada no HTML", s["milhar_not_found_in_html"]),
-            ("Grupos inconsistentes", s["group_mismatch"]),
+            ("Arquivos brutos", s["raw_files"]), ("HTMLs ausentes", s["raw_missing_files"]),
+            ("Hashes divergentes", s["hash_mismatch_files"]),
+            ("Milhar nao localizada (observacoes)", s["milhar_not_found_observations"]),
+            ("Grupos inconsistentes (observacoes)", s["group_mismatch_observations"]),
         ]
     )
     trs = []
@@ -231,7 +236,7 @@ table{border-collapse:collapse;width:100%;font-size:12px}th,td{padding:6px;borde
 <div class="grid">""" + cards + """</div>
 <section><h2>Posicoes divergentes</h2><p class="note">Contagem de coletas mede repeticao, nao independencia estatistica. Fontes podem compartilhar o mesmo fornecedor.</p>
 <table><tr><th>Sorteio</th><th>Horario</th><th>Pos.</th><th>Valores e fontes</th><th>Primeiro → ultimo</th></tr>""" + "".join(trs) + """</table></section>
-<section><h2>Evidencias por observacao</h2><table><tr><th>Sorteio</th><th>Pos.</th><th>Milhar</th><th>Fonte</th><th>Run</th><th>Raw</th><th>Captura UTC</th><th>SHA</th><th>Milhar no HTML</th><th>Grupo</th></tr>""" + "".join(detail) + """</table></section>
+<section><h2>Evidencias por observacao</h2><table><tr><th>Sorteio</th><th>Pos.</th><th>Milhar</th><th>Fonte</th><th>Run</th><th>Raw</th><th>Captura UTC</th><th>SHA</th><th>Milhar no HTML</th><th>Trecho HTML</th><th>Grupo</th></tr>""" + "".join(detail) + """</table></section>
 <section><h2>Conflitos dentro da mesma fonte</h2><ul>""" + "".join(
         "<li>" + esc(x["source_name"]) + " — " + esc(x["draw_date"]) + " " +
         esc(x["draw_time"]) + " pos. " + str(x["position"]) + ": " +

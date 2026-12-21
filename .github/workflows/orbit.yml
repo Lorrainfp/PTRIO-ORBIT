@@ -233,6 +233,7 @@ jobs:
             site/manifesto_artefatos.json
             site/manifesto_artefatos.txt
             site/plots/*.png
+            site/exports/*.csv
           if-no-files-found: error
           retention-days: 90
       - name: Ping healthchecks (sucesso)

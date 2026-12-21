@@ -578,13 +578,20 @@ def render(D):
     )
 
     # estrategias
+    strategy_names = {
+        "freq_all_v1": "Frequentes — historico completo",
+        "freq_recent20_v1": "Frequentes — ultimos 20",
+        "gap_v1": "Maior intervalo sem sair",
+        "random_v1": "Aleatorio (controle)",
+        "repeat_prev_v1": "Repete anterior + frequentes",
+    }
     sr = []
     for s in D["strategies"]:
         bw = bar_w(s["rate"])
         bt_cell = f'{s["bt_rate"] * 100:.1f}%' if s["bt_rate"] is not None else "-"
         sr.append(
             "<tr>"
-            f'<td><strong>{esc(s["predictor"])}</strong></td>'
+            f'<td><strong>{esc(strategy_names.get(s["predictor"], s["predictor"]))}</strong></td>'
             f'<td>{esc(s["target"])}</td>'
             f'<td class="num">{s["n"]}</td>'
             f'<td class="num">{s["hits"]}</td>'

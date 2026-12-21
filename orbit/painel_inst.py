@@ -769,7 +769,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
             ("Taxa H1", f"{100 * h1['hits'] / h1['n']:.1f}%" if h1["n"] else "-", f"{h1['hits']} acertos; acaso 12%"),
             ("Efeito detectavel", mde, "com a amostra atual"), ("Ultimo sorteio", ultimo, f"{len(comp)} completos"),
             ("Divergencias", au["div"], f"{au['quar']} em quarentena"), ("Aguardando", D["pending"] - antigos, f"+ {antigos} antigos sem resultado")]
-    nav = '<nav aria-label="Navegação do painel"><a href="#hoje">Hoje</a><a href="#h1">H1</a><a href="#rankings">Rankings</a><a href="#estrategias">Estratégias</a><a href="#propagacao">Propagação</a><a href="#operacao">Operação</a><a href="#auditoria">Auditoria</a></nav>'
+    nav = '<nav aria-label="Navegação do painel"><a href="#hoje">Hoje</a><a href="#topshot">Top Shot</a><a href="#rankings">Rankings</a><a href="#explorador">Explorar dados</a><a href="#h1">H1</a><a href="#estrategias">Estratégias</a><a href="#propagacao">Propagação</a><a href="#operacao">Operação</a><a href="#auditoria">Auditoria</a></nav>'
     hoje_secao = (
         sec("Resultados de hoje · grupos 01–25", hoje_table,
             "Somente resultados observados e limpos do dia. Parcial significa que nem todas as cinco posições foram observadas.")
@@ -789,9 +789,9 @@ def render(D, raiz, g_h1, g_dias, g_horas):
             "p ajustado por Bonferroni. Amostras pequenas devem ser interpretadas com cautela."),
         detalhe("Intervalo de confiança versus acaso", tab(["Combinação", "n", "Acertos", "Taxa observada", "IC95% Wilson", "Taxa de acaso", "Acertos esperados", "Diferença"], ic_rows),
             "Barra azul: IC95%; ponto: taxa observada; marca vermelha: taxa de acaso."),
-        secao_top_shot(st, 50),
+        '<div id="topshot"></div>' + secao_top_shot(st, 50),
         '<div id="rankings"></div>' + secao_frequencia_posicional(st, 107),
-        secao_explorador(st),
+        '<div id="explorador"></div>' + secao_explorador(st),
         '<div id="resultados-bancas"></div>' + secao_resultados_bancas(st, hoje),
         '<div id="propagacao"></div>' + secao_mapa_propagacao(lab),
         '<div id="operacao"></div>' + secao_operacao(D),

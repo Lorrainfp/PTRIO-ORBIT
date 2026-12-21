@@ -23,7 +23,9 @@ def ro(path):
 
 
 def grupo_calculado(milhar):
-    s = str(milhar).zfill(4)
+    s = str(milhar or "").strip().zfill(4)
+    if not re.fullmatch(r"\\d{4}", s):
+        return None
     n = int(s[-2:])
     return 25 if n == 0 else ((n - 1) // 4) + 1
 
@@ -79,28 +81,42 @@ def read_rows(db_path):
     return rows
 
 
-def inspect_raw(root, row):
-    p = resolve_raw(root, row.get("stored_rel"))
-    out = {"raw_path": p, "raw_exists": bool(p and os.path.isfile(p)),
-           "sha256_expected": row.get("sha256"), "sha256_actual": None,
-           "hash_ok": None, "html_contains_milhar": None, "html_context": ""}
-    if not out["raw_exists"]:
+def inspect_raw(root, row, cache=None):
+    cache = cache if cache is not None else {}
+    rid = row.get("raw_id")
+    if rid not in cache:
+        p = resolve_raw(root, row.get("stored_rel"))
+        entry = {"raw_path": p, "raw_exists": bool(p and os.path.isfile(p) and not os.path.islink(p)),
+                 "raw_symlink": bool(p and os.path.islink(p)), "sha256_actual": None,
+                 "hash_ok": None, "text": None, "read_error": None}
+        if entry["raw_symlink"]:
+            entry["read_error"] = "symlink recusado"
+        elif entry["raw_exists"]:
+            try:
+                with open(p, "rb") as fh:
+                    data = fh.read()
+                entry["sha256_actual"] = hashlib.sha256(data).hexdigest()
+                entry["hash_ok"] = entry["sha256_actual"].lower() == str(row.get("sha256") or "").lower()
+                entry["text"] = data.decode("utf-8", "replace")
+            except Exception as e:
+                entry["read_error"] = type(e).__name__ + ": " + str(e)
+        cache[rid] = entry
+    entry = cache[rid]
+    out = {"raw_path": entry["raw_path"], "raw_exists": entry["raw_exists"],
+           "raw_symlink": entry["raw_symlink"], "sha256_expected": row.get("sha256"),
+           "sha256_actual": entry["sha256_actual"], "hash_ok": entry["hash_ok"],
+           "html_contains_milhar": None, "html_context": ""}
+    if entry["read_error"]:
+        out["read_error"] = entry["read_error"]
         return out
-    try:
-        with open(p, "rb") as fh:
-            data = fh.read()
-        actual = hashlib.sha256(data).hexdigest()
-        out["sha256_actual"] = actual
-        out["hash_ok"] = actual.lower() == str(row.get("sha256") or "").lower()
-        text = data.decode("utf-8", "replace")
-        m = str(row.get("milhar") or "").zfill(4)
-        match = re.search(re.escape(m), text)
-        out["html_contains_milhar"] = bool(match)
-        if match:
-            a, b = max(0, match.start() - 100), min(len(text), match.end() + 100)
-            out["html_context"] = re.sub(r"\s+", " ", text[a:b])[:240]
-    except Exception as e:
-        out["read_error"] = type(e).__name__ + ": " + str(e)
+    if not entry["raw_exists"]:
+        return out
+    m = str(row.get("milhar") or "").zfill(4)
+    match = re.search(re.escape(m), entry["text"])
+    out["html_contains_milhar"] = bool(match)
+    if match:
+        a, b = max(0, match.start() - 100), min(len(entry["text"]), match.end() + 100)
+        out["html_context"] = re.sub(r"\\s+", " ", entry["text"][a:b])[:240]
     return out
 
 
@@ -111,13 +127,14 @@ def audit(root):
     rows = read_rows(db)
     groups = defaultdict(list)
     source_values = defaultdict(lambda: defaultdict(set))
+    raw_cache = {}
     for row in rows:
         row["milhar"] = str(row.get("milhar") or "").zfill(4)
         row["grupo_calculado"] = grupo_calculado(row["milhar"])
-        row["grupo_confere"] = int(row.get("grupo") or -1) == row["grupo_calculado"]
+        row["grupo_confere"] = row["grupo_calculado"] is not None and int(row.get("grupo") or -1) == row["grupo_calculado"]
         row["captured_at_utc"] = captured_at(row.get("original_name"))
-        row.update(inspect_raw(root, row))
-        key = (row["draw_date"], row["draw_time"], int(row["position"]))
+        row.update(inspect_raw(root, row, raw_cache))
+        key = (row["banca"], row["draw_date"], row["draw_time"], int(row["position"]))
         groups[key].append(row)
         source_values[(row["source_name"], key)][row["milhar"]].add(row["raw_id"])
 
@@ -134,7 +151,7 @@ def audit(root):
         earliest = ordered[0]["milhar"] if ordered else None
         latest = ordered[-1]["milhar"] if ordered else None
         events.append({
-            "draw_date": key[0], "draw_time": key[1], "position": key[2],
+            "banca": key[0], "draw_date": key[1], "draw_time": key[2], "position": key[3],
             "distinct_values": sorted(vals),
             "distinct_value_count": len(vals),
             "capture_count": len(items),
@@ -151,16 +168,18 @@ def audit(root):
     for (source, key), values in source_values.items():
         if len(values) > 1:
             source_conflicts.append({
-                "source_name": source, "draw_date": key[0], "draw_time": key[1],
-                "position": key[2], "values": sorted(values),
+                "source_name": source, "banca": key[0], "draw_date": key[1], "draw_time": key[2],
+                "position": key[3], "values": sorted(values),
             })
 
     total = len(rows)
     raw_files = {}
     for x in rows:
-        raw_files[x["raw_id"]] = {"exists": x["raw_exists"], "hash_ok": x["hash_ok"]}
-    missing_raw = sum(not x["exists"] for x in raw_files.values())
+        raw_files[x["raw_id"]] = {"exists": x["raw_exists"], "symlink": x["raw_symlink"], "hash_ok": x["hash_ok"]}
+    missing_raw = sum(not x["exists"] and not x["symlink"] for x in raw_files.values())
+    symlink_raw = sum(x["symlink"] for x in raw_files.values())
     hash_bad = sum(x["hash_ok"] is False for x in raw_files.values())
+    repeated_observations = sum(max(0, e["capture_count"] - e["distinct_value_count"]) for e in events)
     html_missing = sum(x["html_contains_milhar"] is False for x in rows if x["raw_exists"])
     group_bad = sum(not x["grupo_confere"] for x in rows)
     summary = {
@@ -170,6 +189,8 @@ def audit(root):
         "same_source_conflicts": len(source_conflicts),
         "raw_files": len(raw_files),
         "raw_missing_files": missing_raw,
+        "raw_symlink_files": symlink_raw,
+        "repeated_observations": repeated_observations,
         "hash_mismatch_files": hash_bad,
         "milhar_not_found_observations": html_missing,
         "group_mismatch_observations": group_bad,
@@ -186,9 +207,11 @@ def render_html(report):
         "<div class='k'><b>" + esc(str(v)) + "</b><span>" + esc(k) + "</span></div>"
         for k, v in [
             ("Observacoes", s["observations"]), ("Posicoes auditadas", s["events"]),
+            ("Repeticoes do mesmo valor", s["repeated_observations"]),
             ("Posicoes divergentes", s["divergent_events"]),
             ("Conflitos na mesma fonte", s["same_source_conflicts"]),
             ("Arquivos brutos", s["raw_files"]), ("HTMLs ausentes", s["raw_missing_files"]),
+            ("HTMLs com symlink", s["raw_symlink_files"]),
             ("Hashes divergentes", s["hash_mismatch_files"]),
             ("Milhar nao localizada (observacoes)", s["milhar_not_found_observations"]),
             ("Grupos inconsistentes (observacoes)", s["group_mismatch_observations"]),
@@ -203,7 +226,7 @@ def render_html(report):
             src = ", ".join(e["sources_by_value"].get(v, []))
             vals.append(v + " (" + src + "; " + str(e["counts_by_value"].get(v, 0)) + " coletas)")
         trs.append(
-            "<tr><td>" + esc(e["draw_date"]) + "</td><td>" + esc(e["draw_time"]) +
+            "<tr><td>" + esc(e["banca"]) + "</td><td>" + esc(e["draw_date"]) + "</td><td>" + esc(e["draw_time"]) +
             "</td><td>" + str(e["position"]) + "</td><td>" + esc(" | ".join(vals)) +
             "</td><td>" + esc(str(e["earliest_value"])) + " → " + esc(str(e["latest_value"])) +
             "</td></tr>"
@@ -237,7 +260,7 @@ table{border-collapse:collapse;width:100%;font-size:12px}th,td{padding:6px;borde
 <p class="note">Somente leitura. Nenhum resultado, banco ou HTML original foi alterado. Horarios de captura em UTC.</p>
 <div class="grid">""" + cards + """</div>
 <section><h2>Posicoes divergentes</h2><p class="note">Contagem de coletas mede repeticao, nao independencia estatistica. Fontes podem compartilhar o mesmo fornecedor.</p>
-<table><tr><th>Sorteio</th><th>Horario</th><th>Pos.</th><th>Valores e fontes</th><th>Primeiro → ultimo</th></tr>""" + "".join(trs) + """</table></section>
+<table><tr><th>Banca</th><th>Sorteio</th><th>Horario</th><th>Pos.</th><th>Valores e fontes</th><th>Primeiro → ultimo</th></tr>""" + "".join(trs) + """</table></section>
 <section><h2>Evidencias por observacao</h2><table><tr><th>Sorteio</th><th>Pos.</th><th>Milhar</th><th>Fonte</th><th>Run</th><th>Raw</th><th>Captura UTC</th><th>SHA</th><th>Milhar no HTML</th><th>Trecho HTML</th><th>Grupo</th></tr>""" + "".join(detail) + """</table></section>
 <section><h2>Conflitos dentro da mesma fonte</h2><ul>""" + "".join(
         "<li>" + esc(x["source_name"]) + " — " + esc(x["draw_date"]) + " " +

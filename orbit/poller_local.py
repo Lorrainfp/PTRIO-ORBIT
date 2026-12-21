@@ -401,6 +401,7 @@ def _deliver_documentos_sync(cid, keys=None):
             else:
                 failed += 1
                 send_msg(cid, "Falha ao enviar: " + rel)
+            time.sleep(1.05)
         send_msg(cid, f"Entrega individual concluida: {sent} enviados; {failed} falhas. PDF, HTML, JSON, TXT, Markdown e PNG foram enviados por tipo.")
     except Exception as e:
         send_msg(cid, f"Falha ao gerar/entregar documentos individuais: {type(e).__name__}: {e}")

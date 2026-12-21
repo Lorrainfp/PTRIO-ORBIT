@@ -96,6 +96,11 @@ ALLOWED_FILES = {
     "painel": "site/index.html",
     "critica": "site/critica.html",
     "forense": "site/forense.html",
+    "forense_json": "site/forense.json",
+    "resumo_forense": "site/forense_resumo.txt",
+    "sistema": "site/ptrio_sistema.pdf",
+    "relatorio_pdf": "site/relatorio.pdf",
+    "manifesto": "site/manifesto_artefatos.txt",
     "state": "data/state.json",
 }
 

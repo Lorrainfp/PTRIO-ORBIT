@@ -4,11 +4,10 @@ Uso: painel2.py LAB_DB STORE_DB SAIDA_HTML PREFIXO_TEXTO
 Gera SAIDA_HTML e PREFIXO_TEXTO_01.txt, _02.txt... (blocos de ate ~3400 caracteres)."""
 import html, json, math, os, sqlite3, sys
 from datetime import datetime
+from grupos import NAMES as BICHOS, EMOJIS
 
 sys.dont_write_bytecode = True
 E = html.escape
-BICHOS = ("Avestruz Águia Burro Borboleta Cachorro Cabra Carneiro Camelo Cobra Coelho Cavalo "
-          "Elefante Galo Gato Jacaré Leão Macaco Porco Pavão Peru Touro Tigre Urso Veado Vaca").split()
 NOMES = {"random_v1": "Aleatório (controle)", "freq_all_v1": "Frequência geral",
          "freq_recent20_v1": "Frequência recente", "gap_v1": "Mais atrasados",
          "repeat_prev_v1": "Repete o anterior"}
@@ -17,7 +16,7 @@ DIAS = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"]
 
 
 def bicho(g):
-    return f"{int(g):02d}-{BICHOS[int(g) - 1]}"
+    return f"{int(g):02d} {EMOJIS[int(g) - 1]} {BICHOS[int(g) - 1]}"
 
 
 def chance(alvo, k):

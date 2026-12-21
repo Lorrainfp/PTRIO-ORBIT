@@ -36,6 +36,10 @@ def render():
     for label, key in ARQUIVOS:
         tipo = "foto" if ARQUIVO_TIPOS[key] == "photo" else "documento"
         out.append(f"| {label} | {key} | {tipo} | {ARQUIVO_PATHS[key]} |")
+    out += ["", "## Ordem da entrega completa", ""]
+    for index, key in enumerate(ENTREGAS_INDIVIDUAIS, 1):
+        tipo = "foto" if ARQUIVO_TIPOS[key] == "photo" else "documento"
+        out.append(f"{index:02d}. {key} — {ARQUIVO_PATHS[key]} ({tipo})")
     out += [
         "", "## Entrega completa",
         "",

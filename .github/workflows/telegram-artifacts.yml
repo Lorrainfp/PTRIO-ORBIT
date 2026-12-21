@@ -1,6 +1,14 @@
 name: PT-RIO Telegram artifacts CI
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "orbit/**"
+      - "runtime/**"
+      - ".github/workflows/telegram-artifacts.yml"
+      - "data/**"
+      - "*.md"
   pull_request:
     paths:
       - "orbit/**"

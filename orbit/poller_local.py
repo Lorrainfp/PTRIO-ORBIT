@@ -10,7 +10,6 @@ import json
 import time
 import hashlib
 import shutil
-import zipfile
 import subprocess
 import threading
 import urllib.request
@@ -361,71 +360,67 @@ def gen_plots(pull=True):
     return pdir
 
 
-def pack_zip():
-    pull_now()
-    out = _site_dir()
-    zp = os.path.join(os.path.expanduser("~"), f"ptrio_pacote_{int(time.time())}.zip")
-    alvos = ["ESTADO.md", "CHANGELOG.md", "PENDENCIAS.md", "LEIAME.md", "PROTOCOLO.md", "data/state.json"]
-    with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED) as z:
-        for rel in alvos:
-            fp = os.path.join(RAIZ, rel)
-            if os.path.isfile(fp):
-                z.write(fp, rel)
-        for fn in ("index.html", "critica.html", "relatorio.pdf"):
-            fp = os.path.join(out, fn)
-            if os.path.isfile(fp):
-                z.write(fp, f"site/{fn}")
-        pdir = os.path.join(out, "plots")
-        if os.path.isdir(pdir):
-            for fn in sorted(os.listdir(pdir)):
-                fp = os.path.join(pdir, fn)
-                if os.path.isfile(fp) and fn.endswith(".png"):
-                    z.write(fp, f"site/plots/{fn}")
-    return zp
-
-
-def _deliver_documentos_sync(cid):
+def _ensure_individual_artifacts():
     cmd = [sys.executable, os.path.join(RAIZ, "orbit/artefatos_telegram.py"), RAIZ, "build"]
+    r = subprocess.run(cmd, cwd=RAIZ, capture_output=True, text=True, timeout=900)
+    if r.returncode != 0:
+        raise RuntimeError((r.stderr or r.stdout or "geracao dos documentos falhou")[-2500:])
+    return r.stdout
+
+
+def deliver_file_key(cid, key, build=True):
+    from catalogo_comandos import ARQUIVO_PATHS, ARQUIVO_TIPOS, ROTULOS_ARQUIVOS
+    key = (key or "").strip().lower()
+    if key not in ARQUIVO_PATHS:
+        send_msg(cid, "Arquivo invalido. Use /orbit > Arquivos.")
+        return False
+    rel = ARQUIVO_PATHS[key]
+    if build and rel.startswith("site/"):
+        _ensure_individual_artifacts()
+    path = os.path.join(RAIZ, rel)
+    label = dict((k, v) for v, k in ROTULOS_ARQUIVOS).get(key, key)
+    kind = ARQUIVO_TIPOS[key]
+    return send_file(cid, path, "PT-RIO — " + label + " | arquivo individual", kind)
+
+
+def _deliver_documentos_sync(cid, keys=None):
+    from catalogo_comandos import ENTREGAS_INDIVIDUAIS, ARQUIVO_PATHS, ARQUIVO_TIPOS, ROTULOS_ARQUIVOS
     try:
-        r = subprocess.run(cmd, cwd=RAIZ, capture_output=True, text=True, timeout=900)
-        if r.returncode != 0:
-            send_msg(cid, "Falha ao gerar/validar documentos.\n" + (r.stderr or r.stdout)[-2500:])
-            return True
-        send_msg(cid, "GERACAO E VALIDACAO CONCLUIDAS. Todos os artefatos foram regenerados e validados; o ZIP contem HTML, JSON, resumos, PDFs, PNGs e documentos de referencia.")
-        enviados = 0
-        # Entrega curta: o ZIP contem todos os HTMLs, JSONs, PDFs, PNGs,
-        # documentos de governanca e manifestos. O PDF consolidado incorpora
-        # o texto do painel, critica e auditoria forense.
-        documentos = [
-            ("site/ptrio_documentos.zip", "Pacote integral — HTMLs, PDFs, PNGs, JSON, governanca e hashes"),
-            ("site/ptrio_sistema.pdf", "PDF consolidado — sistema + painel + critica + forense"),
-            ("site/index.html", "Painel HTML oficial (painel_inst)"),
-        ]
-        for rel, legenda in documentos:
-            if send_file(cid, os.path.join(RAIZ, rel), legenda, "document"):
-                enviados += 1
+        _ensure_individual_artifacts()
+        send_msg(cid, "GERACAO E VALIDACAO CONCLUIDAS. Agora envio cada arquivo individualmente; nenhum ZIP sera criado ou enviado.")
+        labels = {key: label for label, key in ROTULOS_ARQUIVOS}
+        selected = list(keys or ENTREGAS_INDIVIDUAIS)
+        sent = failed = 0
+        for key in selected:
+            rel = ARQUIVO_PATHS[key]
+            path = os.path.join(RAIZ, rel)
+            kind = ARQUIVO_TIPOS[key]
+            caption = "PT-RIO — " + labels.get(key, key) + " | arquivo individual"
+            if send_file(cid, path, caption, kind):
+                sent += 1
             else:
-                send_msg(cid, "Falha no envio de " + rel + ". O arquivo validado permanece no Termux e no ZIP.")
-        send_msg(cid, f"Entrega Telegram: {enviados}/{len(documentos)} arquivos principais. O ZIP contem os quatro PNGs e todos os demais artefatos.")
+                failed += 1
+                send_msg(cid, "Falha ao enviar: " + rel)
+        send_msg(cid, f"Entrega individual concluida: {sent} enviados; {failed} falhas. PDF, HTML, JSON, TXT, Markdown e PNG foram enviados por tipo.")
     except Exception as e:
-        send_msg(cid, f"Erro em /documentos: {type(e).__name__}: {e}")
+        send_msg(cid, f"Falha ao gerar/entregar documentos individuais: {type(e).__name__}: {e}")
     return True
 
 
 _DOC_BUILD_LOCK = threading.Lock()
 
-def deliver_documentos(cid):
-    """Confirma imediatamente e gera o pacote fora do loop de recebimento."""
+def deliver_documentos(cid, keys=None):
+    """Confirma imediatamente e gera arquivos individuais fora do loop de recebimento."""
     if _DOC_BUILD_LOCK.locked():
         send_msg(cid, "Ja existe uma geracao de documentos em andamento. Aguarde a entrega atual.")
         return True
-    send_msg(cid, "Pedido recebido. Estou gerando e validando o pacote integrado; voce pode continuar usando os comandos de consulta.")
+    send_msg(cid, "Pedido recebido. Estou gerando e validando os arquivos individuais, sem ZIP; voce pode continuar usando os comandos de consulta.")
     def worker():
         if not _DOC_BUILD_LOCK.acquire(blocking=False):
             send_msg(cid, "Outra geracao iniciou primeiro; este pedido foi colocado em espera? Reenvie /documentos ao terminar.")
             return
         try:
-            _deliver_documentos_sync(cid)
+            _deliver_documentos_sync(cid, keys)
         finally:
             _DOC_BUILD_LOCK.release()
     threading.Thread(target=worker, name="ptrio-documentos", daemon=True).start()
@@ -503,16 +498,9 @@ def deliver(kind, cid):
             return True
         forward_cloud(cid, "act:estado"); return True
     if kind == "pacote":
-        gen_painel(); gen_critica(); gen_pdf(); gen_plots()
-        zp = pack_zip()
-        if send_file(cid, zp, "PT-RIO pacote completo", "document"):
-            return True
-        forward_cloud(cid, "act:pacote"); return True
+        return deliver_documentos(cid)
     if kind == "backup":
-        zp = pack_zip()
-        if send_file(cid, zp, "PT-RIO backup rapido", "document"):
-            return True
-        forward_cloud(cid, "act:backup"); return True
+        return deliver_documentos(cid, ["estado", "changelog", "pendencias", "state", "painel", "relatorio_pdf"])
     return False
 
 
@@ -595,7 +583,7 @@ def handle_local_text(cid, txt):
     if cmd in ("/estado", "/arquivo"):
         return deliver("estado", cid)
     if cmd in ("/pacote", "/zip", "/tudo"):
-        return deliver("pacote", cid)
+        return deliver("documentos", cid)
     if cmd in ("/backup",):
         return deliver("backup", cid)
     if cmd == "/sistema":
@@ -610,7 +598,11 @@ def handle_local_text(cid, txt):
         }
         if nome in mapa:
             return deliver(mapa[nome], cid)
-        send_msg(cid, "Uso: /baixar painel|critica|forense|relatorio|sistema|estado|documentos|h1|estrategias|heatmap|pacote"); return True
+        try:
+            return deliver_file_key(cid, nome)
+        except Exception as e:
+            send_msg(cid, f"Uso: /baixar CHAVE. Falha: {type(e).__name__}: {e}")
+            return True
     return False
 
 
@@ -622,13 +614,11 @@ def handle_local_callback(cid, cb_id, data):
     data = (data or "").strip()
     if data.startswith("dl:"):
         arquivo = data[3:].strip().lower()
-        if arquivo in ("painel", "html"):
-            return deliver("painel", cid)
-        if arquivo in ("critica", "forense", "sistema", "estado", "relatorio_pdf"):
-            mapa = {"relatorio_pdf": "pdf"}
-            return deliver(mapa.get(arquivo, arquivo), cid)
-        forward_cloud(cid, data)
-        return True
+        try:
+            return deliver_file_key(cid, arquivo)
+        except Exception as e:
+            send_msg(cid, f"Falha ao entregar {arquivo}: {type(e).__name__}: {e}")
+            return True
     if not data.startswith("act:"):
         return False
     act = data[4:].strip().lower()

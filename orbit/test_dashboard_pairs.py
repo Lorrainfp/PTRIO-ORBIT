@@ -87,6 +87,7 @@ class DashboardPairAudit(unittest.TestCase):
             [8, 24, 1, 2, 3],
             [8, 24, 4, 5, 6],
             [8, 7, 9, 10, 11],
+            [7, 9, 10, 11, 12],
         ]
         for day, groups in enumerate(draws, 1):
             for pos, group in enumerate(groups, 1):
@@ -98,14 +99,14 @@ class DashboardPairAudit(unittest.TestCase):
         ])
         con.executemany("INSERT INTO observations VALUES(?,?,?,?,?)", rows)
         data = painel_inst.comparar_grupos(con, "G5")
-        self.assertEqual(data["n"], 3)
+        self.assertEqual(data["n"], 4)
         a = next(g for g in data["groups"] if g["id"] == 8)
         b = next(r for r in a["rows"] if r["id"] == 24)
         self.assertEqual(a["count"], 3)
         self.assertEqual(b["both"], 2)
         self.assertAlmostEqual(b["cond_a"], 2 / 3)
         self.assertAlmostEqual(b["cond_not"], 0.0)
-        self.assertAlmostEqual(b["joint"], 2 / 3)
+        self.assertAlmostEqual(b["joint"], 2 / 4)
 
         html = painel_inst.secao_comparador(con)
         self.assertIn('id=par-a', html)

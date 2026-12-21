@@ -87,7 +87,7 @@ def comparar_grupos(st):
             rows.append({"id": b, "name": B[b - 1], "count": nb, "rate": nb / n,
                          "both": both, "joint": both / n, "cond_a": cond_a,
                          "cond_not": cond_not, "delta": delta, "phi": phi, "self": a == b})
-        rows.sort(key=lambda x: (-x["count"], x["id"]))
+        rows.sort(key=lambda x: (x["self"], -x["both"], -x["count"], x["id"]))
         groups.append({"id": a, "name": B[a - 1], "count": na, "rate": na / n, "rows": rows})
     return {"n": n, "groups": groups}
 
@@ -103,18 +103,19 @@ def secao_comparador(st):
         for g in sorted(data["groups"], key=lambda x: (-x["count"], x["id"]))
     )
     body = f"""
-      <p class=n>Base: presenca/ausencia do grupo em cada sorteio completo. Universo: {data["n"]} sorteios.
-      A tabela fica em frequencia decrescente. Selecione qualquer grupo de referencia; 08 Camelo e 24 Veado estao disponiveis.</p>
-      <label for=grupo-base><b>Grupo fixo de referencia</b></label>
+      <p class=n>Ranking por frequencia REAL observada junto com o grupo escolhido. Cada ocorrencia conta uma vez por sorteio completo.
+      Universo atual: {data["n"]} sorteios completos. 08 Camelo e 24 Veado estao disponiveis.</p>
+      <label for=grupo-base><b>Grupo de referencia</b></label>
       <select id=grupo-base style="padding:8px;margin:8px 0;max-width:100%;font:inherit">{opts}</select>
-      <div id=grupo-resumo class=n></div>
-      <div id=grupo-grafico style="margin:12px 0;min-width:600px"></div>
+      <div id=grupo-resumo style="margin:10px 0;padding:12px;background:#f2f4f7;border-radius:8px;font-weight:600"></div>
+      <div style="font-weight:600;margin:12px 0 4px">Mais frequentes junto com a referencia</div>
+      <div id=grupo-grafico style="margin:8px 0;width:100%;overflow-x:auto"></div>
       <div style="overflow-x:auto"><table id=grupo-tabela>
-        <thead><tr><th>Ordem</th><th>Grupo comparado</th><th>Freq.</th><th>Juntos</th>
-        <th>P(B|A)</th><th>P(B|nao A)</th><th>Saldo p.p.</th><th>Phi</th><th>Sinal</th></tr></thead>
+        <thead><tr><th>Rank</th><th>Grupo</th><th>Juntos (vezes)</th><th>Dentro da referencia (%)</th>
+        <th>Freq. geral</th><th>P(B|nao A)</th><th>Saldo p.p.</th><th>Phi</th><th>Sinal</th></tr></thead>
         <tbody></tbody></table></div>
-      <p class=n>Saldo = P(B|A) - P(B|nao A). Positivo: associacao conjunta; negativo: associacao inversa.
-      Phi mede associacao binaria. Autocomparacao aparece como controle (100%). Associacao nao prova causalidade nem antecipa sorteio.</p>
+      <p class=n>O ranking e ordenado somente pelo numero REAL de sorteios em que os dois grupos apareceram juntos.
+      Freq. geral e os indicadores estatisticos ficam como informacao secundaria. A linha da propria referencia aparece no final como controle.</p>
       <script>
       (function(){{
         const DATA={payload};
@@ -126,30 +127,33 @@ def secao_comparador(st):
         const num=v=>v===null||v===undefined?'—':v.toFixed(3);
         function draw(){{
           const g=DATA.groups.find(x=>x.id===Number(sel.value));
-          resumo.textContent='Referencia: '+String(g.id).padStart(2,'0')+' '+g.name+
-            ' | presente em '+g.count+'/'+DATA.n+' sorteios ('+pct(g.rate)+').';
-          tbody.innerHTML=g.rows.map((r,i)=>{{
+          const ranked=g.rows.filter(r=>!r.self);
+          const self=g.rows.filter(r=>r.self);
+          const display=ranked.concat(self);
+          resumo.textContent='REFERENCIA '+String(g.id).padStart(2,'0')+' '+g.name+
+            ' · apareceu em '+g.count+' de '+DATA.n+' sorteios completos ('+pct(g.rate)+').';
+          tbody.innerHTML=display.map((r,i)=>{{
             const delta=r.delta===null?null:r.delta*100;
-            const signal=r.self?'AUTOCONTROLE':(delta>0.0001?'POSITIVO':(delta< -0.0001?'NEGATIVO':'NEUTRO'));
-            const cls=signal==='POSITIVO'?'ok':(signal==='NEGATIVO'?'no':'');
-            return '<tr><td>'+(i+1)+'</td><td>'+String(r.id).padStart(2,'0')+' '+r.name+
-              (r.self?' (mesmo grupo)':'')+'</td><td>'+r.count+' ('+pct(r.rate)+')</td>'+
-              '<td>'+r.both+' ('+pct(r.joint)+')</td><td>'+pct(r.cond_a)+'</td>'+
-              '<td>'+pct(r.cond_not)+'</td><td class="'+cls+'">'+(delta===null?'—':(delta>0?'+':'')+delta.toFixed(1))+
-              '</td><td>'+num(r.phi)+'</td><td class="'+cls+'">'+signal+'</td></tr>';
+            const signal=r.self?'REFERENCIA':(delta>0.0001?'POSITIVO':(delta< -0.0001?'NEGATIVO':'NEUTRO'));
+            return '<tr><td>'+(r.self?'—':(i+1))+'</td><td>'+String(r.id).padStart(2,'0')+' '+r.name+
+              (r.self?' (controle)':'')+'</td><td><b>'+r.both+'</b></td>'+
+              '<td>'+pct(r.cond_a)+'</td><td>'+r.count+' ('+pct(r.rate)+')</td>'+
+              '<td>'+pct(r.cond_not)+'</td>'+
+              '<td>'+(delta===null?'—':(delta>0?'+':'')+delta.toFixed(1))+'</td>'+
+              '<td>'+num(r.phi)+'</td><td>'+signal+'</td></tr>';
           }}).join('');
-          const max=Math.max(10,...g.rows.filter(r=>!r.self&&r.delta!==null).map(r=>Math.abs(r.delta*100)));
-          const mid=270, scale=230/max;
-          const bars=g.rows.filter(r=>!r.self).map((r,i)=>{{
-            const v=(r.delta||0)*100, y=18+i*17;
-            const x=v>=0?mid:mid+v*scale, w=Math.abs(v*scale);
-            const color=v>0?'#16865d':(v<0?'#c2413b':'#98a2b3');
-            return '<text x=0 y="'+(y+10)+'" font-size=10 fill="#344054">'+
-              String(r.id).padStart(2,'0')+' '+r.name+'</text><rect x="'+x.toFixed(1)+
-              '" y="'+y+'" width="'+Math.max(1,w).toFixed(1)+'" height=11 rx=2 fill="'+color+'"/>';
+          const max=Math.max(1,...ranked.map(r=>r.both));
+          const height=ranked.length*25+34;
+          const bars=ranked.map((r,i)=>{{
+            const y=12+i*25, w=430*r.both/max;
+            return '<text x=0 y="'+(y+13)+'" font-size=12 fill="#344054">'+
+              String(r.id).padStart(2,'0')+' '+r.name+'</text>'+
+              '<rect x=132 y="'+y+'" width="'+Math.max(1,w).toFixed(1)+
+              '" height=16 rx=3 fill="#2563eb"/>'+
+              '<text x="'+(140+w).toFixed(1)+'" y="'+(y+13)+
+              '" font-size=12 font-weight=600 fill="#101828">'+r.both+'</text>';
           }}).join('');
-          graf.innerHTML='<svg viewBox="0 0 520 450" role="img" aria-label="Saldo de associacao em pontos percentuais">'+
-            '<line x1="'+mid+'" x2="'+mid+'" y1=8 y2=440 stroke="#98a2b3"/>'+bars+'</svg>';
+          graf.innerHTML='<svg viewBox="0 0 610 '+height+'" style="display:block;width:100%;height:auto" role="img" aria-label="Ranking de frequencia observada junto com o grupo de referencia">'+bars+'</svg>';
         }}
         sel.addEventListener('change',draw);draw();
       }})();

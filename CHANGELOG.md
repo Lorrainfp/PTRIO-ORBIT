@@ -235,3 +235,6 @@
 
 ## 0045 - Claude - 2026-12-21
 - pdf_sistema.py: passagem de servico completa (todos os arquivos versionados, dados, esquema, historico); PASSAGEM_IA.md.
+
+## 0046 - Claude - 2026-12-21
+- orbit.sh envia o painel novo (antes: o antigo). Painel: secoes recolhiveis e pendencias antigas separadas. PDF sem perder simbolos; /sistema tambem na nuvem. Removidos: documento.py, painel_melhoria.py, compactar_raw.py, vigia.py, horarios_20.py, tg_arquivo.py, PASSAGEM.md, 'arq orbit'. PENDENCIAS.md enxuto.

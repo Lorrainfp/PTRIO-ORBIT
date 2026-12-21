@@ -89,7 +89,7 @@ ALLOWED_FILES = {
     "changelog": "CHANGELOG.md",
     "pendencias": "PENDENCIAS.md",
     "protocolo": "PROTOCOLO.md",
-    "passagem": "PASSAGEM.md",
+    "passagem": "PASSAGEM_IA.md",
     "externo": "EXTERNO.md",
     "desvios": "DESVIOS.md",
     "relatorio": "RELATORIO_H1_N250.md",
@@ -709,6 +709,12 @@ def _run_command_text(cid, raw, force=False):
             else:
                 AG.set_owner_file(raiz, ow)
                 send_text(cid, "tg_mode definido para " + ow)
+        elif cmd == "/sistema":
+            import subprocess
+            dst = os.path.join(raiz, "site", "ptrio_sistema.pdf")
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            subprocess.run([sys.executable, os.path.join(raiz, "orbit", "pdf_sistema.py"), dst], cwd=raiz, check=True, timeout=90)
+            send_document(cid, dst, "PT-RIO sistema atual (nuvem)")
         elif cmd == "/menu":
             send_text_kb(cid, "PT-RIO ORBIT - escolha uma acao:", MAIN_MENU)
         elif cmd in ("/start", "/ajuda", "/help"):

@@ -2,7 +2,7 @@
 
 Cada rodada: UMA pessoa, UM Claude, UMA evolucao pequena, testada e registrada.
 
-1. Entregar ao Claude: ESTADO.md, PROTOCOLO.md, PENDENCIAS.md e CHANGELOG.md (anexar pelo + > Add from GitHub, ou colar).
+1. Entregar ao Claude o PDF do comando sistema, ou: ESTADO.md, PROTOCOLO.md, PENDENCIAS.md e CHANGELOG.md (anexar pelo + > Add from GitHub, ou colar).
 2. VERIFICAR: o Claude confere o ESTADO.md (rotina OK? codigo OK? bancos OK? dados em dia? H1?) e diz o que esta anormal.
 3. EVOLUIR: fazer uma evolucao da lista PENDENCIAS.md (ou consertar o que a verificacao achou) e entregar UM bloco unico para colar no Termux.
    O bloco: confere SHA-256 do que cola; grava os arquivos em ~/PTRIO-ORBIT; atualiza CHANGELOG.md e PENDENCIAS.md;

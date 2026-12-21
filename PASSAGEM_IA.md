@@ -21,12 +21,14 @@ Nao e recomendacao de aposta. Hipotese H1 (gap_v1, G1, 3 grupos): decidir soment
 - ~/.ptrio_tg.env: lido pelo leitor do Telegram. ~/.ptrio_segredos/telegram.json: usado pelo comando sistema.
 - Trocar o token exige atualizar os dois e o segredo TELEGRAM_BOT_TOKEN no GitHub.
 
-## Pontos a verificar antes de evoluir (vistos em 21/12/2026)
-- PENDENCIAS.md e CHANGELOG.md estao fora de ordem, com itens antigos e numeros de rodada repetidos.
-- orbit.yml executa painel2.py e depois dashboard.py; confirmar se painel2.py ainda e necessario.
-- orbit.yml executa tg_comandos.py e menu_telegram.py, alem do leitor local: risco de um consumir o comando do outro.
-- healthchecks.io e gatilho externo: configuracao nao confirmada.
-- Parser OJOGODOBICHO: teste em orbit/teste_parser.py.
+## Acesso de outra pessoa
+- GitHub: Settings > Collaborators, com a conta dela e verificacao em duas etapas.
+- Telegram: ela envia /start; Actions > PT-RIO ORBIT > modo convite mostra o ID; acrescentar ao segredo TELEGRAM_CHAT_ID.
+
+## Observacoes
+- menu_telegram.py so registra o menu de comandos; nao le mensagens.
+- O painel enviado pela nuvem e gerado por orbit/dashboard.py + painel_inst.py.
+- Pontos abertos: PENDENCIAS.md.
 
 ## Como continuar
 Ler este arquivo, ESTADO.md, PROTOCOLO.md e PENDENCIAS.md. Fazer uma evolucao pequena, testar,

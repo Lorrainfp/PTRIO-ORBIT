@@ -10,6 +10,8 @@ def segredos():
             ocultar.extend(re.findall(r"\d{8,12}:[\w-]{30,}", t))
             ocultar.extend(re.findall(r"(?i)(?:chat_id|TG_CHAT)[\"'\s:=]+(-?\d{5,})", t))
 
+    ocultar.extend(x.strip() for k in ("TG_CHAT", "TG_TOKEN") for x in os.environ.get(k, "").split(",") if len(x.strip()) > 4)
+
 def limpo(l):
     for v in ocultar:
         l = l.replace(v, "[OCULTO]")
@@ -18,6 +20,7 @@ def limpo(l):
 def add(texto=""):
     for l in str(texto).split("\n"):
         l = limpo(l.expandtabs(4).rstrip("\r"))
+        l = l.encode("cp1252", "backslashreplace").decode("cp1252")
         linhas.append(l[:105])
         for i in range(105, len(l), 104):
             linhas.append("\u00bb" + l[i:i + 104])
@@ -95,7 +98,7 @@ def pdf(saida, por_pagina=84):
 segredos()
 add(f"PT-RIO ORBIT - PASSAGEM DE SERVICO - gerado {time.strftime('%d/%m/%Y %H:%M')}")
 add(f"Commit: {git('log', '-1', '--format=%h %ci %s')}")
-add("Linha iniciada por \u00bb continua a anterior, sem quebra. Segredos aparecem como [OCULTO].")
+add("Linha iniciada por \u00bb continua a anterior, sem quebra. Segredos aparecem como [OCULTO]. Simbolos fora do cp1252 aparecem como \\uXXXX.")
 for f in ("PASSAGEM_IA.md", "ESTADO.md"):
     titulo(f)
     add(texto(f) if os.path.isfile(f) else "(ausente)")

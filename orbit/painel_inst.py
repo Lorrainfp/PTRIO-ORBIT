@@ -1,5 +1,6 @@
 """Painel institucional. Recebe os dados de dashboard.collect e le os bancos em modo ro."""
 import hashlib, html, json, math, os, sqlite3
+from datetime import date
 E = html.escape
 B = ("Avestruz Aguia Burro Borboleta Cachorro Cabra Carneiro Camelo Cobra Coelho Cavalo Elefante Galo "
      "Gato Jacare Leao Macaco Porco Pavao Peru Touro Tigre Urso Veado Vaca").split()
@@ -11,6 +12,7 @@ section{background:#fff;border:1px solid #e4e7ec;border-radius:10px;padding:14px
 .k{background:#fff;border:1px solid #e4e7ec;border-radius:10px;padding:12px}.k b{display:block;font-size:24px}
 .k span,.n{color:#667085;font-size:12px}table{border-collapse:collapse;width:100%;white-space:nowrap}
 th{text-align:left;font-size:11px;text-transform:uppercase;color:#667085}td,th{padding:5px 8px;border-bottom:1px solid #eef0f3}
+summary{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#475467;padding:4px 0}
 .ok{color:#067647;font-weight:600}.no{color:#b42318}.tag{border-radius:4px;padding:2px 7px;background:#fff;color:#0b1f3a;font-size:12px}
 svg{max-width:100%;height:auto}.m{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}"""
 
@@ -21,6 +23,9 @@ def tab(cab, linhas):
 
 def sec(titulo, corpo, nota=""):
     return f"<section><h2>{titulo}</h2>{corpo}" + (f"<p class=n>{nota}</p>" if nota else "") + "</section>"
+
+def dobra(titulo, corpo, nota=""):
+    return sec(titulo, corpo, nota).replace(f"<section><h2>{titulo}</h2>", f"<section><details><summary>{titulo}</summary>", 1).replace("</section>", "</details></section>")
 
 def wilson(h, n, z=1.96):
     p, d = h / n, 1 + z * z / n
@@ -96,6 +101,8 @@ def render(D, raiz, g_h1, g_dias, g_horas):
         WHERE p.mode='LIVE' AND o.pred_id IS NULL GROUP BY 1,2 ORDER BY 1,2""").fetchall()
     res = [(f"{d[8:]}/{d[5:7]} {t}", *[sorteios[(d, t)][i] for i in range(1, 6)]) for d, t in comp[-12:][::-1]]
     h1, au = D["h1"], D["audit"]
+    limite = date.fromordinal(D["generated"].date().toordinal() - 1).isoformat()
+    antigos = sum(q for d, _, q in pend if d < limite)
     ok = integridade(raiz)
     mde = f"{100 * 2.487 * math.sqrt(.12 * .88 / h1['n']):.1f} p.p." if h1["n"] else "-"
     veredito = (f"{acima} combinacao(oes) acima do acaso apos correcao: confirmar antes de concluir." if acima
@@ -103,7 +110,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
     kpis = [("Amostra H1", f"{h1['n']} / {h1['goal']}", f"{100 * h1['n'] / h1['goal']:.0f}% da meta"),
             ("Taxa H1", f"{100 * h1['hits'] / h1['n']:.1f}%" if h1["n"] else "-", f"{h1['hits']} acertos; acaso 12%"),
             ("Efeito detectavel", mde, "com a amostra atual"), ("Ultimo sorteio", ultimo, f"{len(comp)} completos"),
-            ("Divergencias", au["div"], f"{au['quar']} em quarentena"), ("Pendentes", D["pending"], "sem resultado")]
+            ("Divergencias", au["div"], f"{au['quar']} em quarentena"), ("Aguardando", D["pending"] - antigos, f"+ {antigos} antigos sem resultado")]
     partes = [f"<header><h1>PT-RIO ORBIT | Painel de monitoramento</h1><p>Posicao em {D['generated'].strftime('%d/%m/%Y %H:%M')} "
               f"&nbsp;<span class=tag>TESTE / NAO HOMOLOGADO</span> <span class=tag>Codigo {'integro' if ok else 'DIVERGENTE'}</span></p>"
               f"<p><b>{veredito}</b></p></header>",
@@ -116,13 +123,13 @@ def render(D, raiz, g_h1, g_dias, g_horas):
             "Barra azul: IC 95%. Ponto: taxa observada. Marca vermelha: acaso."),
         sec("Taxa acumulada por combinacao", f"<div class=m>{''.join(curvas)}</div>", "Sobe no acerto, desce no erro. Linha vermelha: acaso."),
         sec("Acertos ao vivo recentes", tab(["Sorteio", "Estrategia", "Alvo", "Bicho"], acertos[-20:][::-1])),
-        sec("Ultimos resultados", tab(["Sorteio", "1o", "2o", "3o", "4o", "5o"], res)),
-        sec("Sorteios por dia", g_dias), sec("Cobertura por hora", calor(sorteios), "Posicoes coletadas por sorteio; 5 = completo."),
-        sec("Fontes", tab(["Fonte", "Paginas", "Linhas", "De", "Ate", "Sozinha"],
+        dobra("Ultimos resultados", tab(["Sorteio", "1o", "2o", "3o", "4o", "5o"], res)),
+        dobra("Sorteios por dia", g_dias), sec("Cobertura por hora", calor(sorteios), "Posicoes coletadas por sorteio; 5 = completo."),
+        dobra("Fontes", tab(["Fonte", "Paginas", "Linhas", "De", "Ate", "Sozinha"],
             [(E(k), *[E(str(v)) for v in t], au["unica"].get(k, 0)) for k, t in D["sources"].items()])),
-        sec("Palpites sem resultado", tab(["Data", "Hora", "Quantidade"], pend)),
+        dobra("Palpites sem resultado", tab(["Data", "Hora", "Quantidade"], pend)),
         sec("Alertas", "<ol>" + "".join(f"<li>{E(a)}</li>" for a in D["alerts"]) + "</ol>"),
-        sec("Perguntas para o revisor", "<ol>" + "".join(f"<li>{E(q)}</li>" for q in D["questions"]) + "</ol>"),
+        dobra("Perguntas para o revisor", "<ol>" + "".join(f"<li>{E(q)}</li>" for q in D["questions"]) + "</ol>"),
         "<p class=n>Uso em pesquisa. Nao e recomendacao de aposta.</p>"]
     return ("<!doctype html><html lang=pt-BR><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
             f"<title>PT-RIO ORBIT - Painel</title><style>{CSS}</style></head><body><main>{''.join(partes)}</main></body></html>")

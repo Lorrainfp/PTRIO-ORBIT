@@ -99,11 +99,9 @@ if [ -n "$MSG" ]; then
 else
   [ ! -s "$T/estado.json" ] || cp "$T/estado.json" "$STATE"
 fi
-python3 "$RT/ptrio_painel.py" "$LAB/lab.db" "$STORE/data.db" "$OUT" "$SITE/index.html" html || echo "AVISO: painel nao gerado"
-python3 "$ORB/painel_melhoria.py" "$ROOT" || echo "AVISO: melhoria do painel nao aplicada"
+python3 "$ORB/dashboard.py" "$ROOT" "$SITE" || echo "AVISO: painel nao gerado"
 python3 "$ORB/estado.py" "$ROOT" "$MODO" "$RC" || echo "AVISO: ESTADO.md nao gerado"
 python3 "$ORB/h1_relatorio.py" "$ROOT" || echo "AVISO: verificacao H1 n=250 falhou"
 if [ "$TG" = 1 ]; then python3 "$ORB/tg.py" painel "$SITE/index.html" "Painel PT-RIO | atualizado $(date '+%d/%m %H:%M')" "$STATE" "$NOVO" || true; fi
-python3 "$ORB/documento.py" "$ROOT" || echo "AVISO: documento nao gerado"
 python3 "$ORB/extras.py" runlog "$RUNS" "$MODO" "$RC" "$SEG"
 exit "$RC"

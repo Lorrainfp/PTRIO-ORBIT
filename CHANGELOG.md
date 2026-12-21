@@ -211,3 +211,6 @@
 ## 0036 - Claude - 2026-12-21
 - data.db: anuladas as linhas OJOGODOBICHO de 19/12 gravadas como 20/12 (tabela anuladas, nada apagado); v_clean_results ignora divergencia com linha anulada.
 - Palpites ja pontuados contra sorteio falso permanecem no livro-razao (append-only): registrar como desvio.
+
+## 0037 - Claude - 2026-12-21
+- OJOGODOBICHO religado: data lida do caption de cada tabela; testado na pagina real 88654bc4. 0035 havia travado a nuvem (SHA256SUMS).

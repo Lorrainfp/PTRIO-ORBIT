@@ -230,48 +230,33 @@ def _pos_int(s):
 
 
 def parse_ojogodobicho(html: str) -> dict:
-    return {"rows": [], "derived": [], "labels": [], "ignored_tables": 0}  # 0037a: OJOGO desligado
-    m_date = OJOGO_DATE.search(html)
-    dt = m_date.group(1) if m_date else None
+    meses = ("janeiro", "fevereiro", "mar\u00e7o", "abril", "maio", "junho", "julho",
+             "agosto", "setembro", "outubro", "novembro", "dezembro")
+    longa = re.compile(r"(\d{1,2})\s+de\s+(%s)\s+de\s+(\d{4})" % "|".join(meses), re.I)
     rows, labels, ignored = [], [], 0
-    for it in _items(html):
-        if it[0] != "table":
-            continue
-        attrs, trs = it[1], it[2]
-        if not trs or len(trs) < 2:
+    for bloco in re.findall(r"<table\b.*?</table>", html, re.I | re.S):
+        cap = re.search(r"<caption\b[^>]*>(.*?)</caption>", bloco, re.I | re.S)
+        data = longa.search(" ".join(cap.group(1).split())) if cap else None
+        trs = next((it[2] for it in _items(bloco) if it[0] == "table"), [])
+        cols = {j: OJOGO_COLS[c.strip().upper()] for j, c in enumerate(trs[0])
+                if c.strip().upper() in OJOGO_COLS} if trs else {}
+        if not data or not cols:
             ignored += 1
             continue
-        head = trs[0]
-        col_idx = {}
-        for j, cell in enumerate(head):
-            t = ("".join(cell) if isinstance(cell, list) else str(cell)).strip().upper()
-            if t in OJOGO_COLS:
-                col_idx[j] = OJOGO_COLS[t]
-        if not col_idx or dt is None:
-            ignored += 1
-            continue
-        for j, slot in col_idx.items():
-            nm = head[j] if j < len(head) else ""
-            if isinstance(nm, list):
-                nm = "".join(nm)
-            labels.append({"data": dt, "slot": slot, "rotulo": slot, "nome": nm.strip()})
+        d, mes, ano = data.groups()
+        dt = f"{int(d):02d}/{meses.index(mes.lower()) + 1:02d}/{ano}"
+        for j, slot in cols.items():
+            labels.append({"data": dt, "slot": slot, "rotulo": slot, "nome": trs[0][j].strip()})
         for r in trs[1:]:
-            if not r:
-                continue
-            if len(r) != len(head):
+            if len(r) != len(trs[0]):
                 continue
             pos = _pos_int(r[0])
-            if pos is None or not (1 <= pos <= 5):
+            if pos is None or not 1 <= pos <= 5:
                 continue
-            for j, slot in col_idx.items():
-                if j >= len(r):
-                    continue
-                cell = r[j]
-                cell = "".join(cell) if isinstance(cell, list) else str(cell)
-                mc = OJOGO_CELL.match(cell)
-                if not mc:
-                    continue
-                rows.append(_row(dt, slot, pos, mc.group(1), mc.group(2)))
+            for j, slot in cols.items():
+                mc = OJOGO_CELL.match(r[j])
+                if mc and mc.group(1) != "0000":
+                    rows.append(_row(dt, slot, pos, mc.group(1), mc.group(2)))
     return {"rows": rows, "derived": [], "labels": labels, "ignored_tables": ignored}
 
 

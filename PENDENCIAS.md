@@ -70,3 +70,15 @@ VERIFICADA significa que a evidencia foi conferida; ANALISADA significa que a ca
 15. **Etapas essenciais podem falhar sem falhar o workflow.** Estado: ABERTA. Em .github/workflows/orbit.yml, geracao de critica/painel, graficos/PDF e comandos Telegram usam continue-on-error e/ou capturam erros. Na run 50832866961 o ping Healthchecks falhou sem derrubar a rotina. Criterio: status explicito por artefato e falha visivel para etapas obrigatorias, com teste de falha controlada.
 16. **Auditoria de dados/horarios da run 50832866961.** Estado: ANALISADA, nao resolvida. Log: 4 arquivos salvos, 2 bloqueados, 0 erros; 118 sorteios completos; ultimo resultado 11:00; pagina listou 09:00, 11:00, 14:00, 16:00, 18:00, 21:00. A coleta ocorreu as 12:22 BRT, portanto slots posteriores ainda eram futuros. Criterio: conferir execucoes posteriores e resultados coletados; nao confundir agenda com resultado publicado.
 
+
+
+## Auditoria geral de organização e experiência humana — 21/12/2026
+17. Resumo humano de logs ausente no painel. Evidência: registros existem em data/runs.jsonl e data/raw_in/COLETA_AUTOMATICA/COLETA_LOG.jsonl, mas não eram exibidos pelo renderer institucional.
+   - [2026-12-21] [tag=auditoria-logs-0052] ESTADO: CORRIGIDA -- resumo de execução e última tentativa por fonte adicionado ao painel, com leitura somente e sem alterar JSONL.
+   - [2026-12-21] [tag=auditoria-logs-ci-0052] RESOLUCAO_PENDENTE: aguardar CI e validar o HTML gerado antes de marcar resolvida.
+18. Documentação de entrada insuficiente e guia operacional humano ausente. Evidência: README tinha somente título/descrição e LEIAME continha agenda antiga e rótulo de teste.
+   - [2026-12-21] [tag=auditoria-docs-0052] ESTADO: CORRIGIDA -- README, LEIAME e guia operacional criados/revisados nesta branch.
+   - [2026-12-21] [tag=auditoria-docs-ci-0052] RESOLUCAO_PENDENTE: validar links e pacote documental pela CI.
+19. Listagem de pendências podia confundir INVESTIGADA com RESOLVIDA. Evidência: cmd_listar reportava o último ESTADO e ignorava RESOLUCAO_PENDENTE.
+   - [2026-12-21] [tag=auditoria-pendencias-0052] ESTADO: CORRIGIDA -- listagem agora mostra PENDENTE quando há resolução pendente e só fecha em RESOLVIDA.
+   - [2026-12-21] [tag=auditoria-pendencias-ci-0052] RESOLUCAO_PENDENTE: validar com testes unitários e leitura dos itens reais.

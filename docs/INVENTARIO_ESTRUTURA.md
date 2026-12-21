@@ -2,7 +2,7 @@
 
 ## Estado observado no Git
 
-Inventário baseado na árvore versionada da branch `main`, sem mover, apagar ou reescrever bases:
+Inventário baseado na árvore versionada da integração 0050, sem mover, apagar ou reescrever bases:
 
 - Diretórios funcionais de primeiro nível: `.github/`, `data/`, `docs/`, `orbit/` e `runtime/`.
 - `site/` é saída gerada e está excluída do Git por `.gitignore`.

@@ -189,6 +189,34 @@ jobs:
             echo "ERRO: nao consegui salvar o estado"
             exit 1
           fi
+      - name: Gerar, validar e empacotar documentos oficiais
+        if: ${{ success() && env.MODO == 'auto' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 orbit/artefatos_telegram.py . build
+          python3 orbit/artefatos_telegram.py . check
+          test -s site/ptrio_documentos.zip
+          test -s site/manifesto_artefatos.json
+      - name: Publicar copia dos documentos no GitHub Actions
+        if: ${{ success() && env.MODO == 'auto' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ptrio-documentos-${{ github.run_number }}
+          path: |
+            site/ptrio_documentos.zip
+            site/ptrio_sistema.pdf
+            site/relatorio.pdf
+            site/index.html
+            site/critica.html
+            site/forense.html
+            site/forense.json
+            site/forense_resumo.txt
+            site/manifesto_artefatos.json
+            site/manifesto_artefatos.txt
+            site/plots/*.png
+          if-no-files-found: error
+          retention-days: 90
       - name: Ping healthchecks (sucesso)
         if: ${{ success() && env.MODO == 'auto' }}
         shell: bash

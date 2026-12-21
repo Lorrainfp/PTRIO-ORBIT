@@ -37,7 +37,7 @@ class IntegracaoSistemaTests(unittest.TestCase):
         self.assertFalse((ROOT / "orbit/painel2.py").exists())
         self.assertNotIn("git pull -q --ff-only origin main", menu)
         self.assertIn('gh workflow run orbit.yml -f modo="$1" --ref "$ref"', menu)
-        cloud = poller[poller.index("def forward_cloud"):poller.index("\\ndef maybe_pull")]
+        cloud = poller[poller.index("def forward_cloud"):poller.index("\ndef maybe_pull")]
         self.assertIn('["git", "branch", "--show-current"]', cloud)
         self.assertIn('"--ref", ref', cloud)
         self.assertNotIn('"--ref", "main"', cloud)

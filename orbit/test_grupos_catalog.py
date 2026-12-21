@@ -29,8 +29,8 @@ class CatalogoGrupos(unittest.TestCase):
     def test_institutional_panel_uses_canonical_catalog(self):
         self.assertEqual(painel_inst.B, list(BICHOS))
         self.assertEqual(tuple(painel_inst.EMOJI), EMOJIS)
-        self.assertIn("TODOS · 5 prêmios (universo agregado)", painel_inst.secao_resultados_bancas.__doc__ or
-                      "TODOS · 5 prêmios (universo agregado)")
+        self.assertEqual(painel_inst.grupos_curto([1, 25]), "01 🐦 · 25 🐄")
+        self.assertIn("01 🐦 Avestruz", painel_inst.nomes([1]))
 
 
 if __name__ == "__main__":

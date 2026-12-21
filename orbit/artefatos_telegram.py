@@ -162,8 +162,11 @@ def build(root):
     validate(root, include_manifests=True)
     print("ARTEFATOS_INDIVIDUAIS: OK")
     print("ZIP: desativado — nenhum arquivo compactado foi criado")
-    print("ARQUIVOS_DOCUMENTAIS:", len(ENTREGAS_INDIVIDUAIS))
-    print("FOTOS_PNG:", sum(ARQUIVO_TIPOS[k] == "photo" for k in ENTREGAS_INDIVIDUAIS))
+    documentos = sum(ARQUIVO_TIPOS[k] == "document" for k in ENTREGAS_INDIVIDUAIS)
+    fotos = sum(ARQUIVO_TIPOS[k] == "photo" for k in ENTREGAS_INDIVIDUAIS)
+    print("ARQUIVOS_DOCUMENTAIS:", documentos)
+    print("FOTOS_PNG:", fotos)
+    print("TOTAL_ARQUIVOS:", len(ENTREGAS_INDIVIDUAIS))
     return 0
 
 def check(root):

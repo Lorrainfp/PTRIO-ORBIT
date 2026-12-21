@@ -1,38 +1,69 @@
 # Pendencias abertas (uma por rodada)
-Historico das rodadas: CHANGELOG.md. Versoes antigas deste arquivo: git log.
 
-1. Conferir que a nuvem enviou o painel novo (0046).
-   - [2026-12-21 08:19] [tag=inv-1-20261221] ESTADO: INVESTIGADA -- 0046 (85321a4) troca orbit.sh->dashboard.py+tg.py painel; ea8dbfa (07:31:08) rodou depois; painel.html 07:48 29769B = site/index.html 29769B (sha 30102832d16a vs 8e8bb9599430, mesmo=False); poller.log menciona painel.html apos 07:31 = False.
-   - [2026-12-21 08:19] [tag=pend-1-20261221] RESOLUCAO_PENDENTE: log do poller nao confirma download apos 07:31 (has_after=False) ou hash diverge (same=False). Verificar Actions log do ea8dbfa (step orbit.sh -> tg.py painel) e/ou reenviar o painel manualmente via Telegram para confirmar.
-2. healthchecks.io: criar o check e o segredo HEALTHCHECKS_PING_URL (ver EXTERNO.md).
-3. Gatilho externo 1x por hora, atento aos minutos do Actions (ver EXTERNO.md).
-4. 30 palpites antigos sem resultado (12/12 18:00, 16/12 18:00, 19/12 21:00): confirmar se houve sorteio; nao preencher a mao.
-   - [2026-12-21 08:05] [tag=inv-4-20261221] ESTADO: INVESTIGADA -- em 21/12/2026: causa raiz confirmada. (a) 12/12 18:00 sabado: PTN real gravado em data.db como 19:00, pos.1 7757 grupo 15; previsao LIVE criada no slot nominal 18:00; match draw_slot<->draw_time nao ocorre. (b) 16/12 18:00 quarta: orbit/calendario.py confirma sem PTN; zero observacoes 18:00 e 19:00 no data.db. (c) 19/12 21:00 sabado Corujinha: zero observacoes 21:00 no data.db (PTN 19:00 existe, grupo 24). Total: 3 slots x 10 preds LIVE = 30 palpites sem outcome; H1 gap_v1 G1 k=3 tem 3 pendentes, nao 2.
-   - [2026-12-21 08:05] [tag=pend-4-20261221] RESOLUCAO_PENDENTE: decidir void versus realocar 19:00->18:00 no match; implementar rotina de void; regenerar ESTADO.md via orbit/estado.py. Nao editar data/.
-   - [2026-12-21 08:41] [tag=nota-4-20261221] implicacao do res-10: 12/12 18:00 e pre-hipotese (created_at 12/12 17:14 < HIPOTESE 13/12 22:04) -> fora da coorte H1. Continua pendente no sentido amplo do item 4 (30 palpites LIVE sem outcome = 3 slots x 10). Mas para a H1 especifica, apenas 16/12 18:00 e 19/12 21:00 sao pendentes reais. Void/realocacao de 12/12 afeta o historico geral, nao o n da H1.
-5. Calendario: 16/12 foi quarta, sem 18:00; revisar tambem os horarios de sabado em orbit/calendario.py.
-   - [2026-12-21 08:05] [tag=inv-5-20261221] ESTADO: INVESTIGADA -- orbit/calendario.py existe() so bloqueia quarta 18:00. Sabado 18:00 nominal nao corresponde (PTN real 19:00). Sabado 21:00 (Corujinha) sem observacao em 19/12: confirmar horario de coleta. Estender regra para sabado e testar.
-   - [2026-12-21 08:08] [tag=pend-5-20261221] RESOLUCAO_PENDENTE: estender orbit/calendario.py para sabado (18:00->19:00); confirmar horario real da Corujinha sabado (21:00) e se a coleta cobre; testar; atualizar runtime/SHA256SUMS se mexer em runtime/.
-   - [2026-12-21 08:49] [tag=res-5-20261221] ESTADO: RESOLVIDA -- orbit/calendario.py agora bloqueia 18:00 em sabado (weekday 5), igual a quarta (2). Sabado o PTN real acontece ~18h20-19h30 e data.db grava 19:00 (12/12 e 19/12 confirmam); 18:00 nominal nunca casava. Teste real (14 casos): 12/12 18:00->1, 12/12 19:00->0, 12/12 21:00->0, 16/12 18:00->1, 16/12 21:00->0, 19/12 18:00->1, 19/12 19:00->0, 19/12 21:00->0, 14/12 18:00->0, 15/12 18:00->0, 18/12 18:00->0, 25/12 18:00->1, 24/12 21:00->1, 26/12 21:00->1. 19:00 continua permitido (core.SLOTS via ptrio_ciclo_cal.py). Nota de risco: se a pagina do PixNoBicho em sabado retornar apenas '18:00' (sem '19:00'), o loop de orbit.sh nao tenta 19:00 e perde PTN de sabado — possivel remap em ptrio_horarios.py ou fallback em orbit.sh.
-6. Sorteios cobertos por uma fonte so e divergencias em aberto: revisar.
-   - [2026-12-21 08:11] [tag=inv-6-20261221] ESTADO: INVESTIGADA -- em 21/12/2026: (a) 47 de 116 sorteios tem 1 fonte: nov JB_PREMIADO (25) e RESULTADO_FACIL (2 dias) historicos; dez 16 PIXNOBICHO 14/16/21 com 25 obs cada (5x dup por posicao) porque RESULTADO_FACIL parou depois das 11h. (b) 170 divergencias OPEN: TODAS em 2026-12-20 (09/11/14/16h), todas em quarantine (170/170); episodio ja tratado no commit 0036 (anula 20/12 falso e libera sorteios reais). (c) schema divergences.status CHECK(status='OPEN') nao permite fechar; resolucao pratica e quarantine+anuladas; v_clean_results exclui obs em divergencia aberta quando nenhum lado e anulado.
-   - [2026-12-21 08:11] [tag=pend-6-20261221] RESOLUCAO_PENDENTE: (a) documentar que 20/12 ja foi resolvido via quarantine+anuladas (0036); status='OPEN' e artefato de schema. (b) decisao sobre cobertura 1 fonte: tentar backfill de RESULTADO_FACIL em 16/12 (sumiu em 14/16/21) ou aceitar; nov JB_PREMIADO/RESULTADO_FACIL e historico.
-7. orbit.yml ainda roda painel2.py antes do dashboard.py (redundante; alterar o workflow exige permissao 'workflow').
-   - [2026-12-21 08:11] [tag=inv-7-20261221] ESTADO: INVESTIGADA -- orbit.yml linhas 97-98: painel2.py gera site/index.html+site/txt; dashboard.py gera site/index.html (sobrescreve). Confirmado redundante: so site/txt do painel2 sobrevive. Nao corrigivel por commit normal: alterar .github/workflows exige permissao 'workflow' no token GitHub. Impacto: so desperdicio de execucao.
-   - [2026-12-21 08:11] [tag=pend-7-20261221] RESOLUCAO_PENDENTE: remover painel2.py de .github/workflows/orbit.yml (ou redirecionar saida); requer permissao 'workflow' no token. Nao urgente.
-   - [2026-12-21 08:21] [tag=inv-7b-20261221] ESTADO: INVESTIGADA -- limpeza em 21/12/2026: orbit/painel2.py existe=False; runtime/ptrio_painel.py existe=False. Confirmado que painel2 so era referenciado em .github/workflows/orbit.yml:97 (workflow) e que site/txt nao e consumido por orbit/runtime/. dashboard.py fica como unico gerador de site/index.html.
-   - [2026-12-21 08:21] [tag=res-7a-20261221] orbit/painel2.py removido; SHA256SUMS nao muda (arquivo fora de runtime/). Workflow linha 97 ainda referencia; remover exige permissao 'workflow' no GitHub.
-   - [2026-12-21 08:24] [tag=corr-7b-20261221] CORRECAO 21/12/2026: orbit/painel2.py RESTAURADO porque tem 2 callers reais: orbit/menu.sh:30 (gera painel p/ Downloads) e orbit/tela.py:12 (import painel2). Nao e obsoleto. Apenas runtime/ptrio_painel.py foi removido (sem caller).
-   - [2026-12-21 08:29] [tag=res-7b-20261221] ESTADO: RESOLVIDA -- workflow editado: linha 97 (painel2.py) removida; dashboard.py fica como unico gerador de site/index.html na nuvem. painel2.py permanece no repo para orbit/menu.sh:30 e orbit/tela.py:12. site/txt nao tinha consumidor; perda zero.
-8. Decisao do titular: painel privado ou com link publico.
+Atualizado em 21/12/2026 apos auditoria direta do branch main.
+Historico e evidencias: CHANGELOG.md e commits referenciados abaixo.
+Regra: nao editar data/; nao alterar a coorte H1; nenhuma pendencia e fechada sem evidencia verificavel.
 
-9. Duplicacao em observations: reingestao repetida da mesma fonte (raw_id novo por run). Evidencia 19/12 19:00: cada posicao aparece 14x (13 PIXNOBICHO + 1 RESULTADO_FACIL); 19/12 09:00 PIXNOBICHO 90 / RESULTADO_FACIL 10 (~20x por posicao). Total observations 2180 para 116 sorteios completos. Causa provavel: UNIQUE(raw_id,banca,draw_date,draw_time,position) permite reinsercao quando raw_id muda.
-   - [2026-12-21 08:08] [tag=inv-9-20261221] ESTADO: INVESTIGADA -- duplicacao confirmada; falta definir dedup por (banca,draw_date,draw_time,position,milhar) ou hash de conteudo; decidir tratamento dos dados existentes respeitando append-only.
+## P0 — confiabilidade e integridade
 
-10. ESTADO.md declara H1 com 2 aguardando, mas query em lab.db mostra 3 preds LIVE gap_v1 G1 k=3 sem outcome (12/12 18:00, 16/12 18:00, 19/12 21:00).
-   - [2026-12-21 08:08] [tag=inv-10-20261221] ESTADO: INVESTIGADA -- divergencia confirmada; verificar contagem em orbit/estado.py e regenerar ESTADO.md.
-   - [2026-12-21 08:41] [tag=res-10-20261221] ESTADO: RESOLVIDA -- NAO E BUG: orbit/estado.py:15 filtra AND p.created_at>t1, onde t1=event_time da primeira HIPOTESE em lab_log (2026-12-13 22:04:39). A coorte H1 e definida por preds criadas depois da formalizacao da hipotese. 12/12 18:00 (created_at 2026-12-12 17:14:46) e pre-hipotese -> fora da H1 (nao conta em n nem em pendentes). 16/12 18:00 e 19/12 21:00 sao pos-hipotese -> 2 pendentes reais. H1 = 23 com outcome + 2 pendentes = n=25. Query simulando estado.py retorna 2. ESTADO.md esta correto.
+1. Confirmar entrega do painel novo (0046/0047) no Telegram.
+   - O repositório contém dashboard.py e o workflow chama o gerador novo.
+   - A evidência local anterior mostrou divergência de hash entre painel.html e site/index.html; o poller não confirmou envio após a execução examinada.
+   - Falta conferir o log da execução relevante ou confirmar recebimento pelo Telegram. Não reenviar nem declarar resolvido sem evidência.
 
-11. runtime/ptrio_painel.py obsoleto (substituido por dashboard.py no orbit.sh em 0046): remover arquivo e linha correspondente em runtime/SHA256SUMS.
-   - [2026-12-21 08:21] [tag=inv-11-20261221] ESTADO: INVESTIGADA -- em 21/12/2026: runtime/ptrio_painel.py existe=False; removido junto com linha do SHA256SUMS. Confirmado que nada em orbit/ ou .github/ o chama apos 0046.
-   - [2026-12-21 08:25] [tag=res-11-20261221] ESTADO: RESOLVIDA -- runtime/ptrio_painel.py removido em commit 6f93694 junto com linha do SHA256SUMS (runtime/SHA256SUMS confere OK). Nenhum caller real restante: orbit/asof_audit.py:10 e so comentario; orbit/menu.sh:32 e so nome do arquivo de saida ptrio_painel.html (nao chama o script).
+2. Ativar healthchecks.io.
+   - Criar o check PTRIO ORBIT e configurar o segredo HEALTHCHECKS_PING_URL conforme EXTERNO.md.
+   - Confirmar ping de sucesso, ping de falha e alerta por ausência de ping.
+   - Requer ação do titular em serviço externo; nunca colocar URL/segredo no repositório.
+
+3. Configurar gatilho externo de workflow_dispatch.
+   - Configurar agendador externo com PAT fine-grained, escopo somente PTRIO-ORBIT e Actions read/write, conforme EXTERNO.md.
+   - Confirmar resposta HTTP 204 e execução visível no Actions.
+   - Requer ação do titular no agendador e guarda segura do PAT.
+
+4. Resolver 30 previsões LIVE antigas sem outcome, sem editar data/.
+   - Slots envolvidos: 12/12 18:00, 16/12 18:00 e 19/12 21:00 (10 previsões por slot).
+   - 12/12 18:00: o resultado PTN foi registrado às 19:00; a previsão às 18:00 antecede a formalização da H1 (13/12 22:04) e não pertence à coorte H1.
+   - 16/12 18:00: quarta-feira sem sorteio nesse horário.
+   - 19/12 21:00: sábado, sem resultado Corujinha nesse horário; PTN 19:00 existe.
+   - Definir política explícita de void/invalidação ou associação de horário, preservar previsões e outcomes existentes e registrar desvio. Não preencher resultado manualmente.
+   - Na H1, apenas 2 previsões continuam pendentes; o n=25 inclui 23 pontuadas + 2 pendentes.
+
+## P1 — qualidade dos dados
+
+5. Revisar cobertura por fonte e divergências.
+   - A auditoria de 21/12 encontrou 47/116 sorteios completos com uma única fonte.
+   - As 170 divergências OPEN observadas pertencem ao episódio de 20/12 e estavam em quarantine; o tratamento de linhas falsas foi registrado no commit 0036 via anuladas, sem apagar o histórico.
+   - O status OPEN é limitado pelo CHECK atual do schema. Não migrar schema nem reescrever dados nesta rodada.
+   - Investigar backfill possível de RESULTADO_FACIL em 16/12 e separar cobertura real de duplicação por reingestão.
+
+6. Corrigir idempotência da ingestão (duplicação em observations).
+   - Evidência: várias observações da mesma banca/horário/posição repetidas em diferentes raw_id.
+   - Causa provável: unicidade atual inclui raw_id, permitindo reingestão do mesmo conteúdo em nova coleta.
+   - Projetar chave/hash de conteúdo e testes de idempotência.
+   - Antes de qualquer migração, definir reconciliação dos registros históricos sem apagar nem alterar data/ nesta rodada.
+
+7. Verificar grade de sábado para PTN 19:00.
+   - Commit 00d6014/9e02b9f bloqueia corretamente o slot nominal 18:00 no calendário aos sábados.
+   - Risco ainda aberto: ptrio_horarios.py extrai horários da página do PixNoBicho; se a página listar apenas 18:00, o loop não tentará 19:00 e o PTN poderá ser perdido.
+   - Conferir HTML bruto real de sábado e testar extração + geração de previsão para 19:00. Não assumir que o bloqueio de 18:00 resolve a coleta de 19:00.
+
+## P2 — produto e governança
+
+8. Decisão do titular: painel privado ou publicação por link público.
+   - Manter privado até decisão explícita.
+
+## Itens encerrados nesta auditoria (não reabrir sem nova evidência)
+
+- Calendário: bloqueio do slot 18:00 na quarta e no sábado — commits 00d6014 e 9e02b9f; teste de 14 casos registrado em PENDENCIAS no commit 9e02b9f. Risco específico da extração de sábado 19:00 permanece no item 7.
+- Workflow: removida chamada redundante a painel2.py da execução na nuvem — commit 8f8601d. painel2.py permanece no repositório para os callers locais.
+- Contagem H1: diferença aparente de 3 para 2 pendentes explicada pelo cutoff de formalização da hipótese — commit dc0ab0a. Não é bug.
+- Arquivo runtime/ptrio_painel.py: removido e SHA256SUMS atualizado — commits 6f93694 e df5ca0f.
+
+## Restrições permanentes
+
+- H1 gap_v1/G1/k=3: não decidir antes de 250 previsões pontuadas; não alterar a coorte, regra ou baseline durante o teste.
+- Nunca editar data/ manualmente; nuvem é a única autoridade do livro-razão enquanto ativa.
+- Nunca alterar runtime/ sem atualizar e verificar runtime/SHA256SUMS.
+- Nunca declarar execução, teste ou entrega como concluídos sem evidência real.
+- Segredos somente em GitHub Secrets/serviços externos, nunca no código ou chat.

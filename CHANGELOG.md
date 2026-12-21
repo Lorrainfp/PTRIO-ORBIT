@@ -243,3 +243,12 @@
 - painel: PDF/impressao com cabecalho legivel, secoes abertas e tabela sem corte; rotulo da meta do grafico H1.
 - 2026-12-21: pendencias: corrige numeracao (commit anterior so tocou 4,5); novos itens 9 (duplicacao) e 10 (ESTADO.md H1 2 vs 3).
 - 2026-12-21: limpeza: remove orbit/painel2.py e runtime/ptrio_painel.py (obsoletos pos-0046); SHA256SUMS atualizado; workflow linha 97 ainda referencia painel2 (permissao 'workflow').
+
+
+## 0048 - GPT-6 - 2026-12-21
+- Auditoria direta do repositorio main e dos commits 00d6014, 8f8601d, dc0ab0a e 9e02b9f.
+- PENDENCIAS.md reorganizado: itens ja resolvidos retirados da fila aberta; evidencias preservadas; pendencias reais separadas por prioridade.
+- Confirmado no codigo: workflow chama dashboard.py; calendario bloqueia 18:00 na quarta e no sabado; H1 usa cutoff da primeira HIPOTESE; runtime/SHA256SUMS permanece separado dos arquivos orbit/.
+- Novos pontos explicitados: confirmar entrega do painel via Telegram; ativar healthchecks e gatilho externo; decidir tratamento append-only dos 30 palpites sem outcome; auditar cobertura de fonte e duplicacao; testar extração de sábado 19:00.
+- Nao alterados: data/, runtime/, bancos, previsoes, outcomes, coorte H1 ou workflows.
+- Testes: leitura dos arquivos e diffs do GitHub; nenhuma execucao de workflow, teste de parser ou consulta direta aos bancos foi realizada nesta rodada. Mudanca documental apenas; aguarda revisao e merge.

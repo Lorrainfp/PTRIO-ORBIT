@@ -193,7 +193,7 @@ class DashboardPairAudit(unittest.TestCase):
         con.execute("INSERT INTO observations VALUES('2026-12-21','09:00',1,'2500',25)")
         html = painel_inst.secao_top_shot(con, 50)
         self.assertIn("Top Shot", html)
-        self.assertIn("2 sorteios completos", html)
+        self.assertIn("usados 2 (10 posições)", html)
         self.assertIn("10 posições", html)
         self.assertIn("01 🦩", html)
         self.assertIn("não é previsão", html)
@@ -217,7 +217,7 @@ class DashboardPairAudit(unittest.TestCase):
             self.assertIn(f"id={control}", html)
         self.assertIn("Histórico completo", html)
         self.assertIn("G5 · qualquer dos cinco", html)
-        self.assertIn("frequência observada", html)
+        self.assertIn("Frequência histórica é descritiva", html)
         con.close()
 
     def test_operational_section_distinguishes_run_from_source_failure(self):

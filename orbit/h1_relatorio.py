@@ -10,9 +10,20 @@ flag_path = os.path.join(raiz, "orbit", ".h1_n250_emitido")
 rel_path = os.path.join(raiz, "RELATORIO_H1_N250.md")
 
 def sf(x, n, p):
-    if x <= 0 or n == 0:
+    """Cauda binomial exata, numericamente estavel."""
+    if x <= 0:
         return 1.0
-    return sum(math.comb(n, i) * (p ** i) * ((1.0 - p) ** (n - i)) for i in range(x, n + 1))
+    if n <= 0 or x > n or p <= 0:
+        return 0.0
+    if p >= 1:
+        return 1.0
+    termos = [
+        math.lgamma(n + 1) - math.lgamma(i + 1) - math.lgamma(n - i + 1)
+        + i * math.log(p) + (n - i) * math.log1p(-p)
+        for i in range(x, n + 1)
+    ]
+    maior = max(termos)
+    return min(1.0, math.exp(maior) * sum(math.exp(v - maior) for v in termos))
 
 if not os.path.exists(lab_path):
     sys.exit(0)

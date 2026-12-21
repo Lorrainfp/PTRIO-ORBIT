@@ -67,18 +67,9 @@ def plot_h1(series, goal, p0, outpath):
     rates = [(h / n) * 100 for n, h in series]
     pvals = []
     for n, h in series:
-        # -log10 p (aprox unilateral)
-        if n <= 0:
-            pvals.append(0)
-            continue
-        try:
-            pv = sum(
-                math.comb(n, k) * (p0 ** k) * ((1 - p0) ** (n - k))
-                for k in range(h, n + 1)
-            )
-        except Exception:
-            pv = 1.0
-        pvals.append(-math.log10(max(pv, 1e-8)))
+        # Usa a mesma cauda binomial estavel do painel HTML.
+        pv = DASH.sf(h, n, p0) if DASH is not None else 1.0
+        pvals.append(-math.log10(max(pv, 1e-300)))
 
     ax1.plot(n_vals, rates, "o-", color=PALETA["accent"], label="taxa acumulada (%)", lw=2)
     ax1.axhline(p0 * 100, color=PALETA["muted"], ls="--", lw=1, label=f"acaso {p0 * 100:.0f}%")

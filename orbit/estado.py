@@ -4,7 +4,16 @@ from datetime import datetime
 raiz, modo, rc = sys.argv[1:4]
 ro = lambda p: sqlite3.connect(f"file:{p}?mode=ro", uri=True)
 def sf(x, n, p):
-    return 1.0 if x <= 0 or n == 0 else sum(math.comb(n, i) * p**i * (1 - p)**(n - i) for i in range(x, n + 1))
+    if x <= 0:
+        return 1.0
+    if n <= 0 or x > n or p <= 0:
+        return 0.0
+    if p >= 1:
+        return 1.0
+    termos = [math.lgamma(n + 1) - math.lgamma(i + 1) - math.lgamma(n - i + 1)
+              + i * math.log(p) + (n - i) * math.log1p(-p) for i in range(x, n + 1)]
+    maior = max(termos)
+    return min(1.0, math.exp(maior) * sum(math.exp(v - maior) for v in termos))
 L = ["# ESTADO DO SISTEMA PT-RIO ORBIT",
      f"Gerado: {datetime.now():%d/%m/%Y %H:%M} (Sao Paulo) | modo: {modo} | rotina: " + ("OK" if rc == "0" else f"ERRO (codigo {rc})"), ""]
 try:

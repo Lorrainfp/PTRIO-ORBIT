@@ -99,9 +99,32 @@ if [ -n "$MSG" ]; then
 else
   [ ! -s "$T/estado.json" ] || cp "$T/estado.json" "$STATE"
 fi
-python3 "$ORB/dashboard.py" "$ROOT" "$SITE" || echo "AVISO: painel nao gerado"
-python3 "$ORB/estado.py" "$ROOT" "$MODO" "$RC" || echo "AVISO: ESTADO.md nao gerado"
-python3 "$ORB/h1_relatorio.py" "$ROOT" || echo "AVISO: verificacao H1 n=250 falhou"
-if [ "$TG" = 1 ]; then python3 "$ORB/tg.py" painel "$SITE/index.html" "Painel PT-RIO | atualizado $(date '+%d/%m %H:%M')" "$STATE" "$NOVO" || true; fi
+if ! python3 "$ORB/dashboard.py" "$ROOT" "$SITE"; then
+  echo "ERRO: painel nao gerado"
+  RC=1
+fi
+# Atualiza tambem os PNGs exportaveis a partir do mesmo banco ja ingerido.
+if ! python3 "$ORB/plots.py" "$ROOT" "$SITE/plots"; then
+  echo "ERRO: graficos PNG nao atualizados"
+  RC=1
+fi
+if [ ! -s "$SITE/index.html" ] || [ ! -s "$SITE/forense.html" ] || [ ! -s "$SITE/forense.json" ]; then
+  echo "ERRO: faltam artefatos obrigatorios do painel/forense"
+  RC=1
+fi
+if ! python3 "$ORB/estado.py" "$ROOT" "$MODO" "$RC"; then
+  echo "ERRO: ESTADO.md nao gerado"
+  RC=1
+fi
+if ! python3 "$ORB/h1_relatorio.py" "$ROOT"; then
+  echo "ERRO: verificacao H1 falhou"
+  RC=1
+fi
+if [ "$TG" = 1 ]; then
+  if ! python3 "$ORB/tg.py" painel "$SITE/index.html" "Painel PT-RIO | atualizado $(date '+%d/%m %H:%M')" "$STATE" "$NOVO"; then
+    echo "ERRO: envio do painel ao Telegram falhou"
+    RC=1
+  fi
+fi
 python3 "$ORB/extras.py" runlog "$RUNS" "$MODO" "$RC" "$SEG"
 exit "$RC"

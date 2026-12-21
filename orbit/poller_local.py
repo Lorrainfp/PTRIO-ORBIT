@@ -314,7 +314,10 @@ def gen_painel():
     pull_now()
     out = _site_dir()
     dst = os.path.join(out, "index.html")
-    return _run_gen([sys.executable, os.path.join(RAIZ, "orbit/dashboard.py"), RAIZ, out], dst)
+    painel = _run_gen([sys.executable, os.path.join(RAIZ, "orbit/dashboard.py"), RAIZ, out], dst)
+    if painel:
+        gen_plots(pull=False)
+    return painel
 
 
 def gen_critica():
@@ -339,8 +342,9 @@ def gen_pdf():
     return _run_gen([sys.executable, os.path.join(RAIZ, "orbit/relatorio.py"), RAIZ, dst], dst)
 
 
-def gen_plots():
-    pull_now()
+def gen_plots(pull=True):
+    if pull:
+        pull_now()
     out = _site_dir()
     pdir = os.path.join(out, "plots")
     os.makedirs(pdir, exist_ok=True)

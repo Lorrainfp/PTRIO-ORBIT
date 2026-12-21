@@ -30,27 +30,70 @@ store, lab = DataStore(store_root), Lab(lab_root)
 
 
 def atualizar():
-    """Importa so o que e novo (por SHA-256). Os originais nao sao alterados."""
+    """Importa raws novos e recupera raws ja armazenados que ainda nao tiveram parser."""
     con = sqlite3.connect(f"file:{store.db}?mode=ro", uri=True)
     done = {r[0] for r in con.execute("SELECT DISTINCT raw_id FROM parse_runs")}
     con.close()
-    novos = linhas = div = vazios = 0
+    novos = linhas = div = vazios = falhas = sem_parser = 0
+
+    def processar(rid, source, path, parser, name):
+        nonlocal novos, linhas, div, vazios, falhas
+        try:
+            out = parser(Path(path).read_text(encoding="utf-8", errors="replace"))
+            if not isinstance(out, dict) or not isinstance(out.get("rows"), list):
+                raise ValueError("parser retornou estrutura invalida")
+            if not out["rows"]:
+                vazios += 1
+            res = store.import_rows(rid, out["rows"], name, "1")
+            done.add(rid)
+            novos += 1
+            linhas += res["ok"]
+            div += res["divergences"]
+        except Exception as e:
+            falhas += 1
+            print(f"ERRO_PARSER raw_id={rid} fonte={source} arquivo={Path(path).name}: {type(e).__name__}: {e}")
+
+    # Caminho normal: arquivos ainda presentes na arvore de coleta.
     for source, pats in SOURCES:
         name, parser = PARSERS[source]
         for f in sorted({x for p in pats for x in glob.glob(p)}):
             rid, sha, _ = store.ingest_raw(f, source)
             if rid in done:
                 continue
-            out = parser(Path(f).read_text(encoding="utf-8", errors="replace"))
-            if not out["rows"]:
-                vazios += 1
-                continue
-            res = store.import_rows(rid, out["rows"], name, "1")
-            done.add(rid)
-            novos += 1
-            linhas += res["ok"]
-            div += res["divergences"]
-    return {"documentos_novos": novos, "linhas_novas": linhas, "divergencias_novas": div, "sem_tabelas": vazios}
+            processar(rid, source, f, parser, name)
+
+    # Recuperacao: raws ja registrados no SQLite, mas fora da arvore raw_in.
+    con = sqlite3.connect(f"file:{store.db}?mode=ro", uri=True)
+    pendentes = con.execute(
+        "SELECT id,source_name,stored_rel FROM raw_sources "
+        "WHERE id NOT IN (SELECT raw_id FROM parse_runs) ORDER BY id"
+    ).fetchall()
+    con.close()
+    for rid, source, rel in pendentes:
+        if rid in done:
+            continue
+        spec = PARSERS.get(source)
+        if spec is None:
+            sem_parser += 1
+            continue
+        name, parser = spec
+        rel_path = Path(str(rel or ""))
+        if rel_path.is_absolute() or ".." in rel_path.parts:
+            falhas += 1
+            print(f"ERRO_RAW_PATH raw_id={rid} caminho_invalido={rel}")
+            continue
+        raw_path = store.root / rel_path
+        if raw_path.is_symlink() or not raw_path.is_file():
+            falhas += 1
+            print(f"ERRO_RAW_AUSENTE raw_id={rid} caminho={raw_path}")
+            continue
+        processar(rid, source, raw_path, parser, name)
+
+    return {
+        "documentos_novos": novos, "linhas_novas": linhas,
+        "divergencias_novas": div, "sem_tabelas": vazios,
+        "falhas_parser": falhas, "fontes_sem_parser": sem_parser,
+    }
 
 
 def proximo(now):
@@ -100,7 +143,9 @@ if cmd == "init":
     lab.initialize()
     print("laboratorio criado:", lab_root)
 elif cmd == "atualizar":
-    print("atualizar:", atualizar())
+    resultado = atualizar()
+    print("atualizar:", resultado)
+    sys.exit(1 if resultado["falhas_parser"] else 0)
 elif cmd == "pontuar":
     print("pontuar:", lab.pontuar(store.db))
 elif cmd == "backtest":
@@ -116,7 +161,10 @@ elif cmd == "verificar":
     print("livro-razao:", "OK" if v["ok"] else v["problems"])
     sys.exit(0 if v["ok"] else 1)
 elif cmd == "ciclo":
-    print("atualizar:", atualizar())
+    resultado = atualizar()
+    print("atualizar:", resultado)
+    if resultado["falhas_parser"]:
+        sys.exit(1)
     print("pontuar:", lab.pontuar(store.db))
     print("backtest:", lab.backtest(store.db))
     write_report(args[0])

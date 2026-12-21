@@ -34,11 +34,21 @@ class ForenseTest(unittest.TestCase):
                     position INTEGER, milhar TEXT, grupo INTEGER, banca TEXT,
                     run_id INTEGER, raw_id INTEGER
                 );
+                CREATE TABLE parse_runs(
+                    id INTEGER PRIMARY KEY, raw_id INTEGER, parser_name TEXT,
+                    parser_version TEXT, run_at INTEGER, rows_total INTEGER,
+                    rows_ok INTEGER, rows_rejected INTEGER
+                );
+                CREATE TABLE rejected_rows(
+                    id INTEGER PRIMARY KEY, run_id INTEGER, row_number INTEGER,
+                    reason TEXT, row_json TEXT
+                );
             """)
             captures = [
                 ("OJOGODOBICHO", "20261220T052925Z.html", "1086", 22, 64),
                 ("OJOGODOBICHO", "20261220T193815Z.html", "8374", 19, 73),
                 ("RESULTADO_FACIL", "20261221T024441Z.html", "8374", 19, 86),
+                ("BANCA_TESTE", "20261221T024500Z.html", "1086", 22, 87),
             ]
             for i, (source, name, milhar, group, run) in enumerate(captures, 1):
                 rel = "raw/" + str(i) + ".html"
@@ -50,26 +60,58 @@ class ForenseTest(unittest.TestCase):
                     "INSERT INTO raw_sources VALUES(?,?,?,?,?)",
                     (i, source, name, sha, rel),
                 )
+                banca = "BANCA_TESTE" if source == "BANCA_TESTE" else "PT-RIO"
                 con.execute(
                     "INSERT INTO observations(draw_date,draw_time,position,milhar,grupo,banca,run_id,raw_id) "
                     "VALUES(?,?,?,?,?,?,?,?)",
-                    ("2026-12-20", "09:00", 1, milhar, group, "PT-RIO", run, i),
+                    ("2026-12-20", "09:00", 1, milhar, group, banca, run, i),
                 )
+            con.execute("INSERT INTO parse_runs VALUES(1,1,'TEST','1',100,2,1,1)")
+            con.execute("INSERT INTO rejected_rows VALUES(?,?,?,?,?)",
+                        (1, 1, 2, "grupo_invalido", '{"grupo":99}'))
+            # Um raw simbolico deve ser detectado, nunca seguido.
+            target = os.path.join(store, "raw", "1.html")
+            link = os.path.join(store, "raw", "5.html")
+            os.symlink(target, link)
+            with open(target, "rb") as fh:
+                payload = fh.read()
+            sha = hashlib.sha256(payload).hexdigest()
+            con.execute("INSERT INTO raw_sources VALUES(?,?,?,?,?)",
+                        (5, "OJOGODOBICHO", "20261221T030000Z.html", sha, "raw/5.html"))
+            con.execute(
+                "INSERT INTO observations(draw_date,draw_time,position,milhar,grupo,banca,run_id,raw_id) "
+                "VALUES(?,?,?,?,?,?,?,?)",
+                ("2026-12-21", "09:00", 1, "1086", 22, "PT-RIO", 88, 5),
+            )
             con.commit()
             con.close()
 
             before = sqlite3.connect(db).execute("SELECT COUNT(*) FROM observations").fetchone()[0]
             report = forense.audit(root)
-            self.assertEqual(report["summary"]["observations"], 3)
+            self.assertEqual(report["summary"]["observations"], 5)
+            self.assertEqual(report["summary"]["events"], 3)
             self.assertEqual(report["summary"]["divergent_events"], 1)
+            self.assertEqual(report["summary"]["raw_files"], 5)
+            self.assertEqual(report["summary"]["raw_symlink_files"], 1)
+            self.assertEqual(report["summary"]["raw_unreferenced_files"], 0)
+            self.assertEqual(report["summary"]["raw_without_parse_run"], 4)
+            self.assertEqual(report["summary"]["parse_rows_rejected"], 1)
+            self.assertEqual(len(report["rejected_rows"]), 1)
+            self.assertEqual(report["rejected_rows"][0]["reason"], "grupo_invalido")
+            self.assertEqual(report["summary"]["repeated_observations"], 1)
             self.assertEqual(report["summary"]["same_source_conflicts"], 1)
             self.assertEqual(report["summary"]["raw_missing_files"], 0)
             self.assertEqual(report["summary"]["hash_mismatch_files"], 0)
             self.assertEqual(report["summary"]["milhar_not_found_observations"], 0)
             self.assertEqual(report["summary"]["group_mismatch_observations"], 0)
-            self.assertTrue(all(x["hash_ok"] for e in report["events"] for x in e["observations"]))
+            self.assertTrue(all(x["hash_ok"] for e in report["events"] for x in e["observations"] if not x["raw_symlink"]))
+            symlink = next(x for x in report["raw_file_details"] if x["raw_id"] == 5)
+            self.assertTrue(symlink["raw_symlink"])
+            self.assertEqual(symlink["read_error"], "symlink recusado")
             _, html_path = forense.gerar(root)
             self.assertTrue(os.path.isfile(html_path))
+            with open(html_path, encoding="utf-8") as fh:
+                self.assertIn("grupo_invalido", fh.read())
             after = sqlite3.connect(db).execute("SELECT COUNT(*) FROM observations").fetchone()[0]
             self.assertEqual(before, after)
 

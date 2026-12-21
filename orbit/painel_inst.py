@@ -45,12 +45,11 @@ def calor(sorteios):
 
 
 def comparar_grupos(st, alvo="G5"):
-    """Compara grupos somente nas posicoes do alvo: G1=1o premio; G5=1o ao 5o."""
+    """Comparacao pareada. G1: A no 1o premio x B nos premios 2..5. G5: ambos em qualquer premio."""
     if alvo not in ("G1", "G5"):
         raise ValueError("Alvo invalido: use G1 ou G5")
     query = ("SELECT draw_date,draw_time,position,milhar,grupo FROM v_clean_results "
-             + ("WHERE position = 1 " if alvo == "G1" else "")
-             + "ORDER BY draw_date,draw_time,position")
+             "ORDER BY draw_date,draw_time,position")
     draws = {}
     for d, h, p, milhar, grupo in st.execute(query):
         key = (d, h)
@@ -58,46 +57,49 @@ def comparar_grupos(st, alvo="G5"):
     presencas = []
     for key in sorted(draws):
         posicoes = draws[key]
+        if sorted(posicoes) != [1, 2, 3, 4, 5]:
+            continue
+        if any(len(posicoes[p]) != 1 for p in range(1, 6)):
+            continue
         if alvo == "G1":
-            if sorted(posicoes) != [1] or len(posicoes[1]) != 1:
-                continue
-            gs = {next(iter(posicoes[1]))[1]}
+            ref = next(iter(posicoes[1]))[1]
+            others = {g for p in range(2, 6) for _, g in posicoes[p]}
+            if 1 <= ref <= 25 and all(1 <= g <= 25 for g in others):
+                presencas.append((ref, others))
         else:
-            if sorted(posicoes) != [1, 2, 3, 4, 5]:
-                continue
-            if any(len(posicoes[p]) != 1 for p in range(1, 6)):
-                continue
-            gs = {next(iter(posicoes[p]))[1] for p in range(1, 6)}
-        if all(1 <= g <= 25 for g in gs):
-            presencas.append(gs)
+            gs = {g for p in range(1, 6) for _, g in posicoes[p]}
+            if all(1 <= g <= 25 for g in gs):
+                presencas.append((gs, gs))
     n = len(presencas)
     if not n:
         return {"n": 0, "groups": []}
-    counts = [sum(g in draw for draw in presencas) for g in range(1, 26)]
+    if alvo == "G1":
+        counts_a = [sum(ref == g for ref, _ in presencas) for g in range(1, 26)]
+        counts_b = [sum(g in other for _, other in presencas) for g in range(1, 26)]
+        both_fn = lambda a, b: sum(ref == a and b in other for ref, other in presencas)
+    else:
+        counts_a = [sum(g in left for left, _ in presencas) for g in range(1, 26)]
+        counts_b = counts_a
+        both_fn = lambda a, b: sum(a in gs and b in gs for gs, _ in presencas)
     groups = []
     for a in range(1, 26):
         rows = []
-        na = counts[a - 1]
+        na = counts_a[a - 1]
         for b in range(1, 26):
-            nb = counts[b - 1]
-            both = sum(a in draw and b in draw for draw in presencas)
+            nb = counts_b[b - 1]
+            both = both_fn(a, b)
             n10, n01, n00 = na - both, nb - both, n - na - nb + both
-            den = math.sqrt((both + n10) * (both + n01) * (n01 + n00) * (n10 + n00))
-            phi = (both * n00 - n10 * n01) / den if den else None
-            if a == b:
-                phi = 1.0 if 0 < na < n else None
-                delta = 1.0 if na else 0.0
-                cond_a, cond_not = 1.0 if na else 0.0, 0.0
-            else:
-                cond_a = both / na if na else None
-                cond_not = (nb - both) / (n - na) if n > na else None
-                delta = (cond_a - cond_not) if cond_a is not None and cond_not is not None else None
-            rows.append({"id": b, "name": B[b - 1], "count": nb, "rate": nb / n,
-                         "both": both, "joint": both / n, "cond_a": cond_a,
+            den = math.sqrt((both+n10)*(both+n01)*(n01+n00)*(n10+n00))
+            phi = (both*n00 - n10*n01) / den if den else None
+            cond_a = both / na if na else None
+            cond_not = (nb - both) / (n - na) if n > na else None
+            delta = cond_a - cond_not if cond_a is not None and cond_not is not None else None
+            rows.append({"id": b, "name": B[b-1], "count": nb, "rate": nb/n,
+                         "both": both, "joint": both/n, "cond_a": cond_a,
                          "cond_not": cond_not, "delta": delta, "phi": phi, "self": a == b})
         rows.sort(key=lambda x: (x["self"], -x["both"], -x["count"], x["id"]))
-        groups.append({"id": a, "name": B[a - 1], "count": na, "rate": na / n, "rows": rows})
-    return {"n": n, "groups": groups}
+        groups.append({"id": a, "name": B[a-1], "count": na, "rate": na/n, "rows": rows})
+    return {"n": n, "groups": groups, "target": alvo}
 
 
 
@@ -131,7 +133,7 @@ def dados_mapa_propagacao(st):
             if set(item["picks"]) == set(preds) and item["actual"]:
                 events.append({"date": key[0], "slot": key[1], "picks": item["picks"]})
         target_data = {"n": len(events), "windows": {}}
-        for size in (20, 40, 60):
+        for size in range(10, min(len(events), 120) + 1):
             if len(events) < size:
                 target_data["windows"][str(size)] = {"available": False, "n": len(events)}
                 continue
@@ -139,7 +141,7 @@ def dados_mapa_propagacao(st):
             ends = list(range(size, len(events) + 1, step))
             if not ends or ends[-1] != len(events):
                 ends.append(len(events))
-            ends = ends[-40:]
+            ends = ends[-12:]
             profiles, rankings, labels = [], [], []
             for end in ends:
                 sample = events[end-size:end]
@@ -202,7 +204,7 @@ def secao_mapa_propagacao(st):
       Base: previsões BACKTEST pontuadas, k=3, com os quatro métodos presentes no mesmo sorteio.</p>
       <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:10px 0">
         <label>Alvo <select id=mp-alvo><option value=G1>G1 · 1º prêmio</option><option value=G5>G5 · 5 prêmios</option></select></label>
-        <label>Janela <select id=mp-janela><option value=20>20 sorteios</option><option value=40 selected>40 sorteios</option><option value=60>60 sorteios</option></select></label>
+        <label style="min-width:240px;flex:1">Janela móvel: <b id=mp-janela-valor>40</b> sorteios<input id=mp-janela type=range min=10 max=120 step=1 value=40 style="width:100%;accent-color:#2563eb"><small class=n>Escolha qualquer janela de 10 até o máximo disponível (limite visual de 120).</small></label>
       </div>
       <div id=mp-resumo class=g></div>
       <div style="font-weight:700;margin:14px 0 6px">Ranking atual de força (0 a 4 linhas fortes)</div>
@@ -235,7 +237,7 @@ def secao_mapa_propagacao(st):
           return '<div style="border:1px solid #e4e7ec;border-radius:8px;padding:10px;margin:10px 0"><b>'+String(g).padStart(2,"0")+' '+esc(bichos[g-1])+'</b><div>'+legend+'</div><svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto">'+s+'</svg><small class=n>Taxa de inclusão nas previsões por estratégia, em janelas móveis.</small></div>';
         }
         function drawGroups(){
-          const target=$("mp-alvo").value,size=$("mp-janela").value,w=DATA.targets[target].windows[size];
+          const target=$("mp-alvo").value,size=Number($("mp-janela").value),w=DATA.targets[target].windows[String(size)];
           if(!w||!w.available)return;
           const first=$("mp-g1"),second=$("mp-g2");
           if(first.value===second.value){
@@ -248,7 +250,8 @@ def secao_mapa_propagacao(st):
           }).join("");
         }
         function render(){
-          const target=$("mp-alvo").value,size=$("mp-janela").value,d=DATA.targets[target],w=d.windows[size];
+          const target=$("mp-alvo").value,size=Number($("mp-janela").value),d=DATA.targets[target],w=d.windows[String(size)];
+           $("mp-janela-valor").textContent=size;
           if(!w||!w.available){
             $("mp-resumo").innerHTML="";$("mp-ranking").innerHTML="<p>Dados insuficientes: "+d.n+" sorteios completos com os quatro métodos. Necessários: "+size+".</p>";
             $("mp-graficos").innerHTML="";$("mp-transicoes").innerHTML="";return;
@@ -268,17 +271,23 @@ def secao_mapa_propagacao(st):
         }
         $("mp-alvo").addEventListener("change",()=>{
           document.dispatchEvent(new CustomEvent("orbit-target-change",{detail:$("mp-alvo").value}));
-          render();
         });
         document.addEventListener("orbit-target-change",e=>{
           if(e.detail==="G1"||e.detail==="G5"){
             $("mp-alvo").value=e.detail;
-            render();
+            syncWindow();
           }
         });
-        $("mp-janela").addEventListener("change",render);
+        function syncWindow(){
+          const d=DATA.targets[$("mp-alvo").value],slider=$("mp-janela"),max=Math.min(d.n,120);
+          slider.max=String(Math.max(10,max));slider.disabled=max<10;
+          if(max>=10&&Number(slider.value)>max)slider.value=String(max);
+          if(max<10)slider.value="10";
+          render();
+        }
+        $("mp-janela").addEventListener("input",render);
         ["mp-g1","mp-g2"].forEach(id=>$(id).addEventListener("change",drawGroups));
-        render();
+        syncWindow();
       })();
       </script>"""
     body = body.replace("__PAYLOAD__", payload).replace("__NAMES__", names_json)
@@ -288,102 +297,120 @@ def secao_mapa_propagacao(st):
 
 
 def secao_comparador(st):
-    """Comparador sincronizado com G1/G5; cada alvo usa exclusivamente suas posicoes."""
-    data = {"targets": {alvo: comparar_grupos(st, alvo) for alvo in ("G1", "G5")}}
-    if not any(data["targets"][a]["n"] for a in ("G1", "G5")):
-        return sec("Comparador de grupos", "<p>Sem resultados validos para G1 ou G5.</p>")
+    """Comparacao estritamente pareada: exatamente dois grupos por analise, no universo G5."""
+    data = {"G1": comparar_grupos(st, "G1"), "G5": comparar_grupos(st, "G5")}
+    if not data["G5"]["n"]:
+        return sec("Comparador pareado de dois grupos",
+                   "<p>Sem sorteios completos e sem conflitos para comparar.</p>")
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
-    base_opts = data["targets"]["G5"]["groups"] or data["targets"]["G1"]["groups"]
-    if base_opts:
-        ordered = sorted(base_opts, key=lambda x: (-x["count"], x["id"]))
-        opts = "".join(
-            f'<option value="{g["id"]}"{" selected" if g["id"] == 8 else ""}>'
-            f'{g["id"]:02d} - {E(g["name"])}</option>'
-            for g in ordered
-        )
-    else:
-        opts = "".join(f'<option value="{i}"{" selected" if i == 8 else ""}>{i:02d} - {E(B[i-1])}</option>'
-                       for i in range(1, 26))
+    opts = "".join(
+        f'<option value="{g}">{g:02d} - {E(B[g-1])}</option>'
+        for g in range(1, 26)
+    )
     body = f"""
-      <p class=n>O alvo deste comparador acompanha o seletor do Mapa de Propagação. G1 considera exclusivamente o 1º prêmio; G5 considera exclusivamente as posições do 1º ao 5º prêmio. Cada grupo conta no máximo uma vez por sorteio.</p>
-      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:10px 0">
-        <label>Alvo <select id=grupo-alvo style="padding:8px;font:inherit">
-          <option value=G1>G1 · somente 1º prêmio</option>
-          <option value=G5>G5 · 1º ao 5º prêmio</option>
-        </select></label>
-        <label>Grupo de referência
-          <select id=grupo-base style="padding:8px;margin:8px 0;max-width:100%;font:inherit">{opts}</select>
+      <p class=n>G1: grupo A no 1º prêmio versus grupo B nos prêmios 2º–5º. G5: ambos os grupos em qualquer posição dos cinco prêmios. Apenas sorteios completos e sem conflito entram no cálculo. As taxas são históricas, não previsões.</p>
+      <div class=g>
+        <label>Universo <select id=par-alvo><option value=G5>G5 · cinco prêmios</option><option value=G1>G1 · 1º contra 2º–5º</option></select></label>
+        <label>Grupo A (referencia)
+          <select id=par-a style="padding:8px;margin:8px 0;max-width:100%;font:inherit">{opts}</select>
+        </label>
+        <label>Grupo B (comparado)
+          <select id=par-b style="padding:8px;margin:8px 0;max-width:100%;font:inherit">{opts.replace(' selected','')}</select>
         </label>
       </div>
-      <div id=grupo-resumo style="margin:10px 0;padding:12px;background:#f2f4f7;border-radius:8px;font-weight:600"></div>
-      <div style="font-weight:600;margin:12px 0 4px">Mais frequentes junto com a referência</div>
-      <div id=grupo-grafico style="margin:8px 0;width:100%;overflow-x:auto"></div>
-      <div style="overflow-x:auto"><table id=grupo-tabela>
-        <thead><tr><th>Rank</th><th>Grupo</th><th>Juntos (vezes)</th><th>Dentro da referência (%)</th>
-        <th>Freq. geral</th><th>P(B|não A)</th><th>Saldo p.p.</th><th>Phi</th><th>Sinal</th></tr></thead>
-        <tbody></tbody></table></div>
-      <p class=n>O ranking é calculado somente dentro do alvo selecionado. G1 não incorpora posições 2–5; G5 incorpora posições 1–5. Os indicadores condicionais e de associação usam exatamente o mesmo universo de sorteios válido exibido acima.</p>
+      <div id=par-resumo class=g></div>
+      <div id=par-grafico style="margin:12px 0"></div>
+      <div id=par-matriz style="overflow-x:auto;margin-top:10px"></div>
+      <p class=n id=par-nota></p>
       <script>
       (function(){{
         const DATA={payload};
-        const targetSel=document.getElementById('grupo-alvo');
-        const sel=document.getElementById('grupo-base');
-        const tbody=document.querySelector('#grupo-tabela tbody');
-        const resumo=document.getElementById('grupo-resumo');
-        const graf=document.getElementById('grupo-grafico');
-        const pct=v=>v===null||v===undefined?'—':(100*v).toFixed(1)+'%';
-        const num=v=>v===null||v===undefined?'—':v.toFixed(3);
+        let CURRENT=DATA.G5;
+        const TARGET=document.getElementById('par-alvo');
+        const A=document.getElementById('par-a'), B=document.getElementById('par-b');
+        const resumo=document.getElementById('par-resumo');
+        const matriz=document.getElementById('par-matriz');
+        const grafico=document.getElementById('par-grafico');
+        const nota=document.getElementById('par-nota');
+        const pct=x=>x===null||x===undefined?'—':(100*x).toFixed(1)+'%';
+        const pp=x=>x===null||x===undefined?'—':(x>0?'+':'')+(100*x).toFixed(1)+' p.p.';
+        const wilson=(h,n)=>{{
+          if(!n)return null;
+          const z=1.96,p=h/n,d=1+z*z/n,c=p+z*z/(2*n);
+          const a=z*Math.sqrt(p*(1-p)/n+z*z/(4*n*n));
+          return [(c-a)/d,(c+a)/d];
+        }};
+        function card(label,value,sub){{
+          return '<div class=k><span>'+label+'</span><b>'+value+'</b><span>'+sub+'</span></div>';
+        }}
         function draw(){{
-          const base=DATA.targets[targetSel.value];
-          const g=base.groups.find(x=>x.id===Number(sel.value));
-          if(!base.n||!g){{
-            resumo.textContent='Sem sorteios válidos para '+targetSel.value+'.';
-            tbody.innerHTML='';graf.innerHTML='';return;
+          if(A.value===B.value){{
+            const alt=CURRENT.groups.find(x=>String(x.id)!==A.value);
+            if(alt)B.value=String(alt.id);
           }}
-          const ranked=g.rows.filter(r=>!r.self);
-          const self=g.rows.filter(r=>r.self);
-          const display=ranked.concat(self);
-          resumo.textContent=(targetSel.value==='G1'?'G1 · SOMENTE 1º PRÊMIO':'G5 · 1º AO 5º PRÊMIO')+
-            ' | REFERÊNCIA '+String(g.id).padStart(2,'0')+' '+g.name+
-            ' · apareceu em '+g.count+' de '+base.n+' sorteios válidos ('+pct(g.rate)+').';
-          tbody.innerHTML=display.map((r,i)=>{{
-            const delta=r.delta===null?null:r.delta*100;
-            const signal=r.self?'REFERÊNCIA':(delta>0.0001?'POSITIVO':(delta< -0.0001?'NEGATIVO':'NEUTRO'));
-            return '<tr><td>'+(r.self?'—':(i+1))+'</td><td>'+String(r.id).padStart(2,'0')+' '+r.name+
-              (r.self?' (controle)':'')+'</td><td><b>'+r.both+'</b></td>'+
-              '<td>'+pct(r.cond_a)+'</td><td>'+r.count+' ('+pct(r.rate)+')</td>'+
-              '<td>'+pct(r.cond_not)+'</td>'+
-              '<td>'+(delta===null?'—':(delta>0?'+':'')+delta.toFixed(1))+'</td>'+
-              '<td>'+num(r.phi)+'</td><td>'+signal+'</td></tr>';
-          }}).join('');
-          const max=Math.max(1,...ranked.map(r=>r.both));
-          const height=ranked.length*25+34;
-          const bars=ranked.map((r,i)=>{{
-            const y=12+i*25, w=430*r.both/max;
-            return '<text x=0 y="'+(y+13)+'" font-size=12 fill="#344054">'+
-              String(r.id).padStart(2,'0')+' '+r.name+'</text>'+
-              '<rect x=132 y="'+y+'" width="'+Math.max(1,w).toFixed(1)+
-              '" height=16 rx=3 fill="#2563eb"/>'+
-              '<text x="'+(140+w).toFixed(1)+'" y="'+(y+13)+
-              '" font-size=12 font-weight=600 fill="#101828">'+r.both+'</text>';
-          }}).join('');
-          graf.innerHTML='<svg viewBox="0 0 610 '+height+'" style="display:block;width:100%;height:auto" role="img" aria-label="Frequência observada junto com o grupo de referência">'+bars+'</svg>';
+          const ga=CURRENT.groups.find(x=>x.id===Number(A.value));
+          const rb=ga&&ga.rows.find(x=>x.id===Number(B.value));
+          if(!ga||!rb){{resumo.innerHTML='';grafico.innerHTML='';matriz.innerHTML='';nota.textContent='Par sem dados.';return;}}
+          const n=CURRENT.n,both=rb.both,aOnly=ga.count-both,bOnly=rb.count-both;
+          const neither=n-ga.count-rb.count+both;
+          const ciA=wilson(both,ga.count),ciNot=wilson(bOnly,n-ga.count);
+          const ci=(x)=>x?'IC95% '+pct(x[0])+' a '+pct(x[1]):'IC95% indisponivel';
+          const chartRows=ga.rows.filter(r=>r.id!==ga.id&&r.cond_a!==null)
+            .sort((x,y)=>(y.cond_a??-1)-(x.cond_a??-1)).slice(0,10);
+          const maxBar=Math.max(0.01,...chartRows.flatMap(r=>[r.cond_a||0,r.cond_not||0]));
+          grafico.innerHTML='<div style="font-weight:700;margin:8px 0">Coocorrência por grupo quando A é referência</div>'+
+            '<div style="font-size:11px;color:#667085;margin-bottom:8px">Azul: P(B | A). Cinza: P(B | não A). Top 10 por P(B | A); valores históricos.</div>'+
+            chartRows.map(r=>{{
+              const chosen=r.id===Number(B.value),name=String(r.id).padStart(2,'0')+' '+r.name;
+              return '<div style="margin:7px 0;padding:6px;border-radius:7px;background:'+(chosen?'rgba(37,99,235,.08)':'transparent')+'">'+
+                '<div style="display:flex;justify-content:space-between;gap:8px;font-size:12px"><b>'+name+'</b><span>'+pct(r.cond_a)+' / '+pct(r.cond_not)+'</span></div>'+
+                '<div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:4px">'+
+                '<div style="height:8px;background:#e5e7eb;border-radius:8px;overflow:hidden"><div style="height:8px;width:'+(100*r.cond_a)+'%;background:#2563eb"></div></div>'+
+                '<div style="height:8px;background:#e5e7eb;border-radius:8px;overflow:hidden"><div style="height:8px;width:'+(100*(r.cond_not||0))+'%;background:#94a3b8"></div></div>'+
+                '</div></div>';
+            }}).join('');
+          const signal=rb.delta===null?'sem denominador':(rb.delta>0?'associacao positiva observada':(rb.delta<0?'associacao negativa observada':'sem diferenca observada'));
+          resumo.innerHTML=[
+            card('Sorteios validos',String(n),'mesmo universo para todo o par'),
+            card('P(A) historica',pct(ga.rate),ga.count+' ocorrencias de A'),
+            card('P(B) historica',pct(rb.rate),rb.count+' ocorrencias de B'),
+            card('P(A e B) conjunta',pct(rb.joint),both+' sorteios com os dois'),
+            card('P(B | A)',pct(rb.cond_a),ci(ciA)),
+            card('P(B | nao A)',pct(rb.cond_not),ci(ciNot)),
+            card('Diferenca condicional',pp(rb.delta),signal),
+            card('Phi',rb.phi===null?'—':rb.phi.toFixed(3),'associacao entre -1 e +1')
+          ].join('');
+          matriz.innerHTML='<table><thead><tr><th>Distribuicao por sorteio</th><th>Grupo B presente</th><th>Grupo B ausente</th><th>Total</th></tr></thead><tbody>'+
+            '<tr><td>Grupo A presente</td><td><b>'+both+'</b></td><td>'+aOnly+'</td><td>'+ga.count+'</td></tr>'+
+            '<tr><td>Grupo A ausente</td><td>'+bOnly+'</td><td>'+neither+'</td><td>'+(n-ga.count)+'</td></tr>'+
+            '<tr><td>Total</td><td>'+(both+bOnly)+'</td><td>'+(aOnly+neither)+'</td><td>'+n+'</td></tr>'+
+            '</tbody></table>';
+          nota.textContent='Par analisado: '+String(ga.id).padStart(2,'0')+' '+ga.name+
+            ' × '+String(rb.id).padStart(2,'0')+' '+rb.name+
+            '. A mudanca de qualquer seletor recalcula os indicadores usando os mesmos '+n+
+            ' sorteios validos no universo '+TARGET.value+'. Intervalos de Wilson sao descritivos; nao corrigem vies de selecao ou dependencia temporal.';
         }}
-        function syncTarget(value){{
-          if(value!=='G1'&&value!=='G5')return;
-          targetSel.value=value;
+        function updateTarget(emit=true){{
+          CURRENT=DATA[TARGET.value];
+          const groups=CURRENT.groups;
+          const oldA=Number(A.value)||8,oldB=Number(B.value)||15;
+          A.innerHTML=groups.map(g=>'<option value="'+g.id+'">'+String(g.id).padStart(2,'0')+' - '+g.name+'</option>').join('');
+          B.innerHTML=A.innerHTML;
+          A.value=String(oldA);B.value=String(oldB);
+          if(A.value===B.value)B.value=String(groups.find(g=>g.id!==Number(A.value))?.id||15);
           draw();
+          if(emit)document.dispatchEvent(new CustomEvent('orbit-target-change',{{detail:TARGET.value}}));
         }}
-        targetSel.addEventListener('change',()=>{{
-          document.dispatchEvent(new CustomEvent('orbit-target-change',{{detail:targetSel.value}}));
-          draw();
+        TARGET.addEventListener('change',()=>updateTarget(true));
+        document.addEventListener('orbit-target-change',e=>{{
+          if((e.detail==='G1'||e.detail==='G5')&&TARGET.value!==e.detail){{
+            TARGET.value=e.detail;updateTarget(false);
+          }}
         }});
-        document.addEventListener('orbit-target-change',e=>syncTarget(e.detail));
-        sel.addEventListener('change',draw);
-        draw();
+        A.addEventListener('change',draw);B.addEventListener('change',draw);updateTarget();
       }})();
       </script>"""
-    return sec("Comparador de grupos | referencia x todos", body)
+    return sec("Probabilidades historicas | comparacao pareada A x B", body)
 
 def integridade(raiz):
     try:
@@ -401,7 +428,9 @@ def render(D, raiz, g_h1, g_dias, g_horas):
     lab = sqlite3.connect(f"file:{raiz}/data/lab/lab.db?mode=ro", uri=True)
     st = sqlite3.connect(f"file:{raiz}/data/store/data.db?mode=ro", uri=True)
     sorteios = {}
-    for d, t, p, m in st.execute("SELECT draw_date,draw_time,position,milhar FROM v_clean_results"):
+    for d, t, p, m in st.execute(
+            "SELECT draw_date,draw_time,position,MIN(milhar) FROM v_clean_results "
+            "GROUP BY draw_date,draw_time,position HAVING COUNT(DISTINCT milhar)=1"):
         sorteios.setdefault((d, t), {})[p] = m
     comp = sorted(k for k, v in sorteios.items() if sorted(v) == [1, 2, 3, 4, 5])
     ultimo = f"{comp[-1][0][8:]}/{comp[-1][0][5:7]} {comp[-1][1]}" if comp else "sem dados"

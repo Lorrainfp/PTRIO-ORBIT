@@ -21,5 +21,53 @@ jobs:
       - name: Verificar sintaxe dos modulos alterados
         run: |
           python -m py_compile orbit/forense.py orbit/dashboard.py orbit/pdf_sistema.py orbit/poller_local.py orbit/tg_comandos.py orbit/menu_telegram.py
-      - name: Testar auditoria com banco SQLite sintetico
+      - name: Testar auditoria forense
         run: python -m unittest orbit/test_forense.py -v
+      - name: Testar entrada, H1, graficos e comparacao pareada
+        run: python -m unittest orbit/test_dashboard_pairs.py -v
+      - name: Testar regressao de horarios e seletores pareados
+        run: python orbit/teste_pares_horarios.py .
+      - name: Auditar bancos e HTMLs reais versionados (somente leitura)
+        run: |
+          set -euo pipefail
+          python runtime/ptrio_data.py data/store verify
+          python runtime/ptrio_ciclo.py runtime runtime data/store data/lab data/raw_in verificar
+          python orbit/forense.py . site
+          python orbit/dashboard.py . site
+          test -s site/index.html
+          test -s site/forense.html
+          test -s site/forense.json
+          test -s site/forense_resumo.txt
+      - name: Simular recuperacao dos raws pendentes em copia isolada
+        run: |
+          set -euo pipefail
+          TMP="$(mktemp -d)"
+          trap 'rm -rf "$TMP"' EXIT
+          mkdir -p "$TMP/data"
+          cp -a data/store "$TMP/data/store"
+          cp -a data/lab "$TMP/data/lab"
+          cp -a data/raw_in "$TMP/data/raw_in"
+          python runtime/ptrio_ciclo.py runtime runtime "$TMP/data/store" "$TMP/data/lab" "$TMP/data/raw_in" atualizar
+          python orbit/forense.py "$TMP" "$TMP/site"
+          python - "$TMP/site/forense.json" <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding="utf-8") as f:
+              report = json.load(f)
+          s = report["summary"]
+          print("RECUPERACAO:", {k: s[k] for k in (
+              "raw_files", "raw_without_parse_run", "raw_parsed_zero_rows",
+              "raw_unreferenced_files", "observations", "divergent_events")})
+          if s["raw_without_parse_run"]:
+              print("RAWS AINDA SEM PARSER:", s["raw_unparsed_ids"])
+              raise SystemExit(1)
+          PY
+      - name: Testar atualizacao dos graficos e PDF com dados reais
+        run: |
+          set -euo pipefail
+          python -m pip install --quiet --disable-pip-version-check matplotlib fpdf2
+          mkdir -p site/plots
+          python orbit/plots.py . site/plots
+          python orbit/relatorio.py . site/relatorio.pdf
+          test -s site/plots/heatmap.png
+          test -s site/plots/draws.png
+          test -s site/relatorio.pdf

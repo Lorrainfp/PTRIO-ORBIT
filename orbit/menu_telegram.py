@@ -60,10 +60,10 @@ def main():
             print(f"menu_telegram: {len(COMANDOS)} comandos registrados no menu do Telegram")
             return 0
         print(f"menu_telegram: setMyCommands respondeu {data}")
-        return 0
+        return 1
     except Exception as e:
         print(f"menu_telegram: falha {type(e).__name__}: {e}")
-        return 0
+        return 1
 
 if __name__ == "__main__":
     raise SystemExit(main())

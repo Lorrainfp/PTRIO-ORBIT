@@ -197,7 +197,12 @@ def dados_mapa_propagacao(st):
 def secao_frequencia_posicional(st, janela=107):
     """Frequencia observada por posicao nos ultimos sorteios completos."""
     draws = {}
-    for d, h, p, g in st.execute("SELECT draw_date,draw_time,position,grupo FROM v_clean_results ORDER BY draw_date,draw_time,position"):
+    for d, h, p, g in st.execute(
+        "SELECT draw_date,draw_time,position,MIN(grupo) FROM v_clean_results "
+        "GROUP BY draw_date,draw_time,position "
+        "HAVING COUNT(DISTINCT milhar)=1 AND COUNT(DISTINCT grupo)=1 "
+        "ORDER BY draw_date,draw_time,position"
+    ):
         if g is not None:
             draws.setdefault((d, h), {}).setdefault(int(p), []).append(int(g))
     completos = []

@@ -214,7 +214,6 @@ jobs:
           set -euo pipefail
           python3 orbit/artefatos_telegram.py . build
           python3 orbit/artefatos_telegram.py . check
-          test -s site/ptrio_documentos.zip
           test -s site/manifesto_artefatos.json
       - name: Publicar copia dos documentos no GitHub Actions
         if: ${{ success() && env.MODO == 'auto' }}
@@ -222,7 +221,6 @@ jobs:
         with:
           name: ptrio-documentos-${{ github.run_number }}
           path: |
-            site/ptrio_documentos.zip
             site/ptrio_sistema.pdf
             site/relatorio.pdf
             site/index.html

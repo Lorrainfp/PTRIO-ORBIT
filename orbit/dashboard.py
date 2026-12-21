@@ -765,7 +765,7 @@ def integrated_navigation():
         ("Relatórios e evidências", [
             ("PDF do sistema", "Documento consolidado com painel, crítica e forense.", "ptrio_sistema.pdf"),
             ("Relatório estatístico", "Relatório estatístico em PDF.", "relatorio.pdf"),
-            ("Documentos individuais", "PDFs, HTMLs, JSON, TXT e PNGs separados.", "manifesto_artefatos.json"),
+            ("Manifesto de documentos individuais", "Lista de PDFs, HTMLs, JSON, TXT, Markdown e PNGs separados, com hashes.", "manifesto_artefatos.txt"),
             ("Manifesto e hashes", "Inventário de artefatos, fontes e SHA-256.", "manifesto_artefatos.json"),
         ]),
         ("Gráficos", [

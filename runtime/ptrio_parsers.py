@@ -230,6 +230,7 @@ def _pos_int(s):
 
 
 def parse_ojogodobicho(html: str) -> dict:
+    return {"rows": [], "derived": [], "labels": [], "ignored_tables": 0}  # 0037a: OJOGO desligado
     m_date = OJOGO_DATE.search(html)
     dt = m_date.group(1) if m_date else None
     rows, labels, ignored = [], [], 0

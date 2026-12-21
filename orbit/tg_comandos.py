@@ -651,7 +651,7 @@ AJUDA_TXT = (
     "/sistema - PDF completo do sistema\n"
     "/documentos - regenera, valida e envia todos os documentos\n"
     "/verificar - confere hashes e atualizacao dos documentos\n"
-    "/versao /logs /historico /saude /diagnostico\n"
+    "/versao /logs /historico /saude /diagnostico /integracao\n"
     "/auditoria /testes /integridade /backup /comparar\n"
     "/analisar - analise somente leitura\n"
     "/corrigir - prepara PR de correcao (sem merge)\n"

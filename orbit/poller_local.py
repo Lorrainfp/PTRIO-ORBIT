@@ -434,7 +434,7 @@ def verificar_documentos(cid):
 
 def deliver(kind, cid):
     kind = (kind or "").lower()
-    if kind in ("documentos", "docs", "tudo"):
+    if kind in ("documentos", "docs"):
         return deliver_documentos(cid)
     if kind in ("verificar", "check"):
         return verificar_documentos(cid)
@@ -515,7 +515,7 @@ def handle_local_text(cid, txt):
     cmd = parts[0].split("@")[0].lower()
     arg = parts[1].strip() if len(parts) > 1 else ""
 
-    if cmd in ("/documentos", "/docs", "/tudo"):
+    if cmd in ("/documentos", "/docs"):
         return deliver_documentos(cid)
     if cmd in ("/verificar", "/check"):
         return verificar_documentos(cid)
@@ -595,7 +595,7 @@ def handle_local_callback(cid, cb_id, data):
     if not data.startswith("act:"):
         return False
     act = data[4:].strip().lower()
-    if act in ("documentos", "docs", "tudo", "verificar", "check"):
+    if act in ("documentos", "docs", "verificar", "check"):
         return deliver(act, cid)
     if act in ("h1", "grafico", "strat", "estrategias", "heatmap", "pdf", "relatorio",
                "critica", "painel", "html", "estado", "pacote", "backup", "forense"):

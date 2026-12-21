@@ -31,3 +31,4 @@ Historico das rodadas: CHANGELOG.md. Versoes antigas deste arquivo: git log.
 
 11. runtime/ptrio_painel.py obsoleto (substituido por dashboard.py no orbit.sh em 0046): remover arquivo e linha correspondente em runtime/SHA256SUMS.
    - [2026-12-21 08:21] [tag=inv-11-20261221] ESTADO: INVESTIGADA -- em 21/12/2026: runtime/ptrio_painel.py existe=False; removido junto com linha do SHA256SUMS. Confirmado que nada em orbit/ ou .github/ o chama apos 0046.
+   - [2026-12-21 08:25] [tag=res-11-20261221] ESTADO: RESOLVIDA -- runtime/ptrio_painel.py removido em commit 6f93694 junto com linha do SHA256SUMS (runtime/SHA256SUMS confere OK). Nenhum caller real restante: orbit/asof_audit.py:10 e so comentario; orbit/menu.sh:32 e so nome do arquivo de saida ptrio_painel.html (nao chama o script).

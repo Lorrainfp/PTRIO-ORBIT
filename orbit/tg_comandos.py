@@ -95,6 +95,7 @@ ALLOWED_FILES = {
     "relatorio": "RELATORIO_H1_N250.md",
     "painel": "site/index.html",
     "critica": "site/critica.html",
+    "forense": "site/forense.html",
     "state": "data/state.json",
 }
 
@@ -219,7 +220,8 @@ MAIN_MENU = {
         [{"text": "Diagnostico", "callback_data": "act:diag"},
          {"text": "Logs", "callback_data": "act:logs"}],
         [{"text": "Auditoria", "callback_data": "act:audit"},
-         {"text": "Testes", "callback_data": "act:testes"}],
+         {"text": "Forense HTML", "callback_data": "act:forense"}],
+        [{"text": "Testes", "callback_data": "act:testes"}],
         [{"text": "Integridade", "callback_data": "act:integridade"},
          {"text": "Backup", "callback_data": "act:backup"}],
         [{"text": "Comparar", "callback_data": "act:comparar"},
@@ -370,6 +372,14 @@ def _do_action(cid, act):
     if act in ("ajuda", "help"):
         _run_command_text(cid, "/ajuda", force=True); return
     act = (act or "").strip().lower()
+    if act in ("forense", "auditoria-html"):
+        import subprocess
+        try:
+            subprocess.run([sys.executable, os.path.join(raiz, "orbit", "forense.py"), raiz], cwd=raiz, check=True, timeout=180)
+            _do_baixar(cid, "forense")
+        except Exception as e:
+            send_text(cid, f"Falha na auditoria forense: {type(e).__name__}: {e}")
+        return
     if act in ("menu", "start", ""):
         send_text_kb(cid, "PT-RIO ORBIT - escolha uma acao:", MAIN_MENU)
         return
@@ -644,6 +654,8 @@ def _run_command_text(cid, raw, force=False):
                 send_text(cid, "Uso: /baixar <nome>\nNomes: " + ", ".join(sorted(ALLOWED_FILES.keys())))
             else:
                 _do_baixar(cid, arg)
+        elif cmd in ("/forense", "/auditoria-html"):
+            _do_action(cid, "forense")
         elif cmd == "/fontes":
             _do_action(cid, "fontes")
         elif cmd in ("/pdf", "/relatorio"):

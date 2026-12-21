@@ -56,6 +56,7 @@ MENU_KB = {
          {"text": "Corrigir PR", "callback_data": "act:corrigir"}],
         [{"text": "Atualizar PR", "callback_data": "act:atualizar"},
          {"text": "Deploy", "callback_data": "act:deploy"}],
+        [{"text": "Sistema PDF", "callback_data": "act:sistema"}],
         [{"text": "Agenda", "callback_data": "act:agenda"},
          {"text": "Ajuda", "callback_data": "act:ajuda"}],
     ]
@@ -74,6 +75,7 @@ AJUDA = (
     "/h1 ou /grafico - h1.png\n"
     "/estrategias - strategies.png\n"
     "/heatmap - heatmap.png\n"
+    "/sistema - PDF do sistema atual\n"
     "/pacote - ZIP com tudo\n"
     "/backup - ZIP rapido\n"
     "/agendar <nome> diario HH:MM <acao>\n"
@@ -151,7 +153,7 @@ def _curl_send(cid, file_path, caption, kind):
         except Exception:
             return False
     except Exception as e:
-        print(f"curl {api_method} erro:", repr(e), flush=True)
+        print(f"curl {api_method} erro:", type(e).__name__, flush=True)
         return None
 
 
@@ -435,6 +437,15 @@ def deliver(kind, cid):
     return False
 
 
+def enviar_sistema(cid):
+    pull_now()
+    dst = os.path.join(_site_dir(), time.strftime("ptrio_sistema_%Y%m%d_%H%M.pdf"))
+    p = _run_gen([sys.executable, os.path.join(RAIZ, "orbit/pdf_sistema.py"), dst], dst)
+    if not (p and send_file(cid, p, "PT-RIO sistema atual", "document")):
+        send_msg(cid, "Nao consegui enviar o PDF. No Termux, rode: sistema")
+    return True
+
+
 def handle_local_text(cid, txt):
     global STOP_RUNNING
     s = (txt or "").strip()
@@ -499,6 +510,8 @@ def handle_local_text(cid, txt):
         return deliver("pacote", cid)
     if cmd in ("/backup",):
         return deliver("backup", cid)
+    if cmd == "/sistema":
+        return enviar_sistema(cid)
     if cmd == "/baixar":
         nome = arg.strip().lower()
         mapa = {"painel": "painel", "critica": "critica", "relatorio": "pdf", "estado": "estado"}
@@ -519,6 +532,8 @@ def handle_local_callback(cid, cb_id, data):
     if act in ("h1", "grafico", "strat", "estrategias", "heatmap", "pdf", "relatorio",
                "critica", "painel", "html", "estado", "pacote", "backup"):
         return deliver(act, cid)
+    if act == "sistema":
+        return enviar_sistema(cid)
     if act == "hoje":
         send_msg(cid, AG.hoje(RAIZ) if AG else "agent.py ausente"); return True
     if act == "versao":

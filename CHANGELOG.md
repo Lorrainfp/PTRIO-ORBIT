@@ -229,3 +229,6 @@
 
 ## 0042 - Claude - 2026-12-21
 - painel: cobertura por hora corrigida. orbit/pdf_sistema.py e comando 'sistema' no Termux.
+
+## 0044 - Claude - 2026-12-21
+- poller_local: /sistema e botao Sistema PDF; token fora do log do curl.

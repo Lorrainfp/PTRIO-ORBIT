@@ -118,6 +118,23 @@ secao("HISTORICO GIT (40 ultimos)", lambda: add(git("log", "-40", "--format=%h %
 secao("ESQUEMA DOS BANCOS", esquema)
 secao("PREVISOES AO VIVO (todas)", previsoes)
 secao("RESULTADOS LIMPOS (todos)", resultados)
+
+def auditoria_forense():
+    from forense import audit
+    r = audit(".")
+    s = r["summary"]
+    for k in ("observations", "events", "divergent_events", "same_source_conflicts",
+              "raw_missing", "hash_mismatch", "milhar_not_found_in_html", "group_mismatch"):
+        add(f"{k}: {s[k]}")
+    add("Fontes: " + ", ".join(s["sources"]))
+    for e in r["events"]:
+        if e["distinct_value_count"] > 1:
+            valores = []
+            for v in e["distinct_values"]:
+                valores.append(v + " [" + ", ".join(e["sources_by_value"][v]) + "]")
+            add("DIVERGENCIA " + e["draw_date"] + " " + e["draw_time"] + " pos=" + str(e["position"]) + ": " + " | ".join(valores))
+
+secao("AUDITORIA FORENSE DOS HTMLS ORIGINAIS (somente leitura)", auditoria_forense)
 for f in ("data/state.json", "data/agenda.json", "data/deploy_log.json", "data/runs.jsonl"):
     if os.path.isfile(f):
         titulo(f + " (ultimas 40 linhas)")

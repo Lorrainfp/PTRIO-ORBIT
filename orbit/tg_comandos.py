@@ -151,9 +151,30 @@ def send_document(chat_id, file_path, caption=""):
             data=corpo,
             headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
         with urllib.request.urlopen(req, timeout=60) as r:
-            return json.loads(r.read().decode("utf-8")).get("ok", False)
+            resposta = json.loads(r.read().decode("utf-8"))
+        if not resposta.get("ok"):
+            print(f"TELEGRAM_SEND_DOCUMENT_FAIL file={nome} response={str(resposta)[:1200]}", flush=True)
+            return False
+        msg = resposta.get("result") or {}
+        doc = msg.get("document") or {}
+        print(
+            "TELEGRAM_SEND_DOCUMENT_OK "
+            f"chat={chat_id} message_id={msg.get('message_id')} "
+            f"file={nome} bytes={doc.get('file_size', os.path.getsize(file_path))}",
+            flush=True,
+        )
+        return True
     except Exception as exc:
-        print(f'send_document falhou: {type(exc).__name__}: {exc}', flush=True)
+        detalhe = ""
+        try:
+            detalhe = exc.read().decode("utf-8", errors="replace")[:1200]
+        except Exception:
+            detalhe = str(exc)[:1200]
+        print(
+            f"TELEGRAM_SEND_DOCUMENT_FAIL file={os.path.basename(file_path)} "
+            f"error={type(exc).__name__}: {detalhe}",
+            flush=True,
+        )
         return False
 
 
@@ -550,7 +571,11 @@ def _do_baixar(cid, nome):
         send_text(cid, f"Arquivo ainda nao gerado: {os.path.basename(caminho)}. Tente depois da proxima rodada.")
         return
     legenda = f"PT-RIO {nome} | {datetime.now(ZoneInfo('America/Sao_Paulo')).strftime('%d/%m %H:%M')}"
-    send_document(cid, caminho, legenda)
+    enviado = send_document(cid, caminho, legenda)
+    if not enviado:
+        send_text(cid, f"FALHA NA ENTREGA: nao consegui enviar {os.path.basename(caminho)} pelo Telegram. O arquivo foi gerado no GitHub Actions; consulte o log TELEGRAM_SEND_DOCUMENT_FAIL.")
+        return
+    send_text(cid, f"ENTREGA CONFIRMADA: {os.path.basename(caminho)} enviado ao Telegram. Consulte a mensagem do documento acima.")
 
 
 STATUS_KB = {

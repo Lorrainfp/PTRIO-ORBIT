@@ -43,7 +43,8 @@ panel = (ROOT / "orbit" / "painel_inst.py").read_text(encoding="utf-8")
 assert "mp-g3" not in panel, "seletor de terceiro grupo ainda existe"
 assert "Acompanhar três grupos" not in panel, "rotulo de tres grupos ainda existe"
 assert "third_to_second" not in panel, "transicao de terceiro grupo ainda existe"
-assert '[1,2].map(n=>' in panel and '[1,2].forEach((n,i)=>' in panel, "painel nao limita graficos a dois grupos"
+assert "Comparar dois grupos" not in panel and "mp-g1" not in panel and "mp-g2" not in panel, "comparacao/seletores de grupos ainda aparecem no mapa"
+assert "Teste da hipótese de propagação" in panel and "second_to_first" in panel, "teste de hipotese foi removido"
 # Divergencia antiga com os dois lados em quarentena nao pode continuar como alerta ativo.
 con = sqlite3.connect(":memory:")
 con.executescript("""

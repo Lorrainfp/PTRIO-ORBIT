@@ -513,14 +513,18 @@ def secao_resultados_bancas(st, hoje):
         dates.forEach(x=>$("rb-data").insertAdjacentHTML("beforeend",'<option value="'+x+'">'+x.split("-").reverse().join("/")+'</option>'));
         DAYS.forEach((x,i)=>$("rb-semana").insertAdjacentHTML("beforeend",'<option value="'+i+'">'+x+'</option>'));
         for(let i=1;i<=31;i++)$("rb-dia").insertAdjacentHTML("beforeend",'<option value="'+i+'">'+String(i).padStart(2,"0")+'</option>');
-        if(dates.includes(TODAY))$("rb-data").value=TODAY; else if(dates.length)$("rb-data").value=dates[0];
         function render(){
           const bank=$("rb-banca").value, day=$("rb-data").value, week=$("rb-semana").value,
                 monthDay=$("rb-dia").value, prize=Number($("rb-premio").value);
           let rows=DATA.filter(r=>(!bank||r.banca===bank)&&(!day||r.date===day)&&
             (week===""||String(r.weekday)===week)&&(!monthDay||String(r.day)===monthDay));
+          if(!day){
+            const latest={};
+            rows.forEach(r=>{const stamp=r.date+" "+r.time;if(!latest[r.banca]||stamp>latest[r.banca])latest[r.banca]=stamp;});
+            rows=rows.filter(r=>r.date+" "+r.time===latest[r.banca]);
+          }
           rows.sort((a,b)=>(b.date+b.time+b.banca).localeCompare(a.date+a.time+a.banca));
-          $("rb-status").textContent=rows.length+" sorteio(s) encontrados · "+(day||"data mais recente disponível por filtro")+
+          $("rb-status").textContent=rows.length+" sorteio(s) encontrados · "+(day||"último resultado disponível de cada banca")+
             ". Posições sem resultado aparecem como —; isso não significa prêmio zero.";
           if(!rows.length){$("rb-tabela").innerHTML='<p class=n>Nenhum resultado observado para esses filtros. Confira a data de atualização e a cobertura da coleta.</p>';return;}
           const heads=prize?[String(prize)+"º prêmio"]:["1º prêmio","2º prêmio","3º prêmio","4º prêmio","5º prêmio"];

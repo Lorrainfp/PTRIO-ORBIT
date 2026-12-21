@@ -123,8 +123,9 @@ def auditoria_forense():
     from forense import audit
     r = audit(".")
     s = r["summary"]
-    for k in ("observations", "events", "divergent_events", "same_source_conflicts",
-              "raw_files", "raw_missing_files", "hash_mismatch_files", "milhar_not_found_observations", "group_mismatch_observations"):
+    for k in ("observations", "events", "divergent_events", "same_source_conflicts", "repeated_observations",
+              "raw_files", "raw_missing_files", "raw_symlink_files", "hash_mismatch_files",
+              "milhar_not_found_observations", "group_mismatch_observations"):
         add(f"{k}: {s[k]}")
     add("Fontes: " + ", ".join(s["sources"]))
     for e in r["events"]:
@@ -132,7 +133,7 @@ def auditoria_forense():
             valores = []
             for v in e["distinct_values"]:
                 valores.append(v + " [" + ", ".join(e["sources_by_value"][v]) + "]")
-            add("DIVERGENCIA " + e["draw_date"] + " " + e["draw_time"] + " pos=" + str(e["position"]) + ": " + " | ".join(valores))
+            add("DIVERGENCIA " + e["banca"] + " " + e["draw_date"] + " " + e["draw_time"] + " pos=" + str(e["position"]) + ": " + " | ".join(valores))
 
 secao("AUDITORIA FORENSE DOS HTMLS ORIGINAIS (somente leitura)", auditoria_forense)
 for f in ("data/state.json", "data/agenda.json", "data/deploy_log.json", "data/runs.jsonl"):

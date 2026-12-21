@@ -28,14 +28,14 @@ with tempfile.TemporaryDirectory() as tmp:
     p.mkdir(parents=True)
     (p / "sample.html").write_text("Deu no poste das 18 h PT Rio 19/12/2026", encoding="utf-8")
     r = subprocess.run([sys.executable, str(ROOT / "runtime" / "ptrio_horarios.py"),
-                        str(pathlib.Path(tmp) / "PIXNOBICHO"), "2026-12-19"],
+                        str(pathlib.Path(tmp)), "2026-12-19"],
                        capture_output=True, text=True)
     assert r.returncode == 0 and r.stdout.strip() == "19:00", "extrator PixNoBicho nao normalizou sabado"
     p2 = pathlib.Path(tmp) / "PIXNOBICHO" / "2026-12-20"
     p2.mkdir(parents=True)
     (p2 / "sample.html").write_text("Deu no poste das 18 h PT Rio 20/12/2026", encoding="utf-8")
     r2 = subprocess.run([sys.executable, str(ROOT / "runtime" / "ptrio_horarios.py"),
-                         str(pathlib.Path(tmp) / "PIXNOBICHO"), "2026-12-20"],
+                         str(pathlib.Path(tmp)), "2026-12-20"],
                         capture_output=True, text=True)
     assert r2.returncode == 0 and r2.stdout.strip() == "18:00", "domingo foi alterado indevidamente"
 
@@ -44,8 +44,6 @@ assert "mp-g3" not in panel, "seletor de terceiro grupo ainda existe"
 assert "Acompanhar três grupos" not in panel, "rotulo de tres grupos ainda existe"
 assert "third_to_second" not in panel, "transicao de terceiro grupo ainda existe"
 assert '[1,2].map(n=>' in panel and '[1,2].forEach((n,i)=>' in panel, "painel nao limita graficos a dois grupos"
-print("regressoes 0049: OK (pares, PTN sabado 19:00, domingo 18:00)")
-
 # Divergencia antiga com os dois lados em quarentena nao pode continuar como alerta ativo.
 con = sqlite3.connect(":memory:")
 con.executescript("""
@@ -58,3 +56,4 @@ assert divergencias_ativas(con) == 1, "contador nao separa par resolvido de dive
 con.execute("INSERT INTO quarantine VALUES(21)")
 assert divergencias_ativas(con) == 0, "par totalmente isolado continua como divergencia ativa"
 con.close()
+print("regressoes 0049: OK (pares, divergencias, PTN sabado 19:00, domingo 18:00)")

@@ -6,7 +6,7 @@
 
 1. **Histórico e dados:** `data/raw_in/`, `data/store/data.db` e `data/lab/lab.db`. Originais são imutáveis para os consumidores; consultas analíticas usam conexão somente leitura. `data/store/data.db` guarda observações/resultados e `data/lab/lab.db` guarda previsões, avaliações e resultados associados.
 2. **Motor central:** `runtime/` é responsável por coleta, parsers, normalização, calendário, hipóteses e laboratório. Não duplicar regras estatísticas em painéis ou bots.
-3. **Apresentação:** `orbit/dashboard.py` coordena a renderização web e `orbit/painel_inst.py` é o renderer oficial. `orbit/painel2.py` é a interface textual/local do Termux, não uma segunda fonte de verdade nem o painel web oficial.
+3. **Apresentação:** `orbit/dashboard.py` coordena a renderização web e `orbit/painel_inst.py` é o renderer oficial. O `site/index.html` é a central institucional única, com navegação para crítica, forense, relatórios, gráficos, manifesto e pacote integral. `orbit/painel2.py` + `orbit/tela.py` são a interface textual/local do Termux, não um segundo painel web.
 4. **Comunicação:** `orbit/poller_local.py` e `orbit/tg_comandos.py` são adaptadores de execução/recepção; `orbit/tg.py` envia mensagens e arquivos; `orbit/menu_telegram.py` publica o menu. `orbit/catalogo_comandos.py` é a fonte única das descrições, ajuda e botões; os dois handlers consomem o mesmo catálogo. `orbit/auditoria_dependencias.py` identifica arquivos sem referência textual para investigação manual, sem remover nada. Cada comando deve ter tratamento e saída definidos nos dois caminhos quando aplicável.
 5. **Operação:** `orbit/orbit.sh` coordena a rotina local de execução da nuvem; `.github/workflows/` agenda e valida; Termux fornece execução e leitura local. A versão usada precisa ser identificável por commit.
 6. **Governança:** `ESTADO.md`, `CHANGELOG.md`, `PENDENCIAS.md`, `DIARIO_OPERACIONAL.md`, `PROTOCOLO.md`, `PROTOCOLO_IA.md` e `PASSAGEM_IA.md` registram estado, alterações, pendências, decisões e contexto transferível.
@@ -40,6 +40,8 @@ Toda passagem deve incluir:
 ## Critérios de aceite
 
 - Painel web gerado por `painel_inst`, identificado no HTML e validado.
+- Central institucional apresenta links verificáveis para crítica, forense, PDFs, ZIP, manifesto e gráficos da mesma execução.
+- Interface local do Termux permanece separada e identificada como terminal; não é confundida com um painel web adicional.
 - PDF contém painel, crítica e auditoria forense.
 - ZIP íntegro inclui HTMLs, PDFs, PNGs, JSONs, manifestos e documentos de governança.
 - Manifesto reprova se mudar o commit, qualquer dependência declarada ou qualquer artefato.

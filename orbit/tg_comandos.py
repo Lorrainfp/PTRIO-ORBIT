@@ -407,7 +407,7 @@ def _do_action(cid, act):
     if act in ("ajuda", "help"):
         _run_command_text(cid, "/ajuda", force=True); return
     act = (act or "").strip().lower()
-    if act in ("documentos", "docs", "tudo"):
+    if act in ("documentos", "docs"):
         try:
             _send_documentos(cid)
         except Exception as e:
@@ -703,11 +703,15 @@ def _run_command_text(cid, raw, force=False):
         elif cmd == "/hoje":
             send_text(cid, cmd_hoje())
         elif cmd in ("/estado", "/painel", "/critica", "/arquivo"):
+            if cmd in ("/painel", "/critica"):
+                _ensure_artifacts()
             _do_baixar(cid, cmd[1:])
         elif cmd == "/baixar":
             if not arg:
                 send_text(cid, "Uso: /baixar <nome>\nNomes: " + ", ".join(sorted(ALLOWED_FILES.keys())))
             else:
+                if arg.strip().lower() in ("painel", "critica", "forense", "relatorio"):
+                    _ensure_artifacts()
                 _do_baixar(cid, arg)
         elif cmd in ("/forense", "/auditoria-html"):
             _do_action(cid, "forense")
@@ -776,7 +780,7 @@ def _run_command_text(cid, raw, force=False):
             else:
                 AG.set_owner_file(raiz, ow)
                 send_text(cid, "tg_mode definido para " + ow)
-        elif cmd in ("/documentos", "/docs", "/tudo"):
+        elif cmd in ("/documentos", "/docs"):
             _send_documentos(cid)
         elif cmd in ("/verificar", "/check"):
             _verificar_documentos(cid)

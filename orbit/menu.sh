@@ -24,18 +24,24 @@ alteracoes() {
   git log origin/main -12 --format='%ad %an: %s' --date=format:'%d/%m %H:%M' -- . ':!data' ':!ESTADO.md' | cut -c1-100
 }
 painel_navegador() {
-  atualizar
-  local d="$HOME/p2_painel" f
-  rm -rf "$d"
-  python3 orbit/painel2.py data/lab/lab.db data/store/data.db "$d/painel.html" "$d/pal" || { echo "Nao consegui gerar o painel."; return; }
+  atualizar || return 1
+  local d="$HOME/.ptrio_out/site" f
+  mkdir -p "$d" || return 1
+  rm -f "$d/index.html"
+  python3 orbit/dashboard.py . "$d" || { echo "Falha ao gerar o painel institucional."; return 1; }
+  grep -q 'name="ptrio-panel-engine" content="painel_inst"' "$d/index.html" || {
+    echo "Painel rejeitado: renderer oficial nao identificado."
+    rm -f "$d/index.html"
+    return 1
+  }
   if [ -d "$HOME/storage/downloads" ]; then
     f="$HOME/storage/downloads/ptrio_painel.html"
-    cp "$d/painel.html" "$f" && echo "Painel salvo em Downloads: ptrio_painel.html"
-    if command -v termux-open >/dev/null 2>&1; then termux-open "$f" || echo "Abra o arquivo pelo app Arquivos (Downloads)."; fi
+    cp "$d/index.html" "$f" || return 1
+    echo "Painel institucional oficial salvo em Downloads: ptrio_painel.html"
+    if command -v termux-open >/dev/null 2>&1; then termux-open "$f" || echo "Abra pelo app Arquivos (Downloads)."; fi
   else
-    echo "Para abrir no navegador, libere o acesso ao armazenamento uma vez:"
-    echo "  termux-setup-storage"
-    echo "e escolha esta opcao de novo. O painel esta em $d/painel.html"
+    echo "Libere o armazenamento com termux-setup-storage."
+    echo "Painel oficial gerado em $d/index.html"
   fi
 }
 horarios() {

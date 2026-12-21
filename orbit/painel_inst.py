@@ -44,22 +44,30 @@ def calor(sorteios):
     return tab(["Dia"] + horas, [[f"{d[8:]}/{d[5:7]}"] + [cel(len(sorteios.get((d, t), {}))) for t in horas] for d in dias])
 
 
-def comparar_grupos(st):
-    """Compara presenca por sorteio, deduplicando fontes e excluindo posicoes conflitantes."""
+def comparar_grupos(st, alvo="G5"):
+    """Compara grupos somente nas posicoes do alvo: G1=1o premio; G5=1o ao 5o."""
+    if alvo not in ("G1", "G5"):
+        raise ValueError("Alvo invalido: use G1 ou G5")
+    query = ("SELECT draw_date,draw_time,position,milhar,grupo FROM v_clean_results "
+             + ("WHERE position = 1 " if alvo == "G1" else "")
+             + "ORDER BY draw_date,draw_time,position")
     draws = {}
-    for d, h, p, milhar, grupo in st.execute(
-            "SELECT draw_date,draw_time,position,milhar,grupo FROM v_clean_results "
-            "ORDER BY draw_date,draw_time,position"):
+    for d, h, p, milhar, grupo in st.execute(query):
         key = (d, h)
         draws.setdefault(key, {}).setdefault(int(p), set()).add((str(milhar), int(grupo)))
     presencas = []
     for key in sorted(draws):
         posicoes = draws[key]
-        if sorted(posicoes) != [1, 2, 3, 4, 5]:
-            continue
-        if any(len(posicoes[p]) != 1 for p in range(1, 6)):
-            continue
-        gs = {next(iter(posicoes[p]))[1] for p in range(1, 6)}
+        if alvo == "G1":
+            if sorted(posicoes) != [1] or len(posicoes[1]) != 1:
+                continue
+            gs = {next(iter(posicoes[1]))[1]}
+        else:
+            if sorted(posicoes) != [1, 2, 3, 4, 5]:
+                continue
+            if any(len(posicoes[p]) != 1 for p in range(1, 6)):
+                continue
+            gs = {next(iter(posicoes[p]))[1] for p in range(1, 6)}
         if all(1 <= g <= 25 for g in gs):
             presencas.append(gs)
     n = len(presencas)
@@ -258,7 +266,17 @@ def secao_mapa_propagacao(st):
           const a=w.transitions.second_to_first;
           $("mp-transicoes").innerHTML='<div class=g><div class=k><span>Perfil do 2º grupo aproximou-se do 1º</span><b>'+fmt(a.rate)+'</b><span>'+a.improved+'/'+a.tested+' transições</span></div></div>';
         }
-        ["mp-alvo","mp-janela"].forEach(id=>$(id).addEventListener("change",render));
+        $("mp-alvo").addEventListener("change",()=>{
+          document.dispatchEvent(new CustomEvent("orbit-target-change",{detail:$("mp-alvo").value}));
+          render();
+        });
+        document.addEventListener("orbit-target-change",e=>{
+          if(e.detail==="G1"||e.detail==="G5"){
+            $("mp-alvo").value=e.detail;
+            render();
+          }
+        });
+        $("mp-janela").addEventListener("change",render);
         ["mp-g1","mp-g2"].forEach(id=>$(id).addEventListener("change",drawGroups));
         render();
       })();
@@ -270,32 +288,45 @@ def secao_mapa_propagacao(st):
 
 
 def secao_comparador(st):
-    data = comparar_grupos(st)
-    if not data["n"]:
-        return sec("Comparador de grupos", "<p>Sem sorteios completos e sem posicoes conflitantes suficientes para comparar.</p>")
+    """Comparador sincronizado com G1/G5; cada alvo usa exclusivamente suas posicoes."""
+    data = {"targets": {alvo: comparar_grupos(st, alvo) for alvo in ("G1", "G5")}}
+    if not any(data["targets"][a]["n"] for a in ("G1", "G5")):
+        return sec("Comparador de grupos", "<p>Sem resultados validos para G1 ou G5.</p>")
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
-    opts = "".join(
-        f'<option value="{g["id"]}"{" selected" if g["id"] == 8 else ""}>'
-        f'{g["id"]:02d} - {E(g["name"])}</option>'
-        for g in sorted(data["groups"], key=lambda x: (-x["count"], x["id"]))
-    )
+    base_opts = data["targets"]["G5"]["groups"] or data["targets"]["G1"]["groups"]
+    if base_opts:
+        ordered = sorted(base_opts, key=lambda x: (-x["count"], x["id"]))
+        opts = "".join(
+            f'<option value="{g["id"]}"{" selected" if g["id"] == 8 else ""}>'
+            f'{g["id"]:02d} - {E(g["name"])}</option>'
+            for g in ordered
+        )
+    else:
+        opts = "".join(f'<option value="{i}"{" selected" if i == 8 else ""}>{i:02d} - {E(B[i-1])}</option>'
+                       for i in range(1, 26))
     body = f"""
-      <p class=n>Ranking por frequencia REAL observada junto com o grupo escolhido. Cada ocorrencia conta uma vez por sorteio completo.
-      Universo atual: {data["n"]} sorteios completos. 08 Camelo e 24 Veado estao disponiveis.</p>
-      <label for=grupo-base><b>Grupo de referencia</b></label>
-      <select id=grupo-base style="padding:8px;margin:8px 0;max-width:100%;font:inherit">{opts}</select>
+      <p class=n>O alvo deste comparador acompanha o seletor do Mapa de Propagação. G1 considera exclusivamente o 1º prêmio; G5 considera exclusivamente as posições do 1º ao 5º prêmio. Cada grupo conta no máximo uma vez por sorteio.</p>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:10px 0">
+        <label>Alvo <select id=grupo-alvo style="padding:8px;font:inherit">
+          <option value=G1>G1 · somente 1º prêmio</option>
+          <option value=G5>G5 · 1º ao 5º prêmio</option>
+        </select></label>
+        <label>Grupo de referência
+          <select id=grupo-base style="padding:8px;margin:8px 0;max-width:100%;font:inherit">{opts}</select>
+        </label>
+      </div>
       <div id=grupo-resumo style="margin:10px 0;padding:12px;background:#f2f4f7;border-radius:8px;font-weight:600"></div>
-      <div style="font-weight:600;margin:12px 0 4px">Mais frequentes junto com a referencia</div>
+      <div style="font-weight:600;margin:12px 0 4px">Mais frequentes junto com a referência</div>
       <div id=grupo-grafico style="margin:8px 0;width:100%;overflow-x:auto"></div>
       <div style="overflow-x:auto"><table id=grupo-tabela>
-        <thead><tr><th>Rank</th><th>Grupo</th><th>Juntos (vezes)</th><th>Dentro da referencia (%)</th>
-        <th>Freq. geral</th><th>P(B|nao A)</th><th>Saldo p.p.</th><th>Phi</th><th>Sinal</th></tr></thead>
+        <thead><tr><th>Rank</th><th>Grupo</th><th>Juntos (vezes)</th><th>Dentro da referência (%)</th>
+        <th>Freq. geral</th><th>P(B|não A)</th><th>Saldo p.p.</th><th>Phi</th><th>Sinal</th></tr></thead>
         <tbody></tbody></table></div>
-      <p class=n>O ranking e ordenado somente pelo numero REAL de sorteios em que os dois grupos apareceram juntos.
-      Freq. geral e os indicadores estatisticos ficam como informacao secundaria. A linha da propria referencia aparece no final como controle.</p>
+      <p class=n>O ranking é calculado somente dentro do alvo selecionado. G1 não incorpora posições 2–5; G5 incorpora posições 1–5. Os indicadores condicionais e de associação usam exatamente o mesmo universo de sorteios válido exibido acima.</p>
       <script>
       (function(){{
         const DATA={payload};
+        const targetSel=document.getElementById('grupo-alvo');
         const sel=document.getElementById('grupo-base');
         const tbody=document.querySelector('#grupo-tabela tbody');
         const resumo=document.getElementById('grupo-resumo');
@@ -303,15 +334,21 @@ def secao_comparador(st):
         const pct=v=>v===null||v===undefined?'—':(100*v).toFixed(1)+'%';
         const num=v=>v===null||v===undefined?'—':v.toFixed(3);
         function draw(){{
-          const g=DATA.groups.find(x=>x.id===Number(sel.value));
+          const base=DATA.targets[targetSel.value];
+          const g=base.groups.find(x=>x.id===Number(sel.value));
+          if(!base.n||!g){{
+            resumo.textContent='Sem sorteios válidos para '+targetSel.value+'.';
+            tbody.innerHTML='';graf.innerHTML='';return;
+          }}
           const ranked=g.rows.filter(r=>!r.self);
           const self=g.rows.filter(r=>r.self);
           const display=ranked.concat(self);
-          resumo.textContent='REFERENCIA '+String(g.id).padStart(2,'0')+' '+g.name+
-            ' · apareceu em '+g.count+' de '+DATA.n+' sorteios completos ('+pct(g.rate)+').';
+          resumo.textContent=(targetSel.value==='G1'?'G1 · SOMENTE 1º PRÊMIO':'G5 · 1º AO 5º PRÊMIO')+
+            ' | REFERÊNCIA '+String(g.id).padStart(2,'0')+' '+g.name+
+            ' · apareceu em '+g.count+' de '+base.n+' sorteios válidos ('+pct(g.rate)+').';
           tbody.innerHTML=display.map((r,i)=>{{
             const delta=r.delta===null?null:r.delta*100;
-            const signal=r.self?'REFERENCIA':(delta>0.0001?'POSITIVO':(delta< -0.0001?'NEGATIVO':'NEUTRO'));
+            const signal=r.self?'REFERÊNCIA':(delta>0.0001?'POSITIVO':(delta< -0.0001?'NEGATIVO':'NEUTRO'));
             return '<tr><td>'+(r.self?'—':(i+1))+'</td><td>'+String(r.id).padStart(2,'0')+' '+r.name+
               (r.self?' (controle)':'')+'</td><td><b>'+r.both+'</b></td>'+
               '<td>'+pct(r.cond_a)+'</td><td>'+r.count+' ('+pct(r.rate)+')</td>'+
@@ -330,13 +367,23 @@ def secao_comparador(st):
               '<text x="'+(140+w).toFixed(1)+'" y="'+(y+13)+
               '" font-size=12 font-weight=600 fill="#101828">'+r.both+'</text>';
           }}).join('');
-          graf.innerHTML='<svg viewBox="0 0 610 '+height+'" style="display:block;width:100%;height:auto" role="img" aria-label="Ranking de frequencia observada junto com o grupo de referencia">'+bars+'</svg>';
+          graf.innerHTML='<svg viewBox="0 0 610 '+height+'" style="display:block;width:100%;height:auto" role="img" aria-label="Frequência observada junto com o grupo de referência">'+bars+'</svg>';
         }}
-        sel.addEventListener('change',draw);draw();
+        function syncTarget(value){{
+          if(value!=='G1'&&value!=='G5')return;
+          targetSel.value=value;
+          draw();
+        }}
+        targetSel.addEventListener('change',()=>{{
+          document.dispatchEvent(new CustomEvent('orbit-target-change',{{detail:targetSel.value}}));
+          draw();
+        }});
+        document.addEventListener('orbit-target-change',e=>syncTarget(e.detail));
+        sel.addEventListener('change',draw);
+        draw();
       }})();
       </script>"""
     return sec("Comparador de grupos | referencia x todos", body)
-
 
 def integridade(raiz):
     try:

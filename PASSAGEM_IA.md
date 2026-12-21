@@ -1,35 +1,69 @@
-# Passagem de servico para IA (leia primeiro)
+# Passagem de serviço para IA — PT-RIO ORBIT
 
-## O que e
-Laboratorio estatistico sobre resultados publicos do jogo do bicho (PT-RIO). TESTE / NAO HOMOLOGADO.
-Nao e recomendacao de aposta. Hipotese H1 (gap_v1, G1, 3 grupos): decidir somente com n=250.
+**Leia este arquivo antes de propor ou executar mudanças.** O contrato técnico detalhado está em [docs/ARQUITETURA_INTEGRADA.md](docs/ARQUITETURA_INTEGRADA.md).
 
-## Fluxo
-1. Nuvem: .github/workflows/orbit.yml chama orbit/orbit.sh, que usa runtime/ (coleta, parsers, livro-razao).
-2. A nuvem grava data/store/data.db (coleta) e data/lab/lab.db (previsoes e resultados) e faz commit.
-3. Celular (Termux): orbit/poller_local.py le o Telegram e entrega arquivos; o que nao conhece vai para a nuvem.
-4. Comandos no Termux: painel, sistema. No Telegram: /ajuda, /painel, /pdf, /sistema.
+## Objetivo operacional
 
-## Regras
-- Seguir PROTOCOLO.md. Nunca editar data/ a mao; previsoes e resultados sao append-only.
-- Mexeu em runtime/: atualizar runtime/SHA256SUMS, senao a rotina para.
-- Um mantenedor por vez: git pull antes, conferir o ultimo numero no CHANGELOG.md.
-- Nunca colocar token ou senha no codigo, no chat ou em documentos.
-- Nada esta pronto sem saida real de teste.
+Manter um único sistema coerente entre GitHub Actions, repositório, Termux, Telegram, bancos históricos, painel, relatórios e documentos. Os módulos podem ser separados, mas não podem divergir em dados, regras, versões ou resultados.
 
-## Segredos (so os locais)
-- ~/.ptrio_tg.env: lido pelo leitor do Telegram. ~/.ptrio_segredos/telegram.json: usado pelo comando sistema.
-- Trocar o token exige atualizar os dois e o segredo TELEGRAM_BOT_TOKEN no GitHub.
+## Fonte oficial por camada
 
-## Acesso de outra pessoa
-- GitHub: Settings > Collaborators, com a conta dela e verificacao em duas etapas.
-- Telegram: ela envia /start; Actions > PT-RIO ORBIT > modo convite mostra o ID; acrescentar ao segredo TELEGRAM_CHAT_ID.
+1. **Dados históricos:** `data/raw_in/`, `data/store/data.db` e `data/lab/lab.db`. Preservar os originais. Painel, auditoria e PDF devem ler os bancos em modo somente leitura.
+2. **Motor central:** `runtime/` — coleta, parsers, normalização, calendário, hipóteses e laboratório. Mudanças em runtime exigem atualizar `runtime/SHA256SUMS`.
+3. **Apresentação:** `orbit/dashboard.py` coordena o HTML e `orbit/painel_inst.py` é o renderer web oficial. `orbit/painel2.py` e `orbit/tela.py` mantêm a interface local de terminal; não são fonte alternativa do painel web.
+4. **Comunicação:** `orbit/poller_local.py`, `orbit/tg_comandos.py`, `orbit/tg.py` e `orbit/menu_telegram.py`. Verificar o caminho local e o caminho da nuvem; os comandos e botões precisam ter handler funcional.
+5. **Operação:** `orbit/orbit.sh` e `.github/workflows/` executam, validam e publicam. O Termux pode executar comandos locais, mas toda saída deve identificar a versão de origem.
+6. **Governança:** `ESTADO.md`, `CHANGELOG.md`, `PENDENCIAS.md`, `DIARIO_OPERACIONAL.md`, `PROTOCOLO.md`, `PROTOCOLO_IA.md` e este arquivo.
 
-## Observacoes
-- menu_telegram.py so registra o menu de comandos; nao le mensagens.
-- O painel enviado pela nuvem e gerado por orbit/dashboard.py + painel_inst.py.
-- Pontos abertos: PENDENCIAS.md.
+## Entrega de documentos
 
-## Como continuar
-Ler este arquivo, ESTADO.md, PROTOCOLO.md e PENDENCIAS.md. Fazer uma evolucao pequena, testar,
-registrar no CHANGELOG.md e atualizar este arquivo quando a arquitetura mudar.
+- `python orbit/artefatos_telegram.py . build`: regenera os documentos oficiais.
+- `python orbit/artefatos_telegram.py . check`: verifica hashes, dependências, commit e ZIP.
+- `site/ptrio_documentos.zip`: pacote integral com HTMLs, JSON, PDFs, PNGs, manifestos e governança.
+- `site/ptrio_sistema.pdf`: PDF de passagem de serviço que também incorpora o conteúdo legível de `index.html`, `critica.html` e `forense.html`.
+- `/documentos`: gera/valida e entrega pacote, PDF consolidado e painel HTML; os demais arquivos ficam no ZIP.
+- `/integracao`: diagnóstico somente leitura de bancos, hashes do runtime, painel, manifesto e arquivos de integração.
+- `/verificar`: valida a última geração sem regenerar.
+
+## Regras imutáveis
+
+- Nunca editar `data/` manualmente nem modificar resultados históricos para fazer testes passarem.
+- Nunca publicar renderer legado silenciosamente quando `painel_inst` falhar. Falha do painel oficial deve reprovar a geração.
+- Não considerar um arquivo atual só porque existe: conferir commit, manifesto, hash e conteúdo.
+- Não excluir arquivo sem mapear importações, chamadas, workflows, Termux, Telegram, uso dinâmico e histórico Git.
+- Comparações entre grupos são estritamente pareadas: exatamente dois grupos por análise.
+- G1 considera somente o primeiro prêmio; G5 considera qualquer um dos cinco.
+- Não confundir frequência observada, probabilidade teórica, força de propagação e previsão.
+- Nenhum merge automático. Entregar branch/PR e aguardar validação/aprovação humana.
+- Nunca incluir tokens, IDs privados ou credenciais no código, logs, PDF ou contexto enviado a outras IAs.
+
+## Protocolo de colaboração entre IAs
+
+A IA que receber esta passagem deve responder neste formato:
+1. Diagnóstico e objetivo.
+2. Evidência concreta (arquivo, função, trecho ou teste).
+3. Arquivos que pretende alterar e motivo.
+4. Riscos e compatibilidade com as seis camadas.
+5. Testes executados e resultado real.
+6. Diff/commit/PR e pendências.
+7. O que precisa de decisão humana.
+
+Não repetir varreduras já concluídas sem motivo. Não afirmar que algo funciona sem teste. Não inventar métricas, arquivos, comandos ou resultados. Se o contexto estiver incompleto, pedir o artefato exato antes de alterar.
+
+## Estado desta evolução
+
+Esta evolução introduz:
+- falha fechada do painel web, sem fallback silencioso para o renderer antigo;
+- identificação do renderer e commit no HTML oficial;
+- manifesto que rastreia os principais motores, adaptadores, workflows, bancos e documentos e reprova se o commit mudar;
+- PDF de sistema com conteúdo legível dos três HTMLs oficiais;
+- entrega Telegram reduzida a três arquivos principais, com todos os demais no ZIP;
+- confirmação imediata e geração do pacote em worker no poller local;
+- comando `/integracao` nos caminhos local e nuvem;
+- testes de regressão específicos.
+
+**Não é certificado ainda como integração integral de produção.** A CI desta branch precisa passar e os comandos, botões, envio real de arquivos, sincronização Termux/GitHub e preservação dos bancos precisam de validação operacional. Os arquivos históricos e possíveis obsoletos não foram apagados.
+
+## Continuação
+
+Ler `ESTADO.md`, `PENDENCIAS.md`, `CHANGELOG.md` e `docs/ARQUITETURA_INTEGRADA.md`. Rodar `/integracao` e `/verificar`; para regenerar tudo, usar `/documentos`. Registrar cada alteração e manter este documento atualizado.

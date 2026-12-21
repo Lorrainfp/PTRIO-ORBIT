@@ -230,7 +230,8 @@ MAIN_MENU = {
         [{"text": "Versao", "callback_data": "act:versao"},
          {"text": "Saude", "callback_data": "act:saude"}],
         [{"text": "Diagnostico", "callback_data": "act:diag"},
-         {"text": "Logs", "callback_data": "act:logs"}],
+         {"text": "Integracao", "callback_data": "act:integracao"}],
+        [{"text": "Logs", "callback_data": "act:logs"}],
         [{"text": "Auditoria", "callback_data": "act:audit"},
          {"text": "Forense HTML", "callback_data": "act:forense"}],
         [{"text": "Testes", "callback_data": "act:testes"}],
@@ -379,30 +380,18 @@ def _ensure_artifacts():
 
 
 def _send_documentos(cid):
+    send_text(cid, "Pedido recebido. Gerando e validando o pacote integrado; consultas curtas continuam disponiveis.")
     _ensure_artifacts()
+    # Tres entregas principais. O ZIP contem todos os HTMLs, JSONs, PDFs,
+    # PNGs e documentos; o PDF do sistema incorpora o texto dos tres HTMLs.
     documentos = [
-        ("site/ptrio_documentos.zip", "Pacote completo — documentos, HTML, JSON, PDFs, PNGs e manifestos"),
-        ("site/ptrio_sistema.pdf", "PT-RIO — PDF completo do sistema"),
-        ("site/relatorio.pdf", "PT-RIO — relatorio estatistico PDF"),
-        ("site/index.html", "PT-RIO — painel HTML"),
-        ("site/critica.html", "PT-RIO — critica HTML"),
-        ("site/forense.html", "PT-RIO — auditoria forense HTML"),
-        ("site/forense.json", "PT-RIO — dados da auditoria forense (JSON)"),
-        ("site/forense_resumo.txt", "PT-RIO — resumo da auditoria forense"),
-        ("site/manifesto_artefatos.txt", "PT-RIO — manifesto SHA-256"),
+        ("site/ptrio_documentos.zip", "Pacote integral — HTMLs, PDFs, PNG, JSON, governanca e hashes"),
+        ("site/ptrio_sistema.pdf", "PDF consolidado — sistema + painel + critica + forense"),
+        ("site/index.html", "Painel HTML oficial (painel_inst)"),
     ]
-    imagens = [
-        ("site/plots/h1.png", "Grafico H1 — progresso"),
-        ("site/plots/strategies.png", "Grafico de estrategias — ao vivo x acaso"),
-        ("site/plots/heatmap.png", "Heatmap — cobertura por hora e dia"),
-        ("site/plots/draws.png", "Sorteios completos por dia"),
-    ]
-    send_text(cid, "Geracao concluida. PDFs, HTMLs, JSON, resumo, manifestos e PNGs foram regenerados e validados.")
     docs_ok = sum(bool(send_document(cid, os.path.join(raiz, rel), caption))
                   for rel, caption in documentos)
-    imgs_ok = sum(bool(send_photo(cid, os.path.join(raiz, rel), caption))
-                  for rel, caption in imagens)
-    send_text(cid, f"Entrega Telegram: documentos {docs_ok}/{len(documentos)}; imagens {imgs_ok}/{len(imagens)}. O ZIP completo inclui todos os arquivos e documentos de referencia.")
+    send_text(cid, f"Entrega Telegram: {docs_ok}/{len(documentos)} arquivos principais. Todos os artefatos adicionais estao no ZIP.")
 
 
 def _verificar_documentos(cid):
@@ -415,6 +404,12 @@ def _verificar_documentos(cid):
 
 def _do_action(cid, act):
     act = (act or "").strip().lower()
+    if act == "integracao":
+        import subprocess
+        r = subprocess.run([sys.executable, os.path.join(raiz, "orbit", "integracao.py"), raiz],
+                           cwd=raiz, capture_output=True, text=True, timeout=150)
+        send_text(cid, (r.stdout or r.stderr or "Sem retorno")[-3800:])
+        return
     if act in ("analisar", "analise"):
         _run_command_text(cid, "/analisar", force=True); return
     if act in ("corrigir",):
@@ -766,6 +761,11 @@ def _run_command_text(cid, raw, force=False):
             send_text(cid, cmd_historico()[:4000])
         elif cmd in ("/saude", "/health"):
             send_text(cid, cmd_saude()[:4000])
+        elif cmd == "/integracao":
+            import subprocess
+            r = subprocess.run([sys.executable, os.path.join(raiz, "orbit", "integracao.py"), raiz],
+                               cwd=raiz, capture_output=True, text=True, timeout=150)
+            send_text(cid, (r.stdout or r.stderr or "Sem retorno")[-3800:])
         elif cmd in ("/diagnostico", "/diag"):
             send_text(cid, cmd_diagnostico()[:4000])
         elif cmd in ("/auditoria", "/audit"):

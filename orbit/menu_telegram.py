@@ -26,6 +26,7 @@ COMANDOS = [
     ("historico", "Ultimos commits"),
     ("saude", "Checagem de arquivos e bancos"),
     ("diagnostico", "Saude + integridade + versao"),
+    ("integracao", "Diagnostico integrado: dados, painel, artefatos e versao"),
     ("auditoria", "Auditoria revisao.py"),
     ("forense", "Auditoria HTML, hashes e grupos"),
     ("testes", "Testes de sintaxe orbit/*.py"),

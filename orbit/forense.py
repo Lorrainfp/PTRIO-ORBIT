@@ -124,11 +124,28 @@ def inspect_raw(root, row, cache=None):
     return out
 
 
+def read_rejected_rows(db_path):
+    con = ro(db_path)
+    con.row_factory = sqlite3.Row
+    try:
+        rows = [dict(r) for r in con.execute(
+            "SELECT rr.id AS rejected_id,pr.raw_id,rs.source_name,rs.original_name,"
+            "pr.parser_name,pr.parser_version,pr.run_at,rr.row_number,rr.reason,rr.row_json "
+            "FROM rejected_rows rr JOIN parse_runs pr ON pr.id=rr.run_id "
+            "JOIN raw_sources rs ON rs.id=pr.raw_id ORDER BY pr.raw_id,rr.row_number,rr.id"
+        )]
+    except sqlite3.OperationalError:
+        rows = []
+    con.close()
+    return rows
+
+
 def audit(root):
     db = os.path.join(root, "data", "store", "data.db")
     if not os.path.isfile(db):
         raise FileNotFoundError("Banco nao encontrado: " + db)
     rows = read_rows(db)
+    rejected_rows = read_rejected_rows(db)
     con = ro(db)
     con.row_factory = sqlite3.Row
     raw_sources = [dict(r) for r in con.execute(
@@ -224,6 +241,7 @@ def audit(root):
         "raw_symlink_files": symlink_raw,
         "raw_unreferenced_files": sum(x["observation_count"] == 0 for x in raw_file_details),
         "raw_without_parse_run": sum(x["parse_runs"] == 0 for x in raw_file_details),
+        "raw_unparsed_ids": [x["raw_id"] for x in raw_file_details if x["parse_runs"] == 0],
         "raw_parsed_zero_rows": sum(x["parse_runs"] > 0 and x["rows_ok"] == 0 for x in raw_file_details),
         "parse_rows_rejected": sum(x["rows_rejected"] for x in raw_file_details),
         "repeated_observations": repeated_observations,
@@ -234,7 +252,7 @@ def audit(root):
         "read_only": True,
     }
     return {"summary": summary, "events": events, "source_conflicts": source_conflicts,
-            "raw_file_details": raw_file_details}
+            "raw_file_details": raw_file_details, "rejected_rows": rejected_rows}
 
 
 def render_html(report):
@@ -287,6 +305,14 @@ def render_html(report):
                 "</td><td>" + esc(x.get("html_context", "")) + "</td><td>" +
                 ("OK" if x["grupo_confere"] else "DIVERGE") + "</td></tr>"
             )
+    rejected_trs = []
+    for x in report["rejected_rows"]:
+        rejected_trs.append(
+            "<tr><td>" + str(x["raw_id"]) + "</td><td>" + esc(x["source_name"]) +
+            "</td><td>" + esc(x["original_name"]) + "</td><td>" + esc(x["parser_name"]) +
+            "</td><td>" + str(x["row_number"]) + "</td><td>" + esc(x["reason"]) +
+            "</td><td><code>" + esc(x["row_json"]) + "</code></td></tr>"
+        )
     raw_trs = []
     for x in report["raw_file_details"]:
         estado = "SYMLINK" if x["raw_symlink"] else ("OK" if x["raw_exists"] else "AUSENTE")
@@ -317,6 +343,7 @@ table{border-collapse:collapse;width:100%;font-size:12px}th,td{padding:6px;borde
 <table><tr><th>Banca</th><th>Sorteio</th><th>Horario</th><th>Pos.</th><th>Valores e fontes</th><th>Primeiro → ultimo</th></tr>""" + "".join(trs) + """</table></section>
 <section><h2>Evidencias por observacao</h2><table><tr><th>Banca</th><th>Sorteio</th><th>Pos.</th><th>Milhar</th><th>Fonte</th><th>Run</th><th>Raw</th><th>Captura UTC</th><th>SHA</th><th>Milhar no HTML</th><th>Trecho HTML</th><th>Grupo</th></tr>""" + "".join(detail) + """</table></section>
 <section><h2>Inventario completo de arquivos brutos</h2><table><tr><th>Raw ID</th><th>Fonte</th><th>Arquivo original</th><th>Caminho</th><th>Arquivo</th><th>SHA</th><th>Observacoes</th><th>Execucoes parser</th><th>Linhas validas</th><th>Rejeitadas</th></tr>""" + "".join(raw_trs) + """</table></section>
+<section><h2>Linhas rejeitadas pelo parser</h2><table><tr><th>Raw ID</th><th>Fonte</th><th>Arquivo</th><th>Parser</th><th>Linha</th><th>Motivo</th><th>Dados</th></tr>""" + "".join(rejected_trs) + """</table></section>
 <section><h2>Conflitos dentro da mesma fonte</h2><ul>""" + "".join(
         "<li>" + esc(x["source_name"]) + " — " + esc(x["banca"]) + " — " + esc(x["draw_date"]) + " " +
         esc(x["draw_time"]) + " pos. " + str(x["position"]) + ": " +
@@ -357,6 +384,15 @@ def main():
     for k, v in report["summary"].items():
         print(k + ": " + str(v))
     print("HTML:", path)
+    for x in report["raw_file_details"]:
+        if x["parse_runs"] == 0:
+            print("RAW_SEM_PARSE:", x["raw_id"], x["source_name"], x["original_name"], x["stored_rel"])
+        elif x["rows_rejected"]:
+            print("RAW_COM_REJEICAO:", x["raw_id"], x["source_name"], x["original_name"],
+                  "validas=", x["rows_ok"], "rejeitadas=", x["rows_rejected"])
+    for x in report["rejected_rows"]:
+        print("LINHA_REJEITADA:", x["raw_id"], x["source_name"], x["original_name"],
+              "linha=", x["row_number"], "motivo=", x["reason"], "dados=", x["row_json"])
     print("JSON:", os.path.join(out or os.path.join(root, "site"), "forense.json"))
 
 

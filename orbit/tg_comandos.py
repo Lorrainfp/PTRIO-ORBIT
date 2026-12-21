@@ -214,14 +214,169 @@ MAIN_MENU = {
          {"text": "\U0001F4E6 Pacote ZIP", "callback_data": "act:pacote"}],
         [{"text": "\U0001F551 Hoje", "callback_data": "act:hoje"},
          {"text": "\U0001F504 Atualizar", "callback_data": "act:refresh"}],
+        [{"text": "\U0001F4CC Versao", "callback_data": "act:versao"},
+         {"text": "\U0001F493 Saude", "callback_data": "act:saude"}],
+        [{"text": "\U0001FA7A Diagnostico", "callback_data": "act:diag"},
+         {"text": "\U0001F4DC Logs", "callback_data": "act:logs"}],
+        [{"text": "\U0001F50E Auditoria", "callback_data": "act:audit"},
+         {"text": "\U0001F9EA Testes", "callback_data": "act:testes"}],
+        [{"text": "\U0001F512 Integridade", "callback_data": "act:integridade"},
+         {"text": "\U0001F4BE Backup", "callback_data": "act:backup"}],
+        [{"text": "\U0001F500 Comparar", "callback_data": "act:comparar"},
+         {"text": "\U0001F4DA Historico", "callback_data": "act:historico"}],
     ]
 }
+
+
+
+def _sh(args, timeout=30):
+    import subprocess
+    try:
+        return subprocess.check_output(
+            args, text=True, stderr=subprocess.STDOUT, timeout=timeout, cwd=raiz
+        ).strip()
+    except Exception as e:
+        return f"ERRO: {type(e).__name__}: {e}"
+
+
+def cmd_versao():
+    rev = _sh(["git", "rev-parse", "--short", "HEAD"])
+    br = _sh(["git", "rev-parse", "--abbrev-ref", "HEAD"])
+    log = _sh(["git", "log", "-1", "--format=%h %ci %s"])
+    return f"PT-RIO ORBIT\nbranch: {br}\ncommit: {rev}\n{log}\npython: {sys.version.split()[0]}"
+
+
+def cmd_logs():
+    p = os.path.join(raiz, "data", "runs.jsonl")
+    linhas = []
+    if os.path.isfile(p):
+        with open(p, "r", encoding="utf-8", errors="replace") as f:
+            for line in f.readlines()[-10:]:
+                linhas.append(line.strip()[:300])
+    hist = _sh(["git", "log", "-8", "--oneline"])
+    return "ULTIMOS RUNS:\n" + ("\n".join(linhas) or "(sem runs.jsonl)") + "\n\nGIT:\n" + hist
+
+
+def cmd_historico():
+    commits = _sh(["git", "log", "-15", "--oneline"])
+    return "HISTORICO (15 commits):\n" + commits
+
+
+def cmd_saude():
+    itens = []
+    for rel in [
+        "ESTADO.md", "CHANGELOG.md", "PENDENCIAS.md",
+        "data/state.json", "data/lab/lab.db", "data/store/data.db",
+        "site/index.html", "site/relatorio.pdf", "site/plots/h1.png",
+    ]:
+        fp = os.path.join(raiz, rel)
+        if os.path.isfile(fp):
+            itens.append(f"OK  {rel} ({os.path.getsize(fp)} bytes)")
+        else:
+            itens.append(f"FALTA {rel}")
+    return "SAUDE:\n" + "\n".join(itens)
+
+
+def cmd_integridade():
+    import sqlite3
+    out = []
+    for rel in ["data/lab/lab.db", "data/store/data.db"]:
+        fp = os.path.join(raiz, rel)
+        if not os.path.isfile(fp):
+            out.append(f"{rel}: ausente")
+            continue
+        try:
+            con = sqlite3.connect(f"file:{fp}?mode=ro", uri=True)
+            res = con.execute("PRAGMA integrity_check").fetchone()[0]
+            con.close()
+            out.append(f"{rel}: {res}")
+        except Exception as e:
+            out.append(f"{rel}: ERRO {type(e).__name__}: {e}")
+    return "INTEGRIDADE:\n" + "\n".join(out)
+
+
+def cmd_diagnostico():
+    return "=== SAUDE ===\n" + cmd_saude() + "\n\n=== INTEGRIDADE ===\n" + cmd_integridade() + "\n\n=== VERSAO ===\n" + cmd_versao()
+
+
+def cmd_auditoria():
+    return _sh([sys.executable, os.path.join(raiz, "orbit", "revisao.py"), raiz, "auditoria"], timeout=60)[:3800]
+
+
+def cmd_testes():
+    import ast
+    out = []
+    base = os.path.join(raiz, "orbit")
+    if os.path.isdir(base):
+        for fn in sorted(os.listdir(base)):
+            if fn.endswith(".py"):
+                fp = os.path.join(base, fn)
+                try:
+                    ast.parse(open(fp, "r", encoding="utf-8").read())
+                    out.append(f"OK sintaxe: orbit/{fn}")
+                except Exception as e:
+                    out.append(f"FALHA orbit/{fn}: {type(e).__name__}: {e}")
+    return "TESTES DE SINTAXE:\n" + "\n".join(out)
+
+
+def cmd_backup():
+    import zipfile
+    from datetime import datetime
+    ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+    zp = os.path.join("/tmp", f"ptrio_backup_{ts}.zip")
+    alvos = [
+        "ESTADO.md", "CHANGELOG.md", "PENDENCIAS.md",
+        "data/state.json", "site/index.html", "site/relatorio.pdf",
+    ]
+    with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED) as z:
+        for rel in alvos:
+            fp = os.path.join(raiz, rel)
+            if os.path.isfile(fp):
+                z.write(fp, rel)
+        pdir = os.path.join(raiz, "site", "plots")
+        if os.path.isdir(pdir):
+            for fn in sorted(os.listdir(pdir)):
+                fp = os.path.join(pdir, fn)
+                if os.path.isfile(fp) and fn.endswith(".png"):
+                    z.write(fp, f"site/plots/{fn}")
+    return zp
+
+
+def cmd_comparar():
+    diff = _sh(["git", "diff", "HEAD~1", "--stat"])
+    return "COMPARAR HEAD~1..HEAD:\n" + (diff or "(sem diff)") + "\n\n" + cmd_saude()
+
 
 
 def _do_action(cid, act):
     act = (act or "").strip().lower()
     if act in ("menu", "start", ""):
         send_text_kb(cid, "PT-RIO ORBIT - escolha uma acao:", MAIN_MENU)
+        return
+    if act in ("versao", "version"):
+        send_text(cid, cmd_versao()); return
+    if act in ("saude", "health"):
+        send_text(cid, cmd_saude()); return
+    if act in ("integridade", "integrity"):
+        send_text(cid, cmd_integridade()); return
+    if act in ("diag", "diagnostico"):
+        send_text(cid, cmd_diagnostico()[:4000]); return
+    if act in ("audit", "auditoria"):
+        send_text(cid, cmd_auditoria()); return
+    if act in ("testes", "test"):
+        send_text(cid, cmd_testes()[:4000]); return
+    if act in ("logs", "log"):
+        send_text(cid, cmd_logs()[:4000]); return
+    if act in ("historico", "history"):
+        send_text(cid, cmd_historico()[:4000]); return
+    if act == "comparar":
+        send_text(cid, cmd_comparar()[:4000]); return
+    if act == "backup":
+        try:
+            zp = cmd_backup()
+            send_document(cid, zp, "PT-RIO backup rapido")
+        except Exception as e:
+            send_text(cid, f"falha no backup: {type(e).__name__}: {e}")
         return
     if act in ("h1", "grafico"):
         p = os.path.join(raiz, "site", "plots", "h1.png")
@@ -469,6 +624,26 @@ for upd in resultado:
                 "  nomes: " + ", ".join(sorted(ALLOWED_FILES.keys())) + "\n"
                 "/estado /painel /critica - atalhos\n"
                 "/fontes - auditoria das fontes (texto)")
+        elif cmd == "/versao":
+            send_text(cid, cmd_versao())
+        elif cmd in ("/logs", "/log"):
+            send_text(cid, cmd_logs()[:4000])
+        elif cmd in ("/historico", "/history"):
+            send_text(cid, cmd_historico()[:4000])
+        elif cmd in ("/saude", "/health"):
+            send_text(cid, cmd_saude()[:4000])
+        elif cmd in ("/diagnostico", "/diag"):
+            send_text(cid, cmd_diagnostico()[:4000])
+        elif cmd in ("/auditoria", "/audit"):
+            send_text(cid, cmd_auditoria())
+        elif cmd in ("/testes", "/test"):
+            send_text(cid, cmd_testes()[:4000])
+        elif cmd in ("/integridade", "/integrity"):
+            send_text(cid, cmd_integridade()[:4000])
+        elif cmd in ("/comparar", "/compare"):
+            send_text(cid, cmd_comparar()[:4000])
+        elif cmd == "/backup":
+            _do_action(cid, "backup")
         else:
             if cmd:
                 send_text(cid, f"Comando desconhecido: {cmd}. Envie /ajuda para a lista.")

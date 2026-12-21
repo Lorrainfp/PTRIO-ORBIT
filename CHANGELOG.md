@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 0024 - Claude (rodada 0024) - 2026-12-21
+- Corrige script de patch da rodada 0023 (re.sub com \U causava PatternError; trap ERR agora sai com exit 1).
+- orbit/tg_comandos.py: MAIN_MENU ampliado; funcoes cmd_versao, cmd_logs, cmd_historico, cmd_saude, cmd_integridade, cmd_diagnostico, cmd_auditoria, cmd_testes, cmd_backup, cmd_comparar; acoes extras em _do_action; novos elif no dispatch de comandos.
+- orbit/menu_telegram.py (NOVO): setMyCommands com 21 comandos.
+- Testado: ast.parse. NAO testado: execucao real na nuvem (proximo dispatch).
+
 ## 0022 - Claude (rodada 0022) - 2026-12-20
 - orbit/relatorio.py: corrigido para API moderna do fpdf2 (new_x/new_y), larguras de tabela escaladas para pdf.epw e traceback completo em erro.
 - orbit/tg_comandos.py: mensagens que nao comecam com / sao ignoradas (cmd vazio); cmd normalizado (remove @bot, minusculas); fallback 'Comando desconhecido' so responde quando cmd nao e vazio.

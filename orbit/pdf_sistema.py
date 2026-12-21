@@ -6,6 +6,14 @@ def arquivo(f):
     if os.path.isfile(f):
         for l in open(f, encoding="utf-8", errors="replace").read().splitlines():
             linhas.extend(textwrap.wrap(l.expandtabs(4), 105, drop_whitespace=False, replace_whitespace=False) or [""])
+linhas.extend(["GUIA DE ACESSOS (sem senhas nem tokens)",
+    "Repositorio: github.com/Lorrainfp/PTRIO-ORBIT (privado)   Conta: Lorrainfp",
+    "Termux -> GitHub: gh auth status | novo login: gh auth login -h github.com -p https -w",
+    "Telegram (bot): @ApolloOmegaRobo2026_bot",
+    "Token do bot no celular: ~/.ptrio_segredos/telegram.json | trocar: BotFather /revoke",
+    "Nuvem: GitHub > Settings > Secrets > Actions: TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID",
+    "Depois de trocar o token: atualizar o arquivo do celular e o segredo da nuvem.",
+    "Outra pessoa: convidar em Settings > Collaborators, com a conta dela.", ""])
 arquivo("ESTADO.md")
 linhas.extend(["", "DESEMPENHO AO VIVO", f"{'estrategia':20}{'alvo':6}{'n':>5}{'acertos':>9}{'taxa':>8}{'acaso':>8}"])
 con = sqlite3.connect("file:data/lab/lab.db?mode=ro", uri=True)

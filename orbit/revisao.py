@@ -3,6 +3,14 @@ Uso: revisao.py RAIZ auditoria | revisao.py RAIZ critica"""
 import html as H, math, os, sqlite3, sys, time
 sys.dont_write_bytecode = True
 def ro(p): return sqlite3.connect(f"file:{p}?mode=ro", uri=True)
+
+def divergencias_ativas(st):
+    """Conta pares ainda nao isolados por completo na quarentena append-only."""
+    return st.execute(
+        "SELECT COUNT(*) FROM divergences d "
+        "WHERE NOT EXISTS (SELECT 1 FROM quarantine q WHERE q.observation_id=d.obs_a) "
+        "OR NOT EXISTS (SELECT 1 FROM quarantine q WHERE q.observation_id=d.obs_b)"
+    ).fetchone()[0]
 def sf(x, n, p):
     return 1.0 if x <= 0 or n == 0 else min(1.0, sum(math.comb(n, i) * p**i * (1 - p)**(n - i) for i in range(x, n + 1)))
 def pf(x): return f"{100 * x:.1f}".replace(".", ",") + "%"
@@ -36,11 +44,7 @@ def fontes(raiz):
     # Pares totalmente isolados em quarentena sao historico, nao alertas atuais.
     # Uma divergencia so segue ativa se ao menos um dos lados ainda estiver limpo.
     try:
-        R["div"] = st.execute(
-            "SELECT COUNT(*) FROM divergences d "
-            "WHERE NOT EXISTS (SELECT 1 FROM quarantine q WHERE q.observation_id=d.obs_a) "
-            "OR NOT EXISTS (SELECT 1 FROM quarantine q WHERE q.observation_id=d.obs_b)"
-        ).fetchone()[0]
+        R["div"] = divergencias_ativas(st)
     except sqlite3.OperationalError:
         R["div"] = 0
     try:

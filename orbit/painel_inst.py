@@ -278,10 +278,7 @@ def secao_mapa_propagacao(st):
       <div id=mp-resumo class=g></div>
       <div style="font-weight:700;margin:14px 0 6px">Ranking atual de força (0 a 4 linhas fortes)</div>
       <div id=mp-ranking></div>
-      <div style="font-weight:700;margin:16px 0 6px">Comparar dois grupos</div>
-      <div style="display:none"><select id=mp-g1></select><select id=mp-g2></select></div>
-      <div class=n>Os gráficos individuais de evolução foram retirados desta área. A comparação entre grupos fica concentrada na ferramenta pareada abaixo.</div><div id=mp-graficos style="display:none"></div>
-      <div style="font-weight:700;margin:16px 0 6px">Teste da hipótese de propagação</div>
+            <div style="font-weight:700;margin:16px 0 6px">Teste da hipótese de propagação</div>
       <div id=mp-transicoes></div>
       <p class=n>“Linha forte” significa estar entre os seis mais selecionados por uma estratégia na janela. A aproximação compara perfis em janelas consecutivas, mantendo como referência o perfil do grupo acima no ranking anterior. É uma associação descritiva, não causalidade nem previsão garantida. BACKTEST não substitui validação fora da amostra.</p>
       <script>
@@ -301,25 +298,12 @@ def secao_mapa_propagacao(st):
           const legend=Object.keys(NAMES).map((k,j)=>'<span style="display:inline-flex;align-items:center;gap:4px;margin:0 9px 4px 0;font-size:11px"><i style="width:15px;height:3px;background:'+colors[j]+';display:inline-block"></i>'+esc(NAMES[k])+'</span>').join("");
           return '<div style="border:1px solid #e4e7ec;border-radius:8px;padding:10px;margin:10px 0"><b>'+String(g).padStart(2,"0")+' '+esc(bichos[g-1])+'</b><div>'+legend+'</div><svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto">'+s+'</svg><small class=n>Taxa de inclusão nas previsões por estratégia, em janelas móveis.</small></div>';
         }
-        function drawGroups(){
-          const target=$("mp-alvo").value,size=Number($("mp-janela").value),w=DATA.targets[target].windows[String(size)];
-          if(!w||!w.available)return;
-          const first=$("mp-g1"),second=$("mp-g2");
-          if(first.value===second.value){
-            const alternative=w.rank.find(r=>String(r.id)!==first.value);
-            if(alternative)second.value=String(alternative.id);
-          }
-          $("mp-graficos").innerHTML=[1,2].map(n=>{
-            const g=Number($("mp-g"+n).value),arr=w.profiles[String(g)]||[];
-            return chart(g,[0,1,2,3].map(j=>arr.map(v=>v[j])));
-          }).join("");
-        }
         function render(){
           const target=$("mp-alvo").value,size=Number($("mp-janela").value),d=DATA.targets[target],w=d.windows[String(size)];
            $("mp-janela-valor").textContent=size;
           if(!w||!w.available){
             $("mp-resumo").innerHTML="";$("mp-ranking").innerHTML="<p>Dados insuficientes: "+d.n+" sorteios completos com os quatro métodos. Necessários: "+size+".</p>";
-            $("mp-graficos").innerHTML="";$("mp-transicoes").innerHTML="";return;
+            $("mp-transicoes").innerHTML="";return;
           }
           const top=w.rank.slice(0,2);
           $("mp-resumo").innerHTML=[["Sorteios completos",d.n],["Janela analisada",size],["Linhas fortes do líder",top[0].strong+"/4"]].map(x=>'<div class=k><span>'+x[0]+'</span><b>'+x[1]+'</b></div>').join("");
@@ -330,7 +314,6 @@ def secao_mapa_propagacao(st):
             sel.innerHTML=w.rank.map(r=>'<option value="'+r.id+'">'+String(r.id).padStart(2,"0")+' '+esc(bichos[r.id-1])+'</option>').join("");
             sel.value=String(w.rank.some(r=>r.id===previous)?previous:top[i].id);
           });
-          drawGroups();
           const a=w.transitions.second_to_first;
           $("mp-transicoes").innerHTML='<div class=g><div class=k><span>Perfil do 2º grupo aproximou-se do 1º</span><b>'+fmt(a.rate)+'</b><span>'+a.improved+'/'+a.tested+' transições</span></div></div>';
         }
@@ -351,7 +334,6 @@ def secao_mapa_propagacao(st):
           render();
         }
         $("mp-janela").addEventListener("input",render);
-        ["mp-g1","mp-g2"].forEach(id=>$(id).addEventListener("change",drawGroups));
         syncWindow();
       })();
       </script>"""
@@ -488,6 +470,77 @@ def integridade(raiz):
     except Exception:
         return False
 
+
+def secao_resultados_bancas(st, hoje):
+    """Resultados por banca e sorteio, com filtros client-side; somente observacoes limpas."""
+    draws = {}
+    for banca, d, h, p, grupo in st.execute(
+        "SELECT banca,draw_date,draw_time,position,MIN(grupo) FROM v_clean_results "
+        "GROUP BY banca,draw_date,draw_time,position "
+        "HAVING COUNT(DISTINCT milhar)=1 AND COUNT(DISTINCT grupo)=1 "
+        "ORDER BY draw_date DESC,draw_time DESC,banca,position"
+    ):
+        key = (str(banca), str(d), str(h))
+        draws.setdefault(key, {})[int(p)] = int(grupo)
+    rows = []
+    for (banca, d, h), pos in sorted(draws.items(), key=lambda x: (x[0][1], x[0][2], x[0][0]), reverse=True):
+        if not any(1 <= g <= 25 for g in pos.values()):
+            continue
+        rows.append({
+            "banca": banca, "date": d, "time": h,
+            "weekday": date.fromisoformat(d).weekday(),
+            "day": int(d[8:10]),
+            "groups": [pos.get(i) for i in range(1, 6)]
+        })
+    payload = json.dumps(rows, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    weekdays = ["Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira",
+                "Sexta-feira", "Sábado", "Domingo"]
+    body = """
+      <p class=n>Resultados observados por banca. Cada linha reúne os cinco prêmios do mesmo sorteio.
+      Registros em quarentena ou com posição ambígua não entram nesta tabela.</p>
+      <div class=g>
+        <label>Banca <select id=rb-banca><option value="">Todas as bancas</option></select></label>
+        <label>Data <select id=rb-data><option value="">Data mais recente disponível</option></select></label>
+        <label>Dia da semana <select id=rb-semana><option value="">Todos</option></select></label>
+        <label>Dia do mês <select id=rb-dia><option value="">Todos</option></select></label>
+        <label>Prêmio <select id=rb-premio><option value="0">Todos · 1º ao 5º</option><option value="1">1º prêmio</option><option value="2">2º prêmio</option><option value="3">3º prêmio</option><option value="4">4º prêmio</option><option value="5">5º prêmio</option></select></label>
+      </div>
+      <div id=rb-status class=n></div>
+      <div id=rb-tabela style="overflow-x:auto"></div>
+      <script>
+      (function(){
+        const DATA=__DATA__, DAYS=__DAYS__, TODAY="__TODAY__";
+        const $=id=>document.getElementById(id);
+        const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+        const dates=[...new Set(DATA.map(x=>x.date))].sort().reverse();
+        const banks=[...new Set(DATA.map(x=>x.banca))].sort();
+        $("rb-banca").innerHTML+ = "";
+        banks.forEach(x=>$("rb-banca").insertAdjacentHTML("beforeend",'<option value="'+esc(x)+'">'+esc(x)+'</option>'));
+        dates.forEach(x=>$("rb-data").insertAdjacentHTML("beforeend",'<option value="'+x+'">'+x.split("-").reverse().join("/")+'</option>'));
+        DAYS.forEach((x,i)=>$("rb-semana").insertAdjacentHTML("beforeend",'<option value="'+i+'">'+x+'</option>'));
+        for(let i=1;i<=31;i++)$("rb-dia").insertAdjacentHTML("beforeend",'<option value="'+i+'">'+String(i).padStart(2,"0")+'</option>');
+        if(dates.includes(TODAY))$("rb-data").value=TODAY;
+        function render(){
+          const bank=$("rb-banca").value, day=$("rb-data").value, week=$("rb-semana").value,
+                monthDay=$("rb-dia").value, prize=Number($("rb-premio").value);
+          let rows=DATA.filter(r=>(!bank||r.banca===bank)&&(!day||r.date===day)&&
+            (week===""||String(r.weekday)===week)&&(!monthDay||String(r.day)===monthDay));
+          rows.sort((a,b)=>(b.date+b.time+b.banca).localeCompare(a.date+a.time+a.banca));
+          $("rb-status").textContent=rows.length+" sorteio(s) encontrados · "+(day||"data mais recente disponível por filtro")+
+            ". Posições sem resultado aparecem como —; isso não significa prêmio zero.";
+          if(!rows.length){$("rb-tabela").innerHTML='<p class=n>Nenhum resultado observado para esses filtros. Confira a data de atualização e a cobertura da coleta.</p>';return;}
+          const heads=prize?[String(prize)+"º prêmio"]:["1º prêmio","2º prêmio","3º prêmio","4º prêmio","5º prêmio"];
+          $("rb-tabela").innerHTML='<table><thead><tr><th>Banca</th><th>Data</th><th>Hora</th>'+
+            heads.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+
+            rows.map(r=>'<tr><td>'+esc(r.banca)+'</td><td>'+r.date.split("-").reverse().join("/")+'</td><td>'+esc(r.time)+'</td>'+
+              (prize?[r.groups[prize-1]]:r.groups).map(g=>'<td><b>'+(g?String(g).padStart(2,"0")+' '+['🦩','🦅','🫏','🦋','🐕','🐐','🐏','🐪','🐍','🐇','🐎','🐘','🐓','🐈','🐊','🦁','🐒','🐖','🦚','🦃','🐂','🐅','🐻','🦌','🐄'][g-1]:'—')+'</b></td>').join('')+'</tr>').join('')+'</tbody></table>';
+        }
+        ["rb-banca","rb-data","rb-semana","rb-dia","rb-premio"].forEach(id=>$(id).addEventListener("change",render));
+        render();
+      })();
+      </script>""".replace("__DATA__", payload).replace("__DAYS__", json.dumps(weekdays, ensure_ascii=False)).replace("__TODAY__", hoje)
+    return sec("Resultados mais recentes por banca · cinco prêmios", body)
+
 def render(D, raiz, g_h1, g_dias, g_horas):
     hoje = D["generated"].strftime("%Y-%m-%d")
     lab = sqlite3.connect(f"file:{raiz}/data/lab/lab.db?mode=ro", uri=True)
@@ -586,7 +639,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
             ("Taxa H1", f"{100 * h1['hits'] / h1['n']:.1f}%" if h1["n"] else "-", f"{h1['hits']} acertos; acaso 12%"),
             ("Efeito detectavel", mde, "com a amostra atual"), ("Ultimo sorteio", ultimo, f"{len(comp)} completos"),
             ("Divergencias", au["div"], f"{au['quar']} em quarentena"), ("Aguardando", D["pending"] - antigos, f"+ {antigos} antigos sem resultado")]
-    nav = '<nav aria-label="Navegação do painel"><a href="#hoje">Hoje</a><a href="#h1">H1</a><a href="#rankings">Rankings</a><a href="#estrategias">Estratégias</a><a href="#propagacao">Propagação</a><a href="#comparador">Comparador</a><a href="#operacao">Operação</a><a href="#auditoria">Auditoria</a></nav>'
+    nav = '<nav aria-label="Navegação do painel"><a href="#hoje">Hoje</a><a href="#h1">H1</a><a href="#rankings">Rankings</a><a href="#estrategias">Estratégias</a><a href="#propagacao">Propagação</a><a href="#operacao">Operação</a><a href="#auditoria">Auditoria</a></nav>'
     hoje_secao = sec("Resultados e palpites de hoje",
         '<div class="today-grid"><div class="today-box"><h3>Resultados observados · grupos 01–25</h3>' +
         hoje_table + '</div><div class="today-box"><h3>Palpites registrados · grupos 01–25</h3>' +
@@ -608,8 +661,8 @@ def render(D, raiz, g_h1, g_dias, g_horas):
         detalhe("Intervalo de confiança versus acaso", tab(["Combinação", "n", "Acertos", "Taxa observada", "IC95% Wilson", "Taxa de acaso", "Acertos esperados", "Diferença"], ic_rows),
             "Barra azul: IC95%; ponto: taxa observada; marca vermelha: taxa de acaso."),
         '<div id="rankings"></div>' + secao_frequencia_posicional(st, 107),
+        '<div id="resultados-bancas"></div>' + secao_resultados_bancas(st, hoje),
         '<div id="propagacao"></div>' + secao_mapa_propagacao(lab),
-        '<div id="comparador"></div>' + secao_comparador(st),
         detalhe("Evolução acumulada por combinação", f"<div class=m>{''.join(curvas)}</div>", "Cada curva é uma combinação estratégia/alvo; abrir para consultar."),
         '<div id="operacao"></div>' + dobra("Últimos resultados · grupos 01–25", tab(["Sorteio", "1º", "2º", "3º", "4º", "5º"], res)),
         dobra("Sorteios por dia", g_dias),

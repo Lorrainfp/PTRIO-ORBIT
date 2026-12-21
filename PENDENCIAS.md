@@ -61,3 +61,12 @@ Historico das rodadas: CHANGELOG.md. Versoes antigas deste arquivo: git log.
 VERIFICADA significa que a evidencia foi conferida; ANALISADA significa que a causa e o impacto foram avaliados; RESOLVIDA exige correcao aplicada e teste reproduzivel. Uma simples verificacao nao fecha uma pendencia.
 
 - Complemento 0049: contador de divergencias do painel passa a considerar ativo apenas o par que ainda tenha ao menos uma observacao fora da quarentena. Pares com os dois lados isolados permanecem no historico append-only, mas deixam de gerar alerta atual. Contagem historica da quarentena continua visivel.
+
+## Novas pendencias identificadas — auditoria multi-IA de 21/12/2026
+
+12. **Rastreabilidade multi-IA ainda nao automatizada.** Estado: DOCUMENTACAO INICIAL CRIADA. DIARIO_OPERACIONAL.md e PROTOCOLO_IA.md foram adicionados; falta exigir/validar registro em PR/CI e definir autoria verificavel. Criterio de encerramento: PR/CI valida o registro e o fluxo e testado em uma alteracao real.
+13. **Menu Telegram nao lista /sistema.** Estado: ABERTA. orbit/poller_local.py e orbit/tg_comandos.py tratam /sistema, mas orbit/menu_telegram.py nao inclui o comando em COMANDOS. Criterio: incluir no menu, executar setMyCommands em ambiente autenticado e confirmar resposta/API.
+14. **PDF /sistema nao validado ponta a ponta.** Estado: ABERTA. O codigo e documentado em PASSAGEM_IA.md e orbit/pdf_sistema.py existe, mas ainda nao foi comprovado que o PDF gerado usa HEAD atual, inclui DIARIO_OPERACIONAL.md/PROTOCOLO_IA.md/PENDENCIAS.md atualizados e chega ao chat. Criterio: gerar PDF, verificar conteudo/hash/data e confirmar envio real sem expor segredos.
+15. **Etapas essenciais podem falhar sem falhar o workflow.** Estado: ABERTA. Em .github/workflows/orbit.yml, geracao de critica/painel, graficos/PDF e comandos Telegram usam continue-on-error e/ou capturam erros. Na run 50832866961 o ping Healthchecks falhou sem derrubar a rotina. Criterio: status explicito por artefato e falha visivel para etapas obrigatorias, com teste de falha controlada.
+16. **Auditoria de dados/horarios da run 50832866961.** Estado: ANALISADA, nao resolvida. Log: 4 arquivos salvos, 2 bloqueados, 0 erros; 118 sorteios completos; ultimo resultado 11:00; pagina listou 09:00, 11:00, 14:00, 16:00, 18:00, 21:00. A coleta ocorreu as 12:22 BRT, portanto slots posteriores ainda eram futuros. Criterio: conferir execucoes posteriores e resultados coletados; nao confundir agenda com resultado publicado.
+

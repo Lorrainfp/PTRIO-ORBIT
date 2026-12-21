@@ -86,6 +86,7 @@ class IntegracaoSistemaTests(unittest.TestCase):
             self.assertIn("CSS_DOCUMENTOS", self.read(rel), rel)
         artifacts = self.read("orbit/artefatos_telegram.py")
         self.assertIn('"DOSSIE_PAINEL.md"', artifacts)
+        self.assertIn('"PASSAGEM_IA.md", "DOSSIE_PAINEL.md", "EXTERNO.md"', artifacts)
         self.assertIn('"orbit/painel_tema.py"', artifacts)
 
     def test_auditoria_dependencias_e_somente_leitura(self):

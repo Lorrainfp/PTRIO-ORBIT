@@ -207,3 +207,7 @@
 - Controle no celular: ptrio_nuvem.sh iniciar | ativar | voltar | status | estado (celular fica somente leitura quando a nuvem esta ativa).
 - ESTADO.md gerado a cada rotina; PROTOCOLO.md, PENDENCIAS.md e este CHANGELOG para o revezamento.
 - Testado: simulacao de ponta a ponta (celular, repositorio e GitHub simulados). NAO testado no GitHub real.
+
+## 0036 - Claude - 2026-12-21
+- data.db: anuladas as linhas OJOGODOBICHO de 19/12 gravadas como 20/12 (tabela anuladas, nada apagado); v_clean_results ignora divergencia com linha anulada.
+- Palpites ja pontuados contra sorteio falso permanecem no livro-razao (append-only): registrar como desvio.

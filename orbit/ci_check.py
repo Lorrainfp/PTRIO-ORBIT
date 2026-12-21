@@ -115,6 +115,12 @@ def check_regressions():
     log((r.stdout or "").strip() or "regressoes: sem saida")
     if r.returncode:
         FAILS.append("regressoes: " + (r.stderr or r.stdout).strip())
+    telegram = ROOT / "orbit" / "teste_telegram_routing.py"
+    if telegram.exists():
+        tr = subprocess.run([sys.executable, str(telegram)], capture_output=True, text=True)
+        log((tr.stdout or "").strip() or "telegram routing: sem saida")
+        if tr.returncode:
+            FAILS.append("telegram routing: " + (tr.stderr or tr.stdout).strip())
 
 
 def main():

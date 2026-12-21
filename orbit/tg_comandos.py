@@ -741,7 +741,7 @@ def _run_command_text(cid, raw, force=False):
             if not arg:
                 send_text(cid, "Uso: /baixar <nome>\nNomes: " + ", ".join(sorted(ALLOWED_FILES.keys())))
             else:
-                if arg.strip().lower() in ("painel", "critica", "forense", "relatorio"):
+                if arg.strip().lower() in ("painel", "critica", "forense", "forense_json", "resumo_forense", "relatorio", "relatorio_pdf", "sistema", "manifesto"):
                     _ensure_artifacts()
                 _do_baixar(cid, arg)
         elif cmd in ("/forense", "/auditoria-html"):

@@ -218,7 +218,8 @@ def render_html(report):
                 esc(str(x.get("captured_at_utc") or "-")) + "</td><td>" +
                 ("OK" if x["hash_ok"] else ("FALHA" if x["hash_ok"] is False else "AUSENTE")) +
                 "</td><td>" + ("SIM" if x["html_contains_milhar"] else ("NAO" if x["html_contains_milhar"] is False else "-")) +
-                "</td><td>" + ("OK" if x["grupo_confere"] else "DIVERGE") + "</td></tr>"
+                "</td><td>" + esc(x.get("html_context", "")) + "</td><td>" +
+                ("OK" if x["grupo_confere"] else "DIVERGE") + "</td></tr>"
             )
     return """<!doctype html><html lang="pt-BR"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>PT-RIO - auditoria forense</title>

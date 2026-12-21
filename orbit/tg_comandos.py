@@ -557,7 +557,8 @@ def _do_baixar(cid, nome):
         send_text(cid, f"Arquivo ainda nao gerado: {os.path.basename(caminho)}. Tente depois da proxima rodada.")
         return
     legenda = f"PT-RIO {nome} | {datetime.now(ZoneInfo('America/Sao_Paulo')).strftime('%d/%m %H:%M')}"
-    enviado = send_document(cid, caminho, legenda)
+    enviado = (send_photo(cid, caminho, legenda) if ARQUIVO_TIPOS.get(nome) == "photo"
+               else send_document(cid, caminho, legenda))
     if not enviado:
         send_text(cid, f"FALHA NA ENTREGA: nao consegui enviar {os.path.basename(caminho)} pelo Telegram. O arquivo foi gerado no GitHub Actions; consulte o log TELEGRAM_SEND_DOCUMENT_FAIL.")
         return
@@ -588,9 +589,7 @@ def handle_callback(cid, data):
         return
     if data.startswith("dl:"):
         nome = data[3:].strip().lower()
-        if nome in ("painel", "critica", "forense", "forense_json",
-                    "resumo_forense", "relatorio", "relatorio_pdf",
-                    "sistema", "manifesto"):
+        if ALLOWED_FILES.get(nome, "").startswith("site/"):
             _ensure_artifacts()
         _do_baixar(cid, nome)
     elif data.startswith("act:"):
@@ -711,7 +710,7 @@ def _run_command_text(cid, raw, force=False):
             if not arg:
                 send_text(cid, "Uso: /baixar <nome>\nNomes: " + ", ".join(sorted(ALLOWED_FILES.keys())))
             else:
-                if arg.strip().lower() in ("painel", "critica", "forense", "forense_json", "resumo_forense", "relatorio", "relatorio_pdf", "sistema", "manifesto"):
+                if ALLOWED_FILES.get(arg.strip().lower(), "").startswith("site/"):
                     _ensure_artifacts()
                 _do_baixar(cid, arg)
         elif cmd in ("/forense", "/auditoria-html"):
@@ -727,7 +726,7 @@ def _run_command_text(cid, raw, force=False):
         elif cmd == "/heatmap":
             _do_action(cid, "heatmap")
         elif cmd in ("/pacote", "/zip", "/tudo"):
-            _do_action(cid, "pacote")
+            _send_documentos(cid)
         elif cmd == "/versao":
             send_text(cid, cmd_versao())
         elif cmd in ("/logs", "/log"):
@@ -752,7 +751,7 @@ def _run_command_text(cid, raw, force=False):
         elif cmd in ("/comparar", "/compare"):
             send_text(cid, cmd_comparar()[:4000])
         elif cmd == "/backup":
-            _do_action(cid, "backup")
+            _send_documentos(cid, cmd_backup())
         elif cmd in ("/analisar", "/analise"):
             send_text(cid, AG.analisar(raiz)[:3800] if AG else "agent.py ausente")
         elif cmd == "/corrigir":

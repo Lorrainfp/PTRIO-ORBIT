@@ -40,6 +40,8 @@ MENU_KB = {
          {"text": "Fontes", "callback_data": "act:fontes"}],
         [{"text": "Painel HTML", "callback_data": "act:painel"},
          {"text": "Pacote ZIP", "callback_data": "act:pacote"}],
+        [{"text": "Todos os documentos", "callback_data": "act:documentos"},
+         {"text": "Verificar hashes", "callback_data": "act:verificar"}],
         [{"text": "Hoje", "callback_data": "act:hoje"},
          {"text": "Atualizar", "callback_data": "act:refresh"}],
         [{"text": "Versao", "callback_data": "act:versao"},

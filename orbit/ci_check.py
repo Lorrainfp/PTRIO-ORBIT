@@ -115,6 +115,14 @@ def check_regressions():
     log((r.stdout or "").strip() or "regressoes: sem saida")
     if r.returncode:
         FAILS.append("regressoes: " + (r.stderr or r.stdout).strip())
+    for rel in ("orbit/test_dashboard_pairs.py", "orbit/test_provenance_catalog.py"):
+        test_path = ROOT / rel
+        if test_path.exists():
+            tr = subprocess.run([sys.executable, str(test_path)], cwd=ROOT,
+                                capture_output=True, text=True)
+            log((tr.stdout or "").strip() or f"{rel}: sem saida")
+            if tr.returncode:
+                FAILS.append(f"{rel}: " + (tr.stderr or tr.stdout).strip())
     telegram = ROOT / "orbit" / "teste_telegram_routing.py"
     if telegram.exists():
         tr = subprocess.run([sys.executable, str(telegram)], capture_output=True, text=True)

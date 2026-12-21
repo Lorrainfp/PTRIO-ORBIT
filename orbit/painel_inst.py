@@ -1,9 +1,8 @@
 """Painel institucional. Recebe os dados de dashboard.collect e le os bancos em modo ro."""
 import hashlib, html, json, math, os, sqlite3
 from datetime import date
+from grupos import NAMES as B, EMOJIS as EMOJI, group_label
 E = html.escape
-B = ("Avestruz Aguia Burro Borboleta Cachorro Cabra Carneiro Camelo Cobra Coelho Cavalo Elefante Galo "
-     "Gato Jacare Leao Macaco Porco Pavao Peru Touro Tigre Urso Veado Vaca").split()
 CSS = """:root{color-scheme:light dark;--bg:#f4f6fa;--surface:#fff;--surface-2:#f8fafc;--fg:#172033;--muted:#667085;--line:#e6eaf0;--accent:#4263eb;--ok:#16845b;--warn:#b7791f;--danger:#c0392b;--shadow:0 8px 24px rgba(16,24,40,.045)}
 @media(prefers-color-scheme:dark){:root{--bg:#0b1220;--surface:#121c2b;--surface-2:#172335;--fg:#e7edf7;--muted:#9aa9bd;--line:#26364b;--accent:#8aa5ff;--ok:#55c99a;--warn:#f0bd62;--danger:#ff8585;--shadow:0 8px 24px rgba(0,0,0,.16)}}
 *{box-sizing:border-box}.today-grid{grid-template-columns:1fr!important}.insight-panel{margin-top:14px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--surface-2)}.insight-panel h3{margin:0 0 10px;font-size:14px}.insight-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}.insight{display:flex;flex-direction:column;gap:4px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}.insight b{font-size:17px}.insight span{font-size:11px;color:var(--muted)}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
@@ -48,7 +47,6 @@ def wilson(h, n, z=1.96):
     c, a = p + z * z / (2 * n), z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))
     return (c - a) / d, (c + a) / d
 
-EMOJI = ("🦩","🦅","🫏","🦋","🐕","🐐","🐏","🐪","🐍","🐇","🐎","🐘","🐓","🐈","🐊","🦁","🐒","🐖","🦚","🦃","🐂","🐅","🐻","🦌","🐄")
 
 def nomes(gs):
     return ", ".join(f"{g:02d} {EMOJI[g - 1]} {B[g - 1]}" for g in gs if 1 <= int(g) <= 25)
@@ -467,22 +465,31 @@ def integridade(raiz):
 
 
 def secao_resultados_bancas(st, hoje):
-    """Resultados por banca e sorteio, com filtros client-side; somente observacoes limpas."""
+    """Resultados observados com filtros distintos de banca e fonte original."""
+    has_sources = st.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='raw_sources'"
+    ).fetchone() is not None
+    source_expr = "COALESCE(rs.source_name, 'FONTE NÃO IDENTIFICADA')" if has_sources else "'FONTE NÃO IDENTIFICADA'"
+    source_join = "LEFT JOIN raw_sources rs ON rs.id=o.raw_id" if has_sources else ""
+    query = (
+        "SELECT o.banca, " + source_expr + " AS source_name, o.draw_date, o.draw_time, "
+        "o.position, MIN(o.grupo) "
+        "FROM v_clean_results o " + source_join + " "
+        "GROUP BY o.banca, source_name, o.draw_date, o.draw_time, o.position "
+        "HAVING COUNT(DISTINCT o.milhar)=1 AND COUNT(DISTINCT o.grupo)=1 "
+        "ORDER BY o.draw_date DESC,o.draw_time DESC,o.banca,source_name,o.position"
+    )
     draws = {}
-    for banca, d, h, p, grupo in st.execute(
-        "SELECT banca,draw_date,draw_time,position,MIN(grupo) FROM v_clean_results "
-        "GROUP BY banca,draw_date,draw_time,position "
-        "HAVING COUNT(DISTINCT milhar)=1 AND COUNT(DISTINCT grupo)=1 "
-        "ORDER BY draw_date DESC,draw_time DESC,banca,position"
-    ):
-        key = (str(banca), str(d), str(h))
+    for banca, fonte, d, h, p, grupo in st.execute(query):
+        key = (str(banca), str(fonte), str(d), str(h))
         draws.setdefault(key, {})[int(p)] = int(grupo)
     rows = []
-    for (banca, d, h), pos in sorted(draws.items(), key=lambda x: (x[0][1], x[0][2], x[0][0]), reverse=True):
+    for (banca, fonte, d, h), pos in sorted(
+            draws.items(), key=lambda x: (x[0][2], x[0][3], x[0][0], x[0][1]), reverse=True):
         if not any(1 <= g <= 25 for g in pos.values()):
             continue
         rows.append({
-            "banca": banca, "date": d, "time": h,
+            "banca": banca, "source": fonte, "date": d, "time": h,
             "weekday": date.fromisoformat(d).weekday(),
             "day": int(d[8:10]),
             "groups": [pos.get(i) for i in range(1, 6)]
@@ -491,10 +498,12 @@ def secao_resultados_bancas(st, hoje):
     weekdays = ["Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira",
                 "Sexta-feira", "Sábado", "Domingo"]
     body = """
-      <p class=n>Resultados observados por banca. Cada linha reúne os cinco prêmios do mesmo sorteio.
+      <p class=n>Resultados observados e limpos. <b>Banca</b> identifica a categoria normalizada do sorteio;
+      <b>fonte</b> identifica o arquivo/site que originou cada observação. Uma mesma banca pode ter várias fontes.
       Registros em quarentena ou com posição ambígua não entram nesta tabela.</p>
       <div class=g>
         <label>Banca <select id=rb-banca><option value="">Todas as bancas</option></select></label>
+        <label>Fonte original <select id=rb-fonte><option value="">Todas as fontes</option></select></label>
         <label>Data <select id=rb-data><option value="">Data mais recente disponível</option></select></label>
         <label>Dia da semana <select id=rb-semana><option value="">Todos</option></select></label>
         <label>Dia do mês <select id=rb-dia><option value="">Todos</option></select></label>
@@ -504,40 +513,43 @@ def secao_resultados_bancas(st, hoje):
       <div id=rb-tabela style="overflow-x:auto"></div>
       <script>
       (function(){
-        const DATA=__DATA__, DAYS=__DAYS__, TODAY="__TODAY__";
+        const DATA=__DATA__, DAYS=__DAYS__;
         const $=id=>document.getElementById(id);
         const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+        const emojis=__EMOJIS__;
         const dates=[...new Set(DATA.map(x=>x.date))].sort().reverse();
         const banks=[...new Set(DATA.map(x=>x.banca))].sort();
+        const sources=[...new Set(DATA.map(x=>x.source))].sort();
         banks.forEach(x=>$("rb-banca").insertAdjacentHTML("beforeend",'<option value="'+esc(x)+'">'+esc(x)+'</option>'));
+        sources.forEach(x=>$("rb-fonte").insertAdjacentHTML("beforeend",'<option value="'+esc(x)+'">'+esc(x)+'</option>'));
         dates.forEach(x=>$("rb-data").insertAdjacentHTML("beforeend",'<option value="'+x+'">'+x.split("-").reverse().join("/")+'</option>'));
         DAYS.forEach((x,i)=>$("rb-semana").insertAdjacentHTML("beforeend",'<option value="'+i+'">'+x+'</option>'));
         for(let i=1;i<=31;i++)$("rb-dia").insertAdjacentHTML("beforeend",'<option value="'+i+'">'+String(i).padStart(2,"0")+'</option>');
         function render(){
-          const bank=$("rb-banca").value, day=$("rb-data").value, week=$("rb-semana").value,
-                monthDay=$("rb-dia").value, prize=Number($("rb-premio").value);
-          let rows=DATA.filter(r=>(!bank||r.banca===bank)&&(!day||r.date===day)&&
+          const bank=$("rb-banca").value, source=$("rb-fonte").value, day=$("rb-data").value,
+                week=$("rb-semana").value, monthDay=$("rb-dia").value, prize=Number($("rb-premio").value);
+          let rows=DATA.filter(r=>(!bank||r.banca===bank)&&(!source||r.source===source)&&(!day||r.date===day)&&
             (week===""||String(r.weekday)===week)&&(!monthDay||String(r.day)===monthDay));
           if(!day){
             const latest={};
-            rows.forEach(r=>{const stamp=r.date+" "+r.time;if(!latest[r.banca]||stamp>latest[r.banca])latest[r.banca]=stamp;});
-            rows=rows.filter(r=>r.date+" "+r.time===latest[r.banca]);
+            rows.forEach(r=>{const stamp=r.date+" "+r.time;if(!latest[r.banca+"|"+r.source]||stamp>latest[r.banca+"|"+r.source])latest[r.banca+"|"+r.source]=stamp;});
+            rows=rows.filter(r=>r.date+" "+r.time===latest[r.banca+"|"+r.source]);
           }
-          rows.sort((a,b)=>(b.date+b.time+b.banca).localeCompare(a.date+a.time+a.banca));
-          $("rb-status").textContent=rows.length+" sorteio(s) encontrados · "+(day||"último resultado disponível de cada banca")+
-            ". Posições sem resultado aparecem como —; isso não significa prêmio zero.";
+          rows.sort((a,b)=>(b.date+b.time+b.banca+b.source).localeCompare(a.date+a.time+a.banca+a.source));
+          $("rb-status").textContent=rows.length+" combinação(ões) banca/fonte encontradas · "+(day||"último resultado disponível por banca e fonte")+
+            ". Fonte identifica a origem da observação; banca é a categoria normalizada.";
           if(!rows.length){$("rb-tabela").innerHTML='<p class=n>Nenhum resultado observado para esses filtros. Confira a data de atualização e a cobertura da coleta.</p>';return;}
           const heads=prize?[String(prize)+"º prêmio"]:["1º prêmio","2º prêmio","3º prêmio","4º prêmio","5º prêmio"];
-          $("rb-tabela").innerHTML='<table><thead><tr><th>Banca</th><th>Data</th><th>Hora</th>'+
+          $("rb-tabela").innerHTML='<table><thead><tr><th>Banca</th><th>Fonte</th><th>Data</th><th>Hora</th>'+
             heads.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+
-            rows.map(r=>'<tr><td>'+esc(r.banca)+'</td><td>'+r.date.split("-").reverse().join("/")+'</td><td>'+esc(r.time)+'</td>'+
-              (prize?[r.groups[prize-1]]:r.groups).map(g=>'<td><b>'+(g?String(g).padStart(2,"0")+' '+['🦩','🦅','🫏','🦋','🐕','🐐','🐏','🐪','🐍','🐇','🐎','🐘','🐓','🐈','🐊','🦁','🐒','🐖','🦚','🦃','🐂','🐅','🐻','🦌','🐄'][g-1]:'—')+'</b></td>').join('')+'</tr>').join('')+'</tbody></table>';
+            rows.map(r=>'<tr><td>'+esc(r.banca)+'</td><td>'+esc(r.source)+'</td><td>'+r.date.split("-").reverse().join("/")+'</td><td>'+esc(r.time)+'</td>'+
+              (prize?[r.groups[prize-1]]:r.groups).map(g=>'<td><b>'+(g?String(g).padStart(2,"0")+' '+emojis[g-1]:'—')+'</b></td>').join('')+'</tr>').join('')+'</tbody></table>';
         }
-        ["rb-banca","rb-data","rb-semana","rb-dia","rb-premio"].forEach(id=>$(id).addEventListener("change",render));
+        ["rb-banca","rb-fonte","rb-data","rb-semana","rb-dia","rb-premio"].forEach(id=>$(id).addEventListener("change",render));
         render();
       })();
-      </script>""".replace("__DATA__", payload).replace("__DAYS__", json.dumps(weekdays, ensure_ascii=False)).replace("__TODAY__", hoje)
-    return sec("Resultados mais recentes por banca · cinco prêmios", body)
+      </script>""".replace("__DATA__", payload).replace("__DAYS__", json.dumps(weekdays, ensure_ascii=False)).replace("__EMOJIS__", json.dumps(list(EMOJI), ensure_ascii=False))
+    return sec("Resultados por banca e fonte · cinco prêmios", body)
 
 def render(D, raiz, g_h1, g_dias, g_horas):
     hoje = D["generated"].strftime("%Y-%m-%d")

@@ -51,7 +51,7 @@ def diagnostico(root):
         add("Manifesto/artefatos", code == 0, out[-200:])
     else:
         add("Manifesto/artefatos", False, "ainda nao gerado; use /documentos")
-    for rel in ("orbit/dashboard.py", "orbit/painel_inst.py", "orbit/painel2.py",
+    for rel in ("orbit/dashboard.py", "orbit/painel_inst.py",
                 "orbit/poller_local.py", "orbit/tg_comandos.py", "orbit/menu_telegram.py",
                 "orbit/artefatos_telegram.py", "orbit/pdf_sistema.py",
                 "orbit/auditoria_dependencias.py", "orbit/catalogo_comandos.py",

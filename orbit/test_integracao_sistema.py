@@ -21,12 +21,26 @@ class IntegracaoSistemaTests(unittest.TestCase):
     def test_manifesto_rastreia_caminhos_de_integracao(self):
         src = self.read("orbit/artefatos_telegram.py")
         for rel in (
-            "orbit/painel_inst.py", "orbit/painel2.py", "orbit/poller_local.py",
+            "orbit/painel_inst.py", "orbit/poller_local.py",
             "orbit/tg_comandos.py", "orbit/menu_telegram.py",
             ".github/workflows/orbit.yml", "docs/ARQUITETURA_INTEGRADA.md",
         ):
             self.assertIn(rel, src)
         self.assertIn('manifest.get("git_commit") != commit', src)
+
+
+    def test_termux_telegram_e_nuvem_usam_um_unico_renderer_e_branch(self):
+        menu = self.read("orbit/menu.sh")
+        poller = self.read("orbit/poller_local.py")
+        self.assertIn("orbit/dashboard.py", menu)
+        self.assertNotIn("orbit/painel2.py", menu)
+        self.assertFalse((ROOT / "orbit/painel2.py").exists())
+        self.assertNotIn("git pull -q --ff-only origin main", menu)
+        self.assertIn('gh workflow run orbit.yml -f modo="$1" --ref "$ref"', menu)
+        cloud = poller[poller.index("def forward_cloud"):poller.index("\ndef maybe_pull")]
+        self.assertIn('["git", "branch", "--show-current"]', cloud)
+        self.assertIn('"--ref", ref', cloud)
+        self.assertNotIn('"--ref", "main"', cloud)
 
     def test_pdf_consolidado_incorpora_os_htmls(self):
         src = self.read("orbit/pdf_sistema.py")
@@ -83,7 +97,7 @@ class IntegracaoSistemaTests(unittest.TestCase):
         src = self.read("orbit/auditoria_dependencias.py")
         self.assertIn("CANDIDATOS PARA INVESTIGACAO MANUAL", src)
         self.assertIn("NAO SAO DECLARADOS OBSOLETOS", src)
-        self.assertIn("Nenhum arquivo foi removido", src)
+        self.assertIn("Esta auditoria nao remove arquivos", src)
         self.assertNotIn("os.remove(", src)
         self.assertNotIn("unlink(", src)
 

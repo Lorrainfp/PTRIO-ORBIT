@@ -67,7 +67,7 @@ def sec_palpites(lab, ptr):
             x = v["p"].get(pr)
             if x:
                 g1 = " ".join(nome(i) for i in x.get("G1", []))
-                L.append(f"  {EST[pr]}: G1 {g1} | G5 {nums(x.get('G5', []))}")
+                L.append(f"  {EST[pr]}: G1 {g1} | TODOS (legado) {nums(x.get('G5', []))}")
         out.append("\n".join(L))
     return out
 
@@ -84,7 +84,7 @@ def sec_resultados(lab, st, ptr):
         L = [f"RESULTADO {dm(d)} {s}: " + (f"1o premio {r[0]} ({nome(grupo(r[0]))})" if r else "conferido")]
         for tg in ("G1", "G5"):
             if tg in v:
-                L.append(f"  {tg} acertou: " + (", ".join(EST.get(p, p) for p in ORDEM if p in v[tg]) or "ninguem"))
+                L.append(f"  {'TODOS (legado)' if tg == 'G5' else tg} acertou: " + (", ".join(EST.get(p, p) for p in ORDEM if p in v[tg]) or "ninguem"))
         out.append("\n".join(L))
     return out
 

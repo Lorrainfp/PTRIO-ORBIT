@@ -24,7 +24,7 @@ def barra(frac, larg=14, cheio="█", vazio="░"):
 
 
 def chips(lista):
-    return "  ".join(f"{c(f'{g:02d}', '1', '36')} {P.BICHOS[g-1]} {c('×' + str(n), '2')}" for g, n in lista) or c("sem dados", "2")
+    return "  ".join(f"{c(f'{g:02d}', '1', '36')} {P.EMOJIS[g-1]} {P.BICHOS[g-1]} {c('×' + str(n), '2')}" for g, n in lista) or c("sem dados", "2")
 
 
 def titulo(t, larg):

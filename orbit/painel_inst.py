@@ -1,9 +1,9 @@
 """Painel institucional. Recebe os dados de dashboard.collect e le os bancos em modo ro."""
 import hashlib, html, json, math, os, sqlite3
 from datetime import date
+from grupos import BICHOS as B, EMOJIS as EMOJI
 E = html.escape
-B = ("Avestruz Aguia Burro Borboleta Cachorro Cabra Carneiro Camelo Cobra Coelho Cavalo Elefante Galo "
-     "Gato Jacare Leao Macaco Porco Pavao Peru Touro Tigre Urso Veado Vaca").split()
+B = list(B)
 CSS = """:root{color-scheme:light dark;--bg:#f4f6fa;--surface:#fff;--surface-2:#f8fafc;--fg:#172033;--muted:#667085;--line:#e6eaf0;--accent:#4263eb;--ok:#16845b;--warn:#b7791f;--danger:#c0392b;--shadow:0 8px 24px rgba(16,24,40,.045)}
 @media(prefers-color-scheme:dark){:root{--bg:#0b1220;--surface:#121c2b;--surface-2:#172335;--fg:#e7edf7;--muted:#9aa9bd;--line:#26364b;--accent:#8aa5ff;--ok:#55c99a;--warn:#f0bd62;--danger:#ff8585;--shadow:0 8px 24px rgba(0,0,0,.16)}}
 *{box-sizing:border-box}.today-grid{grid-template-columns:1fr!important}.insight-panel{margin-top:14px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--surface-2)}.insight-panel h3{margin:0 0 10px;font-size:14px}.insight-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}.insight{display:flex;flex-direction:column;gap:4px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}.insight b{font-size:17px}.insight span{font-size:11px;color:var(--muted)}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
@@ -48,7 +48,7 @@ def wilson(h, n, z=1.96):
     c, a = p + z * z / (2 * n), z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))
     return (c - a) / d, (c + a) / d
 
-EMOJI = ("🦩","🦅","🫏","🦋","🐕","🐐","🐏","🐪","🐍","🐇","🐎","🐘","🐓","🐈","🐊","🦁","🐒","🐖","🦚","🦃","🐂","🐅","🐻","🦌","🐄")
+
 
 def nomes(gs):
     return ", ".join(f"{g:02d} {EMOJI[g - 1]} {B[g - 1]}" for g in gs if 1 <= int(g) <= 25)
@@ -231,14 +231,14 @@ def secao_frequencia_posicional(st, janela=107):
     n = len(amostra)
     if not n:
         return sec("Rankings de frequência dos bichos", "<p>Sem sorteios completos e válidos para calcular frequências.</p>")
-    contagens = {label: [0] * 26 for label in ("1º prêmio", "2º prêmio", "3º prêmio", "4º prêmio", "5º prêmio", "G5 agregado")}
+    contagens = {label: [0] * 26 for label in ("1º prêmio", "2º prêmio", "3º prêmio", "4º prêmio", "5º prêmio", "TODOS agregado")}
     for _, pos in amostra:
         for p in range(1, 6):
             contagens[f"{p}º prêmio"][pos[p]] += 1
-            contagens["G5 agregado"][pos[p]] += 1
+            contagens["TODOS agregado"][pos[p]] += 1
     blocos = []
     for label, counts in contagens.items():
-        den = n if label != "G5 agregado" else n * 5
+        den = n if label != "TODOS agregado" else n * 5
         rows = []
         for rank, g in enumerate(sorted(range(1, 26), key=lambda x: (-counts[x], x)), 1):
             count = counts[g]
@@ -255,7 +255,7 @@ def secao_frequencia_posicional(st, janela=107):
         blocos.append(detalhe(f"{label} · ranking completo 01–25", body,
             f"Denominador: {den} observações. Frequência = ocorrências / denominador. Empates ordenados pelo número do grupo."))
     inicio, fim = amostra[0][0], amostra[-1][0]
-    nota = f"Janela dos últimos {janela} sorteios completos; usados {n}. Período: {inicio[0]} {inicio[1]} até {fim[0]} {fim[1]}. G1 usa n sorteios por posição; G5 agregado usa n × 5 observações."
+    nota = f"Janela dos últimos {janela} sorteios completos; usados {n}. Período: {inicio[0]} {inicio[1]} até {fim[0]} {fim[1]}. G1 usa n sorteios por posição; TODOS agregado usa n × 5 observações."
     return sec("Rankings de frequência dos bichos", "<p class=n>Selecione uma posição para abrir o ranking completo. Barras mostram a participação percentual dentro do denominador daquela visão.</p>" + "".join(blocos), nota)
 
 
@@ -272,7 +272,7 @@ def secao_mapa_propagacao(st):
       A força é o número de linhas em que cada grupo aparece entre os seis mais selecionados.
       Base: previsões BACKTEST pontuadas, k=3, com os quatro métodos presentes no mesmo sorteio.</p>
       <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:10px 0">
-        <label>Alvo <select id=mp-alvo><option value=G1>G1 · 1º prêmio</option><option value=G5>G5 · 5 prêmios</option></select></label>
+        <label>Alvo <select id=mp-alvo><option value=G1>G1 · 1º prêmio</option><option value=G5>TODOS · 5 prêmios (universo agregado)</option></select></label>
         <label style="min-width:240px;flex:1">Janela móvel: <b id=mp-janela-valor>40</b> sorteios<input id=mp-janela type=range min=10 max=120 step=1 value=40 style="width:100%;accent-color:#2563eb"><small class=n>Escolha qualquer janela de 10 até o máximo disponível (limite visual de 120).</small></label>
       </div>
       <div id=mp-resumo class=g></div>
@@ -350,9 +350,9 @@ def secao_comparador(st):
         for g in range(1, 26)
     )
     body = f"""
-      <p class=n><b>Como ler:</b> A é a referência; B é o grupo comparado. G5 verifica se B aparece em qualquer dos cinco prêmios quando A aparece em algum deles, comparando com sorteios sem A. G1 verifica se B aparece do 2º ao 5º prêmio quando A saiu no 1º, comparando com sorteios em que A não saiu no 1º. Cada análise usa exatamente dois grupos. São associações históricas, não chances do próximo sorteio.</p>
+      <p class=n><b>Como ler:</b> A é a referência; B é o grupo comparado. TODOS verifica se B aparece em qualquer dos cinco prêmios quando A aparece em algum deles, comparando com sorteios sem A. G1 verifica se B aparece do 2º ao 5º prêmio quando A saiu no 1º, comparando com sorteios em que A não saiu no 1º. Cada análise usa exatamente dois grupos. São associações históricas, não chances do próximo sorteio.</p>
       <div class=g>
-        <label>Universo <select id=par-alvo><option value=G5>G5 · cinco prêmios</option><option value=G1>G1 · 1º contra 2º–5º</option></select></label>
+        <label>Universo <select id=par-alvo><option value=G5>TODOS · cinco prêmios (universo agregado)</option><option value=G1>G1 · 1º contra 2º–5º</option></select></label>
         <label>Grupo A (referencia)
           <select id=par-a style="padding:8px;margin:8px 0;max-width:100%;font:inherit">{opts}</select>
         </label>
@@ -504,7 +504,7 @@ def secao_resultados_bancas(st, hoje):
       <div id=rb-tabela style="overflow-x:auto"></div>
       <script>
       (function(){
-        const DATA=__DATA__, DAYS=__DAYS__, TODAY="__TODAY__";
+        const DATA=__DATA__, DAYS=__DAYS__, EMOJI=__EMOJI__, TODAY="__TODAY__";
         const $=id=>document.getElementById(id);
         const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
         const dates=[...new Set(DATA.map(x=>x.date))].sort().reverse();
@@ -531,12 +531,12 @@ def secao_resultados_bancas(st, hoje):
           $("rb-tabela").innerHTML='<table><thead><tr><th>Banca</th><th>Data</th><th>Hora</th>'+
             heads.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+
             rows.map(r=>'<tr><td>'+esc(r.banca)+'</td><td>'+r.date.split("-").reverse().join("/")+'</td><td>'+esc(r.time)+'</td>'+
-              (prize?[r.groups[prize-1]]:r.groups).map(g=>'<td><b>'+(g?String(g).padStart(2,"0")+' '+['🦩','🦅','🫏','🦋','🐕','🐐','🐏','🐪','🐍','🐇','🐎','🐘','🐓','🐈','🐊','🦁','🐒','🐖','🦚','🦃','🐂','🐅','🐻','🦌','🐄'][g-1]:'—')+'</b></td>').join('')+'</tr>').join('')+'</tbody></table>';
+              (prize?[r.groups[prize-1]]:r.groups).map(g=>'<td><b>'+(g?String(g).padStart(2,"0")+' '+EMOJI[g-1]:'—')+'</b></td>').join('')+'</tr>').join('')+'</tbody></table>';
         }
         ["rb-banca","rb-data","rb-semana","rb-dia","rb-premio"].forEach(id=>$(id).addEventListener("change",render));
         render();
       })();
-      </script>""".replace("__DATA__", payload).replace("__DAYS__", json.dumps(weekdays, ensure_ascii=False)).replace("__TODAY__", hoje)
+      </script>""".replace("__DATA__", payload).replace("__DAYS__", json.dumps(weekdays, ensure_ascii=False)).replace("__EMOJI__", json.dumps(EMOJI, ensure_ascii=False)).replace("__TODAY__", hoje)
     return sec("Resultados mais recentes por banca · cinco prêmios", body)
 
 def render(D, raiz, g_h1, g_dias, g_horas):

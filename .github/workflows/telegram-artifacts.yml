@@ -35,7 +35,7 @@ jobs:
       - name: Python syntax
         run: python -m compileall -q orbit runtime
       - name: Regression tests
-        run: python -m unittest orbit/test_dashboard_pairs.py orbit/test_integracao_sistema.py orbit/test_telegram_catalog.py -v
+        run: python -m unittest orbit/test_dashboard_pairs.py orbit/test_integracao_sistema.py orbit/test_telegram_catalog.py orbit/test_grupos_catalog.py -v
       - name: Build and verify all Telegram artifacts
         run: |
           set -euo pipefail

@@ -32,8 +32,10 @@ REQUIRED = [
 ]
 SOURCES = [
     "orbit/revisao.py", "orbit/forense.py", "orbit/dashboard.py",
-    "orbit/plots.py", "orbit/relatorio.py", "orbit/pdf_sistema.py",
-    "data/lab/lab.db", "data/store/data.db",
+    "orbit/plots.py", "orbit/relatorio.py", "orbit/pdf_sistema.py", "orbit/artefatos_telegram.py",
+    "ESTADO.md", "LEIAME.md", "CHANGELOG.md", "PENDENCIAS.md",
+    "PROTOCOLO.md", "PASSAGEM_IA.md", "EXTERNO.md", "DESVIOS.md",
+    "RELATORIO_H1_N250.md", "data/lab/lab.db", "data/store/data.db",
 ]
 SEND = [
     ("site/ptrio_documentos.zip", "Pacote completo: todos os documentos, HTMLs, JSON, resumo e PNGs"),
@@ -164,6 +166,10 @@ def check(root):
         p = root / rel
         if not p.is_file() or p.stat().st_size != old.get("bytes") or sha(p) != old.get("sha256"):
             problems.append("artefato alterado/ausente: " + rel)
+    commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root,
+                             text=True, capture_output=True).stdout.strip() or "sem-git"
+    if commit != manifest.get("git_commit"):
+        problems.append("commit Git mudou desde a ultima geracao")
     current = source_fingerprint(root)
     if current != manifest.get("sources_sha256"):
         problems.append("fontes ou bancos mudaram desde a ultima geracao")

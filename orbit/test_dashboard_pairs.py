@@ -6,6 +6,7 @@ import sqlite3
 import sys
 import tempfile
 import unittest
+import json
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "runtime"))
@@ -128,6 +129,32 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertIn('P(B | nao A)', html)
         self.assertIn('par-alvo', html)
         self.assertIn('G1 · 1º contra 2º–5º', html)
+        con.close()
+
+    def test_propagation_windows_cover_every_available_size(self):
+        con = sqlite3.connect(":memory:")
+        con.executescript("""
+            CREATE TABLE preds(id INTEGER PRIMARY KEY,mode TEXT,predictor TEXT,target TEXT,k INTEGER,
+                               draw_date TEXT,draw_slot TEXT,picks TEXT);
+            CREATE TABLE outcomes(pred_id INTEGER PRIMARY KEY,actual TEXT,hit INTEGER);
+        """)
+        predictors = ("freq_all_v1", "freq_recent20_v1", "gap_v1", "repeat_prev_v1")
+        pid = 1
+        for day in range(1, 13):
+            for target in ("G1", "G5"):
+                for j, pred in enumerate(predictors):
+                    picks = json.dumps([((day + j + k) % 25) + 1 for k in range(3)])
+                    con.execute("INSERT INTO preds VALUES(?,?,?,?,?,?,?,?)",
+                                (pid, "BACKTEST", pred, target, 3,
+                                 f"2026-12-{day:02d}", "09:00", picks))
+                    con.execute("INSERT INTO outcomes VALUES(?,?,?)",
+                                (pid, json.dumps([day % 25 + 1]), 0))
+                    pid += 1
+        data = painel_inst.dados_mapa_propagacao(con)
+        self.assertEqual(data["targets"]["G1"]["n"], 12)
+        self.assertEqual(data["targets"]["G5"]["n"], 12)
+        self.assertEqual(set(data["targets"]["G1"]["windows"]), {str(x) for x in range(10, 13)})
+        self.assertEqual(data["targets"]["G1"]["windows"]["12"]["used"], 12)
         con.close()
 
     def test_orphan_raw_file_is_reused_only_when_hash_matches(self):

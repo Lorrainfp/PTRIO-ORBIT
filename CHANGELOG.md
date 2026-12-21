@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 0030 - Claude (rodada 0030) - 2026-12-21
+- Poller local validado: /versao /menu /status /hoje /saude /diagnostico /analisar respondem instantaneamente.
+- orbit/agent.py: saude() separa arquivos locais de artefatos da nuvem (site/ = NUVEM; data/agenda.json = OPCIONAL). hoje() mostra ultimo dia disponivel no banco quando nao ha registros para a data atual.
+- Diagnostico de data no data/store/data.db adicionado ao script 0030 (PTN 19/12 aparecendo em 20/12).
+
 ## 0029 - Claude (rodada 0029) - 2026-12-21
 - Corrige insercao de env da 0028: o orbit.yml ja tinha env: no nivel do job (indentacao 4), entao a busca por ^env: no nivel raiz falhou e a insercao no step quebrou o YAML (inseriu antes do \n).
 - Agora localiza o env: de menor indentacao (job), insere TG_CMD e GH_TOKEN com indentacao correta e valida YAML antes de commitar.

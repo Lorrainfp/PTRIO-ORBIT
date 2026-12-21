@@ -6,7 +6,7 @@ B = ("Avestruz Aguia Burro Borboleta Cachorro Cabra Carneiro Camelo Cobra Coelho
      "Gato Jacare Leao Macaco Porco Pavao Peru Touro Tigre Urso Veado Vaca").split()
 CSS = """:root{color-scheme:light dark;--bg:#f4f6fa;--surface:#fff;--surface-2:#f8fafc;--fg:#172033;--muted:#667085;--line:#e6eaf0;--accent:#4263eb;--ok:#16845b;--warn:#b7791f;--danger:#c0392b;--shadow:0 8px 24px rgba(16,24,40,.045)}
 @media(prefers-color-scheme:dark){:root{--bg:#0b1220;--surface:#121c2b;--surface-2:#172335;--fg:#e7edf7;--muted:#9aa9bd;--line:#26364b;--accent:#8aa5ff;--ok:#55c99a;--warn:#f0bd62;--danger:#ff8585;--shadow:0 8px 24px rgba(0,0,0,.16)}}
-*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+*{box-sizing:border-box}.today-grid{grid-template-columns:1fr!important}.insight-panel{margin-top:14px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--surface-2)}.insight-panel h3{margin:0 0 10px;font-size:14px}.insight-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}.insight{display:flex;flex-direction:column;gap:4px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}.insight b{font-size:17px}.insight span{font-size:11px;color:var(--muted)}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 main{max-width:1180px;margin:auto;padding:22px 18px 48px}header{position:relative;overflow:hidden;background:linear-gradient(125deg,#12233f,#1d3b67 65%,#31518b);color:#fff;border-radius:20px;padding:26px 28px;box-shadow:var(--shadow)}
 header:after{content:"";position:absolute;width:220px;height:220px;border:1px solid rgba(255,255,255,.12);border-radius:50%;right:-70px;top:-105px;box-shadow:0 0 0 26px rgba(255,255,255,.035),0 0 0 54px rgba(255,255,255,.025)}
 h1{font-size:clamp(23px,4vw,32px);line-height:1.15;margin:0;letter-spacing:-.035em}h2{font-size:16px;letter-spacing:-.01em;color:var(--fg);margin:0 0 14px;text-transform:none;font-weight:700}
@@ -52,6 +52,11 @@ EMOJI = ("🦩","🦅","🫏","🦋","🐕","🐐","🐏","🐪","🐍","🐇","
 
 def nomes(gs):
     return ", ".join(f"{g:02d} {EMOJI[g - 1]} {B[g - 1]}" for g in gs if 1 <= int(g) <= 25)
+
+
+def grupos_curto(gs):
+    """Formato compacto para consulta humana: somente grupos 01–25 e emoji."""
+    return " · ".join(f"{int(g):02d} {EMOJI[int(g) - 1]}" for g in gs if 1 <= int(g) <= 25)
 
 def calor(sorteios):
     dias = sorted({d for d, _ in sorteios})[-14:]
@@ -493,6 +498,17 @@ def render(D, raiz, g_h1, g_dias, g_horas):
             "GROUP BY draw_date,draw_time,position HAVING COUNT(DISTINCT milhar)=1 AND COUNT(DISTINCT grupo)=1"):
         sorteios.setdefault((d, t), {})[p] = m
     comp = sorted(k for k, v in sorteios.items() if sorted(v) == [1, 2, 3, 4, 5])
+    # Resumo descritivo de frequencia recente; nao e previsao nem probabilidade futura.
+    freq50 = {g: 0 for g in range(1, 26)}
+    for key in comp[-50:]:
+        for grupo in sorteios[key].values():
+            if 1 <= int(grupo) <= 25:
+                freq50[int(grupo)] += 1
+    n_freq50 = min(len(comp), 50)
+    top_freq50 = sorted(freq50, key=lambda g: (-freq50[g], g))[:5]
+    resumo_freq50 = (f'<div class="insight-grid">' + "".join(
+        f'<div class="insight"><b>{g:02d} {EMOJI[g-1]}</b><span>{freq50[g]} ocorrencias em ate {n_freq50} sorteios completos</span></div>'
+        for g in top_freq50 if freq50[g] > 0) + '</div>') if n_freq50 else '<p>Sem amostra recente completa.</p>'
     ultimo = f"{comp[-1][0][8:]}/{comp[-1][0][5:7]} {comp[-1][1]}" if comp else "sem dados"
     series, acertos, dia = {}, [], []
     for d, s, pr, tg, picks, actual, hit in lab.execute("""SELECT p.draw_date,p.draw_slot,p.predictor,p.target,p.picks,o.actual,o.hit
@@ -500,7 +516,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
         esc = json.loads(picks)
         if d == hoje:
             estado = "aguardando" if hit is None else ("<span class=ok>acertou</span>" if hit else "<span class=no>errou</span>")
-            dia.append((s, E(pr), tg, nomes(esc), estado))
+            dia.append((s, E(pr), tg, grupos_curto(esc), estado))
         if hit is None:
             continue
         series.setdefault((pr, tg), []).append(hit)
@@ -571,12 +587,14 @@ def render(D, raiz, g_h1, g_dias, g_horas):
             ("Efeito detectavel", mde, "com a amostra atual"), ("Ultimo sorteio", ultimo, f"{len(comp)} completos"),
             ("Divergencias", au["div"], f"{au['quar']} em quarentena"), ("Aguardando", D["pending"] - antigos, f"+ {antigos} antigos sem resultado")]
     nav = '<nav aria-label="Navegação do painel"><a href="#hoje">Hoje</a><a href="#h1">H1</a><a href="#rankings">Rankings</a><a href="#estrategias">Estratégias</a><a href="#propagacao">Propagação</a><a href="#comparador">Comparador</a><a href="#operacao">Operação</a><a href="#auditoria">Auditoria</a></nav>'
-    hoje_secao = sec("Resultados e palpites de hoje", 
-        '<div class="today-grid"><div class="today-box"><h3>Resultados observados</h3>' +
-        hoje_table + '</div><div class="today-box"><h3>Palpites registrados</h3>' +
+    hoje_secao = sec("Resultados e palpites de hoje",
+        '<div class="today-grid"><div class="today-box"><h3>Resultados observados · grupos 01–25</h3>' +
+        hoje_table + '</div><div class="today-box"><h3>Palpites registrados · grupos 01–25</h3>' +
         tab(["Horário-alvo", "Estratégia", "Alvo", "Grupos", "Situação"], dia) +
-        '</div></div>',
-        "Resultados exibidos como grupos 01–25, nome e emoji. Parcial significa que nem todas as cinco posições foram observadas. Palpite sem outcome não é automaticamente erro.")
+        '</div></div>' +
+        '<div class="insight-panel"><h3>Mais frequentes nos últimos até 50 sorteios completos</h3>' + resumo_freq50 +
+        '<p class="n">Indicador histórico descritivo. Frequência passada e atraso não tornam um grupo mais provável no próximo sorteio.</p></div>',
+        "Resultados e palpites ficam separados; os grupos são exibidos de 01 a 25 com emoji. Parcial significa que nem todas as cinco posições foram observadas. Palpite sem outcome não é automaticamente erro.")
     partes = [f"<header><h1>PT-RIO ORBIT</h1><p class=sub>Central de monitoramento e inteligência · posição em {D['generated'].strftime('%d/%m/%Y %H:%M')} (Brasília)</p>"
               f"<p><span class=tag>TESTE / NÃO HOMOLOGADO</span> <span class=tag>Integridade {'OK' if ok else 'REVISAR'}</span></p>"
               f"<p><b>{E(veredito)}</b></p></header>",

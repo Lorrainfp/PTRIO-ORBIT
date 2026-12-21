@@ -1,5 +1,7 @@
 # Pendencias (escolha UMA por rodada)
 
+_Revisado em 2026-12-21 (rodada 0027): YAML deduplicado (permissions, tg_cmd, TG_CMD). Workflow dispatchavel novamente. Aguardando confirmacao de tg_cmd=/versao e teste do poller local no Termux._
+
 _Revisado em 2026-12-21 (rodada 0026): corrigido IndentationError da 0025; tres vertentes aplicadas (poller local, debounce, agente PR/agenda/deploy). Aguardando validacao da nuvem e teste do poller no Termux._
 
 _Revisado em 2026-12-21 (rodada 0024): patch 0023 corrigido. Comandos seguros (/versao /logs /historico /saude /diagnostico /auditoria /testes /integridade /backup /comparar) + /menu ampliado + menu_telegram.py. Aguardando confirmacao no Telegram. GitHub Actions nao e polling 24h; para resposta instantanea, planejar poller local no Termux ou host continuo._

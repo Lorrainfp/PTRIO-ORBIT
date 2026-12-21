@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 0027 - Claude (rodada 0027) - 2026-12-21
+- Corrige erro de dispatch da 0026: 'permissions is already defined'. O orbit.yml tinha dois blocos permissions no nivel raiz (o script 0026 inseriu outro antes de on: porque a condicao so checava 'pull-requests: write').
+- Deduplicacao automatica de permissions, tg_cmd e TG_CMD. permissions unico com contents: write + pull-requests: write.
+- YAML validado com yaml.safe_load antes do commit.
+- Reenvia dispatch com tg_cmd=/versao para validar na nuvem.
+
 ## 0026 - Claude (rodada 0026) - 2026-12-21
 - Corrige IndentationError da rodada 0025: bloco tg_cmd/tg_mode/dedupe agora e inserido no nivel raiz ANTES do try: que antecede res = api_call("getUpdates").
 - Corrige substituicao do branch /start /ajuda /help (tupla original tinha /menu).

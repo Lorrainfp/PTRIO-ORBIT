@@ -1,4 +1,5 @@
 name: PT-RIO ORBIT
+
 permissions:
   contents: write
   pull-requests: write
@@ -25,8 +26,6 @@ on:
         description: "forcar backup semanal agora (true/false); nao afeta a rotina"
         type: string
         default: "false"
-permissions:
-  contents: write
 concurrency:
   group: ptrio-orbit
   cancel-in-progress: false

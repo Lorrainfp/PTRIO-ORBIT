@@ -1,1 +1,11 @@
-{"out_rowid": 1330, "painel_dia": "2026-12-20", "painel_msg": {"9199003587": 153}, "pred_id": 1230, "tg_mode": "local", "tg_mode_ts": "2026-12-20T22:50:00-03:00", "tg_offset": 906930572}
+{
+  "out_rowid": 1330,
+  "painel_dia": "2026-12-20",
+  "painel_msg": {
+    "9199003587": 153
+  },
+  "pred_id": 1230,
+  "tg_mode": "cloud",
+  "tg_mode_ts": "2026-12-20T23:10:48-03:00",
+  "tg_offset": 906930572
+}

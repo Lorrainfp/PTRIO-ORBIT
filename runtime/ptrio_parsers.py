@@ -11,6 +11,7 @@ Convencoes (decididas a partir das paginas reais inspecionadas em 11/2026):
 from __future__ import annotations
 
 import re
+from datetime import datetime
 from html.parser import HTMLParser
 
 BANCA = "PT-RIO"
@@ -238,13 +239,21 @@ def parse_ojogodobicho(html: str) -> dict:
         cap = re.search(r"<caption\b[^>]*>(.*?)</caption>", bloco, re.I | re.S)
         data = longa.search(" ".join(cap.group(1).split())) if cap else None
         trs = next((it[2] for it in _items(bloco) if it[0] == "table"), [])
-        cols = {j: OJOGO_COLS[c.strip().upper()] for j, c in enumerate(trs[0])
-                if c.strip().upper() in OJOGO_COLS} if trs else {}
-        if not data or not cols:
+        if not data or not trs:
             ignored += 1
             continue
         d, mes, ano = data.groups()
         dt = f"{int(d):02d}/{meses.index(mes.lower()) + 1:02d}/{ano}"
+        dia_semana = datetime.strptime(dt, "%d/%m/%Y").weekday()
+        ptn_slot = "19:00" if dia_semana == 5 else "18:00"
+        cols = {
+            j: (ptn_slot if c.strip().upper() == "PTN" else OJOGO_COLS[c.strip().upper()])
+            for j, c in enumerate(trs[0])
+            if c.strip().upper() in OJOGO_COLS
+        }
+        if not cols:
+            ignored += 1
+            continue
         for j, slot in cols.items():
             labels.append({"data": dt, "slot": slot, "rotulo": slot, "nome": trs[0][j].strip()})
         for r in trs[1:]:

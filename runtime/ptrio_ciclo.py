@@ -44,7 +44,7 @@ def atualizar():
             out = parser(Path(f).read_text(encoding="utf-8", errors="replace"))
             if not out["rows"]:
                 vazios += 1
-                continue
+            # Registrar tambem parse vazio: evita reler o mesmo HTML em todo ciclo.
             res = store.import_rows(rid, out["rows"], name, "1")
             done.add(rid)
             novos += 1

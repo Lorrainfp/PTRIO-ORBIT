@@ -77,3 +77,10 @@ Branch `feat/integracao-sistema-v1`: correções de falha fechada do painel, man
 ### Limites
 - Nenhuma alteração em data/, runtime/, segredos ou configurações externas.
 - Nenhum envio Telegram, merge ou execução de produção foi alegado nesta etapa.
+
+
+## 2026-12-21 — Sincronização da branch de implementação
+- Main estava um commit à frente da branch, com uma atualização operacional em data/ após o início da implementação.
+- A branch foi sincronizada com o commit atual de main sem sobrescrever o livro de dados; a comparação main...branch agora lista somente os 14 arquivos de código/documentação/testes desta PR.
+- A primeira falha do PR Check foi causada pelo branch desatualizado, que fazia o diff incluir os dados novos de main. Não houve edição de data/ nesta implementação.
+- A primeira execução dos testes do painel encontrou duas expectativas de texto incorretas; ambas foram ajustadas para corresponder às mensagens efetivamente renderizadas. Aguardar nova CI no HEAD sincronizado.

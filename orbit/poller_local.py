@@ -439,78 +439,26 @@ def verificar_documentos(cid):
 
 
 def deliver(kind, cid):
-    kind = (kind or "").lower()
-    if kind in ("documentos", "docs"):
-        return deliver_documentos(cid)
-    if kind == "sistema":
-        return enviar_sistema(cid)
-    if kind in ("verificar", "check"):
-        return verificar_documentos(cid)
-    if kind in ("painel", "html"):
-        p = gen_painel()
-        if p:
-            digest = hashlib.sha256(open(p, "rb").read()).hexdigest()
-            legenda = f"PT-RIO — Painel oficial atualizado (HTML) | painel_inst | SHA256 {digest[:16]}"
-            if send_file(cid, p, legenda, "document"):
-                return True
-        send_msg(cid, "A geracao local do painel nao passou na validacao. Encaminhando o pedido para a rotina oficial na nuvem.")
-        forward_cloud(cid, "act:painel")
-        return True
-    if kind == "forense":
-        out = _site_dir()
-        p = _run_gen([sys.executable, os.path.join(RAIZ, "orbit/forense.py"), RAIZ, out],
-                     os.path.join(out, "forense.html"))
-        if p and send_file(cid, p, "PT-RIO auditoria forense (HTML)", "document"):
-            return True
-        send_msg(cid, "Falha ao gerar a auditoria forense. Verifique os logs do Termux.")
-        return True
-    if kind == "critica":
-        p = gen_critica()
-        if p and send_file(cid, p, "PT-RIO critica (HTML)", "document"):
-            return True
-        forward_cloud(cid, "act:critica"); return True
-    if kind in ("pdf", "relatorio"):
-        p = gen_pdf()
-        if p and send_file(cid, p, "PT-RIO relatorio completo (PDF)", "document"):
-            return True
-        forward_cloud(cid, "act:pdf"); return True
-    if kind in ("h1", "grafico"):
-        pdir = gen_plots()
-        p = os.path.join(pdir, "h1.png")
-        if os.path.isfile(p) and send_file(cid, p, "H1 - progresso", "photo"):
-            return True
-        forward_cloud(cid, "act:h1"); return True
-    if kind in ("strat", "estrategias"):
-        pdir = gen_plots()
-        p = os.path.join(pdir, "strategies.png")
-        if os.path.isfile(p) and send_file(cid, p, "Estrategias ao vivo x acaso", "photo"):
-            return True
-        forward_cloud(cid, "act:strat"); return True
-    if kind == "heatmap":
-        pdir = gen_plots()
-        p = os.path.join(pdir, "heatmap.png")
-        if os.path.isfile(p) and send_file(cid, p, "Cobertura hora x dia", "photo"):
-            return True
-        forward_cloud(cid, "act:heatmap"); return True
-    if kind == "estado":
-        p = os.path.join(RAIZ, "ESTADO.md")
-        if os.path.isfile(p) and send_file(cid, p, "PT-RIO estado", "document"):
-            return True
-        forward_cloud(cid, "act:estado"); return True
-    if kind == "pacote":
+    kind = (kind or "").strip().lower()
+    aliases = {
+        "docs": "documentos", "pacote": "documentos", "zip": "documentos",
+        "tudo": "documentos", "backup": "backup",
+        "html": "painel", "grafico": "h1", "relatorio_pdf": "relatorio_pdf",
+        "estrategias": "estrategias", "heatmap": "cobertura",
+        "pdf": "relatorio_pdf", "relatorio": "relatorio_pdf",
+    }
+    kind = aliases.get(kind, kind)
+    if kind in ("documentos",):
         return deliver_documentos(cid)
     if kind == "backup":
         return deliver_documentos(cid, ["estado", "changelog", "pendencias", "state", "painel", "relatorio_pdf"])
+    if kind in ("painel", "critica", "forense", "sistema", "estado",
+                "relatorio_pdf", "h1", "estrategias", "cobertura"):
+        return deliver_file_key(cid, kind)
     return False
 
-
 def enviar_sistema(cid):
-    pull_now()
-    dst = os.path.join(_site_dir(), time.strftime("ptrio_sistema_%Y%m%d_%H%M.pdf"))
-    p = _run_gen([sys.executable, os.path.join(RAIZ, "orbit/pdf_sistema.py"), dst], dst)
-    if not (p and send_file(cid, p, "PT-RIO sistema atual", "document")):
-        send_msg(cid, "Nao consegui enviar o PDF. No Termux, rode: sistema")
-    return True
+    return deliver_file_key(cid, "sistema")
 
 
 def handle_local_text(cid, txt):
@@ -590,14 +538,14 @@ def handle_local_text(cid, txt):
         return enviar_sistema(cid)
     if cmd == "/baixar":
         nome = arg.strip().lower()
-        mapa = {
-            "painel": "painel", "critica": "critica", "forense": "forense",
-            "relatorio": "pdf", "sistema": "sistema", "estado": "estado",
-            "documentos": "documentos", "h1": "h1", "grafico": "h1",
-            "estrategias": "strat", "heatmap": "heatmap", "pacote": "pacote",
-        }
-        if nome in mapa:
-            return deliver(mapa[nome], cid)
+        if nome in ("documentos", "docs", "pacote", "zip", "tudo"):
+            return deliver("documentos", cid)
+        if nome in ("grafico",):
+            nome = "h1"
+        if nome in ("strat",):
+            nome = "estrategias"
+        if nome in ("heatmap",):
+            nome = "cobertura"
         try:
             return deliver_file_key(cid, nome)
         except Exception as e:

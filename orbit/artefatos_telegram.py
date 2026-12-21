@@ -145,6 +145,10 @@ def make_manifest(root):
 def build(root):
     root = os.path.abspath(root)
     os.makedirs(os.path.join(root, "site", "plots"), exist_ok=True)
+    for obsolete in ("site/ptrio_documentos.zip", "site/pacote.zip"):
+        stale = Path(root) / obsolete
+        if stale.is_file():
+            stale.unlink()
     run(root, "orbit/exportar_catalogo_telegram.py", root)
     run(root, "orbit/revisao.py", root, "critica")
     run(root, "orbit/forense.py", root, os.path.join(root, "site"))

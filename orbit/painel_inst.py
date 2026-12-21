@@ -204,7 +204,7 @@ def secao_mapa_propagacao(st):
       Base: previsões BACKTEST pontuadas, k=3, com os quatro métodos presentes no mesmo sorteio.</p>
       <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:10px 0">
         <label>Alvo <select id=mp-alvo><option value=G1>G1 · 1º prêmio</option><option value=G5>G5 · 5 prêmios</option></select></label>
-        <label>Janela <select id=mp-janela><option value=20>20 sorteios</option><option value=40 selected>40 sorteios</option><option value=60>60 sorteios</option></select></label>
+        <label style="min-width:240px;flex:1">Janela móvel: <b id=mp-janela-valor>40</b> sorteios<input id=mp-janela type=range min=10 max=120 step=1 value=40 style="width:100%;accent-color:#2563eb"><small class=n>Escolha qualquer janela de 10 até o máximo disponível (limite visual de 120).</small></label>
       </div>
       <div id=mp-resumo class=g></div>
       <div style="font-weight:700;margin:14px 0 6px">Ranking atual de força (0 a 4 linhas fortes)</div>
@@ -237,7 +237,7 @@ def secao_mapa_propagacao(st):
           return '<div style="border:1px solid #e4e7ec;border-radius:8px;padding:10px;margin:10px 0"><b>'+String(g).padStart(2,"0")+' '+esc(bichos[g-1])+'</b><div>'+legend+'</div><svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto">'+s+'</svg><small class=n>Taxa de inclusão nas previsões por estratégia, em janelas móveis.</small></div>';
         }
         function drawGroups(){
-          const target=$("mp-alvo").value,size=$("mp-janela").value,w=DATA.targets[target].windows[size];
+          const target=$("mp-alvo").value,size=Number($("mp-janela").value),w=DATA.targets[target].windows[String(size)];
           if(!w||!w.available)return;
           const first=$("mp-g1"),second=$("mp-g2");
           if(first.value===second.value){
@@ -250,7 +250,8 @@ def secao_mapa_propagacao(st):
           }).join("");
         }
         function render(){
-          const target=$("mp-alvo").value,size=$("mp-janela").value,d=DATA.targets[target],w=d.windows[size];
+          const target=$("mp-alvo").value,size=Number($("mp-janela").value),d=DATA.targets[target],w=d.windows[String(size)];
+           $("mp-janela-valor").textContent=size;
           if(!w||!w.available){
             $("mp-resumo").innerHTML="";$("mp-ranking").innerHTML="<p>Dados insuficientes: "+d.n+" sorteios completos com os quatro métodos. Necessários: "+size+".</p>";
             $("mp-graficos").innerHTML="";$("mp-transicoes").innerHTML="";return;
@@ -270,7 +271,7 @@ def secao_mapa_propagacao(st):
         }
         $("mp-alvo").addEventListener("change",()=>{
           document.dispatchEvent(new CustomEvent("orbit-target-change",{detail:$("mp-alvo").value}));
-          render();
+          syncWindow();
         });
         document.addEventListener("orbit-target-change",e=>{
           if(e.detail==="G1"||e.detail==="G5"){
@@ -278,9 +279,17 @@ def secao_mapa_propagacao(st):
             render();
           }
         });
-        $("mp-janela").addEventListener("change",render);
+        function syncWindow(){
+          const d=DATA.targets[$("mp-alvo").value],slider=$("mp-janela"),max=Math.min(d.n,120);
+          slider.max=String(Math.max(10,max));slider.disabled=max<10;
+          if(max>=10&&Number(slider.value)>max)slider.value=String(max);
+          if(max<10)slider.value="10";
+          render();
+        }
+        $("mp-janela").addEventListener("input",render);
+        $("mp-alvo").addEventListener("change",syncWindow);
         ["mp-g1","mp-g2"].forEach(id=>$(id).addEventListener("change",drawGroups));
-        render();
+        syncWindow();
       })();
       </script>"""
     body = body.replace("__PAYLOAD__", payload).replace("__NAMES__", names_json)

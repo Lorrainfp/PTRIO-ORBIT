@@ -84,3 +84,17 @@ Branch `feat/integracao-sistema-v1`: correções de falha fechada do painel, man
 - A branch foi sincronizada com o commit atual de main sem sobrescrever o livro de dados; a comparação main...branch agora lista somente os 14 arquivos de código/documentação/testes desta PR.
 - A primeira falha do PR Check foi causada pelo branch desatualizado, que fazia o diff incluir os dados novos de main. Não houve edição de data/ nesta implementação.
 - A primeira execução dos testes do painel encontrou duas expectativas de texto incorretas; ambas foram ajustadas para corresponder às mensagens efetivamente renderizadas. Aguardar nova CI no HEAD sincronizado.
+
+
+## 2026-12-21 — Validação automatizada concluída
+**Commit testado:** 4066d60e6e07d745d8c37ed50c9fa31f5b8228d2  
+**PR:** #28 — feat(orbit): melhorar painel, logs e governança operacional
+
+- PR Check: SUCCESS; proteção contra alterações em data/ e .gitmodules passou.
+- Auditoria forense: SUCCESS; sintaxe, H1, comparador, horários, bancos versionados em somente leitura, recuperação isolada de raws, gráficos e PDF passaram.
+- Testes de painel: 11/11 OK.
+- Testes de governança: 4/4 OK (logs somente leitura, status de pendências, links e documentação).
+- CI de artefatos Telegram: SUCCESS; HTML, crítica, forense, gráficos, PDFs, manifesto e ZIP foram gerados e validados; upload do pacote para revisão concluído.
+- Nenhuma alteração em data/ ou runtime/ nesta PR; nenhuma remoção de módulo funcional.
+- Pendências 17, 18 e 19 desta auditoria marcadas como RESOLVIDAS com base nos testes acima.
+- PR permanece sem merge; a decisão de integração continua sob controle do responsável pelo repositório.

@@ -129,6 +129,8 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertIn('P(B | nao A)', html)
         self.assertIn('par-alvo', html)
         self.assertIn('G1 · 1º contra 2º–5º', html)
+        self.assertIn('CURRENT=DATA.G5', html)
+        self.assertIn('orbit-target-change', html)
         con.close()
 
     def test_propagation_windows_cover_every_available_size(self):
@@ -155,6 +157,10 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertEqual(data["targets"]["G5"]["n"], 12)
         self.assertEqual(set(data["targets"]["G1"]["windows"]), {str(x) for x in range(10, 13)})
         self.assertEqual(data["targets"]["G1"]["windows"]["12"]["used"], 12)
+        html_map = painel_inst.secao_mapa_propagacao(con)
+        self.assertIn('id=mp-janela type=range', html_map)
+        self.assertIn('addEventListener("input",render)', html_map)
+        self.assertIn('windows[String(size)]', html_map)
         con.close()
 
     def test_orphan_raw_file_is_reused_only_when_hash_matches(self):

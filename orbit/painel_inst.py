@@ -229,6 +229,11 @@ def secao_mapa_propagacao(st):
         function drawGroups(){
           const target=$("mp-alvo").value,size=$("mp-janela").value,w=DATA.targets[target].windows[size];
           if(!w||!w.available)return;
+          const first=$("mp-g1"),second=$("mp-g2");
+          if(first.value===second.value){
+            const alternative=w.rank.find(r=>String(r.id)!==first.value);
+            if(alternative)second.value=String(alternative.id);
+          }
           $("mp-graficos").innerHTML=[1,2].map(n=>{
             const g=Number($("mp-g"+n).value),arr=w.profiles[String(g)]||[];
             return chart(g,[0,1,2,3].map(j=>arr.map(v=>v[j])));

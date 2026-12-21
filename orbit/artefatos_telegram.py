@@ -42,7 +42,7 @@ SOURCES = [
     "orbit/catalogo_comandos.py", "orbit/teste_telegram_routing.py",
     "orbit/agent.py", "orbit/integracao.py", "orbit/auditoria_dependencias.py",
     "orbit/catalogo_comandos.py", "orbit/test_integracao_sistema.py",
-    "orbit/test_dashboard_pairs.py", "orbit/orbit.sh", "docs/ARQUITETURA_INTEGRADA.md",
+    "orbit/test_dashboard_pairs.py", "orbit/test_painel_estudo.py", "orbit/painel_tema.py", "orbit/orbit.sh", "docs/ARQUITETURA_INTEGRADA.md",
     "runtime/ptrio_ciclo.py", "runtime/ptrio_data.py",
     "runtime/ptrio_coletor.py", "runtime/ptrio_parsers.py",
     "runtime/ptrio_lab.py", "runtime/ptrio_lab_core.py",
@@ -53,7 +53,7 @@ SOURCES = [
     ".github/workflows/pr-check.yml",
     "ESTADO.md", "LEIAME.md", "CHANGELOG.md", "PENDENCIAS.md",
     "DIARIO_OPERACIONAL.md", "PROTOCOLO.md", "PROTOCOLO_IA.md",
-    "PASSAGEM_IA.md", "EXTERNO.md", "DESVIOS.md",
+    "PASSAGEM_IA.md", "DOSSIE_PAINEL.md", "EXTERNO.md", "DESVIOS.md",
     "RELATORIO_H1_N250.md", "data/lab/lab.db", "data/store/data.db",
 ]
 SEND = [
@@ -177,7 +177,7 @@ def build(root):
     include = list(REQUIRED) + ["site/manifesto_artefatos.json", "site/manifesto_artefatos.txt"]
     for rel in ("ESTADO.md", "LEIAME.md", "CHANGELOG.md", "PENDENCIAS.md",
                 "DIARIO_OPERACIONAL.md", "PROTOCOLO.md", "PROTOCOLO_IA.md",
-                "PASSAGEM_IA.md", "EXTERNO.md", "DESVIOS.md",
+                "PASSAGEM_IA.md", "DOSSIE_PAINEL.md", "EXTERNO.md", "DESVIOS.md",
                 "RELATORIO_H1_N250.md", "docs/ARQUITETURA_INTEGRADA.md"):
         if os.path.isfile(os.path.join(root, rel)):
             include.append(rel)

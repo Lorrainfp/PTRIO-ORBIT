@@ -48,3 +48,8 @@ Toda passagem deve incluir:
 - Comandos Telegram e botões possuem correspondência verificável entre menu, handlers e saída.\n- Telegram publica um único comando público (`/orbit`) e os menus categorizados não repetem ações.\n- Inventário de diretórios e classificação dos módulos estão documentados.
 - Banco histórico não é alterado por tarefas de apresentação ou governança.
 - CI executa sintaxe, testes funcionais, build e verificação dos artefatos.
+
+
+## Consistência visual e pacote documental
+
+O overview `site/index.html` é a única apresentação web institucional. `site/critica.html` e `site/forense.html` são relatórios complementares, gerados a partir da mesma execução e com tema compartilhado em `orbit/painel_tema.py`. O estudo 0049 e as ferramentas 0048 pertencem ao overview. O PDF de sistema reúne os três HTMLs; o ZIP inclui os documentos de governança, incluindo `DOSSIE_PAINEL.md`, `PASSAGEM_IA.md` e `CHANGELOG.md`.

@@ -74,3 +74,11 @@ Ler `ESTADO.md`, `PENDENCIAS.md`, `CHANGELOG.md` e `docs/ARQUITETURA_INTEGRADA.m
 - Testes: `python3 -m unittest orbit.test_painel_estudo -v`.
 - Todas as consultas SQLite são somente leitura. Não altera `data/`, `runtime/`, previsões, outcomes, agenda, tokens nem entrega Telegram.
 - Valores extraídos do dossiê reconstruído de PDF não são tratados como números atuais confirmados; a validação real ocorre quando o painel é gerado sobre os bancos atuais.
+
+
+## Unidade dos três relatórios e pacote do dossiê
+- Único overview web oficial: `site/index.html`, gerado por `orbit/dashboard.py` com `orbit/painel_inst.py`.
+- Relatórios complementares: `site/critica.html` e `site/forense.html`; não são painéis concorrentes.
+- Tema compartilhado: `orbit/painel_tema.py`, usado pelos três renderers.
+- `DOSSIE_PAINEL.md` é incluído no manifesto e no ZIP integral, junto de `PASSAGEM_IA.md` e `CHANGELOG.md`.
+- Teste de integração: `python3 -m unittest orbit.test_integracao_sistema -v`.

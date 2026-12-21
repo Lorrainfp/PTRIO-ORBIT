@@ -79,6 +79,16 @@ class IntegracaoSistemaTests(unittest.TestCase):
         for command, _description in CATALOGO.COMANDOS:
             self.assertIn('"/' + command + '"', cloud, "handler/alias ausente: " + command)
 
+    def test_tres_relatorios_compartilham_tema_e_dossie_vai_no_zip(self):
+        theme = self.read("orbit/painel_tema.py")
+        self.assertIn("CSS_DOCUMENTOS", theme)
+        for rel in ("orbit/painel_inst.py", "orbit/revisao.py", "orbit/forense.py"):
+            self.assertIn("CSS_DOCUMENTOS", self.read(rel), rel)
+        artifacts = self.read("orbit/artefatos_telegram.py")
+        self.assertIn('"DOSSIE_PAINEL.md"', artifacts)
+        self.assertIn('"PASSAGEM_IA.md", "DOSSIE_PAINEL.md", "EXTERNO.md"', artifacts)
+        self.assertIn('"orbit/painel_tema.py"', artifacts)
+
     def test_auditoria_dependencias_e_somente_leitura(self):
         src = self.read("orbit/auditoria_dependencias.py")
         self.assertIn("CANDIDATOS PARA INVESTIGACAO MANUAL", src)

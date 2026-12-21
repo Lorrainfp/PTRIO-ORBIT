@@ -28,6 +28,9 @@ footer{padding:22px 6px;color:var(--muted);font-size:12px;text-align:center}
 @media print{body{background:#fff;color:#111}main{max-width:none;padding:0}header{box-shadow:none}section,.k{box-shadow:none;break-inside:avoid}nav{display:none}details>*{display:block!important}table{font-size:9px}th,td{padding:4px}}
 """
 
+from painel_tema import CSS_DOCUMENTOS
+CSS += CSS_DOCUMENTOS
+
 def tab(cab, linhas):
     corpo = "".join("<tr>" + "".join(f"<td>{c}</td>" for c in l) + "</tr>" for l in linhas)
     return ("<table><tr>" + "".join(f"<th>{c}</th>" for c in cab) + "</tr>" +

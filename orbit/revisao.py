@@ -134,20 +134,13 @@ def critica(raiz, saida=None):
          or "<tr><td>sem palpites pontuados ainda</td></tr>"
     fr = "".join(f"<li>{e(nm)}: {d} paginas, {o} linhas ({a} a {b})</li>"
                  for nm, (d, o, a, b) in R["fontes"].items())
-    css = ("body{margin:0;background:#f6f7f9;color:#14181f;font:15px/1.5 system-ui,sans-serif}"
-           "@media(prefers-color-scheme:dark){body{background:#0e1116;color:#e8ebf0}"
-           ".c{background:#171b22!important;border-color:#2a313c!important}.m,th{color:#98a2b3!important}}"
-           "main{max-width:720px;margin:0 auto;padding:16px}h1{font-size:20px;margin:0 0 4px}"
-           "h2{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:#667085;margin:0 0 8px}"
-           ".c{background:#fff;border:1px solid #e4e7ec;border-radius:14px;padding:14px;margin:12px 0;overflow-x:auto}"
-           ".m{color:#667085;font-size:13px}table{border-collapse:collapse;width:100%;font-size:13px}"
-           "td,th{padding:5px 6px;border-top:1px solid #e4e7ec;text-align:left;white-space:nowrap}"
-           "th{font-size:12px;color:#667085}li{margin:5px 0}")
+    from painel_tema import CSS_DOCUMENTOS
+    css = CSS_DOCUMENTOS
     page = (f"<!doctype html><html lang=pt-BR><head><meta charset=utf-8>"
             f"<meta name=viewport content='width=device-width,initial-scale=1'>"
-            f"<title>PT-RIO critica</title><style>{css}</style></head><body><main>"
-            f"<h1>PT-RIO - painel de critica</h1><p class=m>Gerado {time.strftime('%d/%m %H:%M')} | "
-            "para leitura humana e revisao, nao para decidir aposta.</p>"
+            f"<title>PT-RIO crítica</title><style>{css}</style></head><body><main><header>"
+            f"<h1>PT-RIO — crítica técnica</h1><p class=sub>Gerado {time.strftime('%d/%m %H:%M')} | "
+            "para leitura humana e revisão, não para decidir aposta.</p></header>"
             f"<div class=c><h2>Criticas automaticas</h2><ol>{''.join(f'<li>{e(c)}</li>' for c in crit)}</ol></div>"
             f"<div class=c><h2>H1 (gap_v1, G1, 3 grupos)</h2><p>{n} palpites pontuados, {h} acertos "
             f"({pf(h / n) if n else '-'}) contra {pf(0.12)} ao acaso; p={pn(sf(h, n, 0.12))}. Decisao so em n=250.</p></div>"

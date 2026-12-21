@@ -325,19 +325,11 @@ def render_html(report):
             "</td><td>" + str(x["rows_ok"]) + "</td><td>" + str(x["rows_rejected"]) +
             "</td></tr>"
         )
-    return """<!doctype html><html lang="pt-BR"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>PT-RIO - auditoria forense</title>
-<style>
-body{font:14px/1.5 system-ui,sans-serif;margin:0;background:#f5f6f8;color:#18202b}
-main{max-width:1200px;margin:auto;padding:18px}h1{font-size:22px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px}
-.k{background:white;border:1px solid #dfe3e8;border-radius:9px;padding:10px}
-.k b{display:block;font-size:22px}.k span{color:#596579}
-section{background:white;border:1px solid #dfe3e8;border-radius:9px;padding:12px;margin:14px 0;overflow:auto}
-table{border-collapse:collapse;width:100%;font-size:12px}th,td{padding:6px;border-bottom:1px solid #e6e9ed;text-align:left;vertical-align:top}
-.note{color:#5b6574}.bad{color:#a12b24;font-weight:600}
-</style><main><h1>PT-RIO ORBIT — auditoria forense</h1>
-<p class="note">Somente leitura. Nenhum resultado, banco ou HTML original foi alterado. Horarios de captura em UTC.</p>
+    from painel_tema import CSS_DOCUMENTOS
+    return """<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>PT-RIO - auditoria forense</title></head>
+<style>""" + CSS_DOCUMENTOS + """</style><body><main><header><h1>PT-RIO ORBIT — auditoria forense</h1>
+<p class="sub">Somente leitura. Nenhum resultado, banco ou HTML original foi alterado. Horários de captura em UTC.</p></header>
 <div class="grid">""" + cards + """</div>
 <section><h2>Posicoes divergentes</h2><p class="note">Contagem de coletas mede repeticao, nao independencia estatistica. Fontes podem compartilhar o mesmo fornecedor.</p>
 <table><tr><th>Banca</th><th>Sorteio</th><th>Horario</th><th>Pos.</th><th>Valores e fontes</th><th>Primeiro → ultimo</th></tr>""" + "".join(trs) + """</table></section>
@@ -348,7 +340,7 @@ table{border-collapse:collapse;width:100%;font-size:12px}th,td{padding:6px;borde
         "<li>" + esc(x["source_name"]) + " — " + esc(x["banca"]) + " — " + esc(x["draw_date"]) + " " +
         esc(x["draw_time"]) + " pos. " + str(x["position"]) + ": " +
         esc(", ".join(x["values"])) + "</li>" for x in report["source_conflicts"]
-    ) + """</ul></section></main></html>"""
+    ) + """</ul></section></main></body></html>"""
 
 
 def gerar(root, outdir=None):

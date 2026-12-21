@@ -46,3 +46,4 @@ jobs:
           python3 orbit/ci_check.py .
           python3 -m unittest orbit.test_pacote_0048 -v
           python3 -m unittest orbit.test_painel_estudo -v
+          python3 -m unittest orbit.test_integracao_sistema -v

@@ -74,3 +74,10 @@ A CI também executa os testes existentes do pacote 0048 e as regressões do rep
 python3 orbit/dashboard.py . site
 
 O painel deve ser gerado sobre os bancos reais da cópia de trabalho. A geração HTML não comprova envio pelo Telegram nem homologação de produção.
+
+
+## 8. Integração visual e três documentos
+
+A arquitetura mantém um único painel web oficial em `site/index.html`. A crítica técnica (`site/critica.html`) e a auditoria forense (`site/forense.html`) são relatórios complementares, não cópias concorrentes do overview. Os três usam agora o tema compartilhado de `orbit/painel_tema.py`: largura máxima, cabeçalho, cores claras/escuras, cartões, tabelas, espaçamento e comportamento móvel. O estudo 0049 e as ferramentas 0048 continuam dentro do overview institucional. O PDF do sistema incorpora o conteúdo dos três HTMLs; o ZIP integral inclui também este dossiê, a passagem IA e o changelog.
+
+A consistência visual é verificada por teste estrutural automatizado; recomenda-se ainda abrir os três HTMLs no celular após gerar para revisão visual humana, pois teste de CSS não substitui inspeção de renderização.

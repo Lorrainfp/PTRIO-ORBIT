@@ -37,3 +37,14 @@ Este arquivo e a memoria cronologica compartilhada do projeto. Toda IA, pessoa o
 2. Verificar se /sistema gera o PDF a partir do HEAD atual, se o arquivo e enviado e se inclui os documentos operacionais atualizados.
 3. Fazer o workflow falhar ou emitir status explicito quando painel, critica, PDF, graficos ou Telegram falharem.
 4. Reconciliar cada item aberto de PENDENCIAS.md, mantendo evidencias e sem fechar por mera inspecao.
+
+## 2026-12-21 — Ajuste do menu Telegram /sistema
+**Agente:** ChatGPT (GPT-6)  
+**Arquivo:** orbit/menu_telegram.py  
+**Base:** codigo consultado na main; commit da alteracao ccbc90399de1a21b325d515fe671f92af5f47b73.
+
+- Confirmado que /sistema existe no poller_local.py e em tg_comandos.py e que orbit/pdf_sistema.py gera o PDF a partir do inventario Git, incluindo documentos operacionais versionados.
+- Identificada omissao: COMANDOS de menu_telegram.py nao listava sistema.
+- Alteracao: incluido comando sistema com descricao do PDF de passagem de servico.
+- Teste: inspecao estatica do ponto de insercao e confirmacao do commit remoto. Nao foi possivel comprovar setMyCommands no Telegram nesta rodada; depende de execucao autenticada do workflow/poller.
+- Estado: CORRIGIDO NO CODIGO; PUBLICACAO DO MENU E ENVIO REAL DO PDF AINDA PENDENTES.

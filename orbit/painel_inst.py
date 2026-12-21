@@ -375,7 +375,7 @@ def secao_comparador(st):
             '. A mudanca de qualquer seletor recalcula os indicadores usando os mesmos '+n+
             ' sorteios validos no universo '+TARGET.value+'. Intervalos de Wilson sao descritivos; nao corrigem vies de selecao ou dependencia temporal.';
         }}
-        function updateTarget(){
+        function updateTarget(){{
           CURRENT=DATA[TARGET.value];
           const groups=CURRENT.groups;
           const oldA=Number(A.value)||8,oldB=Number(B.value)||15;
@@ -384,8 +384,8 @@ def secao_comparador(st):
           A.value=String(oldA);B.value=String(oldB);
           if(A.value===B.value)B.value=String(groups.find(g=>g.id!==Number(A.value))?.id||15);
           draw();
-          document.dispatchEvent(new CustomEvent('orbit-target-change',{detail:TARGET.value}));
-        }
+          document.dispatchEvent(new CustomEvent('orbit-target-change',{{detail:TARGET.value}}));
+        }}
         TARGET.addEventListener('change',updateTarget);
         A.addEventListener('change',draw);B.addEventListener('change',draw);updateTarget();
       }})();

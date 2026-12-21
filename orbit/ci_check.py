@@ -132,7 +132,8 @@ def check_regressions():
     if governance.exists():
         gr = subprocess.run([sys.executable, str(governance)], cwd=ROOT,
                             capture_output=True, text=True)
-        log((gr.stdout or "").strip() or "governance docs: sem saida")
+        output = ((gr.stdout or "") + "\n" + (gr.stderr or "")).strip()
+        log(output or "governance docs: sem saida")
         if gr.returncode:
             FAILS.append("governance/docs: " + (gr.stderr or gr.stdout).strip())
 

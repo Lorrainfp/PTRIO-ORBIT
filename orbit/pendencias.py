@@ -84,6 +84,30 @@ def cmd_nova(args):
     gravar(linhas)
     print("ok: item %d criado" % n)
 
+def estado_item(linhas, i):
+    """Distingue investigação, correção, pendência e resolução."""
+    j = fim_bloco(linhas, i)
+    estado = "ABERTA"
+    for linha in linhas[i + 1:j]:
+        if "RESOLUCAO_PENDENTE:" in linha or "RESOLUÇÃO PENDENTE:" in linha:
+            estado = "PENDENTE"
+        m = re.search(r"ESTADO:\s*([A-Z_]+)", linha)
+        if not m:
+            continue
+        valor = m.group(1)
+        if valor == "RESOLVIDA":
+            estado = "RESOLVIDA"
+        elif valor in ("CORRIGIDA", "TESTADA"):
+            estado = valor + " · VALIDAR"
+        elif valor in ("INVESTIGADA", "ANALISADA"):
+            estado = "EM ANÁLISE"
+        elif valor in ("ABERTA", "PENDENTE", "BLOQUEADA"):
+            estado = valor
+        else:
+            estado = valor
+    return estado
+
+
 def cmd_listar(args):
     linhas = ler()
     for i, l in enumerate(linhas):
@@ -91,13 +115,7 @@ def cmd_listar(args):
         if m:
             n = int(m.group(1))
             texto = m.group(2)
-            j = fim_bloco(linhas, i)
-            estado = "ABERTA"
-            for k in range(i + 1, j):
-                e = re.search(r"ESTADO:\s*([A-Z_]+)", linhas[k])
-                if e:
-                    estado = e.group(1)
-            print("%d [%s] %s" % (n, estado, texto[:90]))
+            print("%d [%s] %s" % (n, estado_item(linhas, i), texto[:90]))
 
 def main():
     ap = argparse.ArgumentParser()

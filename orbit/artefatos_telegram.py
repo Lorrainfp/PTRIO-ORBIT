@@ -39,7 +39,8 @@ SOURCES = [
     "orbit/plots.py", "orbit/relatorio.py", "orbit/pdf_sistema.py",
     "orbit/artefatos_telegram.py", "orbit/poller_local.py",
     "orbit/tg_comandos.py", "orbit/tg.py", "orbit/menu_telegram.py",
-    "orbit/agent.py", "orbit/integracao.py", "orbit/orbit.sh", "docs/ARQUITETURA_INTEGRADA.md",
+    "orbit/agent.py", "orbit/integracao.py", "orbit/test_integracao_sistema.py",
+    "orbit/test_dashboard_pairs.py", "orbit/orbit.sh", "docs/ARQUITETURA_INTEGRADA.md",
     "runtime/ptrio_ciclo.py", "runtime/ptrio_data.py",
     "runtime/ptrio_coletor.py", "runtime/ptrio_parsers.py",
     "runtime/ptrio_lab.py", "runtime/ptrio_lab_core.py",
@@ -49,7 +50,8 @@ SOURCES = [
     ".github/workflows/telegram-artifacts.yml",
     ".github/workflows/pr-check.yml",
     "ESTADO.md", "LEIAME.md", "CHANGELOG.md", "PENDENCIAS.md",
-    "PROTOCOLO.md", "PASSAGEM_IA.md", "EXTERNO.md", "DESVIOS.md",
+    "DIARIO_OPERACIONAL.md", "PROTOCOLO.md", "PROTOCOLO_IA.md",
+    "PASSAGEM_IA.md", "EXTERNO.md", "DESVIOS.md",
     "RELATORIO_H1_N250.md", "data/lab/lab.db", "data/store/data.db",
 ]
 SEND = [
@@ -165,8 +167,9 @@ def build(root):
     zip_path = os.path.join(root, "site", "ptrio_documentos.zip")
     include = list(REQUIRED) + ["site/manifesto_artefatos.json", "site/manifesto_artefatos.txt"]
     for rel in ("ESTADO.md", "LEIAME.md", "CHANGELOG.md", "PENDENCIAS.md",
-                "PROTOCOLO.md", "PASSAGEM_IA.md", "EXTERNO.md", "DESVIOS.md",
-                "RELATORIO_H1_N250.md"):
+                "DIARIO_OPERACIONAL.md", "PROTOCOLO.md", "PROTOCOLO_IA.md",
+                "PASSAGEM_IA.md", "EXTERNO.md", "DESVIOS.md",
+                "RELATORIO_H1_N250.md", "docs/ARQUITETURA_INTEGRADA.md"):
         if os.path.isfile(os.path.join(root, rel)):
             include.append(rel)
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:

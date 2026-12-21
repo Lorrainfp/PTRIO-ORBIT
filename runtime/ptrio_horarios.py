@@ -13,4 +13,7 @@ txt = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", open(fs[-1], encoding="utf-8",
 hs = sorted({int(m.group(1)) for m in PIX.finditer(txt) if m.group(2) == dd and 0 <= int(m.group(1)) <= 23})
 if not hs:
     sys.exit(1)
-print(" ".join(f"{h:02d}:00" for h in hs))
+# No sabado, o rotulo nominal PTN 18h corresponde ao slot operacional 19:00.
+if __import__("datetime").date.fromisoformat(dia).weekday() == 5:
+    hs = [19 if h == 18 else h for h in hs]
+print(" ".join(f"{h:02d}:00" for h in sorted(set(hs))))

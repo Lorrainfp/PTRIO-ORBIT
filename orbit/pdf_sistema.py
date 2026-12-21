@@ -124,8 +124,9 @@ def auditoria_forense():
     r = audit(".")
     s = r["summary"]
     for k in ("observations", "events", "divergent_events", "same_source_conflicts", "repeated_observations",
-              "raw_files", "raw_missing_files", "raw_symlink_files", "hash_mismatch_files",
-              "milhar_not_found_observations", "group_mismatch_observations"):
+              "raw_files", "raw_missing_files", "raw_symlink_files", "raw_unreferenced_files",
+              "raw_without_parse_run", "raw_parsed_zero_rows", "parse_rows_rejected",
+              "hash_mismatch_files", "milhar_not_found_observations", "group_mismatch_observations"):
         add(f"{k}: {s[k]}")
     add("Fontes: " + ", ".join(s["sources"]))
     for e in r["events"]:

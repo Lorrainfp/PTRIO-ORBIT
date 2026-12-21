@@ -45,12 +45,11 @@ def calor(sorteios):
 
 
 def comparar_grupos(st, alvo="G5"):
-    """Compara grupos somente nas posicoes do alvo: G1=1o premio; G5=1o ao 5o."""
+    """Comparacao pareada. G1: A no 1o premio x B nos premios 2..5. G5: ambos em qualquer premio."""
     if alvo not in ("G1", "G5"):
         raise ValueError("Alvo invalido: use G1 ou G5")
     query = ("SELECT draw_date,draw_time,position,milhar,grupo FROM v_clean_results "
-             + ("WHERE position = 1 " if alvo == "G1" else "")
-             + "ORDER BY draw_date,draw_time,position")
+             "ORDER BY draw_date,draw_time,position")
     draws = {}
     for d, h, p, milhar, grupo in st.execute(query):
         key = (d, h)
@@ -58,46 +57,49 @@ def comparar_grupos(st, alvo="G5"):
     presencas = []
     for key in sorted(draws):
         posicoes = draws[key]
+        if sorted(posicoes) != [1, 2, 3, 4, 5]:
+            continue
+        if any(len(posicoes[p]) != 1 for p in range(1, 6)):
+            continue
         if alvo == "G1":
-            if sorted(posicoes) != [1] or len(posicoes[1]) != 1:
-                continue
-            gs = {next(iter(posicoes[1]))[1]}
+            ref = next(iter(posicoes[1]))[1]
+            others = {g for p in range(2, 6) for _, g in posicoes[p]}
+            if 1 <= ref <= 25 and all(1 <= g <= 25 for g in others):
+                presencas.append((ref, others))
         else:
-            if sorted(posicoes) != [1, 2, 3, 4, 5]:
-                continue
-            if any(len(posicoes[p]) != 1 for p in range(1, 6)):
-                continue
-            gs = {next(iter(posicoes[p]))[1] for p in range(1, 6)}
-        if all(1 <= g <= 25 for g in gs):
-            presencas.append(gs)
+            gs = {g for p in range(1, 6) for _, g in posicoes[p]}
+            if all(1 <= g <= 25 for g in gs):
+                presencas.append((gs, gs))
     n = len(presencas)
     if not n:
         return {"n": 0, "groups": []}
-    counts = [sum(g in draw for draw in presencas) for g in range(1, 26)]
+    if alvo == "G1":
+        counts_a = [sum(ref == g for ref, _ in presencas) for g in range(1, 26)]
+        counts_b = [sum(g in other for _, other in presencas) for g in range(1, 26)]
+        both_fn = lambda a, b: sum(ref == a and b in other for ref, other in presencas)
+    else:
+        counts_a = [sum(g in left for left, _ in presencas) for g in range(1, 26)]
+        counts_b = counts_a
+        both_fn = lambda a, b: sum(a in gs and b in gs for gs, _ in presencas)
     groups = []
     for a in range(1, 26):
         rows = []
-        na = counts[a - 1]
+        na = counts_a[a - 1]
         for b in range(1, 26):
-            nb = counts[b - 1]
-            both = sum(a in draw and b in draw for draw in presencas)
+            nb = counts_b[b - 1]
+            both = both_fn(a, b)
             n10, n01, n00 = na - both, nb - both, n - na - nb + both
-            den = math.sqrt((both + n10) * (both + n01) * (n01 + n00) * (n10 + n00))
-            phi = (both * n00 - n10 * n01) / den if den else None
-            if a == b:
-                phi = 1.0 if 0 < na < n else None
-                delta = 1.0 if na else 0.0
-                cond_a, cond_not = 1.0 if na else 0.0, 0.0
-            else:
-                cond_a = both / na if na else None
-                cond_not = (nb - both) / (n - na) if n > na else None
-                delta = (cond_a - cond_not) if cond_a is not None and cond_not is not None else None
-            rows.append({"id": b, "name": B[b - 1], "count": nb, "rate": nb / n,
-                         "both": both, "joint": both / n, "cond_a": cond_a,
+            den = math.sqrt((both+n10)*(both+n01)*(n01+n00)*(n10+n00))
+            phi = (both*n00 - n10*n01) / den if den else None
+            cond_a = both / na if na else None
+            cond_not = (nb - both) / (n - na) if n > na else None
+            delta = cond_a - cond_not if cond_a is not None and cond_not is not None else None
+            rows.append({"id": b, "name": B[b-1], "count": nb, "rate": nb/n,
+                         "both": both, "joint": both/n, "cond_a": cond_a,
                          "cond_not": cond_not, "delta": delta, "phi": phi, "self": a == b})
         rows.sort(key=lambda x: (x["self"], -x["both"], -x["count"], x["id"]))
-        groups.append({"id": a, "name": B[a - 1], "count": na, "rate": na / n, "rows": rows})
-    return {"n": n, "groups": groups}
+        groups.append({"id": a, "name": B[a-1], "count": na, "rate": na/n, "rows": rows})
+    return {"n": n, "groups": groups, "target": alvo}
 
 
 

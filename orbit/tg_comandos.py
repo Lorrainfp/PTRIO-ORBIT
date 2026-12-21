@@ -369,6 +369,7 @@ def _send_documentos(cid, keys=None):
         else:
             falhas += 1
             send_text(cid, "Falha ao enviar individualmente: " + rel)
+        time.sleep(1.05)
     send_text(cid, f"Entrega individual concluida: {ok} enviados; {falhas} falhas. PDF, HTML, JSON, TXT, Markdown e PNG foram tratados separadamente.")
 
 

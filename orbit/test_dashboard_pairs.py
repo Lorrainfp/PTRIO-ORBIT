@@ -200,5 +200,27 @@ class DashboardPairAudit(unittest.TestCase):
             self.assertEqual(store.verify()["ok"], True)
 
 
+    def test_bank_results_show_five_prizes_and_interactive_filters(self):
+        con = sqlite3.connect(":memory:")
+        con.execute("CREATE TABLE observations(banca TEXT,draw_date TEXT,draw_time TEXT,position INTEGER,milhar TEXT,grupo INTEGER)")
+        con.execute("CREATE VIEW v_clean_results AS SELECT * FROM observations")
+        for banca, day, hour, base in (
+            ("LOTERJ", "2026-12-20", "09:00", 1),
+            ("PT-RIO", "2026-12-21", "11:00", 6),
+        ):
+            for pos in range(1, 6):
+                group = ((base + pos - 2) % 25) + 1
+                con.execute("INSERT INTO observations VALUES(?,?,?,?,?,?)",
+                            (banca, day, hour, pos, f"{group:02d}00", group))
+        html = painel_inst.secao_resultados_bancas(con, "2026-12-21")
+        for control in ("rb-banca", "rb-data", "rb-semana", "rb-dia", "rb-premio"):
+            self.assertIn(f"id={control}", html)
+        self.assertIn("cinco prêmios", html)
+        self.assertIn("loterj", html.lower())
+        self.assertIn("rb-tabela", html)
+        self.assertIn("1º prêmio", html)
+        con.close()
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

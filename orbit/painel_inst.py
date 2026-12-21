@@ -21,7 +21,7 @@ table{border-collapse:separate;border-spacing:0;width:100%;white-space:normal;fo
 .note{color:var(--muted);font-size:12px;margin:12px 0 0;line-height:1.55}.chart{max-width:100%;height:auto}.m{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
 a{color:var(--accent)}select,input,button{font:inherit;color:var(--fg);background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:9px 11px;max-width:100%}label{font-size:12px;font-weight:650;color:var(--muted)}button{cursor:pointer}
 .rank-list{display:grid;gap:7px}.rank-row{display:grid;grid-template-columns:34px minmax(105px,1fr) minmax(70px,2fr) 78px;gap:9px;align-items:center;padding:7px 9px;border-radius:10px}.rank-row:nth-child(even){background:var(--surface-2)}.rank-pos{color:var(--muted);font-size:12px}.rank-name{font-weight:650}.rank-bar{height:9px;border-radius:99px;background:var(--line);overflow:hidden}.rank-bar>i{display:block;height:100%;border-radius:99px;background:var(--accent)}.rank-value{text-align:right;font-size:12px;font-variant-numeric:tabular-nums;color:var(--muted)}
-.today-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}.today-box{border:1px solid var(--line);border-radius:13px;padding:14px;background:var(--surface-2)}.animal{font-weight:700;white-space:normal}
+.today-grid{display:grid;grid-template-columns:1fr;gap:12px}.today-box{border:1px solid var(--line);border-radius:13px;padding:14px;background:var(--surface-2)}.animal{font-weight:700;white-space:normal}
 nav{display:flex;gap:7px;flex-wrap:wrap;margin:14px 0}nav a{font-size:12px;text-decoration:none;font-weight:650;color:var(--fg);background:var(--surface);border:1px solid var(--line);padding:8px 12px;border-radius:999px}nav a:hover{border-color:var(--accent)}
 footer{padding:22px 6px;color:var(--muted);font-size:12px;text-align:center}
 @media(max-width:600px){main{padding:12px 10px 32px}header{padding:20px 17px;border-radius:16px}section{padding:15px;border-radius:14px}.g{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.k{padding:11px}.k span{font-size:11px}table{font-size:12px}td,th{padding:8px 7px}.rank-row{grid-template-columns:25px minmax(92px,1fr) minmax(45px,1fr) 64px;gap:6px;padding:6px 4px}.rank-name{font-size:12px}.rank-value{font-size:11px}}
@@ -37,7 +37,7 @@ def sec(titulo, corpo, nota=""):
     return f"<section><h2>{titulo}</h2>{corpo}" + (f"<p class=n>{nota}</p>" if nota else "") + "</section>"
 
 def dobra(titulo, corpo, nota=""):
-    return sec(titulo, corpo, nota).replace(f"<section><h2>{titulo}</h2>", f"<section><details open><summary>{titulo}</summary>", 1).replace("</section>", "</details></section>")
+    return sec(titulo, corpo, nota).replace(f"<section><h2>{titulo}</h2>", f"<section><details><summary>{titulo}</summary>", 1).replace("</section>", "</details></section>")
 
 
 def detalhe(titulo, corpo, nota=""):
@@ -638,14 +638,16 @@ def render(D, raiz, g_h1, g_dias, g_horas):
             ("Efeito detectavel", mde, "com a amostra atual"), ("Ultimo sorteio", ultimo, f"{len(comp)} completos"),
             ("Divergencias", au["div"], f"{au['quar']} em quarentena"), ("Aguardando", D["pending"] - antigos, f"+ {antigos} antigos sem resultado")]
     nav = '<nav aria-label="Navegação do painel"><a href="#hoje">Hoje</a><a href="#h1">H1</a><a href="#rankings">Rankings</a><a href="#estrategias">Estratégias</a><a href="#propagacao">Propagação</a><a href="#operacao">Operação</a><a href="#auditoria">Auditoria</a></nav>'
-    hoje_secao = sec("Resultados e palpites de hoje",
-        '<div class="today-grid"><div class="today-box"><h3>Resultados observados · grupos 01–25</h3>' +
-        hoje_table + '</div><div class="today-box"><h3>Palpites registrados · grupos 01–25</h3>' +
-        tab(["Horário-alvo", "Estratégia", "Alvo", "Grupos", "Situação"], dia) +
-        '</div></div>' +
-        '<div class="insight-panel"><h3>Mais frequentes nos últimos até 50 sorteios completos</h3>' + resumo_freq50 +
-        '<p class="n">Indicador histórico descritivo. Frequência passada e atraso não tornam um grupo mais provável no próximo sorteio.</p></div>',
-        "Resultados e palpites ficam separados; os grupos são exibidos de 01 a 25 com emoji. Parcial significa que nem todas as cinco posições foram observadas. Palpite sem outcome não é automaticamente erro.")
+    hoje_secao = (
+        sec("Resultados de hoje · grupos 01–25", hoje_table,
+            "Somente resultados observados e limpos do dia. Parcial significa que nem todas as cinco posições foram observadas.")
+        + sec("Palpites de hoje · grupos 01–25",
+            tab(["Horário-alvo", "Estratégia", "Alvo", "Grupos", "Situação"], dia),
+            "Palpites registrados antes do horário-alvo. Sem resultado confirmado, o palpite permanece aguardando; não é contado como erro.")
+        + detalhe("Frequência histórica recente · descritiva",
+            resumo_freq50,
+            "Indicador dos últimos até 50 sorteios completos; frequência passada e atraso não tornam um grupo mais provável no próximo sorteio.")
+    )
     partes = [f"<header><h1>PT-RIO ORBIT</h1><p class=sub>Central de monitoramento e inteligência · posição em {D['generated'].strftime('%d/%m/%Y %H:%M')} (Brasília)</p>"
               f"<p><span class=tag>TESTE / NÃO HOMOLOGADO</span> <span class=tag>Integridade {'OK' if ok else 'REVISAR'}</span></p>"
               f"<p><b>{E(veredito)}</b></p></header>",

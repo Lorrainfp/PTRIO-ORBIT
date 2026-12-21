@@ -48,6 +48,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          # Runs queued by concurrency must check out the CURRENT branch head,
+          # not the older github.sha captured when workflow_dispatch was created.
+          ref: ${{ github.ref }}
+          fetch-depth: 0
           submodules: false
           persist-credentials: true
       - name: Rotina
@@ -178,15 +182,28 @@ jobs:
           git commit -q -m "orbit: $(date -u +%Y-%m-%dT%H:%MZ)"
           ok=0
           for i in 1 2 3; do
-            if git pull -q --rebase --autostash origin "$BR" && git push -q origin "HEAD:$BR"; then
-              ok=1
-              break
+            # Never retry on top of a half-finished rebase.
+            git rebase --abort >/dev/null 2>&1 || true
+            if ! git fetch -q origin "$BR"; then
+              echo "AVISO: fetch da branch falhou na tentativa $i"
+              sleep 5
+              continue
             fi
-            echo "tentativa $i falhou; repetindo"
+            if git rebase -q "origin/$BR"; then
+              if git push -q origin "HEAD:refs/heads/$BR"; then
+                ok=1
+                break
+              fi
+              echo "AVISO: branch avancou durante o push; sincronizando novamente"
+            else
+              echo "AVISO: rebase encontrou conflito; abortando tentativa sem descartar arquivos"
+              git status --short
+              git rebase --abort >/dev/null 2>&1 || true
+            fi
             sleep 5
           done
           if [ "$ok" != 1 ]; then
-            echo "ERRO: nao consegui salvar o estado"
+            echo "ERRO: nao consegui salvar o estado apos 3 tentativas"
             exit 1
           fi
       - name: Gerar, validar e empacotar documentos oficiais

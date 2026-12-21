@@ -6,7 +6,10 @@ permissions:
 
 on:
   schedule:
-    - cron: "10,30,50 10-23,0-1 * * *"
+    # Janela de maior movimento: a cada 10 min, 07:00-12:50 (Brasilia).
+    - cron: "*/10 10-15 * * *"
+    # Restante da operacao: a cada 20 min, 13:10-22:50 (Brasilia).
+    - cron: "10,30,50 16-23,0-1 * * *"
     - cron: "30 2 * * *"
     - cron: "10,30,50 3 * * *"
     - cron: "10 4 * * *"

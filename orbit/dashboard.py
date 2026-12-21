@@ -287,6 +287,8 @@ def collect(raiz):
         "audit": {"comp": 0, "div": 0, "quar": 0, "unica": {}, "alias": [], "rej": []},
         "draws_per_day": [],
         "hourly": {},
+        "last_complete": None,
+        "last_complete_age_min": None,
         "alerts": [],
         "questions": [],
         "pending": 0,
@@ -359,6 +361,18 @@ def collect(raiz):
                 "FROM v_clean_results GROUP BY 1,2"
             ):
                 D["hourly"][(row[0], row[1])] = row[2]
+            completos = [(dia, hora) for (dia, hora), npos in D["hourly"].items() if npos == 5]
+            if completos:
+                D["last_complete"] = max(completos)
+                try:
+                    ultimo_dt = datetime.strptime(
+                        D["last_complete"][0] + " " + D["last_complete"][1], "%Y-%m-%d %H:%M"
+                    ).replace(tzinfo=SP)
+                    D["last_complete_age_min"] = max(
+                        0, int((D["generated"] - ultimo_dt).total_seconds() // 60)
+                    )
+                except (TypeError, ValueError):
+                    pass
             con.close()
         except Exception as e:
             D["alerts"].append(f"data.db: {type(e).__name__}: {e}")
@@ -564,9 +578,16 @@ def render(D):
 <body>
 <main>
   <header>
-    <h1>PT-RIO ORBIT</h1>
-    <p class="sub">Gerado {D["generated"].strftime("%d/%m/%Y %H:%M")}
+    <h1>PT-RIO ORBIT · LIVE</h1>
+    <p class="sub">Painel gerado {D["generated"].strftime("%d/%m/%Y %H:%M")} (Brasilia)
       <span class="pill">TESTE / NAO HOMOLOGADO</span></p>
+    <p class="sub"><strong>Ultimo resultado completo:</strong>
+      {esc((D["last_complete"][0] + " " + D["last_complete"][1]) if D["last_complete"] else "nenhum")}
+      · <strong>idade:</strong>
+      {((str(D["last_complete_age_min"] // 60) + "h " + str(D["last_complete_age_min"] % 60) + "min") if D["last_complete_age_min"] is not None else "indisponivel")}
+      · <span class="tag {"danger" if D["last_complete_age_min"] is None or D["last_complete_age_min"] > 240 else "ok"}">
+      {"DADOS ATRASADOS" if D["last_complete_age_min"] is None or D["last_complete_age_min"] > 240 else "DADOS RECENTES"}</span>
+    </p>
   </header>
 
   <section class="kpis">

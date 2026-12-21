@@ -80,7 +80,27 @@ def send_text(chat_id, texto):
         "disable_web_page_preview": "true",
     }).encode("utf-8")
     req = urllib.request.Request(f"{API}/bot{TOKEN}/sendMessage", data=data)
-    urllib.request.urlopen(req, timeout=20).read()
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            resposta = json.loads(resp.read().decode("utf-8"))
+        if not resposta.get("ok"):
+            print(f"TELEGRAM_SEND_MESSAGE_FAIL chat={chat_id} response={str(resposta)[:1000]}", flush=True)
+            return False
+        msg = resposta.get("result") or {}
+        print(
+            f"TELEGRAM_SEND_MESSAGE_OK chat={chat_id} "
+            f"message_id={msg.get('message_id')} chars={len(texto[:4000])}",
+            flush=True,
+        )
+        return True
+    except Exception as exc:
+        detalhe = ""
+        try:
+            detalhe = exc.read().decode("utf-8", errors="replace")[:1000]
+        except Exception:
+            detalhe = str(exc)[:1000]
+        print(f"TELEGRAM_SEND_MESSAGE_FAIL chat={chat_id} error={type(exc).__name__}: {detalhe}", flush=True)
+        return False
 
 
 ALLOWED_FILES = {
@@ -115,7 +135,27 @@ def send_text_kb(chat_id, texto, reply_markup=None):
         payload["reply_markup"] = json.dumps(reply_markup, ensure_ascii=False)
     data = urllib.parse.urlencode(payload).encode("utf-8")
     req = urllib.request.Request(f"{API}/bot{TOKEN}/sendMessage", data=data)
-    urllib.request.urlopen(req, timeout=20).read()
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            resposta = json.loads(resp.read().decode("utf-8"))
+        if not resposta.get("ok"):
+            print(f"TELEGRAM_SEND_MENU_FAIL chat={chat_id} response={str(resposta)[:1000]}", flush=True)
+            return False
+        msg = resposta.get("result") or {}
+        print(
+            f"TELEGRAM_SEND_MENU_OK chat={chat_id} "
+            f"message_id={msg.get('message_id')} chars={len(texto[:4000])}",
+            flush=True,
+        )
+        return True
+    except Exception as exc:
+        detalhe = ""
+        try:
+            detalhe = exc.read().decode("utf-8", errors="replace")[:1000]
+        except Exception:
+            detalhe = str(exc)[:1000]
+        print(f"TELEGRAM_SEND_MENU_FAIL chat={chat_id} error={type(exc).__name__}: {detalhe}", flush=True)
+        return False
 
 
 def answer_callback(cb_id):

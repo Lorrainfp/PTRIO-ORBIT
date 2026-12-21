@@ -488,7 +488,7 @@ def handle_local_text(cid, txt):
         return deliver_documentos(cid)
     if cmd in ("/verificar", "/check"):
         return verificar_documentos(cid)
-    if cmd in ("/menu", "/start", "/ajuda", "/help"):
+    if cmd in ("/orbit", "/menu", "/start", "/ajuda", "/help"):
         send_msg(cid, AJUDA, MENU_KB); return True
     if cmd == "/status":
         p = os.path.join(RAIZ, "ESTADO.md")
@@ -569,9 +569,16 @@ def handle_local_callback(cid, cb_id, data):
         tg_api("answerCallbackQuery", {"callback_query_id": cb_id})
     except Exception:
         pass
+    data = (data or "").strip()
+    if data.startswith("dl:"):
+        forward_cloud(cid, data)
+        return True
     if not data.startswith("act:"):
         return False
     act = data[4:].strip().lower()
+    if act.startswith("cat:") or act in ("baixar_menu", "agendar", "cancelar", "owner", "corrigir", "atualizar", "deploy"):
+        forward_cloud(cid, data)
+        return True
     if act in ("documentos", "docs", "verificar", "check"):
         return deliver(act, cid)
     if act in ("h1", "grafico", "strat", "estrategias", "heatmap", "pdf", "relatorio",

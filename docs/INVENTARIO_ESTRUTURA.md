@@ -50,7 +50,7 @@ Inventário baseado na árvore versionada da branch `main`, sem mover, apagar ou
 Nenhum arquivo foi classificado como obsoleto apenas por nome, idade ou falta de referência textual. A busca estática não prova ausência de uso dinâmico, execução por workflow, comando manual no Termux ou dependência humana.
 
 Em particular:
-- `painel2.py` foi retirado do caminho operacional: o menu Termux agora chama `dashboard.py`, igual ao fluxo oficial do Telegram e da nuvem. A exclusão do arquivo deve ocorrer somente junto da atualização de todos os inventários e testes.
+- `orbit/painel2.py` foi removido após eliminar sua chamada no menu, retirar referências dos inventários, adaptadores e manifesto, e incluir teste para impedir seu retorno como segundo renderer.
 - `tg.py` não deve ser apagado: a rotina usa seu caminho de envio.
 - `runtime/ptrio_telegram.py` não substitui `tg_comandos.py`: um envia; o outro recebe e despacha.
 - Os documentos da raiz não devem ser movidos enquanto os caminhos forem usados por Telegram, scripts ou workflows.

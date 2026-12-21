@@ -106,12 +106,24 @@ def check_sha256sums():
     log(f"sha256sums: OK ({bad} problemas)")
 
 
+def check_regressions():
+    test = ROOT / "orbit" / "teste_pares_horarios.py"
+    if not test.exists():
+        FAILS.append("teste de regressao ausente: orbit/teste_pares_horarios.py")
+        return
+    r = subprocess.run([sys.executable, str(test), str(ROOT)], capture_output=True, text=True)
+    log((r.stdout or "").strip() or "regressoes: sem saida")
+    if r.returncode:
+        FAILS.append("regressoes: " + (r.stderr or r.stdout).strip())
+
+
 def main():
     check_bash()
     check_python()
     check_yaml()
     check_tabs()
     check_sha256sums()
+    check_regressions()
     if FAILS:
         log("")
         log(f"FALHAS ({len(FAILS)}):")

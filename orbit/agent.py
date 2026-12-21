@@ -157,7 +157,7 @@ def analisar(raiz):
         out.append(f"dashboard.collect indisponivel: {type(e).__name__}: {e}")
     out.append("")
     out.append(integridade(raiz))
-    out.append("Sugestao: revisar divergencias/quarentena em /auditoria; nao decidir H1 antes de n=250.")
+    out.append("Sugestao: revisar divergencias ainda ativas; quarentena historica e trilha de auditoria. Nao decidir H1 antes de n=250.")
     return "\n".join(out)[:3800]
 
 

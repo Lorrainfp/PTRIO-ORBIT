@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 0031 - Claude (rodada 0031) - 2026-12-21
+- Corrige patch de agent.py que nao tinha entrado na 0030: saude() separa local/NUVEM/OPCIONAL e hoje() inclui banca.
+- Diagnostico data.db: 2026-12-20 contem apenas 5 linhas as 18:00 (PTN de 19/12 gravado com data errada). 2026-12-19 tem 395 linhas. Coletor/parser precisa corrigir atribuicao de data.
+- Poller local reiniciado com o agent.py novo; /saude e /hoje atualizados.
+
 ## 0030 - Claude (rodada 0030) - 2026-12-21
 - Poller local validado: /versao /menu /status /hoje /saude /diagnostico /analisar respondem instantaneamente.
 - orbit/agent.py: saude() separa arquivos locais de artefatos da nuvem (site/ = NUVEM; data/agenda.json = OPCIONAL). hoje() mostra ultimo dia disponivel no banco quando nao ha registros para a data atual.

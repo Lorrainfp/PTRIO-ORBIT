@@ -1,5 +1,7 @@
 # Pendencias (escolha UMA por rodada)
 
+_Revisado em 2026-12-21 (rodada 0031): agent.py corrigido (saude com NUVEM/OPCIONAL, hoje com banca e fallback). Diagnostico: 5 linhas em 2026-12-20 as 18:00 sao o PTN de 19/12 (erro de data do coletor). Corrigir parser/coleta em etapa propria._
+
 _Revisado em 2026-12-21 (rodada 0029): TG_CMD/GH_TOKEN inseridos no env do job (indentacao correta). Aguardando confirmacao de tg_cmd=/versao no Telegram e teste do poller local com ~/.ptrio_tg.env._
 
 _Revisado em 2026-12-21 (rodada 0027): YAML deduplicado (permissions, tg_cmd, TG_CMD). Workflow dispatchavel novamente. Aguardando confirmacao de tg_cmd=/versao e teste do poller local no Termux._

@@ -43,18 +43,32 @@ def versao(raiz):
 
 def saude(raiz):
     itens = []
-    for rel in [
+    locais = [
         "ESTADO.md", "CHANGELOG.md", "PENDENCIAS.md",
-        "data/state.json", "data/agenda.json",
+        "data/state.json",
         "data/lab/lab.db", "data/store/data.db",
+    ]
+    nuvem = [
         "site/index.html", "site/relatorio.pdf", "site/plots/h1.png",
-    ]:
+    ]
+    for rel in locais:
         fp = os.path.join(raiz, rel)
         if os.path.isfile(fp):
-            itens.append(f"OK  {rel} ({os.path.getsize(fp)} bytes)")
+            itens.append(f"OK    {rel} ({os.path.getsize(fp)} bytes)")
         else:
             itens.append(f"FALTA {rel}")
-    return "SAUDE:\n" + "\n".join(itens)
+    ag = os.path.join(raiz, "data", "agenda.json")
+    if os.path.isfile(ag):
+        itens.append(f"OK    data/agenda.json ({os.path.getsize(ag)} bytes)")
+    else:
+        itens.append("OPCIONAL data/agenda.json (criado ao usar /agendar)")
+    for rel in nuvem:
+        fp = os.path.join(raiz, rel)
+        if os.path.isfile(fp):
+            itens.append(f"OK    {rel} ({os.path.getsize(fp)} bytes)")
+        else:
+            itens.append(f"NUVEM {rel} (gerado no GitHub Actions, nao versionado)")
+    return "SAUDE (local + nuvem):\n" + "\n".join(itens)
 
 
 def integridade(raiz):
@@ -162,24 +176,43 @@ def hoje(raiz):
         dcol = next((c for c in ["draw_date", "data", "date"] if c in cols), None)
         tcol = next((c for c in ["draw_time", "hora", "time"] if c in cols), None)
         pcol = next((c for c in ["position", "pos", "posicao"] if c in cols), None)
-        ncol = next((c for c in ["number", "num", "numero", "resultado", "bicho", "milhar", "dezena", "valor"] if c in cols), None)
+        bcol = next((c for c in ["banca", "source", "fonte"] if c in cols), None)
+        ncol = next((c for c in ["milhar", "number", "num", "numero", "resultado", "bicho", "dezena", "valor"] if c in cols), None)
         if not all([dcol, tcol, pcol, ncol]):
             con.close()
             return "Hoje: schema local nao reconhecido."
+
+        b_expr = bcol if bcol else "'GLOBAL'"
+
+        def _fetch(date_val):
+            if bcol:
+                q = f"SELECT {b_expr}, {tcol}, {pcol}, {ncol} FROM {tab} WHERE {dcol}=? ORDER BY {tcol}, {b_expr}, {pcol}"
+            else:
+                q = f"SELECT {b_expr}, {tcol}, {pcol}, {ncol} FROM {tab} WHERE {dcol}=? ORDER BY {tcol}, {pcol}"
+            return con.execute(q, (date_val,)).fetchall()
+
         hoje_str = _now().strftime("%Y-%m-%d")
-        rows = con.execute(
-            f"SELECT {tcol}, {pcol}, {ncol} FROM {tab} WHERE {dcol}=? ORDER BY {tcol}, {pcol}",
-            (hoje_str,),
-        ).fetchall()
+        rows = _fetch(hoje_str)
+        nota = ""
+        if not rows:
+            mx = con.execute(f"SELECT MAX({dcol}) FROM {tab}").fetchone()[0]
+            if mx:
+                rows = _fetch(mx)
+                nota = f"\n(sem registros locais para {hoje_str}; mostrando ultimo dia disponivel: {mx})"
         con.close()
         if not rows:
-            return f"PT-RIO /hoje ({hoje_str})\n(sem sorteios registrados localmente hoje)"
+            return f"PT-RIO /hoje ({hoje_str})\n(sem sorteios registrados localmente)"
+
         grupos = {}
-        for t, p, n in rows:
-            grupos.setdefault(str(t), []).append(f"{p}:{n}")
+        for b_, t_, p_, n_ in rows:
+            key = (str(b_ or "GLOBAL"), str(t_))
+            grupos.setdefault(key, []).append(f"{p_}:{n_}")
+
         lines = [f"PT-RIO /hoje ({hoje_str})"]
-        for t in sorted(grupos):
-            lines.append(f"{t} ({', '.join(grupos[t])})")
+        for (b_, t_) in sorted(grupos.keys(), key=lambda x: (x[1], x[0])):
+            lines.append(f"{b_} {t_} ({', '.join(grupos[(b_, t_)])})")
+        if nota:
+            lines.append(nota)
         return "\n".join(lines)
     except Exception as e:
         return f"Hoje: erro {type(e).__name__}: {e}"

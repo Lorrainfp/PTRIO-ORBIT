@@ -92,10 +92,10 @@ class DashboardPairAudit(unittest.TestCase):
         for day, groups in enumerate(draws, 1):
             for pos, group in enumerate(groups, 1):
                 rows.append((f"2026-12-{day:02d}", "09:00", pos, f"{group:02d}00", group))
-        # Quarto evento parcial deve ser descartado.
+        # Quinto evento parcial deve ser descartado.
         rows.extend([
-            ("2026-12-04", "09:00", 1, "0800", 8),
-            ("2026-12-04", "09:00", 2, "2400", 24),
+            ("2026-12-05", "09:00", 1, "0800", 8),
+            ("2026-12-05", "09:00", 2, "2400", 24),
         ])
         con.executemany("INSERT INTO observations VALUES(?,?,?,?,?)", rows)
         data = painel_inst.comparar_grupos(con, "G5")

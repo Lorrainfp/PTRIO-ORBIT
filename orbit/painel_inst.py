@@ -271,7 +271,6 @@ def secao_mapa_propagacao(st):
         }
         $("mp-alvo").addEventListener("change",()=>{
           document.dispatchEvent(new CustomEvent("orbit-target-change",{detail:$("mp-alvo").value}));
-          syncWindow();
         });
         document.addEventListener("orbit-target-change",e=>{
           if(e.detail==="G1"||e.detail==="G5"){
@@ -391,7 +390,7 @@ def secao_comparador(st):
             '. A mudanca de qualquer seletor recalcula os indicadores usando os mesmos '+n+
             ' sorteios validos no universo '+TARGET.value+'. Intervalos de Wilson sao descritivos; nao corrigem vies de selecao ou dependencia temporal.';
         }}
-        function updateTarget(){{
+        function updateTarget(emit=true){{
           CURRENT=DATA[TARGET.value];
           const groups=CURRENT.groups;
           const oldA=Number(A.value)||8,oldB=Number(B.value)||15;
@@ -400,9 +399,14 @@ def secao_comparador(st):
           A.value=String(oldA);B.value=String(oldB);
           if(A.value===B.value)B.value=String(groups.find(g=>g.id!==Number(A.value))?.id||15);
           draw();
-          document.dispatchEvent(new CustomEvent('orbit-target-change',{{detail:TARGET.value}}));
+          if(emit)document.dispatchEvent(new CustomEvent('orbit-target-change',{{detail:TARGET.value}}));
         }}
-        TARGET.addEventListener('change',updateTarget);
+        TARGET.addEventListener('change',()=>updateTarget(true));
+        document.addEventListener('orbit-target-change',e=>{{
+          if((e.detail==='G1'||e.detail==='G5')&&TARGET.value!==e.detail){{
+            TARGET.value=e.detail;updateTarget(false);
+          }}
+        }});
         A.addEventListener('change',draw);B.addEventListener('change',draw);updateTarget();
       }})();
       </script>"""

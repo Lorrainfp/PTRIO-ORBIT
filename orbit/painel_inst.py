@@ -708,7 +708,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
         sorteios.setdefault((d, t), {})[p] = m
     comp = sorted(k for k, v in sorteios.items() if sorted(v) == [1, 2, 3, 4, 5])
     ultimo = f"{comp[-1][0][8:]}/{comp[-1][0][5:7]} {comp[-1][1]}" if comp else "sem dados"
-    acertos, dia = [], []
+    dia = []
     for d, s, pr, tg, picks, actual, hit in lab.execute("""SELECT p.draw_date,p.draw_slot,p.predictor,p.target,p.picks,o.actual,o.hit
         FROM preds p LEFT JOIN outcomes o ON o.pred_id=p.id WHERE p.mode='LIVE' ORDER BY p.draw_date,p.draw_slot,p.predictor,p.target"""):
         esc = json.loads(picks)
@@ -717,11 +717,8 @@ def render(D, raiz, g_h1, g_dias, g_horas):
             dia.append((s, E(pr), tg, grupos_curto(esc), estado))
         if hit is None:
             continue
-        if hit:
-            a = json.loads(actual)
-            acertos.append((f"{d[8:]}/{d[5:7]} {s}", E(pr), tg, nomes(sorted(set(esc) & set(a[:1] if tg == "G1" else a)))))
     linhas, ic_rows, acima = [], [], 0
-    for i, s in enumerate(D["strategies"]):
+    for s in D["strategies"]:
         n, h, p0 = s["n"], s["hits"], s["p0"]
         if not n:
             continue
@@ -798,7 +795,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
         '<div id="resultados-bancas"></div>' + secao_resultados_bancas(st, hoje),
         '<div id="propagacao"></div>' + secao_mapa_propagacao(lab),
         '<div id="operacao"></div>' + secao_operacao(D),
-        '<div id="operacao"></div>' + dobra("Últimos resultados · grupos 01–25", tab(["Sorteio", "1º", "2º", "3º", "4º", "5º"], res)),
+        dobra("Últimos resultados · grupos 01–25", tab(["Sorteio", "1º", "2º", "3º", "4º", "5º"], res)),
         sec("Cobertura por hora", calor(sorteios), "Cada célula representa posições observadas no sorteio; 5 = completo."),
         dobra("Fontes e cobertura independente", tab(["Fonte", "Páginas", "Registros", "De", "Até", "Sozinha"], [(E(k), *[E(str(v)) for v in t], au["unica"].get(k, 0)) for k, t in D["sources"].items()]),
             "Fonte única indica ausência de confirmação independente, não divergência por si só."),

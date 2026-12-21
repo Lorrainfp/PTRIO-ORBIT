@@ -223,3 +223,6 @@
 
 ## 0040 - Claude - 2026-12-21
 - orbit/documento.py: documento atual (estado, curvas, acertos, pendencias, codigo), enviado no run manual.
+
+## 0041 - Claude - 2026-12-21
+- orbit/painel_inst.py: painel institucional (com fallback para o antigo); comando painel no Termux.

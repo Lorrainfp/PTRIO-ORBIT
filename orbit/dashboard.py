@@ -649,7 +649,13 @@ def render(D):
 
 def main(raiz, saida=None):
     D = collect(raiz)
-    page = render(D)
+    try:
+        import painel_inst
+        page = painel_inst.render(D, raiz, chart_h1(D['h1']['series'], D['h1']['goal'], D['h1']['p0']),
+                                 chart_draws_per_day(D['draws_per_day']), chart_heatmap(D['hourly']))
+    except Exception as e:
+        print(f'AVISO: painel novo falhou ({type(e).__name__}: {e}); usando o antigo')
+        page = render(D)
     pasta = saida or os.environ.get("PTRIO_SITE") or os.path.join(raiz, "site")
     os.makedirs(pasta, exist_ok=True)
     arq = os.path.join(pasta, "index.html")

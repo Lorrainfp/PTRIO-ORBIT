@@ -291,21 +291,19 @@ def secao_mapa_propagacao(st):
 
 def secao_comparador(st):
     """Comparacao estritamente pareada: exatamente dois grupos por analise, no universo G5."""
-    data = comparar_grupos(st, "G5")
-    if not data["n"]:
+    data = {"G1": comparar_grupos(st, "G1"), "G5": comparar_grupos(st, "G5")}
+    if not data["G5"]["n"]:
         return sec("Comparador pareado de dois grupos",
                    "<p>Sem sorteios completos e sem conflitos para comparar.</p>")
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     opts = "".join(
-        f'<option value="{g["id"]}"{" selected" if g["id"] == 8 else ""}>'
-        f'{g["id"]:02d} - {E(g["name"])}</option>'
-        for g in sorted(data["groups"], key=lambda x: (-x["count"], x["id"]))
+        f'<option value="{g}">{g:02d} - {E(B[g-1])}</option>'
+        for g in range(1, 26)
     )
     body = f"""
-      <p class=n>Universo: sorteios completos e sem conflito, considerando os cinco premios.
-      Cada comparacao usa exatamente dois grupos; cada grupo conta no maximo uma vez por sorteio.
-      As taxas sao frequencias condicionais historicas, nao previsoes nem garantia de resultado futuro.</p>
+      <p class=n>G1: grupo A no 1º prêmio versus grupo B nos prêmios 2º–5º. G5: ambos os grupos em qualquer posição dos cinco prêmios. Apenas sorteios completos e sem conflito entram no cálculo. As taxas são históricas, não previsões.</p>
       <div class=g>
+        <label>Universo <select id=par-alvo><option value=G5>G5 · cinco prêmios</option><option value=G1>G1 · 1º contra 2º–5º</option></select></label>
         <label>Grupo A (referencia)
           <select id=par-a style="padding:8px;margin:8px 0;max-width:100%;font:inherit">{opts}</select>
         </label>
@@ -336,10 +334,10 @@ def secao_comparador(st):
         }}
         function draw(){{
           if(A.value===B.value){{
-            const alt=DATA.groups.find(x=>String(x.id)!==A.value);
+            const alt=CURRENT.groups.find(x=>String(x.id)!==A.value);
             if(alt)B.value=String(alt.id);
           }}
-          const ga=DATA.groups.find(x=>x.id===Number(A.value));
+          const ga=CURRENT.groups.find(x=>x.id===Number(A.value));
           const rb=ga&&ga.rows.find(x=>x.id===Number(B.value));
           if(!ga||!rb){{resumo.innerHTML='';matriz.innerHTML='';nota.textContent='Par sem dados.';return;}}
           const n=DATA.n,both=rb.both,aOnly=ga.count-both,bOnly=rb.count-both;
@@ -365,9 +363,20 @@ def secao_comparador(st):
           nota.textContent='Par analisado: '+String(ga.id).padStart(2,'0')+' '+ga.name+
             ' × '+String(rb.id).padStart(2,'0')+' '+rb.name+
             '. A mudanca de qualquer seletor recalcula os indicadores usando os mesmos '+n+
-            ' sorteios validos. Intervalos de Wilson sao descritivos; nao corrigem vies de selecao ou dependencia temporal.';
+            ' sorteios validos no universo '+TARGET.value+'. Intervalos de Wilson sao descritivos; nao corrigem vies de selecao ou dependencia temporal.';
         }}
-        A.addEventListener('change',draw);B.addEventListener('change',draw);draw();
+        function updateTarget(){
+          CURRENT=DATA[TARGET.value];
+          const groups=CURRENT.groups;
+          const oldA=Number(A.value)||8,oldB=Number(B.value)||15;
+          A.innerHTML=groups.map(g=>'<option value="'+g.id+'">'+String(g.id).padStart(2,'0')+' - '+g.name+'</option>').join('');
+          B.innerHTML=A.innerHTML;
+          A.value=String(oldA);B.value=String(oldB);
+          if(A.value===B.value)B.value=String(groups.find(g=>g.id!==Number(A.value))?.id||15);
+          draw();
+        }
+        TARGET.addEventListener('change',updateTarget);
+        A.addEventListener('change',draw);B.addEventListener('change',draw);updateTarget();
       }})();
       </script>"""
     return sec("Probabilidades historicas | comparacao pareada A x B", body)

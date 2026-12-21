@@ -60,7 +60,8 @@ class ForenseTest(unittest.TestCase):
             target = os.path.join(store, "raw", "1.html")
             link = os.path.join(store, "raw", "5.html")
             os.symlink(target, link)
-            payload = open(target, "rb").read()
+            with open(target, "rb") as fh:
+                payload = fh.read()
             sha = hashlib.sha256(payload).hexdigest()
             con.execute("INSERT INTO raw_sources VALUES(?,?,?,?,?)",
                         (5, "OJOGODOBICHO", "20261221T030000Z.html", sha, "raw/5.html"))

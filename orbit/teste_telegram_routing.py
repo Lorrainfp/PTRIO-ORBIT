@@ -57,6 +57,8 @@ print("telegram routing: OK (retry de rede, erro HTTP definitivo e dl:painel)")
 menu = (ROOT / "orbit" / "menu.sh").read_text(encoding="utf-8")
 assert "orbit/dashboard.py" in menu and "orbit/painel2.py" not in menu
 assert not (ROOT / "orbit" / "painel2.py").exists()
+assert "git pull -q --ff-only origin main" not in menu
+assert 'gh workflow run orbit.yml -f modo="$1" --ref "$ref"' in menu
 poller = (ROOT / "orbit" / "poller_local.py").read_text(encoding="utf-8")
 cloud = poller[poller.index("def forward_cloud"):poller.index("\ndef maybe_pull")]
 assert '["git", "branch", "--show-current"]' in cloud

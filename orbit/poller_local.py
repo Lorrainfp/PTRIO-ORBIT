@@ -11,6 +11,7 @@ import time
 import shutil
 import zipfile
 import subprocess
+import threading
 import urllib.request
 import urllib.error
 
@@ -392,7 +393,7 @@ def pack_zip():
     return zp
 
 
-def deliver_documentos(cid):
+def _deliver_documentos_sync(cid):
     cmd = [sys.executable, os.path.join(RAIZ, "orbit/artefatos_telegram.py"), RAIZ, "build"]
     try:
         r = subprocess.run(cmd, cwd=RAIZ, capture_output=True, text=True, timeout=900)
@@ -401,35 +402,42 @@ def deliver_documentos(cid):
             return True
         send_msg(cid, "GERACAO E VALIDACAO CONCLUIDAS. Todos os artefatos foram regenerados e validados; o ZIP contem HTML, JSON, resumos, PDFs, PNGs e documentos de referencia.")
         enviados = 0
+        # Entrega curta: o ZIP contem todos os HTMLs, JSONs, PDFs, PNGs,
+        # documentos de governanca e manifestos. O PDF consolidado incorpora
+        # o texto do painel, critica e auditoria forense.
         documentos = [
-            ("site/ptrio_documentos.zip", "Pacote completo — documentos, HTML, JSON, PDFs, PNGs e manifestos"),
-            ("site/ptrio_sistema.pdf", "PT-RIO — PDF completo do sistema"),
-            ("site/relatorio.pdf", "PT-RIO — relatorio estatistico PDF"),
-            ("site/index.html", "PT-RIO — painel HTML"),
-            ("site/critica.html", "PT-RIO — critica HTML"),
-            ("site/forense.html", "PT-RIO — auditoria forense HTML"),
-            ("site/forense.json", "PT-RIO — dados da auditoria forense (JSON)"),
-            ("site/forense_resumo.txt", "PT-RIO — resumo da auditoria forense"),
-            ("site/manifesto_artefatos.txt", "PT-RIO — manifesto SHA-256"),
+            ("site/ptrio_documentos.zip", "Pacote integral — HTMLs, PDFs, PNGs, JSON, governanca e hashes"),
+            ("site/ptrio_sistema.pdf", "PDF consolidado — sistema + painel + critica + forense"),
+            ("site/index.html", "Painel HTML oficial (painel_inst)"),
         ]
         for rel, legenda in documentos:
             if send_file(cid, os.path.join(RAIZ, rel), legenda, "document"):
                 enviados += 1
             else:
                 send_msg(cid, "Falha no envio de " + rel + ". O arquivo validado permanece no Termux e no ZIP.")
-        imagens = [
-            ("site/plots/h1.png", "Grafico H1 — progresso"),
-            ("site/plots/strategies.png", "Grafico de estrategias — ao vivo x acaso"),
-            ("site/plots/heatmap.png", "Heatmap — cobertura hora x dia"),
-            ("site/plots/draws.png", "Sorteios completos por dia"),
-        ]
-        imagens_ok = 0
-        for rel, legenda in imagens:
-            if send_file(cid, os.path.join(RAIZ, rel), legenda, "photo"):
-                imagens_ok += 1
-        send_msg(cid, f"Entrega Telegram: {enviados}/{len(documentos)} documentos; {imagens_ok}/{len(imagens)} imagens. ZIP contem todos os artefatos.")
+        send_msg(cid, f"Entrega Telegram: {enviados}/{len(documentos)} arquivos principais. O ZIP contem os quatro PNGs e todos os demais artefatos.")
     except Exception as e:
         send_msg(cid, f"Erro em /documentos: {type(e).__name__}: {e}")
+    return True
+
+
+_DOC_BUILD_LOCK = threading.Lock()
+
+def deliver_documentos(cid):
+    """Confirma imediatamente e gera o pacote fora do loop de recebimento."""
+    if _DOC_BUILD_LOCK.locked():
+        send_msg(cid, "Ja existe uma geracao de documentos em andamento. Aguarde a entrega atual.")
+        return True
+    send_msg(cid, "Pedido recebido. Estou gerando e validando o pacote integrado; voce pode continuar usando os comandos de consulta.")
+    def worker():
+        if not _DOC_BUILD_LOCK.acquire(blocking=False):
+            send_msg(cid, "Outra geracao iniciou primeiro; este pedido foi colocado em espera? Reenvie /documentos ao terminar.")
+            return
+        try:
+            _deliver_documentos_sync(cid)
+        finally:
+            _DOC_BUILD_LOCK.release()
+    threading.Thread(target=worker, name="ptrio-documentos", daemon=True).start()
     return True
 
 

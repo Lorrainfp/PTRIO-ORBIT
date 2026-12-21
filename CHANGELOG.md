@@ -241,3 +241,4 @@
 
 ## 0047 - Claude - 2026-12-21
 - painel: PDF/impressao com cabecalho legivel, secoes abertas e tabela sem corte; rotulo da meta do grafico H1.
+- 2026-12-21: pendencias: corrige numeracao (commit anterior so tocou 4,5); novos itens 9 (duplicacao) e 10 (ESTADO.md H1 2 vs 3).

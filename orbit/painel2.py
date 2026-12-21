@@ -381,51 +381,104 @@ def montar_html(d, agora):
 
 
 def blocos_texto(d, agora):
+    """Resumo Telegram em blocos curtos, hierarquia visual e leitura mobile."""
     hoje = agora.strftime("%Y-%m-%d")
-    cab = (f"PT-RIO ORBIT | PALPITES\n{dia_curto(hoje)}/{agora:%Y}, gerado {agora:%H:%M}\n"
-           f"Teste, nao homologado. Acaso: G1 {100*chance('G1',3):.0f}%, G5 {100*chance('G5',3):.0f}%")
+    n1, h1, k1 = h1_dados(d)
+    p0 = chance("G1", k1)
+    pct = min(100, 100 * n1 / 250)
+    ph1 = cauda(h1, n1, p0)
+    pendentes = len(d["pend"])
+    slots = proximos(d, agora)
+
+    cab = (
+        "🛰️ PT-RIO ORBIT\n"
+        "PAINEL EXECUTIVO · LABORATÓRIO\n"
+        f"📅 {dia_curto(hoje)} · atualização {agora:%H:%M}\n"
+        "⚠️ AMBIENTE DE TESTE · NÃO HOMOLOGADO"
+    )
     bl = [cab]
-    for dt, hr in proximos(d, agora):
-        l = [f"== {dia_curto(dt)} {hr} =="]
+
+    # 1. Estado geral e hipótese pré-registrada
+    estado = [
+        "📊 INDICADORES PRINCIPAIS",
+        f"• Palpites LIVE aguardando resultado: {pendentes}",
+        f"• Próximos sorteios com palpite: {len(slots)}",
+        f"• Livro-razão: {d['npreds']} palpites registrados",
+        f"• Registros encadeados: {d['livro']}",
+        "",
+        "🧪 HIPÓTESE H1 · gap_v1 / G1 / k=3",
+        f"• Amostra pontuada: {n1}/250 ({pct:.1f}%)",
+        f"• Acertos: {h1} · taxa observada: {100*h1/n1:.1f}%" if n1 else "• Acertos: 0 · taxa observada: ainda sem amostra",
+        f"• Referência aleatória: {100*p0:.1f}%",
+        f"• p-valor unilateral: {vir(f'{ph1:.3f}')}",
+        f"• Faltam {max(0,250-n1)} conferências para a análise planejada.",
+        "⛔ Sem conclusão antes de n=250."
+    ]
+    bl.append("\n".join(estado))
+
+    # 2. Palpites futuros por sorteio, com consenso separado das estratégias
+    for dt, hr in slots:
+        linhas = [f"🎯 PRÓXIMO SORTEIO · {dia_curto(dt)} às {hr}"]
         for alvo in ("G1", "G5"):
             v = votos(d["pend"], alvo, dt, hr)[:3]
-            l.append(f"{alvo} mais votados: " + " | ".join(f"{bicho(g)} ({n})" for g, n in v))
+            linhas.append(f"Consenso {alvo}: " + (" · ".join(f"{bicho(g)} ×{n}" for g,n in v) if v else "sem votos"))
+        linhas.append("PALPITES POR ESTRATÉGIA")
         for pred in preds_de(d):
             cols = []
-            for alvo in ("G1", "G5"):
-                for p, tg, d2, s2, picks in d["pend"]:
-                    if p == pred and tg == alvo and d2 == dt and s2 == hr:
-                        cols.append(f"{alvo} " + "-".join(f"{g:02d}" for g in grupos(picks)))
+            for p, tg, d2, s2, picks in d["pend"]:
+                if p == pred and d2 == dt and s2 == hr:
+                    gs = "-".join(f"{g:02d}" for g in grupos(picks))
+                    cols.append(f"{tg}: {gs}")
             if cols:
-                l.append(f" {nome(pred)}: " + " / ".join(cols))
-        bl.append("\n".join(l))
+                linhas.append(f"• {nome(pred)} — " + " | ".join(cols))
+        linhas.append("ℹ️ Consenso mede concordância interna; não representa probabilidade maior de acerto.")
+        bl.append("\n".join(linhas))
+
+    # 3. Conferidos no dia
     conf = por_slot_conferido(d)
-    do_dia = sorted([k for k in conf if k[0] == hoje])
+    do_dia = sorted(k for k in conf if k[0] == hoje)
     if do_dia:
-        l = ["== CONFERIDOS HOJE =="]
+        linhas = ["✅ RESULTADOS CONFERIDOS HOJE"]
         for dt, hr in do_dia:
             x = conf[(dt, hr)]
-            saiu = " ".join(bicho(g) for g in x["act"].get("G1", []))
-            l.append(f"{hr} saiu {saiu} | acertos G1 {sum(h for _, h in x['G1'])}/{len(x['G1'])}, "
-                     f"G5 {sum(h for _, h in x['G5'])}/{len(x['G5'])}")
-        bl.append("\n".join(l))
-    l = ["== PLACAR AO VIVO =="]
-    live = {(p, t): (n, h or 0, k) for m, p, t, k, n, h in d["perf"] if m == "LIVE"}
+            saiu = " · ".join(bicho(g) for g in x["act"].get("G1", [])) or "resultado indisponível"
+            linhas.append(
+                f"• {hr} — 1º: {saiu}\n"
+                f"  G1: {sum(h for _,h in x['G1'])}/{len(x['G1'])} · "
+                f"G5: {sum(h for _,h in x['G5'])}/{len(x['G5'])}"
+            )
+        bl.append("\n".join(linhas))
+
+    # 4. Desempenho sem declarar vencedor prematuramente
+    live = {(p,t):(n,h or 0,k) for m,p,t,k,n,h in d["perf"] if m == "LIVE"}
+    linhas = ["📈 DESEMPENHO LIVE · contra a referência aleatória"]
     if live:
         for alvo in ("G1", "G5"):
-            c = [(nome(p), v) for (p, t), v in live.items() if t == alvo and p != "random_v1"]
-            if c:
-                nm, (n, h, k) = max(c, key=lambda x: x[1][1] / x[1][0] if x[1][0] else 0)
-                l.append(f"{alvo} melhor: {nm} {100*h/n:.0f}% ({h}/{n}) contra acaso {100*chance(alvo,k):.0f}%")
+            vals = [(nome(p),v) for (p,t),v in live.items() if t == alvo and p != "random_v1" and v[0]]
+            if vals:
+                linhas.append(f"{alvo} · acaso {100*chance(alvo, vals[0][1][2]):.1f}%")
+                for nm,(n,h,k) in sorted(vals,key=lambda x:(-x[1][0],x[0])):
+                    linhas.append(f"• {nm}: {100*h/n:.1f}% ({h}/{n}) · n={n}")
     else:
-        l.append("Ainda sem palpites ao vivo conferidos.")
-    n1, h1, k1 = h1_dados(d)
-    ph1 = cauda(h1, n1, chance("G1", k1))
-    l.append(f"H1 (Mais atrasados, G1): {n1}/250 conferidos, {h1} acertos, "
-             f"acaso {100*chance('G1', k1):.0f}%, p={vir(f'{ph1:.3f}')}")
-    bl.append("\n".join(l))
-    return bl
+        linhas.append("Ainda não há palpites LIVE conferidos.")
+    bl.append("\n".join(linhas))
 
+    # 5. Saúde operacional e avisos
+    alertas = []
+    if d["pending"]:
+        alertas.append(f"{d['pending']} palpites LIVE sem resultado")
+    if d.get("alerts"):
+        alertas.extend(d["alerts"][:8])
+    saude = ["🛠️ OPERAÇÃO E QUALIDADE DOS DADOS"]
+    saude.append(f"• Sorteios completos registrados: {len(d['sorteios'])}")
+    saude.append(f"• Palpites pendentes: {d['pending']}")
+    if alertas:
+        saude.extend(["", "⚠️ PONTOS DE ATENÇÃO"] + [f"• {a}" for a in alertas])
+    else:
+        saude.append("• Nenhum alerta retornado pelas verificações disponíveis.")
+    saude.append("ℹ️ Indicadores operacionais não comprovam desempenho estatístico.")
+    bl.append("\n".join(saude))
+    return bl
 
 def empacotar(blocos, limite=3400):
     msgs, atual = [], ""

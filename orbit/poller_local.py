@@ -621,12 +621,32 @@ def handle_local_callback(cid, cb_id, data):
         pass
     data = (data or "").strip()
     if data.startswith("dl:"):
+        arquivo = data[3:].strip().lower()
+        if arquivo in ("painel", "html"):
+            return deliver("painel", cid)
+        if arquivo in ("critica", "forense", "sistema", "estado", "relatorio_pdf"):
+            mapa = {"relatorio_pdf": "pdf"}
+            return deliver(mapa.get(arquivo, arquivo), cid)
         forward_cloud(cid, data)
         return True
     if not data.startswith("act:"):
         return False
     act = data[4:].strip().lower()
-    if act.startswith("cat:") or act in ("baixar_menu", "agendar", "cancelar", "owner", "corrigir", "atualizar", "deploy"):
+    if act.startswith("cat:"):
+        categoria = act.split(":", 1)[1].strip().lower()
+        try:
+            from catalogo_comandos import MENUS, inline_keyboard
+            titulo = MENUS.get(categoria, {"titulo": "ARQUIVOS AUTORIZADOS" if categoria == "arquivos" else "CENTRAL"})["titulo"]
+            send_msg(cid, "PT-RIO ORBIT — " + titulo, inline_keyboard(categoria))
+        except Exception as e:
+            send_msg(cid, f"Falha ao abrir a categoria {categoria}: {type(e).__name__}")
+            print("menu local erro:", repr(e), flush=True)
+        return True
+    if act == "menu":
+        from catalogo_comandos import inline_keyboard
+        send_msg(cid, "PT-RIO ORBIT — central única. Escolha uma categoria:", inline_keyboard())
+        return True
+    if act in ("baixar_menu", "agendar", "cancelar", "owner", "corrigir", "atualizar", "deploy"):
         forward_cloud(cid, data)
         return True
     if act in ("documentos", "docs", "verificar", "check"):

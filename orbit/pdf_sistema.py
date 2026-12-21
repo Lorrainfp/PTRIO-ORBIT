@@ -1,5 +1,7 @@
 """PDF de passagem de servico: guia, inventario, dados e todos os arquivos versionados. Uso: pdf_sistema.py SAIDA.pdf"""
 import glob, hashlib, json, os, re, sqlite3, subprocess, sys, time
+from html.parser import HTMLParser
+from textwrap import wrap
 H = os.path.expanduser("~")
 linhas, ocultar = [], []
 
@@ -137,6 +139,53 @@ def auditoria_forense():
             add("DIVERGENCIA " + e["banca"] + " " + e["draw_date"] + " " + e["draw_time"] + " pos=" + str(e["position"]) + ": " + " | ".join(valores))
 
 secao("AUDITORIA FORENSE DOS HTMLS ORIGINAIS (somente leitura)", auditoria_forense)
+
+class TextoHTML(HTMLParser):
+    """Extrai texto legivel do HTML sem executar scripts, estilos ou links."""
+    IGNORAR = {"script", "style", "noscript", "svg"}
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.skip = 0
+        self.partes = []
+    def handle_starttag(self, tag, attrs):
+        if tag.lower() in self.IGNORAR:
+            self.skip += 1
+        elif tag.lower() in {"p", "div", "section", "article", "h1", "h2", "h3",
+                             "li", "tr", "table", "br", "header", "footer"}:
+            self.partes.append("\\n")
+    def handle_endtag(self, tag):
+        if tag.lower() in self.IGNORAR and self.skip:
+            self.skip -= 1
+        elif tag.lower() in {"p", "div", "section", "article", "h1", "h2", "h3",
+                             "li", "tr", "table", "header", "footer"}:
+            self.partes.append("\\n")
+    def handle_data(self, data):
+        if not self.skip and data.strip():
+            self.partes.append(data.strip())
+
+def html_no_pdf():
+    for rel, titulo_html in (
+        ("site/index.html", "PAINEL OFICIAL"),
+        ("site/critica.html", "CRITICA"),
+        ("site/forense.html", "AUDITORIA FORENSE"),
+    ):
+        titulo("DOCUMENTO HTML INCORPORADO — " + titulo_html)
+        if not os.path.isfile(rel):
+            add("HTML ainda nao gerado: " + rel)
+            continue
+        parser = TextoHTML()
+        try:
+            parser.feed(open(rel, encoding="utf-8", errors="replace").read())
+            bruto = re.sub(r"[ \\t]+", " ", "".join(parser.partes))
+            blocos = [x.strip() for x in bruto.splitlines() if x.strip()]
+            for bloco in blocos:
+                for pedaco in wrap(bloco, width=100, break_long_words=True,
+                                   break_on_hyphens=False) or [""]:
+                    add(pedaco)
+        except Exception as exc:
+            add("Falha ao extrair " + rel + ": " + type(exc).__name__)
+
+secao("CONTEUDO DOS HTMLS GERADOS (painel, critica e forense)", html_no_pdf)
 for f in ("data/state.json", "data/agenda.json", "data/deploy_log.json", "data/runs.jsonl"):
     if os.path.isfile(f):
         titulo(f + " (ultimas 40 linhas)")

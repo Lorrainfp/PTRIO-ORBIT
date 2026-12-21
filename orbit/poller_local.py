@@ -229,7 +229,7 @@ def set_owner_git(raiz, owner):
 def forward_cloud(cid, raw):
     try:
         r = subprocess.run(
-            ["gh", "workflow", "run", "orbit.yml", "-f", "modo=auto", "-f", f"tg_cmd={raw}", "--ref", "main"],
+            ["gh", "workflow", "run", "orbit.yml", "-f", "modo=telegram", "-f", f"tg_cmd={raw}", "--ref", "main"],
             cwd=RAIZ, capture_output=True, text=True, timeout=40,
         )
         if r.returncode == 0:

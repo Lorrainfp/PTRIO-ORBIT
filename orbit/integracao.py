@@ -56,6 +56,11 @@ def diagnostico(root):
                 "orbit/artefatos_telegram.py", "orbit/pdf_sistema.py",
                 "docs/ARQUITETURA_INTEGRADA.md"):
         add("Arquivo " + rel, (root / rel).is_file(), "presente" if (root / rel).is_file() else "ausente")
+    code, refs = run(root, [sys.executable, str(root / "orbit/auditoria_dependencias.py"), str(root)], timeout=60)
+    if code == 0:
+        checks.append(("Mapa de dependencias", True, "busca estatica concluida; candidatos nao sao removidos"))
+    else:
+        checks.append(("Mapa de dependencias", False, refs[-200:]))
     ok = sum(1 for _, passed, _ in checks if passed)
     lines = [
         "PT-RIO ORBIT — DIAGNOSTICO INTEGRADO (somente leitura)",

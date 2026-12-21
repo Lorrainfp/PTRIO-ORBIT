@@ -7,43 +7,7 @@ import os
 import json
 import urllib.request
 
-COMANDOS = [
-    ("menu", "Menu interativo com botoes"),
-    ("status", "ESTADO.md com botoes"),
-    ("hoje", "Sorteios de hoje"),
-    ("grafico", "Grafico H1 (PNG)"),
-    ("estrategias", "Grafico de estrategias (PNG)"),
-    ("heatmap", "Cobertura hora x dia (PNG)"),
-    ("pdf", "Relatorio PDF completo"),
-    ("painel", "Painel HTML atualizado"),
-    ("critica", "Critica HTML atualizada"),
-    ("pacote", "ZIP com estado + PDF + HTML + PNGs"),
-    ("documentos", "Regenerar, validar e enviar todos os documentos"),
-    ("verificar", "Verificar hashes e atualizacao dos documentos"),
-    ("sistema", "PDF completo do sistema e passagem de servico"),
-    ("versao", "Commit/branch atual"),
-    ("logs", "Ultimos runs e git log"),
-    ("historico", "Ultimos commits"),
-    ("saude", "Checagem de arquivos e bancos"),
-    ("diagnostico", "Saude + integridade + versao"),
-    ("integracao", "Diagnostico integrado: dados, painel, artefatos e versao"),
-    ("auditoria", "Auditoria revisao.py"),
-    ("forense", "Auditoria HTML, hashes e grupos"),
-    ("testes", "Testes de sintaxe orbit/*.py"),
-    ("integridade", "PRAGMA integrity_check nos DBs"),
-    ("backup", "ZIP rapido dos arquivos-chave"),
-    ("comparar", "Diff HEAD~1 + saude"),
-    ("analisar", "Analise somente leitura"),
-    ("corrigir", "Preparar PR de correcao (sem merge)"),
-    ("atualizar", "Preparar PR de atualizacao (sem merge)"),
-    ("deploy", "Solicitar deploy com confirmacao"),
-    ("agendar", "Agendar rotina"),
-    ("cancelar", "Cancelar rotina agendada"),
-    ("agenda", "Listar rotinas agendadas"),
-    ("baixar", "Baixar arquivo"),
-    ("fontes", "Auditoria das fontes"),
-    ("ajuda", "Lista de comandos"),
-]
+from catalogo_comandos import COMANDOS
 
 def main():
     token = os.environ.get("TG_TOKEN", "").strip()

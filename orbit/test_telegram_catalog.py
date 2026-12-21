@@ -51,7 +51,7 @@ class TelegramCatalogTests(unittest.TestCase):
             self.assertIn(catalogo.ARQUIVO_TIPOS[key], ("document", "photo"))
         self.assertEqual(catalogo.ARQUIVO_TIPOS["h1"], "photo")
         self.assertEqual(catalogo.ARQUIVO_TIPOS["sistema"], "document")
-        self.assertNotIn("zip", catalogo.ajuda_texto().lower())
+        self.assertIn("sem ZIP", catalogo.ajuda_texto())
         self.assertIn("DOSSIE_PAINEL.md", catalogo.ARQUIVO_PATHS["dossie"])
 
     def test_document_tree_is_generated_from_catalog(self):

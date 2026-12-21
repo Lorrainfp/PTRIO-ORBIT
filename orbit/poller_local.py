@@ -228,14 +228,25 @@ def set_owner_git(raiz, owner):
 
 def forward_cloud(cid, raw):
     try:
+        branch = subprocess.run(
+            ["git", "branch", "--show-current"], cwd=RAIZ,
+            capture_output=True, text=True, timeout=10,
+        )
+        ref = branch.stdout.strip()
+        if branch.returncode != 0 or not ref:
+            raise RuntimeError("nao foi possivel identificar a branch do codigo local")
         r = subprocess.run(
-            ["gh", "workflow", "run", "orbit.yml", "-f", "modo=telegram", "-f", f"tg_cmd={raw}", "--ref", "main"],
+            ["gh", "workflow", "run", "orbit.yml", "-f", "modo=telegram",
+             "-f", f"tg_cmd={raw}", "--ref", ref],
             cwd=RAIZ, capture_output=True, text=True, timeout=40,
         )
         if r.returncode == 0:
-            send_msg(cid, f"Enviado para nuvem: {raw[:100]}\nA entrega ocorre no run do GitHub Actions.")
+            send_msg(cid, f"Comando enviado ao GitHub Actions.\nBranch: {ref}\nCommit local: "
+                           + subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=RAIZ,
+                                            capture_output=True, text=True, timeout=10).stdout.strip()
+                           + f"\nComando: {raw[:100]}")
         else:
-            send_msg(cid, f"Falha ao acionar nuvem: {(r.stderr or r.stdout).strip()[:300]}")
+            send_msg(cid, f"Falha ao acionar nuvem ({ref}): {(r.stderr or r.stdout).strip()[:300]}")
     except Exception as e:
         send_msg(cid, f"Erro ao acionar nuvem: {type(e).__name__}: {e}")
 

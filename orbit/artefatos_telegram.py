@@ -198,7 +198,6 @@ def check(root):
         return 1
     print("ATUALIZADO: artefatos, pacote e fontes conferem com o manifesto.")
     print("Gerado:", manifest.get("generated_at"))
-    print("Commit:", manifest.get("git_commit"))
     print("Commit de origem:", manifest.get("git_commit"))
     print("Artefatos verificados:", len(manifest.get("artifacts", {})))
     return 0

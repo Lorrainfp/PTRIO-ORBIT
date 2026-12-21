@@ -94,10 +94,9 @@ jobs:
           mkdir -p site
           python3 orbit/revisao.py . critica >/dev/null 2>&1 || echo 'revisao.py critica falhou'
           if [ -f data/lab/lab.db ] && [ -f data/store/data.db ]; then
-            python3 orbit/painel2.py data/lab/lab.db data/store/data.db site/index.html site/txt >/dev/null 2>&1 || echo 'painel2.py falhou'
             python3 orbit/dashboard.py . site >/dev/null 2>&1 || echo 'dashboard.py falhou'
           else
-            echo 'lab.db ou data.db ausente; painel2 pulado'
+            echo 'lab.db ou data.db ausente; painel pulado'
           fi
           ls -la site/ 2>/dev/null || true
           if command -v sqlite3 >/dev/null 2>&1 && [ -f data/store/data.db ]; then

@@ -143,7 +143,9 @@ if cmd == "init":
     lab.initialize()
     print("laboratorio criado:", lab_root)
 elif cmd == "atualizar":
-    print("atualizar:", atualizar())
+    resultado = atualizar()
+    print("atualizar:", resultado)
+    sys.exit(1 if resultado["falhas_parser"] else 0)
 elif cmd == "pontuar":
     print("pontuar:", lab.pontuar(store.db))
 elif cmd == "backtest":
@@ -159,7 +161,10 @@ elif cmd == "verificar":
     print("livro-razao:", "OK" if v["ok"] else v["problems"])
     sys.exit(0 if v["ok"] else 1)
 elif cmd == "ciclo":
-    print("atualizar:", atualizar())
+    resultado = atualizar()
+    print("atualizar:", resultado)
+    if resultado["falhas_parser"]:
+        sys.exit(1)
     print("pontuar:", lab.pontuar(store.db))
     print("backtest:", lab.backtest(store.db))
     write_report(args[0])

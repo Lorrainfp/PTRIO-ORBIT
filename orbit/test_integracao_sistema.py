@@ -56,7 +56,10 @@ class IntegracaoSistemaTests(unittest.TestCase):
         self.assertIn('if cmd == "/integracao":', local)
         self.assertIn('elif cmd == "/integracao":', cloud)
         self.assertIn("from catalogo_comandos import COMANDOS", menu)
-        self.assertIn('("integracao",', self.read("orbit/catalogo_comandos.py"))
+        catalogo = self.read("orbit/catalogo_comandos.py")
+        self.assertIn('"integracao"', catalogo)
+        self.assertIn('("orbit",', catalogo)
+        self.assertNotIn('("integracao",', catalogo)
         self.assertIn("MENU_KB = inline_keyboard()", local)
         self.assertIn("MAIN_MENU = inline_keyboard()", cloud)
 

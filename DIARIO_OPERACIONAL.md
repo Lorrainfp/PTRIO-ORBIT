@@ -98,3 +98,15 @@ Branch `feat/integracao-sistema-v1`: correções de falha fechada do painel, man
 - Nenhuma alteração em data/ ou runtime/ nesta PR; nenhuma remoção de módulo funcional.
 - Pendências 17, 18 e 19 desta auditoria marcadas como RESOLVIDAS com base nos testes acima.
 - PR permanece sem merge; a decisão de integração continua sob controle do responsável pelo repositório.
+
+
+## 2026-12-21 — Validação final da interface e compatibilidade
+**Commit testado:** b51cc19b9961a00742575e94b2354ae62bbbc495
+
+- PR Check: SUCCESS; proteção de data/ e .gitmodules, sintaxe, YAML, SHA256SUMS, regressões Telegram e painel.
+- Painel: 11/11 testes OK, incluindo Top Shot, explorador, filtros, comparador estritamente pareado, propagação e resumo operacional.
+- Governança: 5/5 testes OK, incluindo logs somente leitura, estado das pendências, links, documentação e proteção da dependência ativa orbit/tela.py -> orbit/painel2.py.
+- Auditoria forense: SUCCESS; banco e HTML real versionado, recuperação isolada dos raws, gráficos e PDF.
+- Artefatos: SUCCESS; HTML, crítica, forense, JSON, PNG, PDFs, manifesto e ZIP gerados, validados e enviados como artefato de revisão no Actions.
+- Comparação main...branch: somente 14 arquivos de código, testes e documentação; nenhuma alteração em data/ ou runtime/.
+- A PR #28 permanece sem merge. O item 20 de PENDENCIAS.md permanece aberto até a PR #27 preservar painel2.py ou migrar e testar a tela do Termux.

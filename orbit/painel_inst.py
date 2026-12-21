@@ -504,7 +504,7 @@ def secao_resultados_bancas(st, hoje):
       <div id=rb-tabela style="overflow-x:auto"></div>
       <script>
       (function(){
-        const DATA=__DATA__, DAYS=__DAYS__, TODAY="__TODAY__";
+        const DATA=__DATA__, DAYS=__DAYS__, EMOJI=__EMOJI__, TODAY="__TODAY__";
         const $=id=>document.getElementById(id);
         const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
         const dates=[...new Set(DATA.map(x=>x.date))].sort().reverse();
@@ -536,7 +536,7 @@ def secao_resultados_bancas(st, hoje):
         ["rb-banca","rb-data","rb-semana","rb-dia","rb-premio"].forEach(id=>$(id).addEventListener("change",render));
         render();
       })();
-      </script>""".replace("__DATA__", payload).replace("__DAYS__", json.dumps(weekdays, ensure_ascii=False)).replace("__TODAY__", hoje)
+      </script>""".replace("__DATA__", payload).replace("__DAYS__", json.dumps(weekdays, ensure_ascii=False)).replace("__EMOJI__", json.dumps(EMOJI, ensure_ascii=False)).replace("__TODAY__", hoje)
     return sec("Resultados mais recentes por banca · cinco prêmios", body)
 
 def render(D, raiz, g_h1, g_dias, g_horas):

@@ -261,3 +261,5 @@
 - PENDENCIAS.md: separa correcoes comprovadas de riscos ainda abertos; historico preservado.
 - Nao alterados: data/, bancos, previsoes, outcomes, coorte H1, workflows, segredos ou dados historicos.
 - Validacao local do CI ainda depende da execucao do workflow; nao declarar entrega Telegram, healthchecks ou gatilho externo como resolvidos.
+
+- Complemento 0049: revisao.py/dashboard.py distinguem divergencias ativas de pares historicos totalmente isolados em quarentena; quarentena permanece contabilizada, sem falso alerta de erro ativo. Teste de regressao cobre ambos os estados.

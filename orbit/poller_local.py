@@ -48,7 +48,8 @@ MENU_KB = {
         [{"text": "Versao", "callback_data": "act:versao"},
          {"text": "Saude", "callback_data": "act:saude"}],
         [{"text": "Diagnostico", "callback_data": "act:diag"},
-         {"text": "Logs", "callback_data": "act:logs"}],
+         {"text": "Integracao", "callback_data": "act:integracao"}],
+        [{"text": "Logs", "callback_data": "act:logs"}],
         [{"text": "Auditoria", "callback_data": "act:audit"},
          {"text": "Testes", "callback_data": "act:testes"}],
         [{"text": "Integridade", "callback_data": "act:integridade"},
@@ -554,7 +555,10 @@ def handle_local_text(cid, txt):
         send_msg(cid, AG.versao(RAIZ) if AG else "agent.py ausente"); return True
     if cmd in ("/saude", "/health"):
         send_msg(cid, AG.saude(RAIZ)[:4000] if AG else "agent.py ausente"); return True
-    if cmd == "/integracao":\n        r = subprocess.run([sys.executable, os.path.join(RAIZ, "orbit/integracao.py"), RAIZ], cwd=RAIZ, capture_output=True, text=True, timeout=150)\n        send_msg(cid, (r.stdout or r.stderr or "Sem retorno")[-3800:]); return True\n    if cmd in ("/diagnostico", "/diag"):
+    if cmd == "/integracao":
+        r = subprocess.run([sys.executable, os.path.join(RAIZ, "orbit/integracao.py"), RAIZ], cwd=RAIZ, capture_output=True, text=True, timeout=150)
+        send_msg(cid, (r.stdout or r.stderr or "Sem retorno")[-3800:]); return True
+    if cmd in ("/diagnostico", "/diag"):
         send_msg(cid, AG.diagnostico(RAIZ)[:4000] if AG else "agent.py ausente"); return True
     if cmd in ("/integridade", "/integrity"):
         send_msg(cid, AG.integridade(RAIZ)[:4000] if AG else "agent.py ausente"); return True
@@ -636,7 +640,10 @@ def handle_local_callback(cid, cb_id, data):
         send_msg(cid, AG.versao(RAIZ) if AG else "agent.py ausente"); return True
     if act == "saude":
         send_msg(cid, AG.saude(RAIZ)[:4000] if AG else "agent.py ausente"); return True
-    if act == "integracao":\n        r = subprocess.run([sys.executable, os.path.join(RAIZ, "orbit/integracao.py"), RAIZ], cwd=RAIZ, capture_output=True, text=True, timeout=150)\n        send_msg(cid, (r.stdout or r.stderr or "Sem retorno")[-3800:]); return True\n    if act in ("diag", "diagnostico"):
+    if act == "integracao":
+        r = subprocess.run([sys.executable, os.path.join(RAIZ, "orbit/integracao.py"), RAIZ], cwd=RAIZ, capture_output=True, text=True, timeout=150)
+        send_msg(cid, (r.stdout or r.stderr or "Sem retorno")[-3800:]); return True
+    if act in ("diag", "diagnostico"):
         send_msg(cid, AG.diagnostico(RAIZ)[:4000] if AG else "agent.py ausente"); return True
     if act in ("audit", "auditoria", "fontes"):
         send_msg(cid, AG.auditoria(RAIZ) if AG else "agent.py ausente"); return True

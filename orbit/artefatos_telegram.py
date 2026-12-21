@@ -41,7 +41,7 @@ SOURCES = [
     "orbit/tg_comandos.py", "orbit/tg.py", "orbit/menu_telegram.py",
     "orbit/teste_telegram_routing.py",
     "orbit/agent.py", "orbit/integracao.py", "orbit/auditoria_dependencias.py", "orbit/ci_check.py",
-    "orbit/catalogo_comandos.py", "orbit/test_integracao_sistema.py",
+    "orbit/catalogo_comandos.py", "orbit/menu.sh", "orbit/test_integracao_sistema.py",
     "orbit/test_dashboard_pairs.py", "orbit/test_provenance_catalog.py", "orbit/orbit.sh", "docs/ARQUITETURA_INTEGRADA.md", "docs/ESCOPO_DADOS_CRUZAMENTOS.md",
     "runtime/ptrio_ciclo.py", "runtime/ptrio_data.py",
     "runtime/ptrio_coletor.py", "runtime/ptrio_parsers.py",

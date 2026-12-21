@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 0034 - Claude (rodada 0034) - 2026-12-21
+- Inspecao de runtime/ (somente leitura): parse_ojogodobicho, INSERT/quarantine em ptrio_data.py, SITES em ptrio_coletor.py.
+- Diagnostico 0033 localizou origem dos problemas: parser/ingestor em runtime/, v_clean_results sem dedup, banca gravada como PT-RIO, PTN 19/12 gravado como 20/12 18:00.
+- orbit/tg_comandos.py: tentativa de patch do cmd_hoje para deduplicar SQL na nuvem (se padrao casar).
+- Saida de inspecao salva em ~/0034_inspect.txt para embasar correcao segura em runtime/ na proxima rodada.
+
 ## 0033 - Claude (rodada 0033) - 2026-12-21
 - Diagnostico 0032: v_clean_results sem dedup; banca sempre 'PT-RIO'; 2026-12-19 com 395 linhas (15-18 copias de cada resultado); 2026-12-20 com 5 linhas vindas do PTN 19/12 da secao 'Resultados anteriores' do ojogodobicho (data/hora erradas). OJOGODOBICHO reingerido a cada run com o mesmo HTML (sha256 88654bc...); RESULTADO_FACIL pulado por robots.
 - agent.py e tg_comandos.py: /hoje agora usa SELECT DISTINCT e agrupa por posicao para nao repetir duplicatas.

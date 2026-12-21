@@ -1,5 +1,7 @@
 # Pendencias (escolha UMA por rodada)
 
+_Revisado em 2026-12-21 (rodada 0034): inspecao de runtime/ptrio_parsers.py, ptrio_data.py e ptrio_coletor.py para corrigir banca, data e duplicacao na origem. Saida em ~/0034_inspect.txt. tg_comandos.py cmd_hoje tentou dedup. Proxima rodada: patch seguro em runtime/ com backup/restore._
+
 _Revisado em 2026-12-21 (rodada 0033): /hoje deduplicado em agent.py e tg_comandos.py. Achados 0032: banca sempre PT-RIO, duplicacao 15-18x em 19/12, PTN 19/12 gravado como 20/12 18:00, OJOGODOBICHO reingerido a cada run. Localizar/parser e ingestor para corrigir na origem._
 
 _Revisado em 2026-12-21 (rodada 0031): agent.py corrigido (saude com NUVEM/OPCIONAL, hoje com banca e fallback). Diagnostico: 5 linhas em 2026-12-20 as 18:00 sao o PTN de 19/12 (erro de data do coletor). Corrigir parser/coleta em etapa propria._

@@ -122,7 +122,7 @@ def send_all():
             except Exception as exc:
                 fail += 1
                 print("FALHA:", ARQUIVO_PATHS[key], type(exc).__name__, str(exc)[:180])
-            time.sleep(0.35)
+            time.sleep(1.05)
     print(f"RESULTADO: {ok} envios confirmados; {fail} falhas.")
     return 0 if fail == 0 else 1
 

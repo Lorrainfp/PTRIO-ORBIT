@@ -922,8 +922,8 @@ for upd in resultado:
             _do_action(cid, "heatmap")
         elif cmd in ("/pacote", "/zip", "/tudo"):
             _do_action(cid, "pacote")
-        elif cmd == "/menu":
-            send_text_kb(cid, "PT-RIO ORBIT - escolha uma acao:", MAIN_MENU)
+        elif cmd in ("/orbit", "/menu"):
+            send_text_kb(cid, "PT-RIO ORBIT — central única. Escolha uma categoria:", MAIN_MENU)
         elif cmd in ("/start", "/ajuda", "/help", "/menu"):
             _run_command_text(cid, txt, force=True)
         else:

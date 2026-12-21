@@ -276,7 +276,7 @@ def secao_mapa_propagacao(st):
         document.addEventListener("orbit-target-change",e=>{
           if(e.detail==="G1"||e.detail==="G5"){
             $("mp-alvo").value=e.detail;
-            render();
+            syncWindow();
           }
         });
         function syncWindow(){
@@ -287,7 +287,6 @@ def secao_mapa_propagacao(st):
           render();
         }
         $("mp-janela").addEventListener("input",render);
-        $("mp-alvo").addEventListener("change",syncWindow);
         ["mp-g1","mp-g2"].forEach(id=>$(id).addEventListener("change",drawGroups));
         syncWindow();
       })();

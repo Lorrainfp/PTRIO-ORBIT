@@ -201,11 +201,11 @@ def secao_mapa_propagacao(st):
       <div id=mp-resumo class=g></div>
       <div style="font-weight:700;margin:14px 0 6px">Ranking atual de força (0 a 4 linhas fortes)</div>
       <div id=mp-ranking></div>
-      <div style="font-weight:700;margin:16px 0 6px">Acompanhar três grupos</div>
+      <div style="font-weight:700;margin:16px 0 6px">Comparar dois grupos</div>
       <div class=g>
         <label>1º grupo <select id=mp-g1></select></label>
         <label>2º grupo <select id=mp-g2></select></label>
-        <label>3º grupo <select id=mp-g3></select></label>
+        
       </div>
       <div id=mp-graficos></div>
       <div style="font-weight:700;margin:16px 0 6px">Teste da hipótese de propagação</div>
@@ -231,7 +231,7 @@ def secao_mapa_propagacao(st):
         function drawGroups(){
           const target=$("mp-alvo").value,size=$("mp-janela").value,w=DATA.targets[target].windows[size];
           if(!w||!w.available)return;
-          $("mp-graficos").innerHTML=[1,2,3].map(n=>{
+          $("mp-graficos").innerHTML=[1,2].map(n=>{
             const g=Number($("mp-g"+n).value),arr=w.profiles[String(g)]||[];
             return chart(g,[0,1,2,3].map(j=>arr.map(v=>v[j])));
           }).join("");
@@ -242,21 +242,21 @@ def secao_mapa_propagacao(st):
             $("mp-resumo").innerHTML="";$("mp-ranking").innerHTML="<p>Dados insuficientes: "+d.n+" sorteios completos com os quatro métodos. Necessários: "+size+".</p>";
             $("mp-graficos").innerHTML="";$("mp-transicoes").innerHTML="";return;
           }
-          const top=w.rank.slice(0,3);
+          const top=w.rank.slice(0,2);
           $("mp-resumo").innerHTML=[["Sorteios completos",d.n],["Janela analisada",size],["Linhas fortes do líder",top[0].strong+"/4"]].map(x=>'<div class=k><span>'+x[0]+'</span><b>'+x[1]+'</b></div>').join("");
           $("mp-ranking").innerHTML='<div style="overflow-x:auto"><table><thead><tr><th>Posição</th><th>Grupo</th><th>Linhas fortes</th><th>Média de inclusão</th></tr></thead><tbody>'+
             w.rank.slice(0,10).map((r,i)=>'<tr><td>'+(i+1)+'</td><td>'+String(r.id).padStart(2,"0")+' '+esc(bichos[r.id-1])+'</td><td><b>'+r.strong+'/4</b></td><td>'+fmt(r.total/4)+'</td></tr>').join("")+'</tbody></table></div>';
-          [1,2,3].forEach((n,i)=>{
+          [1,2].forEach((n,i)=>{
             const sel=$("mp-g"+n),previous=Number(sel.value)||top[i].id;
             sel.innerHTML=w.rank.map(r=>'<option value="'+r.id+'">'+String(r.id).padStart(2,"0")+' '+esc(bichos[r.id-1])+'</option>').join("");
             sel.value=String(w.rank.some(r=>r.id===previous)?previous:top[i].id);
           });
           drawGroups();
-          const a=w.transitions.second_to_first,b=w.transitions.third_to_second;
-          $("mp-transicoes").innerHTML='<div class=g><div class=k><span>2º perfil aproximou-se do 1º</span><b>'+fmt(a.rate)+'</b><span>'+a.improved+'/'+a.tested+' transições</span></div><div class=k><span>3º perfil aproximou-se do 2º</span><b>'+fmt(b.rate)+'</b><span>'+b.improved+'/'+b.tested+' transições</span></div></div>';
+          const a=w.transitions.second_to_first;
+          $("mp-transicoes").innerHTML='<div class=g><div class=k><span>Perfil do 2º grupo aproximou-se do 1º</span><b>'+fmt(a.rate)+'</b><span>'+a.improved+'/'+a.tested+' transições</span></div></div>';
         }
         ["mp-alvo","mp-janela"].forEach(id=>$(id).addEventListener("change",render));
-        ["mp-g1","mp-g2","mp-g3"].forEach(id=>$(id).addEventListener("change",drawGroups));
+        ["mp-g1","mp-g2"].forEach(id=>$(id).addEventListener("change",drawGroups));
         render();
       })();
       </script>"""

@@ -402,6 +402,10 @@ def _do_action(cid, act):
     if act == "owner":
         send_text(cid, "Uso: /owner local ou /owner cloud")
         return
+    if act in ("arvore", "catalogo_doc"):
+        _ensure_artifacts()
+        _do_baixar(cid, "inventario" if act == "arvore" else "catalogo")
+        return
     if act == "integracao":
         import subprocess
         r = subprocess.run([sys.executable, os.path.join(raiz, "orbit", "integracao.py"), raiz],
@@ -590,7 +594,7 @@ def handle_callback(cid, data):
         return
     if data.startswith("dl:"):
         nome = data[3:].strip().lower()
-        if ALLOWED_FILES.get(nome, "").startswith("site/"):
+        if ALLOWED_FILES.get(nome, "").startswith("site/") or nome == "catalogo":
             _ensure_artifacts()
         _do_baixar(cid, nome)
     elif data.startswith("act:"):
@@ -711,7 +715,7 @@ def _run_command_text(cid, raw, force=False):
             if not arg:
                 send_text(cid, "Uso: /baixar <nome>\nNomes: " + ", ".join(sorted(ALLOWED_FILES.keys())))
             else:
-                if ALLOWED_FILES.get(arg.strip().lower(), "").startswith("site/"):
+                if ALLOWED_FILES.get(arg.strip().lower(), "").startswith("site/") or arg.strip().lower() == "catalogo":
                     _ensure_artifacts()
                 _do_baixar(cid, arg)
         elif cmd in ("/forense", "/auditoria-html"):

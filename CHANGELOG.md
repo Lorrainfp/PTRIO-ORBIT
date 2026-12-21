@@ -4,7 +4,7 @@
 - Auditoria de organização e experiência humana: resumo de logs JSONL no painel; explorador de frequências por janela e posição; listagem de pendências distingue investigação de resolução.
 - README e LEIAME reescritos como entrada do projeto e guia rápido; criado docs/GUIA_OPERACIONAL_HUMANO.md com arquitetura, filtros, logs, governança e segurança.
 - Preservados data/, bancos, capturas, logs e módulos existentes. Nenhum arquivo histórico foi removido.
-- CI verde no commit 4066d60e6e07d745d8c37ed50c9fa31f5b8228d2: PR Check, 11 testes do painel, 4 testes de governança, auditoria forense, verificação de bancos/HTML, geração de gráficos/PDF e pacote de documentos.
+- CI verde no commit b51cc19b9961a00742575e94b2354ae62bbbc495: PR Check, 11 testes do painel, 5 testes de governança, auditoria forense, verificação de bancos/HTML, geração de gráficos/PDF e pacote de documentos.
 
 
 

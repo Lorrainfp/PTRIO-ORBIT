@@ -469,7 +469,7 @@ def secao_resultados_bancas(st, hoje):
     has_sources = st.execute(
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name='raw_sources'"
     ).fetchone() is not None
-    source_expr = "COALESCE(rs.source_name, 'FONTE NÃO IDENTIFICADA')" if has_sources else "o.banca"
+    source_expr = "COALESCE(rs.source_name, 'FONTE NÃO IDENTIFICADA')" if has_sources else "'FONTE NÃO IDENTIFICADA'"
     source_join = "LEFT JOIN raw_sources rs ON rs.id=o.raw_id" if has_sources else ""
     query = (
         "SELECT o.banca, " + source_expr + " AS source_name, o.draw_date, o.draw_time, "

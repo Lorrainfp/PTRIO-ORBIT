@@ -30,9 +30,24 @@ REQUIRED = [
     "site/plots/heatmap.png",
     "site/plots/draws.png",
 ]
+# Entrypoints, motores, adaptadores e workflows que determinam o que chega
+# ao painel, Termux, Telegram, GitHub e aos documentos. Qualquer mudanca
+# invalida o manifesto anterior e exige nova geracao.
 SOURCES = [
     "orbit/revisao.py", "orbit/forense.py", "orbit/dashboard.py",
-    "orbit/plots.py", "orbit/relatorio.py", "orbit/pdf_sistema.py", "orbit/artefatos_telegram.py",
+    "orbit/painel_inst.py", "orbit/painel2.py", "orbit/tela.py",
+    "orbit/plots.py", "orbit/relatorio.py", "orbit/pdf_sistema.py",
+    "orbit/artefatos_telegram.py", "orbit/poller_local.py",
+    "orbit/tg_comandos.py", "orbit/tg.py", "orbit/menu_telegram.py",
+    "orbit/agent.py", "orbit/orbit.sh",
+    "runtime/ptrio_ciclo.py", "runtime/ptrio_data.py",
+    "runtime/ptrio_coletor.py", "runtime/ptrio_parsers.py",
+    "runtime/ptrio_lab.py", "runtime/ptrio_lab_core.py",
+    "runtime/ptrio_lab_read.py", "runtime/ptrio_lab_report.py",
+    "runtime/SHA256SUMS",
+    ".github/workflows/orbit.yml",
+    ".github/workflows/telegram-artifacts.yml",
+    ".github/workflows/pr-check.yml",
     "ESTADO.md", "LEIAME.md", "CHANGELOG.md", "PENDENCIAS.md",
     "PROTOCOLO.md", "PASSAGEM_IA.md", "EXTERNO.md", "DESVIOS.md",
     "RELATORIO_H1_N250.md", "data/lab/lab.db", "data/store/data.db",
@@ -89,6 +104,9 @@ def validate(root):
         data = (root / rel).read_text(encoding="utf-8", errors="replace").lower()
         if "<html" not in data:
             raise RuntimeError(f"HTML invalido: {rel}")
+    panel = (root / "site/index.html").read_text(encoding="utf-8", errors="replace").lower()
+    if 'name="ptrio-panel-engine" content="painel_inst"' not in panel:
+        raise RuntimeError("painel oficial nao identifica painel_inst; build legado ou incompleto")
     return True
 
 def source_fingerprint(root):
@@ -176,7 +194,19 @@ def check(root):
                              text=True, capture_output=True).stdout.strip() or "sem-git"
     current = source_fingerprint(root)
     if current != manifest.get("sources_sha256"):
-        problems.append("fontes ou bancos mudaram desde a ultima geracao")
+        changed = [
+            rel for rel, digest in current.items()
+            if manifest.get("sources_sha256", {}).get(rel) != digest
+        ]
+        problems.append(
+            "fontes, integracoes ou bancos mudaram desde a ultima geracao: "
+            + ", ".join(changed[:12])
+        )
+    if manifest.get("git_commit") != commit:
+        problems.append(
+            "commit mudou desde a geracao: manifesto="
+            + str(manifest.get("git_commit")) + " atual=" + str(commit)
+        )
     if problems:
         print("DESATUALIZADO:")
         print("\n".join(problems))

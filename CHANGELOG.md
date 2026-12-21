@@ -220,3 +220,6 @@
 
 ## 0039 - Claude - 2026-12-21
 - dashboard: acaso G5 corrigido de 40% para 47,2%. calendario.py evita palpite em sorteio inexistente (quarta 18:00 e grade de Natal). acertos.py.
+
+## 0040 - Claude - 2026-12-21
+- orbit/documento.py: documento atual (estado, curvas, acertos, pendencias, codigo), enviado no run manual.

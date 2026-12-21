@@ -155,19 +155,17 @@ def dados_mapa_propagacao(st):
                 rankings.append(rank_rows)
                 last = sample[-1]
                 labels.append(last["date"][5:] + " " + last["slot"])
-            transitions = {"second_to_first": [0, 0], "third_to_second": [0, 0]}
+            # Hipotese estritamente pareada: perfil rank 2 contra perfil rank 1.
+            transitions = {"second_to_first": [0, 0]}
             for i in range(len(profiles)-1):
                 before, after, r = profiles[i], profiles[i+1], rankings[i]
-                for key, source_rank, target_rank in (
-                    ("second_to_first", 1, 0), ("third_to_second", 2, 1)
-                ):
-                    source, target_group = r[source_rank]["id"], r[target_rank]["id"]
-                    ref = before[target_group]
-                    d0 = sum(abs(a-b) for a,b in zip(before[source], ref))
-                    d1 = sum(abs(a-b) for a,b in zip(after[source], ref))
-                    transitions[key][1] += 1
-                    if d1 < d0:
-                        transitions[key][0] += 1
+                source, target_group = r[1]["id"], r[0]["id"]
+                ref = before[target_group]
+                d0 = sum(abs(a-b) for a,b in zip(before[source], ref))
+                d1 = sum(abs(a-b) for a,b in zip(after[source], ref))
+                transitions["second_to_first"][1] += 1
+                if d1 < d0:
+                    transitions["second_to_first"][0] += 1
             latest = rankings[-1]
             target_data["windows"][str(size)] = {
                 "available": True, "used": size, "labels": labels,

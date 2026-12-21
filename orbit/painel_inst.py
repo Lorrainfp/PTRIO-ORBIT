@@ -316,6 +316,107 @@ def secao_top_shot(st, janela=50):
         "Ranking descritivo, não é previsão nem probabilidade do próximo resultado."
     )
 
+
+def secao_explorador(st):
+    """Explorador interativo de frequencias por janela e posicao."""
+    draws = {}
+    for d, h, p, g in st.execute(
+        "SELECT draw_date,draw_time,position,MIN(grupo) FROM v_clean_results "
+        "GROUP BY draw_date,draw_time,position "
+        "HAVING COUNT(DISTINCT milhar)=1 AND COUNT(DISTINCT grupo)=1 "
+        "ORDER BY draw_date,draw_time,position"
+    ):
+        if g is not None and 1 <= int(g) <= 25:
+            draws.setdefault((str(d), str(h)), {})[int(p)] = int(g)
+    events = [
+        {"date": key[0], "time": key[1], "groups": [pos[i] for i in range(1, 6)]}
+        for key, pos in sorted(draws.items())
+        if sorted(pos) == [1, 2, 3, 4, 5]
+    ]
+    payload = json.dumps(events, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\\\/")
+    body = """
+      <p class=n>Explore frequências sem alterar os dados originais. Escolha uma janela,
+      uma posição ou o agregado G5 e pesquise um grupo. Só entram sorteios completos e sem ambiguidade.</p>
+      <div class=g>
+        <label>Período <select id=ex-janela>
+          <option value=20>Últimos 20 sorteios</option><option value=50>Últimos 50 sorteios</option>
+          <option value=107 selected>Últimos 107 sorteios</option><option value=0>Histórico completo</option>
+        </select></label>
+        <label>Posição <select id=ex-posicao>
+          <option value=1>1º prêmio · G1</option><option value=2>2º prêmio</option>
+          <option value=3>3º prêmio</option><option value=4>4º prêmio</option>
+          <option value=5>5º prêmio</option><option value=G5>G5 · qualquer dos cinco</option>
+        </select></label>
+        <label>Ordenação <select id=ex-ordem>
+          <option value=desc>Mais frequentes</option><option value=asc>Menos frequentes</option>
+          <option value=num>Número do grupo</option>
+        </select></label>
+        <label>Pesquisar grupo <input id=ex-busca type=search maxlength=30 placeholder="Ex.: 08 ou Camelo"></label>
+      </div>
+      <p id=ex-resumo class=n aria-live=polite></p><div id=ex-ranking class=rank-list></div>
+      <script>
+      (function(){
+        const DATA=__DATA__;
+        const NAMES=["Avestruz","Águia","Burro","Borboleta","Cachorro","Cabra","Carneiro","Camelo","Cobra","Coelho","Cavalo","Elefante","Galo","Gato","Jacaré","Leão","Macaco","Porco","Pavão","Peru","Touro","Tigre","Urso","Veado","Vaca"];
+        const EMOJI=["🦩","🦅","🫏","🦋","🐕","🐐","🐏","🐪","🐍","🐇","🐎","🐘","🐓","🐈","🐊","🦁","🐒","🐖","🦚","🦃","🐂","🐅","🐻","🦌","🐄"];
+        const $=id=>document.getElementById(id);
+        function render(){
+          const size=Number($("ex-janela").value), pos=$("ex-posicao").value;
+          const sample=size?DATA.slice(-size):DATA, counts=Array(26).fill(0);
+          sample.forEach(ev=>{if(pos==="G5")ev.groups.forEach(g=>counts[g]++);else counts[ev.groups[Number(pos)-1]]++;});
+          const den=sample.length*(pos==="G5"?5:1), query=$("ex-busca").value.trim().toLocaleLowerCase("pt-BR");
+          let rows=Array.from({length:25},(_,i)=>({id:i+1,count:counts[i+1]}));
+          if(query)rows=rows.filter(r=>String(r.id).padStart(2,"0").includes(query)||NAMES[r.id-1].toLocaleLowerCase("pt-BR").includes(query));
+          const order=$("ex-ordem").value;
+          rows.sort((a,b)=>order==="num"?a.id-b.id:order==="asc"?(a.count-b.count||a.id-b.id):(b.count-a.count||a.id-b.id));
+          const max=Math.max(1,...rows.map(r=>r.count));
+          const start=sample.length?sample[0].date+" "+sample[0].time:"—", end=sample.length?sample[sample.length-1].date+" "+sample[sample.length-1].time:"—";
+          $("ex-resumo").textContent=sample.length+" sorteios completos · "+den+" observações · período "+start+" até "+end+
+            (pos==="G5"?" · denominador agregado dos cinco prêmios":" · denominador da posição selecionada");
+          $("ex-ranking").innerHTML=rows.map((r,i)=>{
+            const pct=den?100*r.count/den:0, width=100*r.count/max;
+            return '<div class=rank-row><span class=rank-pos>'+String(i+1).padStart(2,"0")+'</span>'+
+              '<span class=rank-name>'+String(r.id).padStart(2,"0")+' '+EMOJI[r.id-1]+' '+NAMES[r.id-1]+'</span>'+
+              '<span class=rank-bar><i style="width:'+width.toFixed(2)+'%"></i></span>'+
+              '<span class=rank-value>'+r.count+' · '+pct.toFixed(2)+'%</span></div>';
+          }).join('')||'<p class=n>Nenhum grupo corresponde à pesquisa.</p>';
+        }
+        ["ex-janela","ex-posicao","ex-ordem"].forEach(id=>$(id).addEventListener("change",render));
+        $("ex-busca").addEventListener("input",render);render();
+      })();
+      </script>""".replace("__DATA__", payload)
+    return sec("Explorador de dados · frequência por período e posição", body,
+               "Frequência histórica é descritiva; não altera a probabilidade teórica de um sorteio independente.")
+
+
+def secao_operacao(D):
+    """Resumo humano dos logs append-only da coleta e das execuções."""
+    op = D.get("operation", {}) or {}
+    run = op.get("last_run")
+    if run:
+        status = "OK" if run.get("rc") == 0 else f"ERRO · código {run.get('rc')}"
+        run_body = tab(["Última execução", "Modo", "Duração", "Resultado"],
+                       [[E(run.get("at", "—")), E(run.get("mode", "—")),
+                         f"{run.get('seconds', 0):.1f} s", E(status)]])
+    else:
+        run_body = "<p class=n>Sem registro de execução em data/runs.jsonl.</p>"
+    rows = []
+    for source in op.get("collections", []):
+        result = source.get("result", "sem status")
+        state = "SALVO" if result == "salvo" else "ATENÇÃO · " + result
+        rows.append([E(source.get("name", "—")), E(source.get("date", "—")),
+                     E(source.get("at", "—")), E(state),
+                     f"{int(source.get('bytes', 0)):,}".replace(",", ".")])
+    source_body = tab(["Fonte", "Data consultada", "Última tentativa", "Resultado", "Bytes"], rows) if rows else "<p class=n>Sem registros em COLETA_LOG.jsonl.</p>"
+    bad = int(op.get("invalid_run_lines", 0)) + int(op.get("invalid_collection_lines", 0))
+    note = ("Execução e coleta são verificações diferentes: uma rotina pode terminar corretamente "
+            "mesmo que uma fonte individual tenha sido bloqueada ou pulada. "
+            f"Linhas JSONL inválidas detectadas: {bad}. Os logs originais permanecem preservados.")
+    return sec("Operação · execuções e últimas tentativas de coleta",
+               "<h3>Rotina</h3>" + run_body + "<h3>Fontes</h3>" + source_body, note)
+
+
+
 def secao_mapa_propagacao(st):
     data = dados_mapa_propagacao(st)
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
@@ -693,8 +794,10 @@ def render(D, raiz, g_h1, g_dias, g_horas):
             "Barra azul: IC95%; ponto: taxa observada; marca vermelha: taxa de acaso."),
         secao_top_shot(st, 50),
         '<div id="rankings"></div>' + secao_frequencia_posicional(st, 107),
+        secao_explorador(st),
         '<div id="resultados-bancas"></div>' + secao_resultados_bancas(st, hoje),
         '<div id="propagacao"></div>' + secao_mapa_propagacao(lab),
+        '<div id="operacao"></div>' + secao_operacao(D),
         '<div id="operacao"></div>' + dobra("Últimos resultados · grupos 01–25", tab(["Sorteio", "1º", "2º", "3º", "4º", "5º"], res)),
         sec("Cobertura por hora", calor(sorteios), "Cada célula representa posições observadas no sorteio; 5 = completo."),
         dobra("Fontes e cobertura independente", tab(["Fonte", "Páginas", "Registros", "De", "Até", "Sozinha"], [(E(k), *[E(str(v)) for v in t], au["unica"].get(k, 0)) for k, t in D["sources"].items()]),

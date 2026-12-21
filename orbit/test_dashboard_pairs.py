@@ -131,6 +131,9 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertIn('G1 · 1º contra 2º–5º', html)
         self.assertIn('CURRENT=DATA.G5', html)
         self.assertIn('orbit-target-change', html)
+        self.assertIn('par-grafico', html)
+        self.assertIn('chartRows=ga.rows', html)
+        self.assertIn('P(B | A)', html)
         con.close()
 
     def test_propagation_windows_cover_every_available_size(self):

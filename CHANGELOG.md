@@ -249,3 +249,15 @@
 - Comparador usa presenca/ausencia por sorteio completo; deduplica observacoes identicas de fontes diferentes e exclui sorteios com posicao conflitante ou incompleta. Nao altera data/ nem runtime/.
 - Painel de palpites sem resultado agora classifica cada slot com orbit/calendario.py: bloqueado, resultado parcial, resultado completo sem outcome, ou slot permitido sem resultado observado. Nao realoca nem pontua palpites automaticamente.
 - Pendente: executar CI/validacao do PR e conferir o HTML gerado com os bancos reais. Itens de resolucao de outcomes/horarios permanecem sem alteracao nos bancos.
+
+
+## 0049 — GPT-6 — 2026-12-21
+- orbit/painel_inst.py: mapa de propagacao agora acompanha exatamente dois grupos; removidos seletor, grafico e transicao do terceiro grupo. Mantidos quatro perfis, ranking geral e comparacao pareada.
+- runtime/ptrio_horarios.py: aos sabados, o rotulo nominal 18:00 do PTN e normalizado para slot operacional 19:00.
+- runtime/ptrio_parsers.py: PTN do OJOGODOBICHO passa a 19:00 aos sabados e permanece 18:00 nos demais dias.
+- runtime/SHA256SUMS: recalculados os hashes dos dois arquivos de runtime alterados.
+- orbit/teste_pares_horarios.py: testes de regressao para comparacao em pares, parser PTN sabado/domingo e extracao do horario PixNoBicho.
+- orbit/ci_check.py: inclui a execucao dos testes de regressao no CI.
+- PENDENCIAS.md: separa correcoes comprovadas de riscos ainda abertos; historico preservado.
+- Nao alterados: data/, bancos, previsoes, outcomes, coorte H1, workflows, segredos ou dados historicos.
+- Validacao local do CI ainda depende da execucao do workflow; nao declarar entrega Telegram, healthchecks ou gatilho externo como resolvidos.

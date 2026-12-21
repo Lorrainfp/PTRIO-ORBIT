@@ -82,3 +82,8 @@ VERIFICADA significa que a evidencia foi conferida; ANALISADA significa que a ca
 19. Listagem de pendências podia confundir INVESTIGADA com RESOLVIDA. Evidência: cmd_listar reportava o último ESTADO e ignorava RESOLUCAO_PENDENTE.
    - [2026-12-21] [tag=auditoria-pendencias-0052] ESTADO: CORRIGIDA -- listagem agora mostra PENDENTE quando há resolução pendente e só fecha em RESOLVIDA.
    - [2026-12-21] [tag=auditoria-pendencias-ci-0052] ESTADO: RESOLVIDA -- teste automatizado confirmou que INVESTIGADA + RESOLUCAO_PENDENTE aparece como PENDENTE e que somente ESTADO: RESOLVIDA fecha o item.
+
+
+20. Revisar a PR #27 antes de qualquer merge: ela propõe remover orbit/painel2.py, mas orbit/tela.py importa painel2 e orbit/menu.sh oferece a tela textual no Termux. A remoção quebra um caminho ativo até que a interface seja migrada e testada.
+   - [2026-12-21] [tag=auditoria-compatibilidade-painel2-0052] ESTADO: INVESTIGADA -- dependência confirmada no código atual da main e registrada em comentário na PR #27.
+   - [2026-12-21] [tag=auditoria-compatibilidade-painel2-pendente] RESOLUCAO_PENDENTE: manter painel2.py ou migrar tela.py para um substituto funcional; adicionar teste de import/execução antes de remover.

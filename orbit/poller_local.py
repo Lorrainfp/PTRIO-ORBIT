@@ -8,6 +8,7 @@ import os
 import sys
 import json
 import time
+import hashlib
 import shutil
 import zipfile
 import subprocess
@@ -185,10 +186,20 @@ def load_offset():
 
 
 def pull_now():
+    """Sincroniza o código antes de gerar artefatos; nunca oculta falha."""
     try:
-        subprocess.run(["git", "pull", "--rebase", "--autostash", "-q"], cwd=RAIZ, timeout=30)
-    except Exception:
-        pass
+        r = subprocess.run(
+            ["git", "pull", "--rebase", "--autostash", "-q"],
+            cwd=RAIZ, capture_output=True, text=True, timeout=45,
+        )
+        if r.returncode != 0:
+            detalhe = (r.stderr or r.stdout or "git pull retornou erro").strip()
+            print("git pull falhou; geracao local bloqueada:", detalhe[-700:], flush=True)
+            return False
+        return True
+    except Exception as e:
+        print("git pull excecao; geracao local bloqueada:", repr(e), flush=True)
+        return False
 
 
 def set_owner_git(raiz, owner):
@@ -218,7 +229,7 @@ def set_owner_git(raiz, owner):
 def forward_cloud(cid, raw):
     try:
         r = subprocess.run(
-            ["gh", "workflow", "run", "orbit.yml", "-f", "modo=auto", "-f", f"tg_cmd={raw}", "--ref", "main"],
+            ["gh", "workflow", "run", "orbit.yml", "-f", "modo=telegram", "-f", f"tg_cmd={raw}", "--ref", "main"],
             cwd=RAIZ, capture_output=True, text=True, timeout=40,
         )
         if r.returncode == 0:
@@ -249,25 +260,59 @@ def _run_gen(cmd, dst):
         except Exception:
             pass
     try:
-        r = subprocess.run(cmd, cwd=RAIZ, capture_output=True, text=True, timeout=120)
+        r = subprocess.run(cmd, cwd=RAIZ, capture_output=True, text=True, timeout=180)
         if r.returncode != 0:
-            print("gen erro:", cmd, "rc=", r.returncode, r.stderr[-500:], flush=True)
-        elif r.stderr.strip():
+            print("gen erro:", cmd, "rc=", r.returncode,
+                  (r.stderr or r.stdout)[-700:], flush=True)
+            return None
+        if r.stderr.strip():
             print("gen stderr:", r.stderr[-300:], flush=True)
     except Exception as e:
         print("gen exc:", cmd, repr(e), flush=True)
+        return None
     if os.path.isfile(dst) and os.path.getsize(dst) > 0:
         return dst
+    print("gen erro: arquivo ausente ou vazio:", dst, flush=True)
     return None
 
 
 def gen_painel():
-    pull_now()
+    # Evita enviar um HTML antigo quando o checkout nao conseguiu atualizar.
+    if not pull_now():
+        return None
     out = _site_dir()
     dst = os.path.join(out, "index.html")
-    painel = _run_gen([sys.executable, os.path.join(RAIZ, "orbit/dashboard.py"), RAIZ, out], dst)
-    if painel:
-        gen_plots(pull=False)
+    painel = _run_gen(
+        [sys.executable, os.path.join(RAIZ, "orbit/dashboard.py"), RAIZ, out], dst
+    )
+    if not painel:
+        return None
+    try:
+        with open(painel, "r", encoding="utf-8") as f:
+            html = f.read()
+        obrigatorios = (
+            'name="ptrio-panel-engine" content="painel_inst"',
+            'id="modulos-integrados"',
+        )
+        faltantes = [x for x in obrigatorios if x not in html]
+        if "<html" not in html.lower() or faltantes:
+            print("painel rejeitado: HTML legado/incompleto; marcadores ausentes:",
+                  ", ".join(faltantes or ["<html"]), flush=True)
+            return None
+        digest = hashlib.sha256(open(painel, "rb").read()).hexdigest()
+        commit = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"], cwd=RAIZ,
+            capture_output=True, text=True, timeout=10,
+        )
+        print(
+            f"painel validado: engine=painel_inst commit={commit.stdout.strip() or 'indisponivel'} "
+            f"bytes={os.path.getsize(painel)} sha256={digest}",
+            flush=True,
+        )
+    except Exception as e:
+        print("painel rejeitado durante validacao:", repr(e), flush=True)
+        return None
+    gen_plots(pull=False)
     return painel
 
 
@@ -408,9 +453,14 @@ def deliver(kind, cid):
         return verificar_documentos(cid)
     if kind in ("painel", "html"):
         p = gen_painel()
-        if p and send_file(cid, p, "PT-RIO painel (HTML)", "document"):
-            return True
-        forward_cloud(cid, "act:painel"); return True
+        if p:
+            digest = hashlib.sha256(open(p, "rb").read()).hexdigest()
+            legenda = f"PT-RIO — Painel oficial atualizado (HTML) | painel_inst | SHA256 {digest[:16]}"
+            if send_file(cid, p, legenda, "document"):
+                return True
+        send_msg(cid, "A geracao local do painel nao passou na validacao. Encaminhando o pedido para a rotina oficial na nuvem.")
+        forward_cloud(cid, "act:painel")
+        return True
     if kind == "forense":
         out = _site_dir()
         p = _run_gen([sys.executable, os.path.join(RAIZ, "orbit/forense.py"), RAIZ, out],

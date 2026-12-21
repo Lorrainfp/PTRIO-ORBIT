@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """
-orbit/poller_local.py - poller local no Termux.
-- Responde instantaneamente comandos de leitura.
-- Gera artefatos localmente (painel, critica, PDF, graficos) e entrega direto no Telegram.
-- Encaminha para GitHub Actions somente acoes mutaveis (corrigir/atualizar/deploy).
+orbit/poller_local.py - poller local no Termux (0038).
+- Entrega direta no Telegram via curl (preferido) + urllib (fallback) com retries.
+- Se falhar local, encaminha para a nuvem para garantir entrega.
 """
 import os
 import sys
@@ -103,9 +102,17 @@ def load_env():
 def tg_api(method, payload=None, timeout=40):
     url = f"https://api.telegram.org/bot{TOKEN}/{method}"
     data = json.dumps(payload or {}).encode("utf-8")
-    req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read().decode("utf-8"))
+    last = None
+    for tent in range(3):
+        try:
+            req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return json.loads(r.read().decode("utf-8"))
+        except Exception as e:
+            last = e
+            print(f"tg_api {method} tent {tent+1} erro:", repr(e), flush=True)
+            time.sleep(2 * (tent + 1))
+    raise last
 
 
 def send_msg(cid, text, kb=None):
@@ -115,74 +122,89 @@ def send_msg(cid, text, kb=None):
     try:
         return tg_api("sendMessage", payload)
     except Exception as e:
-        print("send_msg erro:", e, flush=True)
+        print("send_msg erro:", repr(e), flush=True)
         return None
 
 
-def tg_send_document(cid, file_path, caption=""):
-    import uuid
-    if not os.path.isfile(file_path):
-        send_msg(cid, f"Arquivo nao encontrado: {os.path.basename(file_path)}")
-        return False
+def _curl_send(cid, file_path, caption, kind):
+    curl = shutil.which("curl")
+    if not curl:
+        return None
+    field = "document" if kind == "document" else "photo"
+    api_method = "sendDocument" if kind == "document" else "sendPhoto"
+    cmd = [
+        curl, "-sS",
+        "--retry", "3", "--retry-delay", "2", "--retry-all-errors",
+        "--connect-timeout", "20", "--max-time", "120",
+        "-F", f"chat_id={cid}",
+        "-F", f"{field}=@{file_path}",
+    ]
+    if caption:
+        cmd += ["-F", f"caption={caption[:900]}"]
+    cmd.append(f"https://api.telegram.org/bot{TOKEN}/{api_method}")
     try:
-        boundary = uuid.uuid4().hex
-        def campo(nome, valor):
-            return (f'--{boundary}\r\n'
-                    f'Content-Disposition: form-data; name="{nome}"\r\n\r\n'
-                    f'{valor}\r\n').encode("utf-8")
-        corpo = campo("chat_id", str(cid))
-        if caption:
-            corpo += campo("caption", caption[:900])
-        nome = os.path.basename(file_path)
-        corpo += (f'--{boundary}\r\n'
-                  f'Content-Disposition: form-data; name="document"; filename="{nome}"\r\n'
-                  f'Content-Type: application/octet-stream\r\n\r\n').encode("utf-8")
-        with open(file_path, "rb") as fh:
-            corpo += fh.read()
-        corpo += f"\r\n--{boundary}--\r\n".encode("utf-8")
-        req = urllib.request.Request(
-            f"https://api.telegram.org/bot{TOKEN}/sendDocument",
-            data=corpo,
-            headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
-        with urllib.request.urlopen(req, timeout=60) as r:
-            return json.loads(r.read().decode("utf-8")).get("ok", False)
+        out = subprocess.check_output(cmd, text=True, stderr=subprocess.STDOUT, timeout=140)
+        print(f"curl {api_method} resp:", out[:300], flush=True)
+        try:
+            data = json.loads(out)
+            return bool(data.get("ok"))
+        except Exception:
+            return False
     except Exception as e:
-        print("send_document erro:", e, flush=True)
-        send_msg(cid, f"Falha ao enviar documento: {type(e).__name__}")
-        return False
+        print(f"curl {api_method} erro:", repr(e), flush=True)
+        return None
 
 
-def tg_send_photo(cid, file_path, caption=""):
+def _urllib_send(cid, file_path, caption, kind):
     import uuid
-    if not os.path.isfile(file_path):
-        send_msg(cid, f"Imagem nao encontrada: {os.path.basename(file_path)}")
+    field = "document" if kind == "document" else "photo"
+    api_method = "sendDocument" if kind == "document" else "sendPhoto"
+    last = None
+    for tent in range(3):
+        try:
+            boundary = uuid.uuid4().hex
+            def campo(nome, valor):
+                return (f'--{boundary}\r\n'
+                        f'Content-Disposition: form-data; name="{nome}"\r\n\r\n'
+                        f'{valor}\r\n').encode("utf-8")
+            corpo = campo("chat_id", str(cid))
+            if caption:
+                corpo += campo("caption", caption[:900])
+            nome = os.path.basename(file_path)
+            ctype = "application/pdf" if file_path.lower().endswith(".pdf") else (
+                "image/png" if file_path.lower().endswith(".png") else "application/octet-stream"
+            )
+            corpo += (f'--{boundary}\r\n'
+                      f'Content-Disposition: form-data; name="{field}"; filename="{nome}"\r\n'
+                      f'Content-Type: {ctype}\r\n\r\n').encode("utf-8")
+            with open(file_path, "rb") as fh:
+                corpo += fh.read()
+            corpo += f"\r\n--{boundary}--\r\n".encode("utf-8")
+            req = urllib.request.Request(
+                f"https://api.telegram.org/bot{TOKEN}/{api_method}",
+                data=corpo,
+                headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+            )
+            with urllib.request.urlopen(req, timeout=90) as r:
+                data = json.loads(r.read().decode("utf-8"))
+                return bool(data.get("ok"))
+        except Exception as e:
+            last = e
+            print(f"urllib {api_method} tent {tent+1} erro:", repr(e), flush=True)
+            time.sleep(2 * (tent + 1))
+    print(f"urllib {api_method} falhou definitivamente:", repr(last), flush=True)
+    return False
+
+
+def send_file(cid, file_path, caption, kind="document"):
+    if not os.path.isfile(file_path) or os.path.getsize(file_path) == 0:
+        send_msg(cid, f"Arquivo ausente ou vazio: {os.path.basename(file_path)}")
         return False
-    try:
-        boundary = uuid.uuid4().hex
-        def campo(nome, valor):
-            return (f'--{boundary}\r\n'
-                    f'Content-Disposition: form-data; name="{nome}"\r\n\r\n'
-                    f'{valor}\r\n').encode("utf-8")
-        corpo = campo("chat_id", str(cid))
-        if caption:
-            corpo += campo("caption", caption[:900])
-        nome = os.path.basename(file_path)
-        corpo += (f'--{boundary}\r\n'
-                  f'Content-Disposition: form-data; name="photo"; filename="{nome}"\r\n'
-                  'Content-Type: image/png\r\n\r\n').encode("utf-8")
-        with open(file_path, "rb") as fh:
-            corpo += fh.read()
-        corpo += f"\r\n--{boundary}--\r\n".encode("utf-8")
-        req = urllib.request.Request(
-            f"https://api.telegram.org/bot{TOKEN}/sendPhoto",
-            data=corpo,
-            headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
-        with urllib.request.urlopen(req, timeout=60) as r:
-            return json.loads(r.read().decode("utf-8")).get("ok", False)
-    except Exception as e:
-        print("send_photo erro:", e, flush=True)
-        send_msg(cid, f"Falha ao enviar imagem: {type(e).__name__}")
-        return False
+    res = _curl_send(cid, file_path, caption, kind)
+    if res is True:
+        return True
+    res2 = _urllib_send(cid, file_path, caption, kind)
+    return bool(res2)
 
 
 def save_offset(off):
@@ -261,35 +283,49 @@ def maybe_pull():
     pull_now()
 
 
-# ---------------- geracao local ----------------
 def _site_dir():
     os.makedirs(OUT_DIR, exist_ok=True)
     return OUT_DIR
 
 
+def _run_gen(cmd, dst):
+    if os.path.isfile(dst):
+        try:
+            os.remove(dst)
+        except Exception:
+            pass
+    try:
+        r = subprocess.run(cmd, cwd=RAIZ, capture_output=True, text=True, timeout=120)
+        if r.returncode != 0:
+            print("gen erro:", cmd, "rc=", r.returncode, r.stderr[-500:], flush=True)
+        elif r.stderr.strip():
+            print("gen stderr:", r.stderr[-300:], flush=True)
+    except Exception as e:
+        print("gen exc:", cmd, repr(e), flush=True)
+    if os.path.isfile(dst) and os.path.getsize(dst) > 0:
+        return dst
+    return None
+
+
 def gen_painel():
     pull_now()
     out = _site_dir()
-    subprocess.run([sys.executable, os.path.join(RAIZ, "orbit/dashboard.py"), RAIZ, out],
-                   cwd=RAIZ, capture_output=True, text=True, timeout=90)
-    p = os.path.join(out, "index.html")
-    return p if os.path.isfile(p) else None
+    dst = os.path.join(out, "index.html")
+    return _run_gen([sys.executable, os.path.join(RAIZ, "orbit/dashboard.py"), RAIZ, out], dst)
 
 
 def gen_critica():
     pull_now()
     out = _site_dir()
-    subprocess.run([sys.executable, os.path.join(RAIZ, "orbit/revisao.py"), RAIZ, "critica"],
-                   cwd=RAIZ, capture_output=True, text=True, timeout=90)
-    cands = [
-        os.path.join(RAIZ, "site/critica.html"),
-        os.path.join(RAIZ, "critica.html"),
-    ]
-    src = next((c for c in cands if os.path.isfile(c)), None)
-    if not src:
+    tmp = os.path.join(RAIZ, "site/critica.html")
+    _run_gen([sys.executable, os.path.join(RAIZ, "orbit/revisao.py"), RAIZ, "critica"], tmp)
+    if not os.path.isfile(tmp):
+        alt = os.path.join(RAIZ, "critica.html")
+        tmp = alt if os.path.isfile(alt) else None
+    if not tmp:
         return None
     dst = os.path.join(out, "critica.html")
-    shutil.copy2(src, dst)
+    shutil.copy2(tmp, dst)
     return dst
 
 
@@ -297,9 +333,7 @@ def gen_pdf():
     pull_now()
     out = _site_dir()
     dst = os.path.join(out, "relatorio.pdf")
-    subprocess.run([sys.executable, os.path.join(RAIZ, "orbit/relatorio.py"), RAIZ, dst],
-                   cwd=RAIZ, capture_output=True, text=True, timeout=120)
-    return dst if os.path.isfile(dst) else None
+    return _run_gen([sys.executable, os.path.join(RAIZ, "orbit/relatorio.py"), RAIZ, dst], dst)
 
 
 def gen_plots():
@@ -307,8 +341,20 @@ def gen_plots():
     out = _site_dir()
     pdir = os.path.join(out, "plots")
     os.makedirs(pdir, exist_ok=True)
-    subprocess.run([sys.executable, os.path.join(RAIZ, "orbit/plots.py"), RAIZ, pdir],
-                   cwd=RAIZ, capture_output=True, text=True, timeout=120)
+    for f in ("h1.png", "strategies.png", "heatmap.png", "draws.png"):
+        fp = os.path.join(pdir, f)
+        if os.path.isfile(fp):
+            try:
+                os.remove(fp)
+            except Exception:
+                pass
+    try:
+        r = subprocess.run([sys.executable, os.path.join(RAIZ, "orbit/plots.py"), RAIZ, pdir],
+                           cwd=RAIZ, capture_output=True, text=True, timeout=120)
+        if r.returncode != 0:
+            print("plots rc=", r.returncode, r.stderr[-400:], flush=True)
+    except Exception as e:
+        print("plots exc:", repr(e), flush=True)
     return pdir
 
 
@@ -335,69 +381,57 @@ def pack_zip():
     return zp
 
 
-# ---------------- handlers ----------------
 def deliver(kind, cid):
+    kind = (kind or "").lower()
     if kind in ("painel", "html"):
         p = gen_painel()
-        if p:
-            tg_send_document(cid, p, "PT-RIO painel (HTML)")
-        else:
-            send_msg(cid, "Falha ao gerar o painel HTML.")
-        return True
+        if p and send_file(cid, p, "PT-RIO painel (HTML)", "document"):
+            return True
+        forward_cloud(cid, "act:painel"); return True
     if kind == "critica":
         p = gen_critica()
-        if p:
-            tg_send_document(cid, p, "PT-RIO critica (HTML)")
-        else:
-            send_msg(cid, "Falha ao gerar a critica HTML.")
-        return True
+        if p and send_file(cid, p, "PT-RIO critica (HTML)", "document"):
+            return True
+        forward_cloud(cid, "act:critica"); return True
     if kind in ("pdf", "relatorio"):
         p = gen_pdf()
-        if p:
-            tg_send_document(cid, p, "PT-RIO relatorio completo (PDF)")
-        else:
-            send_msg(cid, "Falha ao gerar o PDF (verifique fpdf2 no Termux).")
-        return True
+        if p and send_file(cid, p, "PT-RIO relatorio completo (PDF)", "document"):
+            return True
+        forward_cloud(cid, "act:pdf"); return True
     if kind in ("h1", "grafico"):
         pdir = gen_plots()
         p = os.path.join(pdir, "h1.png")
-        if os.path.isfile(p):
-            tg_send_photo(cid, p, "H1 - progresso (taxa x p-valor)")
-        else:
-            send_msg(cid, "Grafico H1 nao gerado (matplotlib ausente ou sem dados).")
-        return True
+        if os.path.isfile(p) and send_file(cid, p, "H1 - progresso", "photo"):
+            return True
+        forward_cloud(cid, "act:h1"); return True
     if kind in ("strat", "estrategias"):
         pdir = gen_plots()
         p = os.path.join(pdir, "strategies.png")
-        if os.path.isfile(p):
-            tg_send_photo(cid, p, "Estrategias ao vivo x acaso")
-        else:
-            send_msg(cid, "Grafico de estrategias nao gerado.")
-        return True
+        if os.path.isfile(p) and send_file(cid, p, "Estrategias ao vivo x acaso", "photo"):
+            return True
+        forward_cloud(cid, "act:strat"); return True
     if kind == "heatmap":
         pdir = gen_plots()
         p = os.path.join(pdir, "heatmap.png")
-        if os.path.isfile(p):
-            tg_send_photo(cid, p, "Cobertura hora x dia")
-        else:
-            send_msg(cid, "Heatmap nao gerado.")
-        return True
+        if os.path.isfile(p) and send_file(cid, p, "Cobertura hora x dia", "photo"):
+            return True
+        forward_cloud(cid, "act:heatmap"); return True
     if kind == "estado":
         p = os.path.join(RAIZ, "ESTADO.md")
-        if os.path.isfile(p):
-            tg_send_document(cid, p, "PT-RIO estado")
-        else:
-            send_msg(cid, "ESTADO.md ausente.")
-        return True
+        if os.path.isfile(p) and send_file(cid, p, "PT-RIO estado", "document"):
+            return True
+        forward_cloud(cid, "act:estado"); return True
     if kind == "pacote":
         gen_painel(); gen_critica(); gen_pdf(); gen_plots()
         zp = pack_zip()
-        tg_send_document(cid, zp, "PT-RIO pacote completo (estado + PDF + HTML + PNGs)")
-        return True
+        if send_file(cid, zp, "PT-RIO pacote completo", "document"):
+            return True
+        forward_cloud(cid, "act:pacote"); return True
     if kind == "backup":
         zp = pack_zip()
-        tg_send_document(cid, zp, "PT-RIO backup rapido")
-        return True
+        if send_file(cid, zp, "PT-RIO backup rapido", "document"):
+            return True
+        forward_cloud(cid, "act:backup"); return True
     return False
 
 
@@ -482,19 +516,20 @@ def handle_local_callback(cid, cb_id, data):
     if not data.startswith("act:"):
         return False
     act = data[4:].strip().lower()
-    if deliver(act, cid):
-        return True
+    if act in ("h1", "grafico", "strat", "estrategias", "heatmap", "pdf", "relatorio",
+               "critica", "painel", "html", "estado", "pacote", "backup"):
+        return deliver(act, cid)
     if act == "hoje":
         send_msg(cid, AG.hoje(RAIZ) if AG else "agent.py ausente"); return True
-    if act in ("versao",):
+    if act == "versao":
         send_msg(cid, AG.versao(RAIZ) if AG else "agent.py ausente"); return True
-    if act in ("saude",):
+    if act == "saude":
         send_msg(cid, AG.saude(RAIZ)[:4000] if AG else "agent.py ausente"); return True
     if act in ("diag", "diagnostico"):
         send_msg(cid, AG.diagnostico(RAIZ)[:4000] if AG else "agent.py ausente"); return True
     if act in ("audit", "auditoria", "fontes"):
         send_msg(cid, AG.auditoria(RAIZ) if AG else "agent.py ausente"); return True
-    if act in ("testes",):
+    if act == "testes":
         send_msg(cid, AG.testes(RAIZ)[:4000] if AG else "agent.py ausente"); return True
     if act in ("logs", "log"):
         send_msg(cid, AG.logs(RAIZ)[:4000] if AG else "agent.py ausente"); return True
@@ -506,7 +541,7 @@ def handle_local_callback(cid, cb_id, data):
         send_msg(cid, AG.integridade(RAIZ)[:4000] if AG else "agent.py ausente"); return True
     if act == "comparar":
         diff = AG._sh(["git", "diff", "HEAD~1", "--stat"], RAIZ) if AG else "(agent ausente)"
-        send_msg(cid, "COMPARAR HEAD~1..HEAD:\n" + diff + "\n\n" + (AG.saude(RAIZ)[:2000] if AG else "")); return True
+        send_msg(cid, "COMPARAR HEAD~1..HEAD:\n" + diff); return True
     if act == "agenda":
         send_msg(cid, AG.listar_agenda(RAIZ)[:4000] if AG else "agent.py ausente"); return True
     if act in ("ajuda", "help"):
@@ -514,7 +549,6 @@ def handle_local_callback(cid, cb_id, data):
     if act == "refresh":
         pull_now()
         send_msg(cid, "Dados atualizados localmente."); return True
-    # Mutaveis: forward para nuvem
     return False
 
 
@@ -546,16 +580,8 @@ def main():
         maybe_pull()
         try:
             res = tg_api("getUpdates", {"offset": offset, "timeout": 25, "limit": 20}, timeout=45)
-        except urllib.error.HTTPError as e:
-            try:
-                body = e.read().decode("utf-8", errors="replace")
-            except Exception:
-                body = ""
-            print("getUpdates HTTPError:", e.code, body[:200], flush=True)
-            time.sleep(3)
-            continue
         except Exception as e:
-            print("getUpdates erro:", type(e).__name__, e, flush=True)
+            print("getUpdates falhou:", repr(e), flush=True)
             time.sleep(3)
             continue
 

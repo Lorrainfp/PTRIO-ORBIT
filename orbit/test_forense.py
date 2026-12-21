@@ -34,6 +34,15 @@ class ForenseTest(unittest.TestCase):
                     position INTEGER, milhar TEXT, grupo INTEGER, banca TEXT,
                     run_id INTEGER, raw_id INTEGER
                 );
+                CREATE TABLE parse_runs(
+                    id INTEGER PRIMARY KEY, raw_id INTEGER, parser_name TEXT,
+                    parser_version TEXT, run_at INTEGER, rows_total INTEGER,
+                    rows_ok INTEGER, rows_rejected INTEGER
+                );
+                CREATE TABLE rejected_rows(
+                    id INTEGER PRIMARY KEY, run_id INTEGER, row_number INTEGER,
+                    reason TEXT, row_json TEXT
+                );
             """)
             captures = [
                 ("OJOGODOBICHO", "20261220T052925Z.html", "1086", 22, 64),
@@ -57,6 +66,8 @@ class ForenseTest(unittest.TestCase):
                     "VALUES(?,?,?,?,?,?,?,?)",
                     ("2026-12-20", "09:00", 1, milhar, group, banca, run, i),
                 )
+            con.execute("INSERT INTO parse_runs VALUES(1,1,'TEST','1',100,2,1,1)")
+            con.execute("INSERT INTO rejected_rows VALUES(1,1,2,'grupo_invalido','{\\"grupo\\":99}')")
             # Um raw simbolico deve ser detectado, nunca seguido.
             target = os.path.join(store, "raw", "1.html")
             link = os.path.join(store, "raw", "5.html")
@@ -82,6 +93,10 @@ class ForenseTest(unittest.TestCase):
             self.assertEqual(report["summary"]["raw_files"], 5)
             self.assertEqual(report["summary"]["raw_symlink_files"], 1)
             self.assertEqual(report["summary"]["raw_unreferenced_files"], 0)
+            self.assertEqual(report["summary"]["raw_without_parse_run"], 4)
+            self.assertEqual(report["summary"]["parse_rows_rejected"], 1)
+            self.assertEqual(len(report["rejected_rows"]), 1)
+            self.assertEqual(report["rejected_rows"][0]["reason"], "grupo_invalido")
             self.assertEqual(report["summary"]["repeated_observations"], 1)
             self.assertEqual(report["summary"]["same_source_conflicts"], 1)
             self.assertEqual(report["summary"]["raw_missing_files"], 0)
@@ -94,6 +109,7 @@ class ForenseTest(unittest.TestCase):
             self.assertEqual(symlink["read_error"], "symlink recusado")
             _, html_path = forense.gerar(root)
             self.assertTrue(os.path.isfile(html_path))
+            self.assertIn("grupo_invalido", open(html_path, encoding="utf-8").read())
             after = sqlite3.connect(db).execute("SELECT COUNT(*) FROM observations").fetchone()[0]
             self.assertEqual(before, after)
 

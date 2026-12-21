@@ -108,7 +108,7 @@ ROTULOS_ARQUIVOS = [
     ("Dossiê do painel", "dossie"), ("Arquitetura integrada", "arquitetura"),
     ("Catálogo Telegram", "catalogo"), ("Árvore do sistema", "inventario"),
     ("Externo", "externo"), ("Desvios", "desvios"),
-    ("Relatório H1", "relatorio"), ("Painel HTML", "painel"),
+    ("Painel HTML", "painel"),
     ("Crítica HTML", "critica"), ("Forense HTML", "forense"),
     ("Forense JSON", "forense_json"), ("Resumo forense", "resumo_forense"),
     ("PDF sistema", "sistema"), ("Relatório PDF", "relatorio_pdf"),

@@ -709,7 +709,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
     comp = sorted(k for k, v in sorteios.items() if sorted(v) == [1, 2, 3, 4, 5])
     ultimo = f"{comp[-1][0][8:]}/{comp[-1][0][5:7]} {comp[-1][1]}" if comp else "sem dados"
     dia = []
-    for d, s, pr, tg, picks, actual, hit in lab.execute("""SELECT p.draw_date,p.draw_slot,p.predictor,p.target,p.picks,o.actual,o.hit
+    for d, s, pr, tg, picks, hit in lab.execute("""SELECT p.draw_date,p.draw_slot,p.predictor,p.target,p.picks,o.hit
         FROM preds p LEFT JOIN outcomes o ON o.pred_id=p.id WHERE p.mode='LIVE' ORDER BY p.draw_date,p.draw_slot,p.predictor,p.target"""):
         esc = json.loads(picks)
         if d == hoje:

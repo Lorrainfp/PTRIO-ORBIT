@@ -7,7 +7,7 @@ def existe(dia, hora):
         return False
     if hora == "21:00" and dia in ("2026-12-24", "2026-12-26"):
         return False
-    return not (hora == "18:00" and date.fromisoformat(dia).weekday() == 2)  # quarta: sem PTN
+    return not (hora == "18:00" and date.fromisoformat(dia).weekday() in (2, 5))  # quarta (2) e sabado (5): PTN nao e as 18:00
 
 if __name__ == "__main__":
     sys.exit(0 if existe(sys.argv[1], sys.argv[2]) else 1)

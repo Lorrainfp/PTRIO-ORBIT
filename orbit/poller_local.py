@@ -586,6 +586,10 @@ def handle_local_callback(cid, cb_id, data):
         return deliver(act, cid)
     if act == "sistema":
         return enviar_sistema(cid)
+    if act == "status":
+        p = os.path.join(RAIZ, "ESTADO.md")
+        body = open(p, "r", encoding="utf-8", errors="replace").read()[:3500] if os.path.isfile(p) else "ESTADO.md ausente"
+        send_msg(cid, "ESTADO.md:\\n" + body); return True
     if act == "hoje":
         send_msg(cid, AG.hoje(RAIZ) if AG else "agent.py ausente"); return True
     if act == "versao":

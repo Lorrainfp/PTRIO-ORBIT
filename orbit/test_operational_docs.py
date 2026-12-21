@@ -55,6 +55,13 @@ class OperationalDocsTests(unittest.TestCase):
                 path = target.split("#", 1)[0]
                 self.assertTrue((ROOT / path).is_file(), f"{rel}: link quebrado {target}")
 
+    def test_termux_panel_dependency_is_preserved_until_migrated(self):
+        tela = (ROOT / "orbit/tela.py").read_text(encoding="utf-8")
+        menu = (ROOT / "orbit/menu.sh").read_text(encoding="utf-8")
+        self.assertIn("import painel2 as P", tela)
+        self.assertTrue((ROOT / "orbit/painel2.py").is_file())
+        self.assertIn("python3 orbit/tela.py", menu)
+
     def test_governance_docs_explain_the_operational_layers(self):
         guide = (ROOT / "docs/GUIA_OPERACIONAL_HUMANO.md").read_text(encoding="utf-8")
         for term in ("data/runs.jsonl", "COLETA_LOG.jsonl", "PENDENCIAS.md",

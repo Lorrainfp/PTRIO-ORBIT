@@ -18,10 +18,10 @@ Manter um único sistema coerente entre GitHub Actions, repositório, Termux, Te
 ## Entrega de documentos
 
 - `python orbit/artefatos_telegram.py . build`: regenera os documentos oficiais.
-- `python orbit/artefatos_telegram.py . check`: verifica hashes, dependências, commit e ZIP.
-- `site/ptrio_documentos.zip`: pacote integral com HTMLs, JSON, PDFs, PNGs, manifestos e governança.
+- `python orbit/artefatos_telegram.py . check`: verifica hashes, dependências, commit e arquivos individuais.
+- Não é gerado ZIP documental; cada artefato é mantido e enviado individualmente.
 - `site/ptrio_sistema.pdf`: PDF de passagem de serviço que também incorpora o conteúdo legível de `index.html`, `critica.html` e `forense.html`.
-- `/documentos`: gera/valida e entrega pacote, PDF consolidado e painel HTML; os demais arquivos ficam no ZIP.
+- `/documentos`: gera/valida e envia cada PDF, HTML, JSON, TXT, Markdown e PNG separadamente.
 - `/integracao`: diagnóstico somente leitura de bancos, hashes do runtime, painel, manifesto e arquivos de integração.
 - `/verificar`: valida a última geração sem regenerar.
 
@@ -57,7 +57,7 @@ Esta evolução introduz:
 - identificação do renderer e commit no HTML oficial;
 - manifesto que rastreia os principais motores, adaptadores, workflows, bancos e documentos e reprova se o commit mudar;
 - PDF de sistema com conteúdo legível dos três HTMLs oficiais;
-- entrega Telegram reduzida a três arquivos principais, com todos os demais no ZIP;
+- entrega Telegram individual por formato; sem ZIP;
 - confirmação imediata e geração do pacote em worker no poller local;
 - comando `/integracao` nos caminhos local e nuvem;
 - testes de regressão específicos.
@@ -80,5 +80,14 @@ Ler `ESTADO.md`, `PENDENCIAS.md`, `CHANGELOG.md` e `docs/ARQUITETURA_INTEGRADA.m
 - Único overview web oficial: `site/index.html`, gerado por `orbit/dashboard.py` com `orbit/painel_inst.py`.
 - Relatórios complementares: `site/critica.html` e `site/forense.html`; não são painéis concorrentes.
 - Tema compartilhado: `orbit/painel_tema.py`, usado pelos três renderers.
-- `DOSSIE_PAINEL.md` é incluído no manifesto e no ZIP integral, junto de `PASSAGEM_IA.md` e `CHANGELOG.md`.
+- `DOSSIE_PAINEL.md`, `PASSAGEM_IA.md` e `CHANGELOG.md` são arquivos individuais no catálogo.
 - Teste de integração: `python3 -m unittest orbit.test_integracao_sistema -v`.
+
+
+## Entrega individual e árvore única (rodada 0050)
+- Fonte única de menus, ordem, rótulos, caminhos e tipos: orbit/catalogo_comandos.py.
+- Documento da árvore: docs/CATALOGO_TELEGRAM.md, gerado por orbit/exportar_catalogo_telegram.py.
+- Inventário da árvore: docs/INVENTARIO_ESTRUTURA.md.
+- Execução local: python3 orbit/telegram_termux.py . tree|build|send|all.
+- `all` gera, valida e envia arquivos individuais; PNG vai como foto, PDF/HTML/JSON/TXT/Markdown como documentos. Não compacta nem envia ZIP.
+- O bot cloud e o poller Termux compartilham os caminhos e tipos definidos no catálogo. Aliases antigos /pacote, /zip e /tudo encaminham para a entrega individual.

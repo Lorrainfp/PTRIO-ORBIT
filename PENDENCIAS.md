@@ -59,3 +59,5 @@ Historico das rodadas: CHANGELOG.md. Versoes antigas deste arquivo: git log.
 
 ### Regra de estado
 VERIFICADA significa que a evidencia foi conferida; ANALISADA significa que a causa e o impacto foram avaliados; RESOLVIDA exige correcao aplicada e teste reproduzivel. Uma simples verificacao nao fecha uma pendencia.
+
+- Complemento 0049: contador de divergencias do painel passa a considerar ativo apenas o par que ainda tenha ao menos uma observacao fora da quarentena. Pares com os dois lados isolados permanecem no historico append-only, mas deixam de gerar alerta atual. Contagem historica da quarentena continua visivel.

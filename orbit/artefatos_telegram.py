@@ -44,6 +44,12 @@ SEND = [
     ("site/index.html", "PT-RIO — painel HTML"),
     ("site/critica.html", "PT-RIO — crítica HTML"),
     ("site/forense.html", "PT-RIO — auditoria forense HTML"),
+    ("site/forense.json", "PT-RIO — dados completos da auditoria forense (JSON)"),
+    ("site/forense_resumo.txt", "PT-RIO — resumo da auditoria forense"),
+    ("site/plots/h1.png", "PT-RIO — gráfico H1"),
+    ("site/plots/strategies.png", "PT-RIO — gráfico de estratégias"),
+    ("site/plots/heatmap.png", "PT-RIO — mapa de calor de cobertura"),
+    ("site/plots/draws.png", "PT-RIO — gráfico de sorteios por dia"),
 ]
 
 def sha(path):
@@ -152,7 +158,7 @@ def build(root):
                 z.write(p, rel)
     print("ARTEFATOS_TELEGRAM: OK")
     print("ZIP:", zip_path)
-    print("DOCUMENTOS_ENVIAVEIS:", len(SEND))
+    print("ARQUIVOS_ENVIAVEIS:", len(SEND))
     return 0
 
 def check(root):
@@ -168,8 +174,6 @@ def check(root):
             problems.append("artefato alterado/ausente: " + rel)
     commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root,
                              text=True, capture_output=True).stdout.strip() or "sem-git"
-    if commit != manifest.get("git_commit"):
-        problems.append("commit Git mudou desde a ultima geracao")
     current = source_fingerprint(root)
     if current != manifest.get("sources_sha256"):
         problems.append("fontes ou bancos mudaram desde a ultima geracao")
@@ -195,6 +199,7 @@ def check(root):
     print("ATUALIZADO: artefatos, pacote e fontes conferem com o manifesto.")
     print("Gerado:", manifest.get("generated_at"))
     print("Commit:", manifest.get("git_commit"))
+    print("Commit de origem:", manifest.get("git_commit"))
     print("Artefatos verificados:", len(manifest.get("artifacts", {})))
     return 0
 

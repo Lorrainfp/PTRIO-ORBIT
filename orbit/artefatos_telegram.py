@@ -72,7 +72,7 @@ def individual_paths():
 
 def validate(root, include_manifests=True):
     root = Path(root)
-    extras = [p for k, p in ARQUIVO_PATHS.items() if k not in (\"manifesto\", \"manifesto_json\") or include_manifests]
+    extras = [p for k, p in ARQUIVO_PATHS.items() if k not in ("manifesto", "manifesto_json") or include_manifests]
     required = list(REQUIRED) + extras
     missing = sorted({r for r in required if not (root / r).is_file() or (root / r).stat().st_size == 0})
     if missing:

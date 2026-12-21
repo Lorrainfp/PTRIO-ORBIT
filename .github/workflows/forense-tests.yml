@@ -1,0 +1,25 @@
+name: PT-RIO - testes da auditoria forense
+
+on:
+  push:
+    branches: [audit/forense-html-resultados]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  forense:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Preparar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verificar sintaxe dos modulos alterados
+        run: |
+          python -m py_compile orbit/forense.py orbit/dashboard.py orbit/pdf_sistema.py orbit/poller_local.py orbit/tg_comandos.py orbit/menu_telegram.py
+      - name: Testar auditoria com banco SQLite sintetico
+        run: python -m unittest orbit/test_forense.py -v

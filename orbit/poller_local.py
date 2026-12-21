@@ -56,7 +56,8 @@ MENU_KB = {
          {"text": "Corrigir PR", "callback_data": "act:corrigir"}],
         [{"text": "Atualizar PR", "callback_data": "act:atualizar"},
          {"text": "Deploy", "callback_data": "act:deploy"}],
-        [{"text": "Sistema PDF", "callback_data": "act:sistema"}],
+        [{"text": "Sistema PDF", "callback_data": "act:sistema"},
+         {"text": "Auditoria forense", "callback_data": "act:forense"}],
         [{"text": "Agenda", "callback_data": "act:agenda"},
          {"text": "Ajuda", "callback_data": "act:ajuda"}],
     ]
@@ -390,6 +391,13 @@ def deliver(kind, cid):
         if p and send_file(cid, p, "PT-RIO painel (HTML)", "document"):
             return True
         forward_cloud(cid, "act:painel"); return True
+    if kind == "forense":
+        p = _run_gen([sys.executable, os.path.join(RAIZ, "orbit/forense.py"), RAIZ],
+                     os.path.join(_site_dir(), "forense.html"))
+        if p and send_file(cid, p, "PT-RIO auditoria forense (HTML)", "document"):
+            return True
+        send_msg(cid, "Falha ao gerar a auditoria forense. Verifique os logs do Termux.")
+        return True
     if kind == "critica":
         p = gen_critica()
         if p and send_file(cid, p, "PT-RIO critica (HTML)", "document"):
@@ -494,6 +502,8 @@ def handle_local_text(cid, txt):
         return True
     if cmd in ("/painel",):
         return deliver("painel", cid)
+    if cmd in ("/forense", "/auditoria-html"):
+        return deliver("forense", cid)
     if cmd in ("/critica",):
         return deliver("critica", cid)
     if cmd in ("/pdf", "/relatorio"):
@@ -530,7 +540,7 @@ def handle_local_callback(cid, cb_id, data):
         return False
     act = data[4:].strip().lower()
     if act in ("h1", "grafico", "strat", "estrategias", "heatmap", "pdf", "relatorio",
-               "critica", "painel", "html", "estado", "pacote", "backup"):
+               "critica", "painel", "html", "estado", "pacote", "backup", "forense"):
         return deliver(act, cid)
     if act == "sistema":
         return enviar_sistema(cid)

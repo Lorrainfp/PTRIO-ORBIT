@@ -28,6 +28,11 @@ try:
 except Exception:
     REV = None
 
+try:
+    import forense as FORENSE
+except Exception:
+    FORENSE = None
+
 
 # ---------------- utilitarios ----------------
 def esc(s):
@@ -668,6 +673,12 @@ def render(D):
 
 def main(raiz, saida=None):
     D = collect(raiz)
+    pasta = saida or os.environ.get("PTRIO_SITE") or os.path.join(raiz, "site")
+    if FORENSE is not None:
+        try:
+            FORENSE.gerar(raiz, pasta)
+        except Exception as e:
+            print(f"AVISO: auditoria forense nao gerada ({type(e).__name__}: {e})")
     try:
         import painel_inst
         page = painel_inst.render(D, raiz, chart_h1(D['h1']['series'], D['h1']['goal'], D['h1']['p0']),
@@ -675,8 +686,9 @@ def main(raiz, saida=None):
     except Exception as e:
         print(f'AVISO: painel novo falhou ({type(e).__name__}: {e}); usando o antigo')
         page = render(D)
-    pasta = saida or os.environ.get("PTRIO_SITE") or os.path.join(raiz, "site")
     os.makedirs(pasta, exist_ok=True)
+    link_forense = '<section class="card"><h2>Auditoria forense</h2><p>Verificacao dos HTMLs originais, hashes SHA-256, divergencias por posicao e consistencia dos grupos.</p><p><a href="forense.html">Abrir auditoria forense</a></p></section>' if FORENSE is not None else ""
+    page = page.replace("</body>", link_forense + "</body>")
     arq = os.path.join(pasta, "index.html")
     with open(arq, "w", encoding="utf-8") as f:
         f.write(page)

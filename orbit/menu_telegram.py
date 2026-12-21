@@ -23,6 +23,7 @@ COMANDOS = [
     ("saude", "Checagem de arquivos e bancos"),
     ("diagnostico", "Saude + integridade + versao"),
     ("auditoria", "Auditoria revisao.py"),
+    ("forense", "Auditoria HTML, hashes e grupos"),
     ("testes", "Testes de sintaxe orbit/*.py"),
     ("integridade", "PRAGMA integrity_check nos DBs"),
     ("backup", "ZIP rapido dos arquivos-chave"),

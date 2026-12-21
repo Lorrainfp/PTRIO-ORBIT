@@ -190,7 +190,7 @@ def secao_mapa_propagacao(st):
         "gap_v1": "Atraso (gap)", "repeat_prev_v1": "Repete anterior",
     }
     names_json = json.dumps(pred_names, ensure_ascii=False)
-    body = f"""
+    body = """
       <p class=n>Quatro linhas independentes: frequência geral, frequência recente, atraso e repetição.
       A força é o número de linhas em que cada grupo aparece entre os seis mais selecionados.
       Base: previsões BACKTEST pontuadas, k=3, com os quatro métodos presentes no mesmo sorteio.</p>
@@ -213,9 +213,9 @@ def secao_mapa_propagacao(st):
       <p class=n>“Linha forte” significa estar entre os seis mais selecionados por uma estratégia na janela. A aproximação compara perfis em janelas consecutivas, mantendo como referência o perfil do grupo acima no ranking anterior. É uma associação descritiva, não causalidade nem previsão garantida. BACKTEST não substitui validação fora da amostra.</p>
       <script>
       (function(){
-        const DATA=\${payload}, NAMES=\${names_json};
+        const DATA=__PAYLOAD__, NAMES=__NAMES__;
         const $=id=>document.getElementById(id);
-        const bichos=\${json.dumps(B, ensure_ascii=False)};
+        const bichos=__BICHOS__;
         const colors=["#2563eb","#0f9d78","#d97706","#8b5cf6"];
         const fmt=x=>x==null?"—":(100*x).toFixed(1)+"%";
         const esc=s=>String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});
@@ -260,6 +260,8 @@ def secao_mapa_propagacao(st):
         render();
       })();
       </script>"""
+    body = body.replace("__PAYLOAD__", payload).replace("__NAMES__", names_json)
+    body = body.replace("__BICHOS__", json.dumps(B, ensure_ascii=False))
     return sec("Mapa de propagação de força | hipótese experimental", body)
 
 

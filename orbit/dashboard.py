@@ -395,8 +395,6 @@ def collect(raiz):
     # alertas derivados
     if D["audit"]["div"]:
         D["alerts"].append(f"{D['audit']['div']} divergencias abertas - revisar a mao.")
-    if D["audit"]["quar"]:
-        D["alerts"].append(f"{D['audit']['quar']} linhas em quarentena.")
     if D["audit"]["alias"]:
         D["alerts"].append(f"ALIAS DE HORARIO em {len(D['audit']['alias'])} sorteio(s).")
     if D["pending"] > 12:
@@ -609,7 +607,7 @@ def render(D):
     <div class="kpi">
       <span class="kpi-label">Divergencias</span>
       <span class="kpi-value">{D["audit"]["div"]}</span>
-      <span class="kpi-delta {"danger" if D["audit"]["div"] > 10 else "warn" if D["audit"]["div"] else "ok"}">{D["audit"]["quar"]} em quarentena</span>
+      <span class="kpi-delta {"danger" if D["audit"]["div"] > 10 else "warn" if D["audit"]["div"] else "ok"}">{D["audit"]["quar"]} isoladas (historico)</span>
     </div>
     <div class="kpi">
       <span class="kpi-label">Pendentes</span>

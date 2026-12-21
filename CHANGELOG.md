@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 0051 — ChatGPT (GPT-6) — 2026-12-21
+- orbit/menu_telegram.py: incluido /sistema em COMANDOS para que o Telegram apresente o PDF de passagem de servico no menu.
+- Evidencia de base: /sistema ja era tratado por orbit/poller_local.py e orbit/tg_comandos.py; orbit/pdf_sistema.py inclui PASSAGEM_IA.md, ESTADO.md, inventario e conteudo dos demais arquivos textuais versionados.
+- Teste: verificacao estatica da insercao e commit remoto ccbc90399de1a21b325d515fe671f92af5f47b73. Nao testado: setMyCommands autenticado, exibicao no Telegram, geracao/envio real do PDF.
+- Estado: codigo corrigido; validacao em producao pendente. Nenhuma pendencia fechada sem teste real.
+
+# CHANGELOG
+
 ## 0050 — ChatGPT (GPT-6) — 2026-12-21
 - Criados DIARIO_OPERACIONAL.md e PROTOCOLO_IA.md para memoria compartilhada, rastreabilidade e governanca de trabalho multi-IA.
 - PENDENCIAS.md recebeu os itens 12–16: automacao do registro multi-IA, menu /sistema ausente em setMyCommands, validacao ponta a ponta do PDF /sistema, falhas mascaradas no workflow e acompanhamento dos horarios/coleta da run 50832866961.

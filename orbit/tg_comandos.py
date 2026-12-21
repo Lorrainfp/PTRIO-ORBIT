@@ -211,7 +211,7 @@ def _pack_all():
     return zp
 
 
-from catalogo_comandos import ajuda_texto, inline_keyboard
+from catalogo_comandos import ajuda_texto, inline_keyboard, MENUS
 
 MAIN_MENU = inline_keyboard()
 
@@ -372,14 +372,8 @@ def _do_action(cid, act):
     if act.startswith("cat:"):
         categoria = act.split(":", 1)[1]
         from catalogo_comandos import inline_keyboard
-        titulos = {
-            "painel": "PAINEL E DOCUMENTOS",
-            "operacao": "OPERACAO E DADOS",
-            "auditoria": "AUDITORIA E CONFIABILIDADE",
-            "gestao": "GESTAO E AUTOMACAO",
-            "arquivos": "ARQUIVOS AUTORIZADOS",
-        }
-        send_text_kb(cid, "PT-RIO ORBIT — " + titulos.get(categoria, "CENTRAL"), inline_keyboard(categoria))
+        titulo = MENUS.get(categoria, {}).get("titulo", "ARQUIVOS AUTORIZADOS" if categoria == "arquivos" else "CENTRAL")
+        send_text_kb(cid, "PT-RIO ORBIT — " + titulo, inline_keyboard(categoria))
         return
     if act == "baixar_menu":
         from catalogo_comandos import inline_keyboard
@@ -894,9 +888,9 @@ for upd in resultado:
         elif cmd == "/estado":
             _do_baixar(cid, "estado")
         elif cmd == "/painel":
-            _do_baixar(cid, "painel")
+            _run_command_text(cid, txt, force=True)
         elif cmd == "/critica":
-            _do_baixar(cid, "critica")
+            _run_command_text(cid, txt, force=True)
         elif cmd == "/arquivo":
             args = txt.split()
             if len(args) < 2:

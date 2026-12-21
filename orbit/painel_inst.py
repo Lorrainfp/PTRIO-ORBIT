@@ -13,6 +13,8 @@ section{background:#fff;border:1px solid #e4e7ec;border-radius:10px;padding:14px
 .k span,.n{color:#667085;font-size:12px}table{border-collapse:collapse;width:100%;white-space:nowrap}
 th{text-align:left;font-size:11px;text-transform:uppercase;color:#667085}td,th{padding:5px 8px;border-bottom:1px solid #eef0f3}
 summary{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#475467;padding:4px 0}
+*{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+@media print{table{white-space:normal;font-size:9px}th{font-size:8px}td,th{padding:3px}}
 .ok{color:#067647;font-weight:600}.no{color:#b42318}.tag{border-radius:4px;padding:2px 7px;background:#fff;color:#0b1f3a;font-size:12px}
 svg{max-width:100%;height:auto}.m{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}"""
 
@@ -25,7 +27,7 @@ def sec(titulo, corpo, nota=""):
     return f"<section><h2>{titulo}</h2>{corpo}" + (f"<p class=n>{nota}</p>" if nota else "") + "</section>"
 
 def dobra(titulo, corpo, nota=""):
-    return sec(titulo, corpo, nota).replace(f"<section><h2>{titulo}</h2>", f"<section><details><summary>{titulo}</summary>", 1).replace("</section>", "</details></section>")
+    return sec(titulo, corpo, nota).replace(f"<section><h2>{titulo}</h2>", f"<section><details open><summary>{titulo}</summary>", 1).replace("</section>", "</details></section>")
 
 def wilson(h, n, z=1.96):
     p, d = h / n, 1 + z * z / n

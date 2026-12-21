@@ -238,3 +238,6 @@
 
 ## 0046 - Claude - 2026-12-21
 - orbit.sh envia o painel novo (antes: o antigo). Painel: secoes recolhiveis e pendencias antigas separadas. PDF sem perder simbolos; /sistema tambem na nuvem. Removidos: documento.py, painel_melhoria.py, compactar_raw.py, vigia.py, horarios_20.py, tg_arquivo.py, PASSAGEM.md, 'arq orbit'. PENDENCIAS.md enxuto.
+
+## 0047 - Claude - 2026-12-21
+- painel: PDF/impressao com cabecalho legivel, secoes abertas e tabela sem corte; rotulo da meta do grafico H1.

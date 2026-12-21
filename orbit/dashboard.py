@@ -141,7 +141,7 @@ def chart_h1(points, goal=250, p0=0.12):
     if goal <= max_n:
         xg = x_of(goal)
         b.append(line(xg, pt, xg, pt + ph, "#f59e0b", 1, "4,3"))
-        b.append(txt(xg, pt + ph + 15, f"n={goal}", 9, "middle", "#f59e0b"))
+        b.append(txt(xg - 3, pt + 10, f"meta n={goal}", 9, "end", "#b45309"))
 
     # eixos
     b.append(line(pl, pt + ph, pl + pw, pt + ph, "#94a3b8"))

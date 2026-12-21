@@ -218,6 +218,8 @@ MAIN_MENU = {
          {"text": "Pacote ZIP", "callback_data": "act:pacote"}],
         [{"text": "Todos os documentos", "callback_data": "act:documentos"},
          {"text": "Verificar hashes", "callback_data": "act:verificar"}],
+        [{"text": "Sistema PDF", "callback_data": "act:sistema"},
+         {"text": "Auditoria forense", "callback_data": "act:forense"}],
         [{"text": "Hoje", "callback_data": "act:hoje"},
          {"text": "Atualizar", "callback_data": "act:refresh"}],
         [{"text": "Versao", "callback_data": "act:versao"},
@@ -421,6 +423,12 @@ def _do_action(cid, act):
     if act in ("ajuda", "help"):
         _run_command_text(cid, "/ajuda", force=True); return
     act = (act or "").strip().lower()
+    if act == "sistema":
+        _ensure_artifacts()
+        dst = os.path.join(raiz, "site", "ptrio_sistema.pdf")
+        if not send_document(cid, dst, "PT-RIO sistema atual (PDF completo)"):
+            send_text(cid, "Falha no envio do PDF do sistema.")
+        return
     if act in ("documentos", "docs"):
         try:
             _send_documentos(cid)
@@ -637,6 +645,10 @@ AJUDA_TXT = (
     "/heatmap - heatmap (PNG)\n"
     "/pdf ou /relatorio - PDF completo\n"
     "/pacote - ZIP com tudo\n"
+    "/painel - painel HTML atualizado\n"
+    "/critica - critica HTML atualizada\n"
+    "/forense - auditoria forense HTML/JSON\n"
+    "/sistema - PDF completo do sistema\n"
     "/documentos - regenera, valida e envia todos os documentos\n"
     "/verificar - confere hashes e atualizacao dos documentos\n"
     "/versao /logs /historico /saude /diagnostico\n"

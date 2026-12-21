@@ -185,10 +185,11 @@ def hoje(raiz):
         b_expr = bcol if bcol else "'GLOBAL'"
 
         def _fetch(date_val):
-            if bcol:
-                q = f"SELECT {b_expr}, {tcol}, {pcol}, {ncol} FROM {tab} WHERE {dcol}=? ORDER BY {tcol}, {b_expr}, {pcol}"
-            else:
-                q = f"SELECT {b_expr}, {tcol}, {pcol}, {ncol} FROM {tab} WHERE {dcol}=? ORDER BY {tcol}, {pcol}"
+            q = (
+                f"SELECT DISTINCT {b_expr}, {tcol}, {pcol}, {ncol} "
+                f"FROM {tab} WHERE {dcol}=? AND {ncol} IS NOT NULL "
+                f"ORDER BY {tcol}, {b_expr}, {pcol}"
+            )
             return con.execute(q, (date_val,)).fetchall()
 
         hoje_str = _now().strftime("%Y-%m-%d")
@@ -203,14 +204,22 @@ def hoje(raiz):
         if not rows:
             return f"PT-RIO /hoje ({hoje_str})\n(sem sorteios registrados localmente)"
 
-        grupos = {}
+        # dedup por (banca, draw_time, position), mantendo um milhar por posicao
+        por_hora = {}
         for b_, t_, p_, n_ in rows:
             key = (str(b_ or "GLOBAL"), str(t_))
-            grupos.setdefault(key, []).append(f"{p_}:{n_}")
+            pos = str(p_)
+            if key not in por_hora:
+                por_hora[key] = {}
+            if pos not in por_hora[key]:
+                por_hora[key][pos] = str(n_)
 
         lines = [f"PT-RIO /hoje ({hoje_str})"]
-        for (b_, t_) in sorted(grupos.keys(), key=lambda x: (x[1], x[0])):
-            lines.append(f"{b_} {t_} ({', '.join(grupos[(b_, t_)])})")
+        for (b_, t_) in sorted(por_hora.keys(), key=lambda x: (x[1], x[0])):
+            itens = []
+            for pos in sorted(por_hora[(b_, t_)].keys(), key=lambda x: (len(x), x)):
+                itens.append(f"{pos}:{por_hora[(b_, t_)][pos]}")
+            lines.append(f"{b_} {t_} ({', '.join(itens)})")
         if nota:
             lines.append(nota)
         return "\n".join(lines)

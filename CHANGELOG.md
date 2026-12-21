@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 0033 - Claude (rodada 0033) - 2026-12-21
+- Diagnostico 0032: v_clean_results sem dedup; banca sempre 'PT-RIO'; 2026-12-19 com 395 linhas (15-18 copias de cada resultado); 2026-12-20 com 5 linhas vindas do PTN 19/12 da secao 'Resultados anteriores' do ojogodobicho (data/hora erradas). OJOGODOBICHO reingerido a cada run com o mesmo HTML (sha256 88654bc...); RESULTADO_FACIL pulado por robots.
+- agent.py e tg_comandos.py: /hoje agora usa SELECT DISTINCT e agrupa por posicao para nao repetir duplicatas.
+- Busca repo-wide por coletor/parser/ingestor (proximo passo: corrigir mapeamento de banca, data e dedup na origem).
+
 ## 0031 - Claude (rodada 0031) - 2026-12-21
 - Corrige patch de agent.py que nao tinha entrado na 0030: saude() separa local/NUVEM/OPCIONAL e hoje() inclui banca.
 - Diagnostico data.db: 2026-12-20 contem apenas 5 linhas as 18:00 (PTN de 19/12 gravado com data errada). 2026-12-19 tem 395 linhas. Coletor/parser precisa corrigir atribuicao de data.

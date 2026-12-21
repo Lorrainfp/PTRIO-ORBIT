@@ -57,9 +57,9 @@ def pn(x):
 
 def sf(h, n, p):
     """Cauda binomial exata, calculada em log para evitar overflow/underflow."""
-    if n <= 0 or h <= 0:
+    if h <= 0:
         return 1.0
-    if h > n or p <= 0:
+    if n <= 0 or h > n or p <= 0:
         return 0.0
     if p >= 1:
         return 1.0

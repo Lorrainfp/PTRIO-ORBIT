@@ -96,6 +96,9 @@ def show_tree():
     print("  ARQUIVOS")
     for label, key in ARQUIVOS:
         print("    - " + label + " [" + key + "] -> " + ARQUIVO_PATHS[key])
+    print("ORDEM DA ENTREGA COMPLETA")
+    for index, key in enumerate(ENTREGAS_INDIVIDUAIS, 1):
+        print(f"  {index:02d}. {key} -> {ARQUIVO_PATHS[key]} ({ARQUIVO_TIPOS[key]})")
     print("ENTREGA COMPLETA: arquivos individuais; sem ZIP.")
 
 def send_all():

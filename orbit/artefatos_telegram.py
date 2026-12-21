@@ -69,9 +69,10 @@ def run(root, *args):
 def individual_paths():
     return [ARQUIVO_PATHS[k] for k in ENTREGAS_INDIVIDUAIS]
 
-def validate(root):
+def validate(root, include_manifests=True):
     root = Path(root)
-    required = list(REQUIRED) + individual_paths()
+    extras = [p for k, p in ARQUIVO_PATHS.items() if k not in (\"manifesto\", \"manifesto_json\") or include_manifests]
+    required = list(REQUIRED) + extras
     missing = sorted({r for r in required if not (root / r).is_file() or (root / r).stat().st_size == 0})
     if missing:
         raise RuntimeError("arquivos individuais ausentes/vazios: " + ", ".join(missing))
@@ -150,8 +151,9 @@ def build(root):
     run(root, "orbit/plots.py", root, os.path.join(root, "site", "plots"))
     run(root, "orbit/relatorio.py", root, os.path.join(root, "site", "relatorio.pdf"))
     run(root, "orbit/pdf_sistema.py", os.path.join(root, "site", "ptrio_sistema.pdf"))
-    validate(root)
+    validate(root, include_manifests=False)
     make_manifest(root)
+    validate(root, include_manifests=True)
     print("ARTEFATOS_INDIVIDUAIS: OK")
     print("ZIP: desativado — nenhum arquivo compactado foi criado")
     print("ARQUIVOS_DOCUMENTAIS:", len(ENTREGAS_INDIVIDUAIS))

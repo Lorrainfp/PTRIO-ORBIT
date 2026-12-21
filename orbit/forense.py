@@ -24,7 +24,7 @@ def ro(path):
 
 def grupo_calculado(milhar):
     s = str(milhar or "").strip().zfill(4)
-    if not re.fullmatch(r"\\d{4}", s):
+    if not re.fullmatch(r"\d{4}", s):
         return None
     n = int(s[-2:])
     return 25 if n == 0 else ((n - 1) // 4) + 1
@@ -116,7 +116,7 @@ def inspect_raw(root, row, cache=None):
     out["html_contains_milhar"] = bool(match)
     if match:
         a, b = max(0, match.start() - 100), min(len(entry["text"]), match.end() + 100)
-        out["html_context"] = re.sub(r"\\s+", " ", entry["text"][a:b])[:240]
+        out["html_context"] = re.sub(r"\s+", " ", entry["text"][a:b])[:240]
     return out
 
 
@@ -235,7 +235,8 @@ def render_html(report):
     for e in report["events"]:
         for x in e["observations"]:
             detail.append(
-                "<tr><td>" + esc(x["draw_date"] + " " + x["draw_time"]) + "</td><td>" +
+                "<tr><td>" + esc(x["banca"]) + "</td><td>" +
+                esc(x["draw_date"] + " " + x["draw_time"]) + "</td><td>" +
                 str(x["position"]) + "</td><td>" + esc(x["milhar"]) + "</td><td>" +
                 esc(x["source_name"]) + "</td><td>" + esc(str(x.get("run_id") or "-")) +
                 "</td><td>" + esc(str(x["raw_id"])) + "</td><td>" +
@@ -261,9 +262,9 @@ table{border-collapse:collapse;width:100%;font-size:12px}th,td{padding:6px;borde
 <div class="grid">""" + cards + """</div>
 <section><h2>Posicoes divergentes</h2><p class="note">Contagem de coletas mede repeticao, nao independencia estatistica. Fontes podem compartilhar o mesmo fornecedor.</p>
 <table><tr><th>Banca</th><th>Sorteio</th><th>Horario</th><th>Pos.</th><th>Valores e fontes</th><th>Primeiro → ultimo</th></tr>""" + "".join(trs) + """</table></section>
-<section><h2>Evidencias por observacao</h2><table><tr><th>Sorteio</th><th>Pos.</th><th>Milhar</th><th>Fonte</th><th>Run</th><th>Raw</th><th>Captura UTC</th><th>SHA</th><th>Milhar no HTML</th><th>Trecho HTML</th><th>Grupo</th></tr>""" + "".join(detail) + """</table></section>
+<section><h2>Evidencias por observacao</h2><table><tr><th>Banca</th><th>Sorteio</th><th>Pos.</th><th>Milhar</th><th>Fonte</th><th>Run</th><th>Raw</th><th>Captura UTC</th><th>SHA</th><th>Milhar no HTML</th><th>Trecho HTML</th><th>Grupo</th></tr>""" + "".join(detail) + """</table></section>
 <section><h2>Conflitos dentro da mesma fonte</h2><ul>""" + "".join(
-        "<li>" + esc(x["source_name"]) + " — " + esc(x["draw_date"]) + " " +
+        "<li>" + esc(x["source_name"]) + " — " + esc(x["banca"]) + " — " + esc(x["draw_date"]) + " " +
         esc(x["draw_time"]) + " pos. " + str(x["position"]) + ": " +
         esc(", ".join(x["values"])) + "</li>" for x in report["source_conflicts"]
     ) + """</ul></section></main></html>"""

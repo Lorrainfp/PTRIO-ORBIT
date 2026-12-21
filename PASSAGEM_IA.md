@@ -67,3 +67,10 @@ Esta evolução introduz:
 ## Continuação
 
 Ler `ESTADO.md`, `PENDENCIAS.md`, `CHANGELOG.md` e `docs/ARQUITETURA_INTEGRADA.md`. Rodar `/integracao` e `/verificar`; para regenerar tudo, usar `/documentos`. Registrar cada alteração e manter este documento atualizado.
+
+
+## Complemento do estudo do painel (0049)
+- `orbit/painel_estudo.py` acrescenta cinco blocos ao renderer institucional: rastreabilidade, projeção descritiva da H1, qualidade/cobertura, estabilidade e sobreposição entre estratégias.
+- Testes: `python3 -m unittest orbit.test_painel_estudo -v`.
+- Todas as consultas SQLite são somente leitura. Não altera `data/`, `runtime/`, previsões, outcomes, agenda, tokens nem entrega Telegram.
+- Valores extraídos do dossiê reconstruído de PDF não são tratados como números atuais confirmados; a validação real ocorre quando o painel é gerado sobre os bancos atuais.

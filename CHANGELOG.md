@@ -293,3 +293,10 @@
 - Dados históricos não foram alterados e nenhum arquivo foi removido. CI e validação operacional ainda são critérios de aceite.
 
 - Complemento: comandos, descrições, ajuda e botões Telegram passam a usar `orbit/catalogo_comandos.py`; foi incluído mapa estático de dependências que lista candidatos para investigação sem excluir arquivos.
+
+
+### Complemento do estudo do painel — 0049
+- `orbit/painel_estudo.py`: selos separados de resultados e previsões LIVE, projeção descritiva da H1, cobertura, estabilidade e sobreposição Jaccard.
+- `orbit/test_painel_estudo.py`: testes com SQLite temporário; CI executa a suíte dedicada.
+- Integrado ao renderer institucional depois do pacote 0048. Nenhuma alteração em `data/`, `runtime/`, outcomes, cron, credenciais ou envio Telegram.
+- Os números do dossiê reconstruído a partir do PDF são referência histórica, não validação independente dos bancos atuais. O painel recalcula métricas com os bancos disponíveis em cada execução.

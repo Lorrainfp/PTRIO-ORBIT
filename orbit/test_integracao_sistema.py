@@ -28,6 +28,20 @@ class IntegracaoSistemaTests(unittest.TestCase):
             self.assertIn(rel, src)
         self.assertIn('manifest.get("git_commit") != commit', src)
 
+
+    def test_termux_telegram_e_nuvem_usam_um_unico_renderer_e_branch(self):
+        menu = self.read("orbit/menu.sh")
+        poller = self.read("orbit/poller_local.py")
+        self.assertIn("orbit/dashboard.py", menu)
+        self.assertNotIn("orbit/painel2.py", menu)
+        self.assertFalse((ROOT / "orbit/painel2.py").exists())
+        self.assertNotIn("git pull -q --ff-only origin main", menu)
+        self.assertIn('gh workflow run orbit.yml -f modo="$1" --ref "$ref"', menu)
+        cloud = poller[poller.index("def forward_cloud"):poller.index("\\ndef maybe_pull")]
+        self.assertIn('["git", "branch", "--show-current"]', cloud)
+        self.assertIn('"--ref", ref', cloud)
+        self.assertNotIn('"--ref", "main"', cloud)
+
     def test_pdf_consolidado_incorpora_os_htmls(self):
         src = self.read("orbit/pdf_sistema.py")
         for rel in ("site/index.html", "site/critica.html", "site/forense.html"):

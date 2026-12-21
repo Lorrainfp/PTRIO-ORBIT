@@ -291,3 +291,5 @@
 - Entrega documental do Telegram reduzida a pacote ZIP, PDF consolidado e painel HTML; poller local confirma recebimento e executa a geração em worker.
 - Adicionado diagnóstico somente leitura `/integracao` aos caminhos local e nuvem e contrato de arquitetura/colaboração entre IAs.
 - Dados históricos não foram alterados e nenhum arquivo foi removido. CI e validação operacional ainda são critérios de aceite.
+
+- Complemento: comandos, descrições, ajuda e botões Telegram passam a usar `orbit/catalogo_comandos.py`; foi incluído mapa estático de dependências que lista candidatos para investigação sem excluir arquivos.

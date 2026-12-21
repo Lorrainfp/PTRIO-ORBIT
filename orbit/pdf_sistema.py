@@ -1,37 +1,81 @@
-"""PDF do sistema atual (estado, desempenho, pendencias e codigo). Sem bibliotecas externas."""
-import glob, os, sqlite3, sys, textwrap, time
-linhas = [f"PT-RIO ORBIT - SISTEMA ATUAL - gerado {time.strftime('%d/%m/%Y %H:%M')}", "TESTE / NAO HOMOLOGADO", ""]
-def arquivo(f):
-    linhas.extend(["", "=" * 100, f, "=" * 100])
-    if os.path.isfile(f):
-        for l in open(f, encoding="utf-8", errors="replace").read().splitlines():
-            linhas.extend(textwrap.wrap(l.expandtabs(4), 105, drop_whitespace=False, replace_whitespace=False) or [""])
-linhas.extend(["GUIA DE ACESSOS (sem senhas nem tokens)",
-    "Repositorio: github.com/Lorrainfp/PTRIO-ORBIT (privado)   Conta: Lorrainfp",
-    "Termux -> GitHub: gh auth status | novo login: gh auth login -h github.com -p https -w",
-    "Telegram (bot): @ApolloOmegaRobo2026_bot",
-    "Token do bot no celular: ~/.ptrio_segredos/telegram.json | trocar: BotFather /revoke",
-    "Nuvem: GitHub > Settings > Secrets > Actions: TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID",
-    "Depois de trocar o token: atualizar o arquivo do celular e o segredo da nuvem.",
-    "Outra pessoa: convidar em Settings > Collaborators, com a conta dela.", ""])
-arquivo("ESTADO.md")
-linhas.extend(["", "DESEMPENHO AO VIVO", f"{'estrategia':20}{'alvo':6}{'n':>5}{'acertos':>9}{'taxa':>8}{'acaso':>8}"])
-con = sqlite3.connect("file:data/lab/lab.db?mode=ro", uri=True)
-for pr, tg, n, h in con.execute("""SELECT p.predictor,p.target,COUNT(*),SUM(o.hit) FROM preds p JOIN outcomes o ON o.pred_id=p.id
-        WHERE p.mode='LIVE' GROUP BY 1,2 ORDER BY 1,2"""):
-    acaso = 12.0 if tg == "G1" else 100 * (1 - (22 / 25) ** 5)
-    linhas.append(f"{pr:20}{tg:6}{n:5}{h:9}{100 * h / n:7.1f}%{acaso:7.1f}%")
-for f in ["PENDENCIAS.md", "CHANGELOG.md", "DESVIOS.md", "PROTOCOLO.md"] + sorted(
-        f for p in ("runtime/*", "orbit/*", ".github/workflows/*") for f in glob.glob(p)
-        if f.endswith((".py", ".sh", ".yml", "SHA256SUMS"))):
-    arquivo(f)
+"""PDF de passagem de servico: guia, inventario, dados e todos os arquivos versionados. Uso: pdf_sistema.py SAIDA.pdf"""
+import glob, hashlib, json, os, re, sqlite3, subprocess, sys, time
+H = os.path.expanduser("~")
+linhas, ocultar = [], []
 
-def pdf(linhas, saida, por_pagina=84):
+def segredos():
+    for f in (H + "/.ptrio_segredos/telegram.json", H + "/.ptrio_tg.env"):
+        if os.path.isfile(f):
+            t = open(f, errors="replace").read()
+            ocultar.extend(re.findall(r"\d{8,12}:[\w-]{30,}", t))
+            ocultar.extend(re.findall(r"(?i)(?:chat_id|TG_CHAT)[\"'\s:=]+(-?\d{5,})", t))
+
+def limpo(l):
+    for v in ocultar:
+        l = l.replace(v, "[OCULTO]")
+    return re.sub(r"\d{8,12}:[\w-]{30,}|gh[a-z]_\w{20,}|github_pat_\w{20,}|https://hc-ping\.com/[\w/-]+", "[OCULTO]", l)
+
+def add(texto=""):
+    for l in str(texto).split("\n"):
+        l = limpo(l.expandtabs(4).rstrip("\r"))
+        linhas.append(l[:105])
+        for i in range(105, len(l), 104):
+            linhas.append("\u00bb" + l[i:i + 104])
+
+def titulo(t):
+    add("\n" + "=" * 100 + "\n" + t + "\n" + "=" * 100)
+
+def texto(f):
+    b = open(f, "rb").read()
+    if b"\0" in b or len(b) > 300_000:
+        return None
+    try:
+        return b.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+
+def git(*a):
+    return subprocess.run(["git", *a], capture_output=True, text=True).stdout.strip()
+
+def banco(f):
+    return sqlite3.connect(f"file:{f}?mode=ro", uri=True)
+
+def secao(nome, funcao):
+    titulo(nome)
+    try:
+        funcao()
+    except Exception as e:
+        add(f"NAO FOI POSSIVEL GERAR ESTA SECAO: {type(e).__name__}: {e}")
+
+def esquema():
+    for f in ("data/lab/lab.db", "data/store/data.db"):
+        c = banco(f)
+        add(f"\n## {f}")
+        for tipo, nome, sql in c.execute("SELECT type,name,sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY type,name"):
+            n = f"  -- {c.execute(f'SELECT COUNT(*) FROM {nome}').fetchone()[0]} linhas" if tipo == "table" else ""
+            add(sql + ";" + n)
+
+def previsoes():
+    add("data|hora|estrategia|alvo|grupos|resultado|acerto (vazio = pendente)")
+    for r in banco("data/lab/lab.db").execute("""SELECT p.draw_date,p.draw_slot,p.predictor,p.target,p.picks,o.actual,o.hit
+            FROM preds p LEFT JOIN outcomes o ON o.pred_id=p.id WHERE p.mode='LIVE' ORDER BY 1,2,3,4"""):
+        add("|".join("" if x is None else str(x) for x in r))
+
+def resultados():
+    d = {}
+    for dia, hora, pos, m in banco("data/store/data.db").execute(
+            "SELECT DISTINCT draw_date,draw_time,position,milhar FROM v_clean_results ORDER BY 1,2,3,4"):
+        d.setdefault((dia, hora), {}).setdefault(pos, []).append(m)
+    add("data hora | 1o a 5o (a/b = valores diferentes para a mesma posicao)")
+    for (dia, hora), v in d.items():
+        add(f"{dia} {hora} | " + " ".join("/".join(v.get(i, ["----"])) for i in range(1, 6)))
+
+def pdf(saida, por_pagina=84):
     paginas = [linhas[i:i + por_pagina] for i in range(0, len(linhas), por_pagina)]
     objs = [b"<</Type/Catalog/Pages 2 0 R>>", b"", b"<</Type/Font/Subtype/Type1/BaseFont/Courier/Encoding/WinAnsiEncoding>>"]
     kids = []
     for pag in paginas:
-        t = "\n".join("(%s) '" % l.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)").replace("\r", "") for l in pag)
+        t = "\n".join("(%s) '" % l.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)") for l in pag)
         fluxo = f"BT /F1 8 Tf 9 TL 36 806 Td\n{t}\nET".encode("cp1252", "replace")
         n = len(objs) + 1
         objs.append(f"<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</Font<</F1 3 0 R>>>>/Contents {n + 1} 0 R>>".encode())
@@ -48,4 +92,43 @@ def pdf(linhas, saida, por_pagina=84):
     open(saida, "wb").write(out)
     print(f"pdf: {saida} ({len(paginas)} paginas, {len(out) // 1024} KB)")
 
-pdf(linhas, sys.argv[1])
+segredos()
+add(f"PT-RIO ORBIT - PASSAGEM DE SERVICO - gerado {time.strftime('%d/%m/%Y %H:%M')}")
+add(f"Commit: {git('log', '-1', '--format=%h %ci %s')}")
+add("Linha iniciada por \u00bb continua a anterior, sem quebra. Segredos aparecem como [OCULTO].")
+for f in ("PASSAGEM_IA.md", "ESTADO.md"):
+    titulo(f)
+    add(texto(f) if os.path.isfile(f) else "(ausente)")
+
+versionados = git("ls-files").split("\n")
+codigo, omitidos = [], []
+titulo("INVENTARIO (arquivos versionados fora de data/ e site/)")
+for f in versionados:
+    if f.startswith(("data/", "site/")) or not os.path.isfile(f):
+        continue
+    t = texto(f)
+    (codigo if t is not None else omitidos).append(f)
+    add(f"{hashlib.sha256(open(f, 'rb').read()).hexdigest()[:16]}  {f}" + ("" if t is not None else "  (OMITIDO: binario ou grande)"))
+add(f"Total incluido: {len(codigo)} | omitido: {len(omitidos)} | arquivos em data/: {sum(f.startswith('data/') for f in versionados)}")
+
+secao("HISTORICO GIT (40 ultimos)", lambda: add(git("log", "-40", "--format=%h %ci %an | %s")))
+secao("ESQUEMA DOS BANCOS", esquema)
+secao("PREVISOES AO VIVO (todas)", previsoes)
+secao("RESULTADOS LIMPOS (todos)", resultados)
+for f in ("data/state.json", "data/agenda.json", "data/deploy_log.json", "data/runs.jsonl"):
+    if os.path.isfile(f):
+        titulo(f + " (ultimas 40 linhas)")
+        add("\n".join(open(f, errors="replace").read().splitlines()[-40:]))
+
+prefixo = os.environ.get("PREFIX", "")
+locais = [prefixo + "/bin/" + n for n in ("sistema", "painel", "ptrio")] if prefixo else []
+locais += [H + "/.ptrio_envia_pdf.py", ".git/hooks/pre-push"]
+for f in locais:
+    titulo("SO NO CELULAR: " + f.replace(H, "~"))
+    add((texto(f) if os.path.isfile(f) else None) or "(ausente ou binario)")
+
+resto = [f for f in codigo if f not in ("PASSAGEM_IA.md", "ESTADO.md")]
+for f in sorted(resto, key=lambda f: (not f.endswith(".md"), f)):
+    titulo(f)
+    add(texto(f))
+pdf(sys.argv[1])

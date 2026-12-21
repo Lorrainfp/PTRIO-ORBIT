@@ -232,3 +232,6 @@
 
 ## 0044 - Claude - 2026-12-21
 - poller_local: /sistema e botao Sistema PDF; token fora do log do curl.
+
+## 0045 - Claude - 2026-12-21
+- pdf_sistema.py: passagem de servico completa (todos os arquivos versionados, dados, esquema, historico); PASSAGEM_IA.md.

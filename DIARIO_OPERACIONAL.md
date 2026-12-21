@@ -54,3 +54,26 @@ Este arquivo e a memoria cronologica compartilhada do projeto. Toda IA, pessoa o
 Branch `feat/integracao-sistema-v1`: correções de falha fechada do painel, manifesto de dependências e commit, PDF com os HTMLs oficiais, entrega documental mais curta no Telegram, diagnóstico `/integracao` e contrato de passagem entre IAs. Nenhuma exclusão de arquivo ou alteração dos bancos históricos. Aguardar CI e validação operacional de ponta a ponta.
 
 - Complemento: centralizado o catálogo de comandos e botões dos dois caminhos Telegram; incluído diagnóstico de referências estáticas sem remoção automática de arquivos.
+
+
+## 2026-12-21 — Auditoria geral de organização e conforto operacional
+**Agente:** ChatGPT (GPT-6)  
+**Base examinada:** main em 4a4c63cb2332a3bf8c8b26a3f826d128b656114a; branch de trabalho feat/painel-executivo-topshot-2026-12.
+
+### Evidências observadas
+- README.md continha somente título e descrição curta; LEIAME.md mantinha rótulo de teste e uma agenda antiga.
+- data/runs.jsonl e data/raw_in/COLETA_AUTOMATICA/COLETA_LOG.jsonl já registravam execuções e tentativas por fonte, mas o painel não apresentava um resumo humano desses logs.
+- O painel já possuía filtros de banca/data/dia/prêmio, comparação pareada e mapa interativo; a evolução deve ampliar sem duplicar essas funções.
+- orbit/pendencias.py listar preservava apenas o último campo ESTADO, podendo mostrar INVESTIGADA mesmo após uma anotação RESOLUCAO_PENDENTE.
+- PR #27 é draft e propõe remover orbit/painel2.py; orbit/tela.py em main ainda importa painel2, exigindo reconciliação antes de qualquer remoção.
+
+### Alterações preparadas nesta branch
+- README, LEIAME e guia operacional humano.
+- Resumo de logs JSONL na camada de dashboard, sem editar os logs.
+- Explorador interativo de frequência por período, posição e grupo.
+- Estado da listagem de pendências com distinção entre investigação, correção, pendência e resolução.
+- CI passa a executar testes do painel e de governança.
+
+### Limites
+- Nenhuma alteração em data/, runtime/, segredos ou configurações externas.
+- Nenhum envio Telegram, merge ou execução de produção foi alegado nesta etapa.

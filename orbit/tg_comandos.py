@@ -371,20 +371,29 @@ def _ensure_artifacts():
 
 def _send_documentos(cid):
     _ensure_artifacts()
-    itens = [
-        ("site/ptrio_documentos.zip", "Pacote completo — todos os documentos, graficos e manifestos"),
+    documentos = [
+        ("site/ptrio_documentos.zip", "Pacote completo — documentos, HTML, JSON, PDFs, PNGs e manifestos"),
         ("site/ptrio_sistema.pdf", "PT-RIO — PDF completo do sistema"),
         ("site/relatorio.pdf", "PT-RIO — relatorio estatistico PDF"),
         ("site/index.html", "PT-RIO — painel HTML"),
         ("site/critica.html", "PT-RIO — critica HTML"),
         ("site/forense.html", "PT-RIO — auditoria forense HTML"),
+        ("site/forense.json", "PT-RIO — dados da auditoria forense (JSON)"),
+        ("site/forense_resumo.txt", "PT-RIO — resumo da auditoria forense"),
+        ("site/manifesto_artefatos.txt", "PT-RIO — manifesto SHA-256"),
     ]
-    send_text(cid, "Geracao concluida. Todos os artefatos foram regenerados e validados; o ZIP inclui tambem JSON, resumo, PNGs e documentos de referencia.")
-    ok = 0
-    for rel, caption in itens:
-        if send_document(cid, os.path.join(raiz, rel), caption):
-            ok += 1
-    send_text(cid, f"Entrega: {ok}/{len(itens)} arquivos principais enviados. Manifestos SHA-256 incluidos no ZIP.")
+    imagens = [
+        ("site/plots/h1.png", "Grafico H1 — progresso"),
+        ("site/plots/strategies.png", "Grafico de estrategias — ao vivo x acaso"),
+        ("site/plots/heatmap.png", "Heatmap — cobertura por hora e dia"),
+        ("site/plots/draws.png", "Sorteios completos por dia"),
+    ]
+    send_text(cid, "Geracao concluida. PDFs, HTMLs, JSON, resumo, manifestos e PNGs foram regenerados e validados.")
+    docs_ok = sum(bool(send_document(cid, os.path.join(raiz, rel), caption))
+                  for rel, caption in documentos)
+    imgs_ok = sum(bool(send_photo(cid, os.path.join(raiz, rel), caption))
+                  for rel, caption in imagens)
+    send_text(cid, f"Entrega Telegram: documentos {docs_ok}/{len(documentos)}; imagens {imgs_ok}/{len(imagens)}. O ZIP completo inclui todos os arquivos e documentos de referencia.")
 
 
 def _verificar_documentos(cid):

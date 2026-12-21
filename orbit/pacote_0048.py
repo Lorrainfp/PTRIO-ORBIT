@@ -69,7 +69,7 @@ def export_csv(root,store,lab,outdir):
     try:
         with open(r,"w",newline="",encoding="utf-8-sig") as f:
             w=csv.writer(f,delimiter=";");w.writerow(["data","horario","posicao","milhar","grupo","fonte"])
-            for x in c.execute("SELECT draw_date,draw_time,position,milhar,grupo,source_name FROM v_clean_results ORDER BY draw_date,draw_time,position,milhar"):w.writerow(x)
+            for x in c.execute("SELECT o.draw_date,o.draw_time,o.position,o.milhar,o.grupo,r.source_name FROM v_clean_results o LEFT JOIN raw_sources r ON r.id=o.raw_id ORDER BY o.draw_date,o.draw_time,o.position,o.milhar"):w.writerow(x)
     finally:c.close()
     return os.path.relpath(p,root),os.path.relpath(r,root)
 def health(root):

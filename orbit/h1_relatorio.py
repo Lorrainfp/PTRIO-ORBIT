@@ -11,9 +11,9 @@ rel_path = os.path.join(raiz, "RELATORIO_H1_N250.md")
 
 def sf(x, n, p):
     """Cauda binomial exata, numericamente estavel."""
-    if x <= 0 or n == 0:
+    if x <= 0:
         return 1.0
-    if x > n or p <= 0:
+    if n <= 0 or x > n or p <= 0:
         return 0.0
     if p >= 1:
         return 1.0

@@ -21,9 +21,9 @@ on:
         required: false
         default: ""
       modo:
-        description: "auto = rotina completa; diagnostico = nao altera dados; convite = descobrir ID de chat"
+        description: "auto = rotina completa; diagnostico = somente leitura; convite = descobrir chat; telegram = somente comando"
         type: choice
-        options: [auto, diagnostico, convite]
+        options: [auto, diagnostico, convite, telegram]
         default: auto
       backup:
         description: "forcar backup semanal agora (true/false); nao afeta a rotina"
@@ -55,6 +55,7 @@ jobs:
           submodules: false
           persist-credentials: true
       - name: Rotina
+        if: ${{ env.MODO != 'telegram' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -135,8 +136,8 @@ jobs:
           test -s site/plots/heatmap.png
           test -s site/plots/draws.png
           ls -lh site/plots/ site/relatorio.pdf
-      - name: Comandos do Telegram (/status /hoje)
-        if: ${{ always() && env.MODO == 'auto' }}
+      - name: Comandos do Telegram (poller local / nuvem)
+        if: ${{ always() && (env.MODO == 'auto' || env.MODO == 'telegram') }}
         shell: bash
         run: |
           set -euo pipefail

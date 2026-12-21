@@ -204,28 +204,35 @@ def _pack_all():
 
 MAIN_MENU = {
     "inline_keyboard": [
-        [{"text": "\U0001F4CA Grafico H1", "callback_data": "act:h1"},
-         {"text": "\U0001F3AF Estrategias", "callback_data": "act:strat"}],
-        [{"text": "\U0001F4C4 PDF completo", "callback_data": "act:pdf"},
-         {"text": "\U0001F50D Critica", "callback_data": "act:critica"}],
-        [{"text": "\U0001F4CB Estado", "callback_data": "act:estado"},
-         {"text": "\U0001F4DA Fontes", "callback_data": "act:fontes"}],
-        [{"text": "\U0001F5BC Painel HTML", "callback_data": "act:painel"},
-         {"text": "\U0001F4E6 Pacote ZIP", "callback_data": "act:pacote"}],
-        [{"text": "\U0001F551 Hoje", "callback_data": "act:hoje"},
-         {"text": "\U0001F504 Atualizar", "callback_data": "act:refresh"}],
-        [{"text": "\U0001F4CC Versao", "callback_data": "act:versao"},
-         {"text": "\U0001F493 Saude", "callback_data": "act:saude"}],
-        [{"text": "\U0001FA7A Diagnostico", "callback_data": "act:diag"},
-         {"text": "\U0001F4DC Logs", "callback_data": "act:logs"}],
-        [{"text": "\U0001F50E Auditoria", "callback_data": "act:audit"},
-         {"text": "\U0001F9EA Testes", "callback_data": "act:testes"}],
-        [{"text": "\U0001F512 Integridade", "callback_data": "act:integridade"},
-         {"text": "\U0001F4BE Backup", "callback_data": "act:backup"}],
-        [{"text": "\U0001F500 Comparar", "callback_data": "act:comparar"},
-         {"text": "\U0001F4DA Historico", "callback_data": "act:historico"}],
+        [{"text": "Grafico H1", "callback_data": "act:h1"},
+         {"text": "Estrategias", "callback_data": "act:strat"}],
+        [{"text": "PDF completo", "callback_data": "act:pdf"},
+         {"text": "Critica", "callback_data": "act:critica"}],
+        [{"text": "Estado", "callback_data": "act:estado"},
+         {"text": "Fontes", "callback_data": "act:fontes"}],
+        [{"text": "Painel HTML", "callback_data": "act:painel"},
+         {"text": "Pacote ZIP", "callback_data": "act:pacote"}],
+        [{"text": "Hoje", "callback_data": "act:hoje"},
+         {"text": "Atualizar", "callback_data": "act:refresh"}],
+        [{"text": "Versao", "callback_data": "act:versao"},
+         {"text": "Saude", "callback_data": "act:saude"}],
+        [{"text": "Diagnostico", "callback_data": "act:diag"},
+         {"text": "Logs", "callback_data": "act:logs"}],
+        [{"text": "Auditoria", "callback_data": "act:audit"},
+         {"text": "Testes", "callback_data": "act:testes"}],
+        [{"text": "Integridade", "callback_data": "act:integridade"},
+         {"text": "Backup", "callback_data": "act:backup"}],
+        [{"text": "Comparar", "callback_data": "act:comparar"},
+         {"text": "Historico", "callback_data": "act:historico"}],
+        [{"text": "Analisar", "callback_data": "act:analisar"},
+         {"text": "Corrigir PR", "callback_data": "act:corrigir"}],
+        [{"text": "Atualizar PR", "callback_data": "act:atualizar"},
+         {"text": "Deploy", "callback_data": "act:deploy"}],
+        [{"text": "Agenda", "callback_data": "act:agenda"},
+         {"text": "Ajuda", "callback_data": "act:ajuda"}],
     ]
 }
+
 
 
 
@@ -349,6 +356,19 @@ def cmd_comparar():
 
 
 def _do_action(cid, act):
+    act = (act or "").strip().lower()
+    if act in ("analisar", "analise"):
+        _run_command_text(cid, "/analisar", force=True); return
+    if act in ("corrigir",):
+        _run_command_text(cid, "/corrigir", force=True); return
+    if act in ("atualizar",):
+        _run_command_text(cid, "/atualizar", force=True); return
+    if act in ("deploy",):
+        _run_command_text(cid, "/deploy", force=True); return
+    if act in ("agenda",):
+        _run_command_text(cid, "/agenda", force=True); return
+    if act in ("ajuda", "help"):
+        _run_command_text(cid, "/ajuda", force=True); return
     act = (act or "").strip().lower()
     if act in ("menu", "start", ""):
         send_text_kb(cid, "PT-RIO ORBIT - escolha uma acao:", MAIN_MENU)
@@ -479,6 +499,13 @@ STATUS_KB = {
 
 
 def handle_callback(cid, data):
+    if (data or "").startswith("confirm:deploy:"):
+        sha = data.split(":", 2)[2]
+        if AG:
+            send_text(cid, AG.registrar_deploy(raiz, sha, cid))
+        else:
+            send_text(cid, "agent.py ausente")
+        return
     if data.startswith("dl:"):
         _do_baixar(cid, data[3:])
     elif data.startswith("act:"):
@@ -512,6 +539,216 @@ def cmd_hoje():
     corpo = f"PT-RIO /hoje ({hoje})\n" + ("\n".join(linhas) if linhas else "Nenhum sorteio registrado hoje ainda.")
     return corpo
 
+
+# ===== INICIO BLOCO 0025 =====
+import json as _json_0025
+try:
+    import agent as AG
+except Exception as _e_ag:
+    AG = None
+    print("agent import falhou:", _e_ag)
+
+AJUDA_TXT = (
+    "PT-RIO ORBIT - comandos:\n"
+    "/menu - menu interativo\n"
+    "/status - ESTADO.md\n"
+    "/hoje - sorteios de hoje\n"
+    "/grafico ou /h1 - grafico H1 (PNG)\n"
+    "/estrategias - grafico de estrategias (PNG)\n"
+    "/heatmap - heatmap (PNG)\n"
+    "/pdf ou /relatorio - PDF completo\n"
+    "/pacote - ZIP com tudo\n"
+    "/versao /logs /historico /saude /diagnostico\n"
+    "/auditoria /testes /integridade /backup /comparar\n"
+    "/analisar - analise somente leitura\n"
+    "/corrigir - prepara PR de correcao (sem merge)\n"
+    "/atualizar - prepara PR de atualizacao (sem merge)\n"
+    "/deploy - solicita deploy com confirmacao\n"
+    "/agendar <nome> diario HH:MM <acao>\n"
+    "/agendar <nome> cada <N> min <acao>\n"
+    "/cancelar <nome> /agenda\n"
+    "/owner local|cloud - alterna poller\n"
+    "/baixar [nome] /estado /painel /critica /fontes"
+)
+
+_TG_SENT_TXT = []
+_TG_SENT_DOC = []
+_TG_SENT_PHO = []
+_TG_MAX_TXT = int(os.environ.get("TG_MAX_TXT", "10"))
+_TG_MAX_DOC = int(os.environ.get("TG_MAX_DOC", "6"))
+_TG_MAX_PHO = int(os.environ.get("TG_MAX_PHO", "6"))
+
+_orig_send_text = send_text
+def send_text(chat_id, text):
+    key = (str(chat_id), str(text)[:160])
+    if _TG_SENT_TXT and _TG_SENT_TXT[-1] == key:
+        print("dedupe send_text")
+        return False
+    if len(_TG_SENT_TXT) >= _TG_MAX_TXT:
+        print("limite send_text atingido")
+        return False
+    _TG_SENT_TXT.append(key)
+    return _orig_send_text(chat_id, text)
+
+try:
+    _orig_send_document = send_document
+    def send_document(chat_id, file_path, caption=""):
+        key = (str(chat_id), str(file_path), str(caption)[:80])
+        if key in _TG_SENT_DOC or len(_TG_SENT_DOC) >= _TG_MAX_DOC:
+            print("dedupe/limite send_document", file_path)
+            return False
+        _TG_SENT_DOC.append(key)
+        return _orig_send_document(chat_id, file_path, caption)
+except Exception:
+    pass
+
+try:
+    _orig_send_photo = send_photo
+    def send_photo(chat_id, file_path, caption=""):
+        key = (str(chat_id), str(file_path), str(caption)[:80])
+        if key in _TG_SENT_PHO or len(_TG_SENT_PHO) >= _TG_MAX_PHO:
+            print("dedupe/limite send_photo", file_path)
+            return False
+        _TG_SENT_PHO.append(key)
+        return _orig_send_photo(chat_id, file_path, caption)
+except Exception:
+    pass
+
+
+def _run_command_text(cid, raw, force=False):
+    txt = (raw or "").strip()
+    if not txt:
+        return
+    if txt.startswith("act:") or txt.startswith("dl:") or txt.startswith("confirm:"):
+        try:
+            handle_callback(cid, txt)
+        except Exception as e:
+            send_text(cid, f"Erro callback: {type(e).__name__}: {e}")
+        return
+    if not txt.startswith("/"):
+        return
+    parts = txt.split(maxsplit=1)
+    cmd = parts[0].split("@")[0].lower()
+    arg = parts[1].strip() if len(parts) > 1 else ""
+    try:
+        if cmd == "/status":
+            send_text(cid, cmd_status())
+        elif cmd == "/hoje":
+            send_text(cid, cmd_hoje())
+        elif cmd in ("/estado", "/painel", "/critica", "/arquivo"):
+            _do_baixar(cid, cmd[1:])
+        elif cmd == "/baixar":
+            if not arg:
+                send_text(cid, "Uso: /baixar <nome>\nNomes: " + ", ".join(sorted(ALLOWED_FILES.keys())))
+            else:
+                _do_baixar(cid, arg)
+        elif cmd == "/fontes":
+            _do_action(cid, "fontes")
+        elif cmd in ("/pdf", "/relatorio"):
+            _do_action(cid, "pdf")
+        elif cmd in ("/grafico", "/h1"):
+            _do_action(cid, "h1")
+        elif cmd in ("/estrategias", "/strat"):
+            _do_action(cid, "strat")
+        elif cmd == "/heatmap":
+            _do_action(cid, "heatmap")
+        elif cmd in ("/pacote", "/zip", "/tudo"):
+            _do_action(cid, "pacote")
+        elif cmd == "/versao":
+            send_text(cid, cmd_versao())
+        elif cmd in ("/logs", "/log"):
+            send_text(cid, cmd_logs()[:4000])
+        elif cmd in ("/historico", "/history"):
+            send_text(cid, cmd_historico()[:4000])
+        elif cmd in ("/saude", "/health"):
+            send_text(cid, cmd_saude()[:4000])
+        elif cmd in ("/diagnostico", "/diag"):
+            send_text(cid, cmd_diagnostico()[:4000])
+        elif cmd in ("/auditoria", "/audit"):
+            send_text(cid, cmd_auditoria())
+        elif cmd in ("/testes", "/test"):
+            send_text(cid, cmd_testes()[:4000])
+        elif cmd in ("/integridade", "/integrity"):
+            send_text(cid, cmd_integridade()[:4000])
+        elif cmd in ("/comparar", "/compare"):
+            send_text(cid, cmd_comparar()[:4000])
+        elif cmd == "/backup":
+            _do_action(cid, "backup")
+        elif cmd in ("/analisar", "/analise"):
+            send_text(cid, AG.analisar(raiz)[:3800] if AG else "agent.py ausente")
+        elif cmd == "/corrigir":
+            send_text(cid, "Preparando PR de correcao (sem merge automatico)...")
+            send_text(cid, AG.preparar_pr(raiz, "corrigir")[:3800] if AG else "agent.py ausente")
+        elif cmd == "/atualizar":
+            send_text(cid, "Preparando PR de atualizacao (sem merge automatico)...")
+            send_text(cid, AG.preparar_pr(raiz, "atualizar")[:3800] if AG else "agent.py ausente")
+        elif cmd == "/deploy":
+            if not AG:
+                send_text(cid, "agent.py ausente")
+            else:
+                r = AG.deploy_check(raiz)
+                if not r["ok"]:
+                    send_text(cid, "Deploy bloqueado: testes/integridade falharam.\n" + r["testes"][:800] + "\n" + r["integridade"][:800])
+                else:
+                    kb = {"inline_keyboard": [[{"text": "Confirmar deploy " + r["sha"], "callback_data": "confirm:deploy:" + r["sha"]}]]}
+                    send_text_kb(cid, "Deploy solicitado para " + r["sha"] + ". Requer confirmacao explicita.\nTestes OK. Integridade OK.", kb)
+        elif cmd == "/agendar":
+            send_text(cid, AG.agendar(raiz, arg) if AG else "agent.py ausente")
+        elif cmd == "/cancelar":
+            send_text(cid, AG.cancelar(raiz, arg) if AG else "agent.py ausente")
+        elif cmd == "/agenda":
+            send_text(cid, AG.listar_agenda(raiz)[:3800] if AG else "agent.py ausente")
+        elif cmd == "/owner":
+            ow = arg.strip().lower()
+            if ow not in ("local", "cloud"):
+                send_text(cid, "Uso: /owner local | /owner cloud")
+            elif not AG:
+                send_text(cid, "agent.py ausente")
+            else:
+                AG.set_owner_file(raiz, ow)
+                send_text(cid, "tg_mode definido para " + ow)
+        elif cmd == "/menu":
+            send_text_kb(cid, "PT-RIO ORBIT - escolha uma acao:", MAIN_MENU)
+        elif cmd in ("/start", "/ajuda", "/help"):
+            send_text(cid, AJUDA_TXT)
+        else:
+            send_text(cid, f"Comando desconhecido: {cmd}. Envie /ajuda para a lista.")
+    except Exception as e:
+        send_text(cid, f"Erro em {cmd}: {type(e).__name__}: {e}")
+
+CHAT_ENV = os.environ.get("TG_CHAT", "").strip()
+TG_CMD_ENV = os.environ.get("TG_CMD", "").strip()
+
+if AG and CHAT_ENV:
+    try:
+        venc = AG.tarefas_vencidas(raiz)
+        for nome, acao in venc:
+            mapa = {"h1": "/h1", "grafico": "/h1", "pdf": "/pdf", "pacote": "/pacote", "backup": "/backup"}
+            cstr = mapa.get(acao, "/" + acao)
+            print("agenda disparando:", nome, cstr)
+            _run_command_text(CHAT_ENV, cstr, force=True)
+    except Exception as e:
+        print("agenda erro:", type(e).__name__, e)
+
+if CHAT_ENV and TG_CMD_ENV:
+    try:
+        _run_command_text(CHAT_ENV, TG_CMD_ENV, force=True)
+        print("tg_cmd executado:", TG_CMD_ENV[:120])
+    except Exception as e:
+        print("tg_cmd erro:", type(e).__name__, e)
+    raise SystemExit(0)
+
+try:
+    _stp = os.path.join(raiz, "data", "state.json")
+    _st = _json_0025.load(open(_stp, encoding="utf-8")) if os.path.isfile(_stp) else {}
+    if _st.get("tg_mode") == "local":
+        print("tg_mode=local; pulando getUpdates (poller local ativo)")
+        raise SystemExit(0)
+except SystemExit:
+    raise
+except Exception:
+    pass
+# ===== FIM BLOCO 0025 =====
 
 try:
     res = api_call("getUpdates", {"offset": offset, "timeout": 0})
@@ -610,43 +847,10 @@ for upd in resultado:
         elif cmd == "/menu":
             send_text_kb(cid, "PT-RIO ORBIT - escolha uma acao:", MAIN_MENU)
         elif cmd in ("/start", "/ajuda", "/help", "/menu"):
-            send_text(cid,
-                "PT-RIO ORBIT - comandos:\n"
-                "/menu - menu interativo (botoes)\n"
-                "/status - ESTADO.md (com botoes)\n"
-                "/hoje - sorteios de hoje\n"
-                "/grafico ou /h1 - grafico H1 (PNG)\n"
-                "/estrategias - grafico de estrategias (PNG)\n"
-                "/heatmap - heatmap hora x dia (PNG)\n"
-                "/pdf ou /relatorio - PDF completo\n"
-                "/pacote - ZIP com tudo\n"
-                "/baixar [nome] - baixar arquivo\n"
-                "  nomes: " + ", ".join(sorted(ALLOWED_FILES.keys())) + "\n"
-                "/estado /painel /critica - atalhos\n"
-                "/fontes - auditoria das fontes (texto)")
-        elif cmd == "/versao":
-            send_text(cid, cmd_versao())
-        elif cmd in ("/logs", "/log"):
-            send_text(cid, cmd_logs()[:4000])
-        elif cmd in ("/historico", "/history"):
-            send_text(cid, cmd_historico()[:4000])
-        elif cmd in ("/saude", "/health"):
-            send_text(cid, cmd_saude()[:4000])
-        elif cmd in ("/diagnostico", "/diag"):
-            send_text(cid, cmd_diagnostico()[:4000])
-        elif cmd in ("/auditoria", "/audit"):
-            send_text(cid, cmd_auditoria())
-        elif cmd in ("/testes", "/test"):
-            send_text(cid, cmd_testes()[:4000])
-        elif cmd in ("/integridade", "/integrity"):
-            send_text(cid, cmd_integridade()[:4000])
-        elif cmd in ("/comparar", "/compare"):
-            send_text(cid, cmd_comparar()[:4000])
-        elif cmd == "/backup":
-            _do_action(cid, "backup")
+            _run_command_text(cid, txt, force=True)
         else:
             if cmd:
-                send_text(cid, f"Comando desconhecido: {cmd}. Envie /ajuda para a lista.")
+                _run_command_text(cid, txt)
     except Exception:
         pass
 

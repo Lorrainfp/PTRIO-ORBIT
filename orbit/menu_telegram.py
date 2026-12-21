@@ -26,8 +26,15 @@ COMANDOS = [
     ("integridade", "PRAGMA integrity_check nos DBs"),
     ("backup", "ZIP rapido dos arquivos-chave"),
     ("comparar", "Diff HEAD~1 + saude"),
-    ("baixar", "Baixar arquivo (estado, painel, critica...)"),
-    ("fontes", "Auditoria das fontes (texto)"),
+    ("analisar", "Analise somente leitura"),
+    ("corrigir", "Preparar PR de correcao (sem merge)"),
+    ("atualizar", "Preparar PR de atualizacao (sem merge)"),
+    ("deploy", "Solicitar deploy com confirmacao"),
+    ("agendar", "Agendar rotina"),
+    ("cancelar", "Cancelar rotina agendada"),
+    ("agenda", "Listar rotinas agendadas"),
+    ("baixar", "Baixar arquivo"),
+    ("fontes", "Auditoria das fontes"),
     ("ajuda", "Lista de comandos"),
 ]
 

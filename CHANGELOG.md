@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 0026 - Claude (rodada 0026) - 2026-12-21
+- Corrige IndentationError da rodada 0025: bloco tg_cmd/tg_mode/dedupe agora e inserido no nivel raiz ANTES do try: que antecede res = api_call("getUpdates").
+- Corrige substituicao do branch /start /ajuda /help (tupla original tinha /menu).
+- Reaplica: orbit/agent.py, orbit/poller_local.py, menu_telegram 28 comandos, orbit.yml (input tg_cmd, permissions, env, git add agenda/deploy), launchers no HOME.
+- Testado: ast.parse + yaml.safe_load + dispatch com tg_cmd=/versao.
+
 ## 0024 - Claude (rodada 0024) - 2026-12-21
 - Corrige script de patch da rodada 0023 (re.sub com \U causava PatternError; trap ERR agora sai com exit 1).
 - orbit/tg_comandos.py: MAIN_MENU ampliado; funcoes cmd_versao, cmd_logs, cmd_historico, cmd_saude, cmd_integridade, cmd_diagnostico, cmd_auditoria, cmd_testes, cmd_backup, cmd_comparar; acoes extras em _do_action; novos elif no dispatch de comandos.

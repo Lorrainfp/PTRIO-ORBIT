@@ -120,7 +120,7 @@ ENTREGAS_INDIVIDUAIS = [
     "sistema", "relatorio_pdf", "painel", "critica", "forense",
     "forense_json", "resumo_forense", "manifesto", "manifesto_json",
     "estado", "leiame", "changelog", "pendencias", "protocolo",
-    "passagem", "dossie", "arquitetura", "relatorio",
+    "passagem", "dossie", "arquitetura", "externo", "desvios", "relatorio", "state",
     "h1", "estrategias", "cobertura", "sorteios",
 ]
 

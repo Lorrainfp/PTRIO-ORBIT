@@ -61,6 +61,13 @@ class TelegramCatalogTests(unittest.TestCase):
         self.assertIn("ENTREGAS_INDIVIDUAIS", exporter)
         self.assertIn("ENTREGAS_INDIVIDUAIS", termux)
         self.assertIn("ARQUIVO_TIPOS", termux)
+        doc = (ROOT / "docs/CATALOGO_TELEGRAM.md").read_text(encoding="utf-8")
+        for menu in catalogo.MENUS.values():
+            for label, _action, _description in menu["acoes"]:
+                self.assertIn(label, doc)
+        for label, key in catalogo.ARQUIVOS:
+            self.assertIn(label, doc)
+            self.assertIn(catalogo.ARQUIVO_PATHS[key], doc)
 
     def test_help_contains_all_unique_actions_and_files(self):
         help_text = catalogo.ajuda_texto()

@@ -33,9 +33,9 @@ Inventário baseado na árvore versionada da branch `main`, sem mover, apagar ou
 |---|---|---|
 | `orbit/painel_inst.py` | Renderer do painel web oficial | Ativo |
 | `orbit/dashboard.py` | Coleta agregada e coordenação do HTML | Ativo |
-| `orbit/menu.sh` | Abre o mesmo painel institucional gerado por `orbit/dashboard.py` | Ativo; renderer único |
+| `orbit/menu.sh` | Menu operacional do Termux; abre o painel institucional via `dashboard.py` | Ativo; usa o renderer único |
 | `orbit/tela.py` | Interface textual/local | Ativo no Termux |
-| `orbit/menu.sh` | Menu operacional do Termux | Ativo |
+
 | `orbit/tg_comandos.py` | Recepção e despacho de comandos Telegram | Ativo |
 | `orbit/menu_telegram.py` | Registro de comandos Telegram | Ativo |
 | `orbit/catalogo_comandos.py` | Fonte única do catálogo Telegram | Ativo |

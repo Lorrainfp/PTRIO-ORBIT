@@ -42,6 +42,8 @@ MENUS = {
             ("Diagnóstico integrado", "integracao", "Diagnóstico de componentes e dependências."),
             ("Diagnóstico rápido", "diag", "Saúde, integridade e versão."),
             ("Auditoria das fontes", "audit", "Revisão da coleta e das fontes."),
+            ("Árvore do sistema (MD)", "arvore", "Enviar inventário dos diretórios, módulos ativos e candidatos a obsolescência."),
+            ("Catálogo Telegram (MD)", "catalogo_doc", "Enviar a árvore de comandos gerada pelo catálogo único."),
             ("Integridade SQLite", "integridade", "PRAGMA integrity_check em modo somente leitura."),
             ("Testes de sintaxe", "testes", "Verificação sintática dos módulos Python."),
             ("Saúde dos arquivos", "saude", "Presença e tamanho dos arquivos principais."),

@@ -350,7 +350,7 @@ def _send_documentos(cid):
     # Tres entregas principais. O ZIP contem todos os HTMLs, JSONs, PDFs,
     # PNGs e documentos; o PDF do sistema incorpora o texto dos tres HTMLs.
     documentos = [
-        ("site/ptrio_documentos.zip", "Pacote integral — HTMLs, PDFs, PNG, JSON, governanca e hashes"),
+        ("site/ptrio_documentos.zip", "Pacote integral — HTMLs, PDFs, PNGs, JSON, governanca e hashes"),
         ("site/ptrio_sistema.pdf", "PDF consolidado — sistema + painel + critica + forense"),
         ("site/index.html", "Painel HTML oficial (painel_inst)"),
     ]
@@ -601,6 +601,174 @@ except Exception as _e_ag:
     print("agent import falhou:", _e_ag)
 
 AJUDA_TXT = ajuda_texto()
+
+_TG_SENT_TXT = []
+_TG_SENT_DOC = []
+_TG_SENT_PHO = []
+_TG_MAX_TXT = int(os.environ.get("TG_MAX_TXT", "10"))
+_TG_MAX_DOC = int(os.environ.get("TG_MAX_DOC", "12"))
+_TG_MAX_PHO = int(os.environ.get("TG_MAX_PHO", "8"))
+
+_orig_send_text = send_text
+def send_text(chat_id, text):
+    key = (str(chat_id), str(text)[:160])
+    if _TG_SENT_TXT and _TG_SENT_TXT[-1] == key:
+        print("dedupe send_text")
+        return False
+    if len(_TG_SENT_TXT) >= _TG_MAX_TXT:
+        print("limite send_text atingido")
+        return False
+    _TG_SENT_TXT.append(key)
+    return _orig_send_text(chat_id, text)
+
+try:
+    _orig_send_document = send_document
+    def send_document(chat_id, file_path, caption=""):
+        key = (str(chat_id), str(file_path), str(caption)[:80])
+        if key in _TG_SENT_DOC or len(_TG_SENT_DOC) >= _TG_MAX_DOC:
+            print("dedupe/limite send_document", file_path)
+            return False
+        _TG_SENT_DOC.append(key)
+        return _orig_send_document(chat_id, file_path, caption)
+except Exception:
+    pass
+
+try:
+    _orig_send_photo = send_photo
+    def send_photo(chat_id, file_path, caption=""):
+        key = (str(chat_id), str(file_path), str(caption)[:80])
+        if key in _TG_SENT_PHO or len(_TG_SENT_PHO) >= _TG_MAX_PHO:
+            print("dedupe/limite send_photo", file_path)
+            return False
+        _TG_SENT_PHO.append(key)
+        return _orig_send_photo(chat_id, file_path, caption)
+except Exception:
+    pass
+
+
+def _run_command_text(cid, raw, force=False):
+    txt = (raw or "").strip()
+    if not txt:
+        return
+    if txt.startswith("act:") or txt.startswith("dl:") or txt.startswith("confirm:"):
+        try:
+            handle_callback(cid, txt)
+        except Exception as e:
+            send_text(cid, f"Erro callback: {type(e).__name__}: {e}")
+        return
+    if not txt.startswith("/"):
+        return
+    parts = txt.split(maxsplit=1)
+    cmd = parts[0].split("@")[0].lower()
+    arg = parts[1].strip() if len(parts) > 1 else ""
+    try:
+        if cmd == "/status":
+            send_text(cid, cmd_status())
+        elif cmd == "/hoje":
+            send_text(cid, cmd_hoje())
+        elif cmd in ("/estado", "/painel", "/critica", "/arquivo"):
+            if cmd in ("/painel", "/critica"):
+                _ensure_artifacts()
+            _do_baixar(cid, cmd[1:])
+        elif cmd == "/baixar":
+            if not arg:
+                send_text(cid, "Uso: /baixar <nome>\nNomes: " + ", ".join(sorted(ALLOWED_FILES.keys())))
+            else:
+                if arg.strip().lower() in ("painel", "critica", "forense", "forense_json", "resumo_forense", "relatorio", "relatorio_pdf", "sistema", "manifesto"):
+                    _ensure_artifacts()
+                _do_baixar(cid, arg)
+        elif cmd in ("/forense", "/auditoria-html"):
+            _do_action(cid, "forense")
+        elif cmd == "/fontes":
+            _do_action(cid, "fontes")
+        elif cmd in ("/pdf", "/relatorio"):
+            _do_action(cid, "pdf")
+        elif cmd in ("/grafico", "/h1"):
+            _do_action(cid, "h1")
+        elif cmd in ("/estrategias", "/strat"):
+            _do_action(cid, "strat")
+        elif cmd == "/heatmap":
+            _do_action(cid, "heatmap")
+        elif cmd in ("/pacote", "/zip", "/tudo"):
+            _do_action(cid, "pacote")
+        elif cmd == "/versao":
+            send_text(cid, cmd_versao())
+        elif cmd in ("/logs", "/log"):
+            send_text(cid, cmd_logs()[:4000])
+        elif cmd in ("/historico", "/history"):
+            send_text(cid, cmd_historico()[:4000])
+        elif cmd in ("/saude", "/health"):
+            send_text(cid, cmd_saude()[:4000])
+        elif cmd in ("/diagnostico", "/diag"):
+            send_text(cid, cmd_diagnostico()[:4000])
+        elif cmd == "/integracao":
+            import subprocess
+            r = subprocess.run([sys.executable, os.path.join(raiz, "orbit", "integracao.py"), raiz],
+                               cwd=raiz, capture_output=True, text=True, timeout=150)
+            send_text(cid, (r.stdout or r.stderr or "Sem retorno")[-3800:])
+        elif cmd in ("/auditoria", "/audit"):
+            send_text(cid, cmd_auditoria())
+        elif cmd in ("/testes", "/test"):
+            send_text(cid, cmd_testes()[:4000])
+        elif cmd in ("/integridade", "/integrity"):
+            send_text(cid, cmd_integridade()[:4000])
+        elif cmd in ("/comparar", "/compare"):
+            send_text(cid, cmd_comparar()[:4000])
+        elif cmd == "/backup":
+            _do_action(cid, "backup")
+        elif cmd in ("/analisar", "/analise"):
+            send_text(cid, AG.analisar(raiz)[:3800] if AG else "agent.py ausente")
+        elif cmd == "/corrigir":
+            send_text(cid, "Preparando PR de correcao (sem merge automatico)...")
+            send_text(cid, AG.preparar_pr(raiz, "corrigir")[:3800] if AG else "agent.py ausente")
+        elif cmd == "/atualizar":
+            send_text(cid, "Preparando PR de atualizacao (sem merge automatico)...")
+            send_text(cid, AG.preparar_pr(raiz, "atualizar")[:3800] if AG else "agent.py ausente")
+        elif cmd == "/deploy":
+            if not AG:
+                send_text(cid, "agent.py ausente")
+            else:
+                r = AG.deploy_check(raiz)
+                if not r["ok"]:
+                    send_text(cid, "Deploy bloqueado: testes/integridade falharam.\n" + r["testes"][:800] + "\n" + r["integridade"][:800])
+                else:
+                    kb = {"inline_keyboard": [[{"text": "Confirmar deploy " + r["sha"], "callback_data": "confirm:deploy:" + r["sha"]}]]}
+                    send_text_kb(cid, "Deploy solicitado para " + r["sha"] + ". Requer confirmacao explicita.\nTestes OK. Integridade OK.", kb)
+        elif cmd == "/agendar":
+            send_text(cid, AG.agendar(raiz, arg) if AG else "agent.py ausente")
+        elif cmd == "/cancelar":
+            send_text(cid, AG.cancelar(raiz, arg) if AG else "agent.py ausente")
+        elif cmd == "/agenda":
+            send_text(cid, AG.listar_agenda(raiz)[:3800] if AG else "agent.py ausente")
+        elif cmd == "/owner":
+            ow = arg.strip().lower()
+            if ow not in ("local", "cloud"):
+                send_text(cid, "Uso: /owner local | /owner cloud")
+            elif not AG:
+                send_text(cid, "agent.py ausente")
+            else:
+                AG.set_owner_file(raiz, ow)
+                send_text(cid, "tg_mode definido para " + ow)
+        elif cmd in ("/documentos", "/docs"):
+            _send_documentos(cid)
+        elif cmd in ("/verificar", "/check"):
+            _verificar_documentos(cid)
+        elif cmd == "/sistema":
+            _ensure_artifacts()
+            dst = os.path.join(raiz, "site", "ptrio_sistema.pdf")
+            if not send_document(cid, dst, "PT-RIO sistema atual (gerado e validado agora)"):
+                send_text(cid, "Falha no envio do PDF do sistema.")
+        elif cmd == "/menu":
+            send_text_kb(cid, "PT-RIO ORBIT - escolha uma acao:", MAIN_MENU)
+        elif cmd in ("/start", "/ajuda", "/help"):
+            send_text(cid, AJUDA_TXT)
+        else:
+            send_text(cid, f"Comando desconhecido: {cmd}. Envie /ajuda para a lista.")
+    except Exception as e:
+        send_text(cid, f"Erro em {cmd}: {type(e).__name__}: {e}")
+
+CHAT_ENV = os.environ.get("TG_CHAT", "").strip()
+TG_CMD_ENV = os.environ.get("TG_CMD", "").strip()
 
 if AG and CHAT_ENV:
     try:

@@ -130,6 +130,7 @@ def audit(root):
         raise FileNotFoundError("Banco nao encontrado: " + db)
     rows = read_rows(db)
     con = ro(db)
+    con.row_factory = sqlite3.Row
     raw_sources = [dict(r) for r in con.execute(
         "SELECT id,source_name,original_name,sha256,stored_rel FROM raw_sources ORDER BY id"
     )]

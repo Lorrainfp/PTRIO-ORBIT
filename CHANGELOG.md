@@ -243,3 +243,9 @@
 - painel: PDF/impressao com cabecalho legivel, secoes abertas e tabela sem corte; rotulo da meta do grafico H1.
 - 2026-12-21: pendencias: corrige numeracao (commit anterior so tocou 4,5); novos itens 9 (duplicacao) e 10 (ESTADO.md H1 2 vs 3).
 - 2026-12-21: limpeza: remove orbit/painel2.py e runtime/ptrio_painel.py (obsoletos pos-0046); SHA256SUMS atualizado; workflow linha 97 ainda referencia painel2 (permissao 'workflow').
+
+## 0049 - ChatGPT - 2026-12-21
+- orbit/painel_inst.py: novo comparador estatistico de grupos 01-25, com grupo fixo selecionavel (08 Camelo por padrao; 24 Veado disponivel), comparacao contra todos inclusive autocontrole, ranking decrescente de frequencia, coocorrencia, taxas condicionais, saldo em pontos percentuais e coeficiente phi.
+- Comparador usa presenca/ausencia por sorteio completo; deduplica observacoes identicas de fontes diferentes e exclui sorteios com posicao conflitante ou incompleta. Nao altera data/ nem runtime/.
+- Painel de palpites sem resultado agora classifica cada slot com orbit/calendario.py: bloqueado, resultado parcial, resultado completo sem outcome, ou slot permitido sem resultado observado. Nao realoca nem pontua palpites automaticamente.
+- Pendente: executar CI/validacao do PR e conferir o HTML gerado com os bancos reais. Itens de resolucao de outcomes/horarios permanecem sem alteracao nos bancos.

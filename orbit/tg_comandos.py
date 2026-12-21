@@ -369,6 +369,31 @@ def _verificar_documentos(cid):
 
 def _do_action(cid, act):
     act = (act or "").strip().lower()
+    if act.startswith("cat:"):
+        categoria = act.split(":", 1)[1]
+        from catalogo_comandos import inline_keyboard
+        titulos = {
+            "painel": "PAINEL E DOCUMENTOS",
+            "operacao": "OPERACAO E DADOS",
+            "auditoria": "AUDITORIA E CONFIABILIDADE",
+            "gestao": "GESTAO E AUTOMACAO",
+            "arquivos": "ARQUIVOS AUTORIZADOS",
+        }
+        send_text_kb(cid, "PT-RIO ORBIT — " + titulos.get(categoria, "CENTRAL"), inline_keyboard(categoria))
+        return
+    if act == "baixar_menu":
+        from catalogo_comandos import inline_keyboard
+        send_text_kb(cid, "Escolha o arquivo autorizado para receber:", inline_keyboard("arquivos"))
+        return
+    if act == "agendar":
+        send_text(cid, "Uso: /agendar NOME FREQUENCIA ACAO\nExemplo: /agendar coleta diaria diagnostico")
+        return
+    if act == "cancelar":
+        send_text(cid, "Uso: /cancelar NOME\nUse /agenda para consultar os nomes cadastrados.")
+        return
+    if act == "owner":
+        send_text(cid, "Uso: /owner local ou /owner cloud")
+        return
     if act == "integracao":
         import subprocess
         r = subprocess.run([sys.executable, os.path.join(raiz, "orbit", "integracao.py"), raiz],
@@ -666,10 +691,12 @@ def _run_command_text(cid, raw, force=False):
             send_text(cid, cmd_status())
         elif cmd == "/hoje":
             send_text(cid, cmd_hoje())
-        elif cmd in ("/estado", "/painel", "/critica", "/arquivo"):
+        elif cmd in ("/estado", "/painel", "/critica"):
             if cmd in ("/painel", "/critica"):
                 _ensure_artifacts()
             _do_baixar(cid, cmd[1:])
+        elif cmd == "/arquivo":
+            send_text(cid, "Use /baixar NOME. Arquivos: " + ", ".join(sorted(ALLOWED_FILES.keys())))
         elif cmd == "/baixar":
             if not arg:
                 send_text(cid, "Uso: /baixar <nome>\nNomes: " + ", ".join(sorted(ALLOWED_FILES.keys())))
@@ -758,8 +785,8 @@ def _run_command_text(cid, raw, force=False):
             dst = os.path.join(raiz, "site", "ptrio_sistema.pdf")
             if not send_document(cid, dst, "PT-RIO sistema atual (gerado e validado agora)"):
                 send_text(cid, "Falha no envio do PDF do sistema.")
-        elif cmd == "/menu":
-            send_text_kb(cid, "PT-RIO ORBIT - escolha uma acao:", MAIN_MENU)
+        elif cmd in ("/orbit", "/menu"):
+            send_text_kb(cid, "PT-RIO ORBIT — central única. Escolha uma categoria:", MAIN_MENU)
         elif cmd in ("/start", "/ajuda", "/help"):
             send_text(cid, AJUDA_TXT)
         else:

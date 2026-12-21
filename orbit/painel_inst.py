@@ -30,6 +30,12 @@ def wilson(h, n, z=1.96):
 def nomes(gs):
     return ", ".join(f"{g:02d} {B[g - 1]}" for g in gs)
 
+def calor(sorteios):
+    dias = sorted({d for d, _ in sorteios})[-14:]
+    horas = sorted({t for d, t in sorteios if d in dias})
+    cel = lambda n: f"<span class=ok>{n}</span>" if n == 5 else (f"<span class=no>{n}</span>" if n else "-")
+    return tab(["Dia"] + horas, [[f"{d[8:]}/{d[5:7]}"] + [cel(len(sorteios.get((d, t), {}))) for t in horas] for d in dias])
+
 def integridade(raiz):
     try:
         rt = os.path.join(raiz, "runtime")
@@ -111,7 +117,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
         sec("Taxa acumulada por combinacao", f"<div class=m>{''.join(curvas)}</div>", "Sobe no acerto, desce no erro. Linha vermelha: acaso."),
         sec("Acertos ao vivo recentes", tab(["Sorteio", "Estrategia", "Alvo", "Bicho"], acertos[-20:][::-1])),
         sec("Ultimos resultados", tab(["Sorteio", "1o", "2o", "3o", "4o", "5o"], res)),
-        sec("Sorteios por dia", g_dias), sec("Cobertura por hora", g_horas),
+        sec("Sorteios por dia", g_dias), sec("Cobertura por hora", calor(sorteios), "Posicoes coletadas por sorteio; 5 = completo."),
         sec("Fontes", tab(["Fonte", "Paginas", "Linhas", "De", "Ate", "Sozinha"],
             [(E(k), *[E(str(v)) for v in t], au["unica"].get(k, 0)) for k, t in D["sources"].items()])),
         sec("Palpites sem resultado", tab(["Data", "Hora", "Quantidade"], pend)),

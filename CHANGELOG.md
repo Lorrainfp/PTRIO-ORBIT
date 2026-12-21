@@ -226,3 +226,6 @@
 
 ## 0041 - Claude - 2026-12-21
 - orbit/painel_inst.py: painel institucional (com fallback para o antigo); comando painel no Termux.
+
+## 0042 - Claude - 2026-12-21
+- painel: cobertura por hora corrigida. orbit/pdf_sistema.py e comando 'sistema' no Termux.

@@ -448,6 +448,8 @@ def deliver(kind, cid):
     kind = (kind or "").lower()
     if kind in ("documentos", "docs"):
         return deliver_documentos(cid)
+    if kind == "sistema":
+        return enviar_sistema(cid)
     if kind in ("verificar", "check"):
         return verificar_documentos(cid)
     if kind in ("painel", "html"):
@@ -456,8 +458,9 @@ def deliver(kind, cid):
             return True
         forward_cloud(cid, "act:painel"); return True
     if kind == "forense":
-        p = _run_gen([sys.executable, os.path.join(RAIZ, "orbit/forense.py"), RAIZ],
-                     os.path.join(_site_dir(), "forense.html"))
+        out = _site_dir()
+        p = _run_gen([sys.executable, os.path.join(RAIZ, "orbit/forense.py"), RAIZ, out],
+                     os.path.join(out, "forense.html"))
         if p and send_file(cid, p, "PT-RIO auditoria forense (HTML)", "document"):
             return True
         send_msg(cid, "Falha ao gerar a auditoria forense. Verifique os logs do Termux.")
@@ -592,10 +595,15 @@ def handle_local_text(cid, txt):
         return enviar_sistema(cid)
     if cmd == "/baixar":
         nome = arg.strip().lower()
-        mapa = {"painel": "painel", "critica": "critica", "relatorio": "pdf", "estado": "estado"}
+        mapa = {
+            "painel": "painel", "critica": "critica", "forense": "forense",
+            "relatorio": "pdf", "sistema": "sistema", "estado": "estado",
+            "documentos": "documentos", "h1": "h1", "grafico": "h1",
+            "estrategias": "strat", "heatmap": "heatmap", "pacote": "pacote",
+        }
         if nome in mapa:
             return deliver(mapa[nome], cid)
-        send_msg(cid, "Uso: /baixar painel|critica|relatorio|estado"); return True
+        send_msg(cid, "Uso: /baixar painel|critica|forense|relatorio|sistema|estado|documentos|h1|estrategias|heatmap|pacote"); return True
     return False
 
 

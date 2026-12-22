@@ -2,7 +2,10 @@
 import hashlib, html, json, math, os, sqlite3
 from datetime import date, datetime
 E = html.escape
-from orbit.grupos import BICHOS, EMOJIS, group_emoji, group_label
+try:
+    from grupos import BICHOS, EMOJIS, group_emoji, group_label
+except ImportError:
+    from orbit.grupos import BICHOS, EMOJIS, group_emoji, group_label
 B = list(BICHOS)
 EMOJI = EMOJIS
 CSS = """:root{color-scheme:light dark;--bg:#f4f6fa;--surface:#fff;--surface-2:#f8fafc;--fg:#172033;--muted:#667085;--line:#e6eaf0;--accent:#4263eb;--ok:#16845b;--warn:#b7791f;--danger:#c0392b;--shadow:0 8px 24px rgba(16,24,40,.045)}

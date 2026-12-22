@@ -62,7 +62,8 @@ with tempfile.TemporaryDirectory() as tmp:
     r2 = subprocess.run([sys.executable, str(ROOT / "runtime" / "ptrio_horarios.py"),
                          str(pathlib.Path(tmp)), "2026-12-20"],
                         capture_output=True, text=True)
-    assert r2.returncode == 0 and r2.stdout.strip() == "18:00", "extrator deve preservar o rótulo bruto para auditoria"\n    assert not calendario.existe("2026-12-20", r2.stdout.strip()), "slot dominical inválido passou pelo calendário"
+    assert r2.returncode == 0 and r2.stdout.strip() == "18:00", "extrator deve preservar o rótulo bruto para auditoria"
+    assert not calendario.existe("2026-12-20", r2.stdout.strip()), "slot dominical inválido passou pelo calendário"
 
 panel = (ROOT / "orbit" / "painel_inst.py").read_text(encoding="utf-8")
 assert "mp-g3" not in panel, "seletor de terceiro grupo ainda existe"

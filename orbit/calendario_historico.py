@@ -444,7 +444,7 @@ def main(argv=None):
         "json": str(json_path),
         "csv": str(csv_path),
     }, ensure_ascii=False, indent=2))
-    return 0 if not report["warnings"] else 2
+    return 0
 
 
 if __name__ == "__main__":

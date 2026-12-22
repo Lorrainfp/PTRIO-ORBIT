@@ -751,7 +751,7 @@ def secao_previsoes(lab, x5=None):
           ["pf-apuracao","slot",x=>x],
           ["pf-dia","day",x=>String(x).padStart(2,"0")],
           ["pf-semana","weekday",x=>DAYS[Number(x)]],
-          ["pf-premio","target",x=>x==="G1"?"1º prêmio · G1":"Qualquer dos 5 prêmios · G5"],
+          ["pf-premio","target",x=>({"P1":"1º prêmio · P1","P2":"2º prêmio · P2","P3":"3º prêmio · P3","P4":"4º prêmio · P4","P5":"5º prêmio · P5","X5":"Agregado · qualquer dos cinco"}[x]||x)],
           ["pf-estrategia","strategy",x=>NAMES[x]||x]
         ];
         function values(key){

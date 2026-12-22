@@ -80,10 +80,10 @@ def calor(sorteios):
     return tab(["Dia"] + horas, [[f"{d[8:]}/{d[5:7]}"] + [cel(len(sorteios.get((d, t), {}))) for t in horas] for d in dias])
 
 
-def comparar_grupos(st, alvo="G5"):
+def comparar_grupos(st, alvo="X5"):
     """Comparacao pareada. G1: A no 1o premio x B nos premios 2..5. G5: ambos em qualquer premio."""
-    if alvo not in ("G1", "G5"):
-        raise ValueError("Alvo invalido: use G1 ou G5")
+    if alvo not in ("G1", "X5"):
+        raise ValueError("Alvo invalido: use G1 ou X5")
     query = ("SELECT draw_date,draw_time,position,milhar,grupo FROM v_clean_results "
              "ORDER BY draw_date,draw_time,position")
     draws = {}
@@ -140,9 +140,9 @@ def comparar_grupos(st, alvo="G5"):
 
 
 def dados_mapa_propagacao(st):
-    """Perfis de quatro estrategias por grupo, usando somente previsoes BACKTEST pontuadas."""
+    """Perfis de quatro estrategias; G5 legado e exposto como X5 agregado."""
     preds = ("freq_all_v1", "freq_recent20_v1", "gap_v1", "repeat_prev_v1")
-    by_target = {"G1": {}, "G5": {}}
+    by_target = {"G1": {}, "X5": {}}
     rows = st.execute(
         "SELECT p.draw_date,p.draw_slot,p.predictor,p.target,p.picks,o.actual "
         "FROM preds p JOIN outcomes o ON o.pred_id=p.id "
@@ -150,9 +150,10 @@ def dados_mapa_propagacao(st):
         "ORDER BY p.draw_date,p.draw_slot,p.predictor", preds
     ).fetchall()
     for d, h, pred, target, picks, actual in rows:
-        if target not in by_target or pred not in preds:
+        mapped = {"G1": "G1", "G5": "X5"}.get(target)
+        if mapped not in by_target or pred not in preds:
             continue
-        slot = by_target[target].setdefault((d, h), {"picks": {}, "actual": None})
+        slot = by_target[mapped].setdefault((d, h), {"picks": {}, "actual": None})
         try:
             pk = sorted({int(x) for x in json.loads(picks) if 1 <= int(x) <= 25})
             ac = sorted({int(x) for x in json.loads(actual) if 1 <= int(x) <= 25})
@@ -162,7 +163,7 @@ def dados_mapa_propagacao(st):
             slot["picks"][pred] = pk
             slot["actual"] = ac
     result = {"predictors": list(preds), "targets": {}}
-    for target in ("G1", "G5"):
+    for target in ("G1", "X5"):
         events = []
         for key in sorted(by_target[target]):
             item = by_target[target][key]
@@ -227,7 +228,7 @@ def dados_mapa_propagacao(st):
 
 
 def secao_frequencia_posicional(st, janela=107):
-    """Rankings completos de 01 a 25 por premio e no agregado G5."""
+    """Rankings completos de 01 a 25 por premio e no agregado X5."""
     draws = {}
     for d, h, p, g in st.execute(
         "SELECT draw_date,draw_time,position,MIN(grupo) FROM v_clean_results "
@@ -287,7 +288,7 @@ def secao_mapa_propagacao(st):
       A força é o número de linhas em que cada grupo aparece entre os seis mais selecionados.
       Base: previsões BACKTEST pontuadas, k=3, com os quatro métodos presentes no mesmo sorteio.</p>
       <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:10px 0">
-        <label>Alvo <select id=mp-alvo><option value=G1>G1 · 1º prêmio</option><option value=G5>X5 · agregado (cinco prêmios)</option></select></label>
+        <label>Alvo <select id=mp-alvo><option value=G1>G1 · 1º prêmio</option><option value=X5>X5 · agregado (cinco prêmios)</option></select></label>
         <label style="min-width:240px;flex:1">Janela móvel: <b id=mp-janela-valor>40</b> sorteios<input id=mp-janela type=range min=10 max=120 step=1 value=40 style="width:100%;accent-color:#2563eb"><small class=n>Escolha qualquer janela de 10 até o máximo disponível (limite visual de 120).</small></label>
       </div>
       <div id=mp-resumo class=g></div>
@@ -331,7 +332,7 @@ def secao_mapa_propagacao(st):
           document.dispatchEvent(new CustomEvent("orbit-target-change",{detail:$("mp-alvo").value}));
         });
         document.addEventListener("orbit-target-change",e=>{
-          if(e.detail==="G1"||e.detail==="G5"){
+          if(e.detail==="G1"||e.detail==="X5"){
             $("mp-alvo").value=e.detail;
             syncWindow();
           }
@@ -355,8 +356,8 @@ def secao_mapa_propagacao(st):
 
 def secao_comparador(st):
     """Comparacao estritamente pareada: exatamente dois grupos por analise, no universo G5."""
-    data = {"G1": comparar_grupos(st, "G1"), "G5": comparar_grupos(st, "G5")}
-    if not data["G5"]["n"]:
+    data = {"G1": comparar_grupos(st, "G1"), "X5": comparar_grupos(st, "X5")}
+    if not data["X5"]["n"]:
         return sec("Comparador pareado de dois grupos",
                    "<p>Sem sorteios completos e sem conflitos para comparar.</p>")
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
@@ -367,7 +368,7 @@ def secao_comparador(st):
     body = f"""
       <p class=n><b>Como ler:</b> A é a referência; B é o grupo comparado. X5 verifica se B aparece em qualquer dos cinco prêmios quando A aparece em algum deles, comparando com sorteios sem A. G1 verifica se B aparece do 2º ao 5º prêmio quando A saiu no 1º, comparando com sorteios em que A não saiu no 1º. Cada análise usa exatamente dois grupos. São associações históricas, não chances do próximo sorteio.</p>
       <div class=g>
-        <label>Universo <select id=par-alvo><option value=G5>X5 · agregado</option><option value=G1>G1 · 1º contra 2º–5º</option></select></label>
+        <label>Universo <select id=par-alvo><option value=X5>X5 · agregado</option><option value=G1>G1 · 1º contra 2º–5º</option></select></label>
         <label>Grupo A (referencia)
           <select id=par-a style="padding:8px;margin:8px 0;max-width:100%;font:inherit">{opts}</select>
         </label>
@@ -382,7 +383,7 @@ def secao_comparador(st):
       <script>
       (function(){{
         const DATA={payload};
-        let CURRENT=DATA.G5;
+        let CURRENT=DATA.X5;
         const TARGET=document.getElementById('par-alvo');
         const A=document.getElementById('par-a'), B=document.getElementById('par-b');
         const resumo=document.getElementById('par-resumo');
@@ -460,7 +461,7 @@ def secao_comparador(st):
         }}
         TARGET.addEventListener('change',()=>updateTarget(true));
         document.addEventListener('orbit-target-change',e=>{{
-          if((e.detail==='G1'||e.detail==='G5')&&TARGET.value!==e.detail){{
+          if((e.detail==='G1'||e.detail==='X5')&&TARGET.value!==e.detail){{
             TARGET.value=e.detail;updateTarget(false);
           }}
         }});

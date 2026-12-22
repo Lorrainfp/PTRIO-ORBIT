@@ -376,44 +376,169 @@ class X5Replay:
 
 
     def verify(self):
+        """Audita cadeia, vínculo de cada linha, snapshot, prefixos temporais e pontuação."""
         con = sqlite3.connect(f"file:{self.db}?mode=ro", uri=True)
         problems = []
         try:
             if con.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
                 problems.append("integrity_check falhou")
+
             prev, seq = GENESIS, 1
-            for n, old_prev, payload, record_hash in con.execute(
+            chain_records = {}
+            for n, old_prev, payload_json, record_hash in con.execute(
                 "SELECT seq,previous_hash,payload,record_hash FROM x5_chain ORDER BY seq"
             ):
-                obj = json.loads(payload)
-                if n != seq or old_prev != prev or _chain(prev, obj) != record_hash:
-                    problems.append(f"cadeia quebrada na sequencia {n}")
+                try:
+                    obj = json.loads(payload_json)
+                except (TypeError, ValueError, json.JSONDecodeError):
+                    problems.append(f"payload inválido na sequência {n}")
                     break
+                if n != seq or old_prev != prev or _chain(prev, obj) != record_hash:
+                    problems.append(f"cadeia quebrada na sequência {n}")
+                    break
+                if record_hash in chain_records:
+                    problems.append(f"hash de cadeia duplicado na sequência {n}")
+                    break
+                chain_records[record_hash] = obj
                 prev, seq = record_hash, seq + 1
-            bad = con.execute(
-                "SELECT (SELECT COUNT(*) FROM x5_predictions p WHERE p.row_hash NOT IN (SELECT record_hash FROM x5_chain)) + "
-                "(SELECT COUNT(*) FROM x5_live_predictions p WHERE p.row_hash NOT IN (SELECT record_hash FROM x5_chain)) + "
-                "(SELECT COUNT(*) FROM x5_live_outcomes o WHERE o.score_hash NOT IN (SELECT record_hash FROM x5_chain))"
-            ).fetchone()[0]
-            if bad:
-                problems.append(f"{bad} registros sem hash correspondente")
-            chain_count = con.execute("SELECT COUNT(*) FROM x5_chain").fetchone()[0]
-            record_count = sum(con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
-                               for t in ("x5_predictions", "x5_live_predictions", "x5_live_outcomes"))
-            if chain_count != record_count:
-                problems.append("quantidade de registros difere da cadeia")
+
+            source_draws = []
+            source_by_slot = {}
+            source_index = {}
             for idx, draw_json, draw_hash in con.execute(
                 "SELECT idx,draw_json,draw_hash FROM x5_source_events ORDER BY idx"
             ):
+                if idx != len(source_draws) + 1:
+                    problems.append(f"índice de snapshot fora de sequência: {idx}")
+                    break
                 if hashlib.sha256(draw_json.encode()).hexdigest() != draw_hash:
                     problems.append(f"snapshot da fonte divergente no índice {idx}")
                     break
-            dup = con.execute(
-                "SELECT COUNT(*) FROM (SELECT predictor,target,k,draw_date,draw_slot,COUNT(*) n "
-                "FROM x5_predictions GROUP BY 1,2,3,4,5 HAVING n>1)"
-            ).fetchone()[0]
-            if dup:
-                problems.append("chaves duplicadas")
+                try:
+                    item = json.loads(draw_json)
+                    if len(item) != 3 or len(item[2]) != 5:
+                        raise ValueError("formato de sorteio inválido")
+                    draw = (str(item[0]), str(item[1]), tuple(str(x) for x in item[2]))
+                except (TypeError, ValueError, json.JSONDecodeError):
+                    problems.append(f"formato de snapshot inválido no índice {idx}")
+                    break
+                key = (draw[0], draw[1])
+                if key in source_by_slot:
+                    problems.append(f"sorteio duplicado no snapshot: {key}")
+                    break
+                source_index[key] = len(source_draws)
+                source_by_slot[key] = draw
+                source_draws.append(draw)
+
+            prefix_hashes = {}
+            def prefix_for(index):
+                if index not in prefix_hashes:
+                    prefix_hashes[index] = _history_hash(source_draws[:index])
+                return prefix_hashes[index]
+
+            def check_chain_row(row_hash, payload, label):
+                if chain_records.get(row_hash) != payload:
+                    problems.append(f"{label}: conteúdo da linha não corresponde ao registro encadeado")
+
+            # Backtest: valida dados observados, hit e prefixo estritamente anterior.
+            for row in con.execute(
+                "SELECT predictor,target,k,draw_date,draw_slot,picks,actual,hit,n_hist,cutoff,input_hash,row_hash "
+                "FROM x5_predictions ORDER BY draw_date,draw_slot,target,predictor"
+            ):
+                predictor,target,k,day,slot,picks_json,actual_json,hit,n_hist,cutoff,input_hash,row_hash = row
+                key = (str(day), str(slot))
+                idx = source_index.get(key)
+                if idx is None or idx < 1:
+                    problems.append(f"BACKTEST sem sorteio-fonte ou prefixo: {key}")
+                    continue
+                hist = source_draws[:idx]
+                draw = source_by_slot[key]
+                try:
+                    picks = json.loads(picks_json)
+                    actual = json.loads(actual_json)
+                    expected_actual = target_groups(draw, target)
+                    expected_cutoff = f"{hist[-1][0]} {hist[-1][1]}"
+                    if int(n_hist) != idx or cutoff != expected_cutoff or input_hash != prefix_for(idx):
+                        problems.append(f"BACKTEST com corte/histórico divergente: {key} {target}")
+                    if actual != expected_actual or int(hit) != int(bool(set(picks) & set(expected_actual))):
+                        problems.append(f"BACKTEST com resultado/acerto divergente: {key} {target}")
+                    if len(picks) != int(k) or len(set(picks)) != len(picks) or any(int(g) not in range(1,26) for g in picks):
+                        problems.append(f"BACKTEST com grupos previstos inválidos: {key} {target}")
+                    payload = {
+                        "kind": "BACKTEST", "predictor": predictor, "target": target, "k": int(k),
+                        "date": day, "slot": slot, "picks": picks, "actual": actual,
+                        "hit": int(hit), "n_hist": int(n_hist), "cutoff": cutoff,
+                        "input_hash": input_hash,
+                    }
+                    check_chain_row(row_hash, payload, f"BACKTEST {key} {target}")
+                except (TypeError, ValueError, json.JSONDecodeError):
+                    problems.append(f"BACKTEST com JSON/campos inválidos: {key} {target}")
+
+            # LIVE: valida que o histórico usado termina antes do horário-alvo.
+            live_by_id = {}
+            for row in con.execute(
+                "SELECT id,predictor,target,k,draw_date,draw_slot,picks,n_hist,cutoff,input_hash,row_hash "
+                "FROM x5_live_predictions ORDER BY draw_date,draw_slot,target,predictor"
+            ):
+                pid,predictor,target,k,day,slot,picks_json,n_hist,cutoff,input_hash,row_hash = row
+                key = (str(day), str(slot))
+                hist = [d for d in source_draws if (d[0], d[1]) < key]
+                try:
+                    picks = json.loads(picks_json)
+                    expected_cutoff = f"{hist[-1][0]} {hist[-1][1]}" if hist else None
+                    if not hist or int(n_hist) != len(hist) or cutoff != expected_cutoff or input_hash != _history_hash(hist):
+                        problems.append(f"LIVE com corte/histórico divergente: {key} {target}")
+                    if len(picks) != int(k) or len(set(picks)) != len(picks) or any(int(g) not in range(1,26) for g in picks):
+                        problems.append(f"LIVE com grupos previstos inválidos: {key} {target}")
+                    payload = {
+                        "kind": "LIVE_PREDICTION", "predictor": predictor, "target": target,
+                        "k": int(k), "date": day, "slot": slot, "picks": picks,
+                        "n_hist": int(n_hist), "cutoff": cutoff, "input_hash": input_hash,
+                    }
+                    check_chain_row(row_hash, payload, f"LIVE {key} {target}")
+                    live_by_id[pid] = (predictor,target,day,slot,picks)
+                except (TypeError, ValueError, json.JSONDecodeError):
+                    problems.append(f"LIVE com JSON/campos inválidos: {key} {target}")
+
+            # Pontuação LIVE: resultado real deve coincidir com a posição solicitada.
+            for pid,target,day,slot,actual_json,hit,score_hash in con.execute(
+                "SELECT o.prediction_id,p.target,p.draw_date,p.draw_slot,o.actual,o.hit,o.score_hash "
+                "FROM x5_live_outcomes o JOIN x5_live_predictions p ON p.id=o.prediction_id"
+            ):
+                draw = source_by_slot.get((str(day),str(slot)))
+                try:
+                    actual = json.loads(actual_json)
+                    expected = target_groups(draw,target) if draw else None
+                    picks = live_by_id.get(pid,(None,None,None,None,[]))[4]
+                    if expected is None or actual != expected or int(hit) != int(bool(set(picks) & set(expected))):
+                        problems.append(f"resultado LIVE divergente: {day} {slot} {target}")
+                    payload = {
+                        "kind": "LIVE_OUTCOME", "prediction_id": int(pid), "target": target,
+                        "date": day, "slot": slot, "actual": actual, "hit": int(hit),
+                    }
+                    check_chain_row(score_hash,payload,f"resultado LIVE {day} {slot} {target}")
+                except (TypeError, ValueError, json.JSONDecodeError):
+                    problems.append(f"resultado LIVE inválido: {day} {slot} {target}")
+
+            chain_count = con.execute("SELECT COUNT(*) FROM x5_chain").fetchone()[0]
+            record_count = sum(
+                con.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+                for table in ("x5_predictions","x5_live_predictions","x5_live_outcomes")
+            )
+            if chain_count != record_count:
+                problems.append("quantidade de registros difere da cadeia")
+            if len(chain_records) != chain_count:
+                problems.append("quantidade de hashes únicos difere da cadeia")
+
+            for table, keys in (
+                ("x5_predictions","predictor,target,k,draw_date,draw_slot"),
+                ("x5_live_predictions","predictor,target,k,draw_date,draw_slot"),
+            ):
+                dup = con.execute(
+                    f"SELECT COUNT(*) FROM (SELECT {keys},COUNT(*) n FROM {table} GROUP BY {keys} HAVING n>1)"
+                ).fetchone()[0]
+                if dup:
+                    problems.append(f"chaves duplicadas em {table}")
         finally:
             con.close()
         return {"ok": not problems, "problems": problems}

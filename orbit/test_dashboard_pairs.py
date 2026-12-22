@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT / "orbit"))
 
 import dashboard
 import painel_inst
+import ptrio_lab_x5
 import artefatos_telegram
 from ptrio_lab_core import binom_sf
 from ptrio_data import DataStore
@@ -365,12 +366,12 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertIn("18:00", html)
         self.assertIn("gap_v1", html)
         self.assertIn("freq_all_v1", html)
-        self.assertIn("G1", html)
-        self.assertIn("G5", html)
+        self.assertIn("P1", html)
+        self.assertIn("X5", html)
         self.assertIn("set.has(String(r[key]))", html)
         self.assertNotIn("id=pf-data", html)
         self.assertNotIn("Data mais recente", html)
-        self.assertIn("banco atual não separa previsões específicas", html)
+        self.assertIn("P2 a P5 são alimentados pelo replay integrado", html)
         # O backtest nao pode ser exibido como previsao LIVE.
         self.assertIn('"date":"2026-12-21"', html)
         self.assertIn('"date":"2026-12-22"', html)
@@ -378,6 +379,94 @@ class DashboardPairAudit(unittest.TestCase):
         con.close()
 
 
+
+    def test_x5_replay_backfills_incrementally_and_scores_p2_to_p5_live(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store_db = pathlib.Path(tmp) / "store.db"
+            x5_db = pathlib.Path(tmp) / "x5.db"
+            con = sqlite3.connect(store_db)
+            con.execute("""CREATE TABLE observations(
+                id INTEGER PRIMARY KEY, draw_date TEXT, draw_time TEXT,
+                position INTEGER, milhar TEXT, grupo INTEGER
+            )""")
+            con.execute("CREATE VIEW v_clean_results AS SELECT * FROM observations")
+
+            def add_draw(day, slot, offset):
+                for pos in range(1, 6):
+                    group = ((offset + pos * 3) % 25) + 1
+                    dezena = (group - 1) * 4 + 1
+                    con.execute("INSERT INTO observations(draw_date,draw_time,position,milhar,grupo) "
+                                "VALUES(?,?,?,?,?)",
+                                (day, slot, pos, f"{dezena:04d}", group))
+            for i in range(1, 16):
+                add_draw(f"2026-12-{i:02d}", "09:00", i)
+            con.commit()
+            engine = ptrio_lab_x5.X5Replay(x5_db)
+            engine.initialize()
+            first = engine.run(store_db, k=3, min_hist=3, start_date="2026-12-05")
+            self.assertEqual(first["draws"], 15)
+            self.assertEqual(first["inserted"], 11 * 5 * 6)
+            self.assertEqual(first["start_date"], "2026-12-05")
+            self.assertTrue(engine.verify()["ok"])
+            self.assertEqual(engine.run(store_db, k=3, min_hist=3, start_date="2026-12-05")["inserted"], 0)
+
+            add_draw("2026-12-16", "09:00", 16)
+            con.commit()
+            grown = engine.run(store_db, k=3, min_hist=3, start_date="2026-12-05")
+            self.assertEqual(grown["inserted"], 5 * 6)
+            forecast = engine.forecast_live(store_db, "2026-12-17", ["09:00"], k=3, min_hist=3)
+            self.assertEqual(forecast["inserted"], 4 * 5)
+            self.assertEqual(engine.forecast_live(store_db, "2026-12-17", ["09:00"], k=3, min_hist=3)["inserted"], 0)
+
+            add_draw("2026-12-17", "09:00", 17)
+            con.commit()
+            engine.run(store_db, k=3, min_hist=3, start_date="2026-12-05")
+            scored = engine.score_live(store_db)
+            self.assertEqual(scored["scored"], 4 * 5)
+            live = engine.live_rows("2026-12-17")
+            self.assertEqual(len(live), 20)
+            self.assertTrue(all(row["hit"] in (0, 1) for row in live))
+            self.assertTrue(all(row["cutoff"] < "2026-12-17 09:00" for row in live))
+            self.assertTrue(engine.verify()["ok"])
+
+            con.execute("UPDATE observations SET milhar='9999',grupo=25 WHERE id=1")
+            con.commit()
+            with self.assertRaises(RuntimeError):
+                engine.run(store_db, k=3, min_hist=3, start_date="2026-12-05")
+            con.close()
+
+    def test_x5_target_mapping_is_positional_and_aggregate(self):
+        draw = ("2026-12-22", "09:00", ("0001", "0005", "0009", "0013", "0017"))
+        self.assertEqual(ptrio_lab_x5.target_groups(draw, "P1"), [1])
+        self.assertEqual(ptrio_lab_x5.target_groups(draw, "P2"), [2])
+        self.assertEqual(ptrio_lab_x5.target_groups(draw, "P3"), [3])
+        self.assertEqual(ptrio_lab_x5.target_groups(draw, "P4"), [4])
+        self.assertEqual(ptrio_lab_x5.target_groups(draw, "P5"), [5])
+        self.assertEqual(ptrio_lab_x5.target_groups(draw, "X5"), [1, 2, 3, 4, 5])
+
+    def test_predictions_panel_includes_new_targets_when_x5_ledger_is_present(self):
+        legacy = sqlite3.connect(":memory:")
+        legacy.executescript("""
+            CREATE TABLE preds(draw_date TEXT,draw_slot TEXT,predictor TEXT,target TEXT,k INTEGER,picks TEXT,mode TEXT);
+        """)
+        legacy.execute("INSERT INTO preds VALUES('2026-12-22','16:00','gap_v1','G1',3,'[1,2,3]','LIVE')")
+        x5 = sqlite3.connect(":memory:")
+        x5.executescript("""
+            CREATE TABLE x5_live_predictions(
+                id INTEGER PRIMARY KEY,draw_date TEXT,draw_slot TEXT,predictor TEXT,target TEXT,k INTEGER,picks TEXT
+            );
+            CREATE TABLE x5_live_outcomes(prediction_id INTEGER PRIMARY KEY,hit INTEGER);
+        """)
+        for i, target in enumerate(("P2", "P3", "P4", "P5"), 1):
+            x5.execute("INSERT INTO x5_live_predictions VALUES(?,?,?,?,?,?,?)",
+                       (i, "2026-12-22", "16:00", "freq_all_v1", target, 3, "[4,5,6]"))
+        html = painel_inst.secao_previsoes(legacy, x5)
+        for target in ("P1", "P2", "P3", "P4", "P5", "X5"):
+            self.assertIn(target, html)
+        self.assertIn('"target":"P2"', html)
+        self.assertIn('"target":"P5"', html)
+        legacy.close()
+        x5.close()
 
     def test_calendar_filters_are_embedded_in_institutional_panel(self):
         con = sqlite3.connect(":memory:")

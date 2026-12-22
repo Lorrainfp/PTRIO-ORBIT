@@ -246,10 +246,10 @@ def secao_frequencia_posicional(st, janela=107):
     n = len(amostra)
     if not n:
         return sec("Rankings de frequência dos bichos", "<p>Sem sorteios completos e válidos para calcular frequências.</p>")
-    contagens = {label: [0] * 26 for label in ("1º prêmio", "2º prêmio", "3º prêmio", "4º prêmio", "5º prêmio", "X5 agregado")}
+    contagens = {label: [0] * 26 for label in ("G1 · 1º prêmio", "G2 · 2º prêmio", "G3 · 3º prêmio", "G4 · 4º prêmio", "G5 · 5º prêmio", "X5 agregado")}
     for _, pos in amostra:
         for p in range(1, 6):
-            contagens[f"{p}º prêmio"][pos[p]] += 1
+            contagens[f"G{p} · {p}º prêmio"][pos[p]] += 1
             contagens["X5 agregado"][pos[p]] += 1
     blocos = []
     for label, counts in contagens.items():
@@ -270,7 +270,7 @@ def secao_frequencia_posicional(st, janela=107):
         blocos.append(detalhe(f"{label} · ranking completo 01–25", body,
             f"Denominador: {den} observações. Frequência = ocorrências / denominador. Empates ordenados pelo número do grupo."))
     inicio, fim = amostra[0][0], amostra[-1][0]
-    nota = f"Janela dos últimos {janela} sorteios completos; usados {n}. Período: {inicio[0]} {inicio[1]} até {fim[0]} {fim[1]}. G1 usa n sorteios por posição; X5 agregado usa n × 5 observações."
+    nota = f"Janela dos últimos {janela} sorteios completos; usados {n}. Período: {inicio[0]} {inicio[1]} até {fim[0]} {fim[1]}. G1 a G5 usam n sorteios por posição; X5 agregado usa n × 5 observações."
     return sec("Rankings de frequência dos bichos", "<p class=n>Selecione uma posição para abrir o ranking completo. Barras mostram a participação percentual dentro do denominador daquela visão.</p>" + "".join(blocos), nota)
 
 

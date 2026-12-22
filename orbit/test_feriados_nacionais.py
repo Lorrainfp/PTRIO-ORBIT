@@ -42,6 +42,14 @@ class FeriadosNacionaisTests(unittest.TestCase):
         item = mod.classificar_data("2027-02-08")
         self.assertFalse(item["point_facultative_federal"])
 
+    def test_feriado_nao_cancela_horario_operacional(self):
+        import sys
+        sys.path.insert(0, str(MODULE.parent))
+        import calendario
+        # 20/11/2026 é feriado nacional, mas a regra do calendário de apurações
+        # continua independente: sexta-feira às 14h permanece slot permitido.
+        self.assertTrue(calendario.existe("2026-11-20", "14:00"))
+
     def test_data_comum_sem_classificacao(self):
         item = mod.classificar_data("2026-03-10")
         self.assertEqual(item["events"], [])

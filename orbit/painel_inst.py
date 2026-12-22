@@ -872,57 +872,89 @@ def secao_filtros_calendario(lab):
 
 
 
-def render_palpites_dia(dia, lab, hoje):
-    """Mostra até três estratégias não aleatórias, ranqueadas só com backtest anterior ao dia."""
+def render_palpites_dia(dia, lab, hoje, x5=None):
+    """Apresenta P1..P5 e X5; P1/X5 preservam o LIVE V1 e P2..P5 usam o replay integrado."""
     nomes = {
         "freq_all_v1": "Frequência geral",
         "freq_recent20_v1": "Frequência recente · 20",
         "gap_v1": "Maior intervalo · Gap",
         "repeat_prev_v1": "Repetição do sorteio anterior",
     }
+    alvo_nome = {
+        "P1": "1º prêmio", "P2": "2º prêmio", "P3": "3º prêmio",
+        "P4": "4º prêmio", "P5": "5º prêmio", "X5": "Agregado · qualquer dos 5",
+    }
     metricas = {}
-    rows = lab.execute(
-        "SELECT p.target,p.predictor,COUNT(*) AS n,SUM(o.hit) AS hits "
-        "FROM preds p JOIN outcomes o ON o.pred_id=p.id "
-        "WHERE p.mode='BACKTEST' AND p.draw_date<? AND p.predictor<>'random_v1' "
-        "GROUP BY p.target,p.predictor", (hoje,)
-    ).fetchall()
-    for target, predictor, n, hits in rows:
-        if target in ("G1", "G5") and predictor in nomes and n:
-            metricas.setdefault(target, []).append(
-                {"predictor": predictor, "n": int(n), "hits": int(hits or 0),
-                 "rate": int(hits or 0) / int(n)}
-            )
-    ranking = {}
-    for target, values in metricas.items():
-        values.sort(key=lambda x: (-x["rate"], -x["n"], x["predictor"]))
-        ranking[target] = [x["predictor"] for x in values[:3]]
+    if x5 is not None:
+        try:
+            rows = x5.execute(
+                "SELECT target,predictor,COUNT(*) n,SUM(hit) hits FROM x5_predictions "
+                "WHERE k=3 AND predictor<>'random_v1' GROUP BY target,predictor"
+            ).fetchall()
+            for target, predictor, n, hits in rows:
+                if target in alvo_nome and predictor in nomes and n:
+                    metricas.setdefault(target, []).append(
+                        {"predictor": predictor, "n": int(n), "hits": int(hits or 0),
+                         "rate": int(hits or 0) / int(n)}
+                    )
+        except sqlite3.Error:
+            pass
+    # Compatibilidade: antes do primeiro backfill X5, G1/G5 seguem visíveis com sua própria amostra.
+    if not metricas:
+        rows = lab.execute(
+            "SELECT p.target,p.predictor,COUNT(*) n,SUM(o.hit) hits FROM preds p "
+            "JOIN outcomes o ON o.pred_id=p.id WHERE p.mode='BACKTEST' AND p.predictor<>'random_v1' "
+            "GROUP BY p.target,p.predictor"
+        ).fetchall()
+        for target, predictor, n, hits in rows:
+            mapped = {"G1": "P1", "G5": "X5"}.get(target)
+            if mapped and predictor in nomes and n:
+                metricas.setdefault(mapped, []).append(
+                    {"predictor": predictor, "n": int(n), "hits": int(hits or 0),
+                     "rate": int(hits or 0) / int(n)}
+                )
+    for target in metricas:
+        metricas[target].sort(key=lambda x: (-x["rate"], -x["n"], x["predictor"]))
     por_slot = {}
     for slot, predictor, target, picks, status in dia:
-        por_slot.setdefault(slot, {}).setdefault(target, {})[predictor] = (picks, status)
+        mapped = {"G1": "P1", "G5": "X5"}.get(target)
+        if mapped:
+            por_slot.setdefault(slot, {}).setdefault(mapped, {})[predictor] = (picks, status)
+    if x5 is not None:
+        try:
+            rows = x5.execute(
+                "SELECT p.draw_slot,p.predictor,p.target,p.picks,o.hit FROM x5_live_predictions p "
+                "LEFT JOIN x5_live_outcomes o ON o.prediction_id=p.id WHERE p.draw_date=? "
+                "ORDER BY p.draw_slot,p.target,p.predictor", (hoje,)
+            ).fetchall()
+            for slot, predictor, target, picks_json, hit in rows:
+                status = ('<span class=ok>resultado confirmado · acertou</span>' if hit else
+                          '<span class=no>resultado confirmado · não acertou</span>') if hit is not None else \
+                         '<span class=tag warn>futuro ou aguardando resultado</span>'
+                por_slot.setdefault(slot, {}).setdefault(target, {})[predictor] = (
+                    grupos_curto(json.loads(picks_json)), status
+                )
+        except sqlite3.Error:
+            pass
     if not por_slot:
         return '<p class=n>Nenhum palpite LIVE foi registrado para hoje.</p>'
     blocos = []
     for slot in sorted(por_slot):
         alvos = []
-        for target in ("G1", "G5"):
+        for target in ("P1", "P2", "P3", "P4", "P5", "X5"):
             disponiveis = por_slot[slot].get(target, {})
-            if not disponiveis:
-                continue
-            selecionadas = [p for p in ranking.get(target, []) if p in disponiveis]
+            selecionadas = [x["predictor"] for x in metricas.get(target, []) if x["predictor"] in disponiveis]
             for predictor in nomes:
                 if len(selecionadas) >= 3:
                     break
                 if predictor in disponiveis and predictor not in selecionadas:
                     selecionadas.append(predictor)
             linhas = []
-            for predictor in selecionadas:
-                if predictor not in disponiveis:
-                    continue
+            for predictor in selecionadas[:3]:
                 picks, status = disponiveis[predictor]
                 metric = next((x for x in metricas.get(target, []) if x["predictor"] == predictor), None)
-                taxa = (f'{100*metric["rate"]:.1f}%' if metric else "—")
-                n = (f'n={metric["n"]}' if metric else "sem amostra")
+                taxa = f'{100*metric["rate"]:.1f}%' if metric else "—"
+                n = f'n={metric["n"]}' if metric else "sem amostra histórica X5"
                 linhas.append(
                     f'<div class="today-strategy"><div class="today-strategy-main">'
                     f'<b>{E(nomes[predictor])}</b><span class="today-picks">{picks or "—"}</span>'
@@ -932,21 +964,28 @@ def render_palpites_dia(dia, lab, hoje):
             if linhas:
                 alvos.append(
                     f'<div class="today-target"><div class="today-target-head">'
-                    f'<b>{target}</b><span>{"1º prêmio" if target=="G1" else "qualquer um dos 5 prêmios"}</span>'
+                    f'<b>{target}</b><span>{alvo_nome[target]}</span>'
                     f'</div>{"".join(linhas)}</div>'
+                )
+            elif target in ("P2", "P3", "P4", "P5"):
+                alvos.append(
+                    f'<div class="today-target"><div class="today-target-head">'
+                    f'<b>{target}</b><span>{alvo_nome[target]}</span></div>'
+                    f'<p class=n>Backfill ou previsão LIVE ainda não disponível para este alvo.</p></div>'
                 )
         if alvos:
             blocos.append(
                 f'<article class="today-slot"><div class="today-slot-head">'
-                f'<b>{E(slot)}</b><span>próximo horário registrado</span></div>'
-                f'{"".join(alvos)}</article>'
+                f'<b>{E(slot)}</b><span>horário-alvo</span></div>{"".join(alvos)}</article>'
             )
-    return '<div class="today-picks-list">' + "".join(blocos) + '</div>' if blocos else '<p class=n>Não há três estratégias disponíveis com os registros atuais para os horários de hoje.</p>'
+    return '<div class="today-picks-list">' + "".join(blocos) + '</div>'
 
 def render(D, raiz, g_h1, g_dias, g_horas):
     hoje = D["generated"].strftime("%Y-%m-%d")
     lab = sqlite3.connect(f"file:{raiz}/data/lab/lab.db?mode=ro", uri=True)
     st = sqlite3.connect(f"file:{raiz}/data/store/data.db?mode=ro", uri=True)
+    x5_path = os.path.join(raiz, "data", "lab", "x5_replay.db")
+    x5 = sqlite3.connect(f"file:{x5_path}?mode=ro", uri=True) if os.path.isfile(x5_path) else None
     sorteios = {}
     for d, t, p, m in st.execute(
             "SELECT draw_date,draw_time,position,MIN(grupo) FROM v_clean_results "
@@ -1052,8 +1091,8 @@ def render(D, raiz, g_h1, g_dias, g_horas):
         sec("Resultados de hoje · grupos 01–25", hoje_table,
             "Somente resultados observados e limpos do dia. Parcial significa que nem todas as cinco posições foram observadas.")
         + sec("Palpites de hoje · três estratégias por horário",
-            render_palpites_dia(dia, lab, hoje),
-            "Em cada horário, são exibidas as três estratégias não aleatórias com melhor taxa histórica de acerto no backtest anterior à data de hoje, separadas por alvo G1 e G5. Inclui horários futuros, pendentes e resultados consolidados. A porcentagem é desempenho histórico, não chance garantida para o próximo sorteio. A amostra (n) acompanha cada taxa; horários e resultados não são inventados.")
+            render_palpites_dia(dia, lab, hoje, x5),
+            "Mostra P1 a P5 e X5 agregado. P1 e X5 mantêm os palpites LIVE legados; P2 a P5 são gerados pelo replay integrado. As taxas são resultados históricos walk-forward, com amostra n, e não probabilidades garantidas.")
         + detalhe("Frequência histórica recente · descritiva",
             resumo_freq50,
             "Indicador dos últimos até 50 sorteios completos; frequência passada e atraso não tornam um grupo mais provável no próximo sorteio.")
@@ -1073,7 +1112,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
         '<div id="rankings"></div>' + secao_frequencia_posicional(st, 107),
         '<div id="coocorrencia"></div>' + secao_coocorrencia(st),
 
-        '<div id="previsoes-apuracao"></div>' + secao_previsoes(lab),
+        '<div id="previsoes-apuracao"></div>' + secao_previsoes(lab, x5),
         '<div id="propagacao"></div>' + secao_mapa_propagacao(lab),
         detalhe("Evolução acumulada por combinação", f"<div class=m>{''.join(curvas)}</div>", "Cada curva é uma combinação estratégia/alvo; abrir para consultar."),
         '<div id="operacao"></div>' + dobra("Últimos resultados · grupos 01–25", tab(["Sorteio", "1º", "2º", "3º", "4º", "5º"], res)),

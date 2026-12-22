@@ -14,11 +14,29 @@ sys.path.insert(0, str(ROOT / "orbit"))
 
 import dashboard
 import painel_inst
+import artefatos_telegram
 from ptrio_lab_core import binom_sf
 from ptrio_data import DataStore
 
 
 class DashboardPairAudit(unittest.TestCase):
+    def test_navigation_link_validator_detects_missing_targets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            site = root / "site"
+            site.mkdir()
+            (site / "index.html").write_text(
+                '<a href="critica.html">Crítica</a><a href="plots/h1.png">H1</a><a href="#hoje">Hoje</a>',
+                encoding="utf-8",
+            )
+            (site / "critica.html").write_text("<html>ok</html>", encoding="utf-8")
+            (site / "plots").mkdir()
+            (site / "plots/h1.png").write_bytes(b"PNG")
+            self.assertTrue(artefatos_telegram.validate_navigation_links(root))
+            (site / "plots/h1.png").unlink()
+            with self.assertRaisesRegex(RuntimeError, "plots/h1.png"):
+                artefatos_telegram.validate_navigation_links(root)
+
     def test_institutional_hub_exposes_integrated_modules(self):
         html = dashboard.integrated_navigation()
         self.assertIn('id="modulos-integrados"', html)
@@ -200,25 +218,38 @@ class DashboardPairAudit(unittest.TestCase):
             self.assertEqual(store.verify()["ok"], True)
 
 
-    def test_bank_results_show_five_prizes_and_interactive_filters(self):
+    def test_predictions_filter_is_multiselect_and_uses_only_live_predictions(self):
         con = sqlite3.connect(":memory:")
-        con.execute("CREATE TABLE observations(banca TEXT,draw_date TEXT,draw_time TEXT,position INTEGER,milhar TEXT,grupo INTEGER)")
-        con.execute("CREATE VIEW v_clean_results AS SELECT * FROM observations")
-        for banca, day, hour, base in (
-            ("LOTERJ", "2026-12-20", "09:00", 1),
-            ("PT-RIO", "2026-12-21", "11:00", 6),
-        ):
-            for pos in range(1, 6):
-                group = ((base + pos - 2) % 25) + 1
-                con.execute("INSERT INTO observations VALUES(?,?,?,?,?,?)",
-                            (banca, day, hour, pos, f"{group:02d}00", group))
-        html = painel_inst.secao_resultados_bancas(con, "2026-12-21")
-        for control in ("rb-banca", "rb-data", "rb-semana", "rb-dia", "rb-premio"):
+        con.execute("""CREATE TABLE preds(
+            draw_date TEXT, draw_slot TEXT, predictor TEXT, target TEXT,
+            k INTEGER, picks TEXT, mode TEXT
+        )""")
+        con.executemany("INSERT INTO preds VALUES(?,?,?,?,?,?,?)", [
+            ("2026-12-21", "18:00", "gap_v1", "G1", 3, "[1,2,3]", "LIVE"),
+            ("2026-12-22", "09:00", "freq_all_v1", "G5", 3, "[4,5,6]", "LIVE"),
+            ("2026-12-23", "11:00", "gap_v1", "G1", 3, "[7,8,9]", "BACKTEST"),
+        ])
+        html = painel_inst.secao_previsoes(con)
+        for control in ("pf-apuracao", "pf-dia", "pf-semana", "pf-premio", "pf-estrategia"):
             self.assertIn(f"id={control}", html)
-        self.assertIn("cinco prêmios", html)
-        self.assertIn("loterj", html.lower())
-        self.assertIn("rb-tabela", html)
-        self.assertIn("1º prêmio", html)
+        self.assertIn("type=checkbox", html)
+        self.assertIn("Marcar todos", html)
+        self.assertIn("Limpar seleções", html)
+        self.assertIn("Previsões por apuração", html)
+        self.assertIn("2026-12-21", html)
+        self.assertIn("18:00", html)
+        self.assertIn("gap_v1", html)
+        self.assertIn("freq_all_v1", html)
+        self.assertIn("G1", html)
+        self.assertIn("G5", html)
+        self.assertIn("set.has(String(r[key]))", html)
+        self.assertNotIn("id=pf-data", html)
+        self.assertNotIn("Data mais recente", html)
+        self.assertIn("banco atual não separa previsões específicas", html)
+        # O backtest nao pode ser exibido como previsao LIVE.
+        self.assertIn('"date":"2026-12-21"', html)
+        self.assertIn('"date":"2026-12-22"', html)
+        self.assertNotIn('"date":"2026-12-23"', html)
         con.close()
 
 

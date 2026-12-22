@@ -55,7 +55,10 @@ def render(root):
         ("Grupo 0 informado", group.get("informed_zero_total", 0)),
         ("Grupo 0 armazenado", group.get("stored_zero_total", 0)),
         ("Placeholder candidato 0000-0", group.get("placeholder_0000", 0)),
+        ("Grupo 0 com milhar válida", group.get("informed_zero_with_valid_milhar", 0)),
         ("Divergências confirmadas", group.get("confirmed_group_mismatch", 0)),
+        ("Milhar divergente da referência", group.get("source_milhar_mismatch", 0)),
+        ("Referência diária não verificada", group.get("reference_unverified", 0)),
         ("0000 sem referência diária", group.get("ambiguous_0000_group_zero", 0)),
     ]
     out = [

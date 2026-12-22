@@ -19,6 +19,18 @@ MONTH = """<!doctype html><html><body><table>
 </table></body></html>"""
 
 
+DAY = """<!doctype html><html><body>
+<h3>Resultado PT — 14h20</h3>
+<table>
+<tr><th>Prêmio</th><th>Milhar</th><th>Grupo</th><th>Bicho</th></tr>
+<tr><td>1º</td><td>1234</td><td>09</td><td>Cobra</td></tr>
+<tr><td>2º</td><td>1234</td><td>09</td><td>Cobra</td></tr>
+<tr><td>3º</td><td>0000</td><td>25</td><td>Vaca</td></tr>
+<tr><td>4º</td><td>5678</td><td>20</td><td>Peru</td></tr>
+<tr><td>5º</td><td>9012</td><td>03</td><td>Burro</td></tr>
+</table></body></html>"""
+
+
 def make_db(path):
     con = sqlite3.connect(path)
     con.executescript("""
@@ -60,16 +72,21 @@ class CalendarArchiveTests(unittest.TestCase):
         self.assertTrue(parsed["days"]["2026-12-02"]["federal_reference"])
         self.assertEqual(parsed["days"]["2026-12-05"]["slots"]["19:00"], "PTN")
         self.assertEqual(parsed["days"]["2026-12-03"]["slots"], {})
+        self.assertEqual(mod._group_from_milhar("0000"), 25)
+        daily = mod.parse_day_archive(DAY, "2026-12-01")
+        self.assertEqual(daily["results"][("14:00", 3)]["milhar"], "0000")
+        self.assertEqual(daily["results"][("14:00", 3)]["group"], 25)
 
     def test_full_audit_five_prize_coverage_and_group_zero_classification(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "data/store").mkdir(parents=True)
-            (root / "reports/calendario_referencia").mkdir(parents=True)
+            (root / "reports/calendario_referencia/dias").mkdir(parents=True)
             (root / "site").mkdir()
             db = root / "data/store/data.db"
             make_db(db)
             (root / "reports/calendario_referencia/2026-12.html").write_text(MONTH, encoding="utf-8")
+            (root / "reports/calendario_referencia/dias/2026-12-01.html").write_text(DAY, encoding="utf-8")
             report, json_path, csv_path = mod.audit(
                 root, root / "site", root / "reports/calendario_referencia"
             )
@@ -79,11 +96,13 @@ class CalendarArchiveTests(unittest.TestCase):
             self.assertEqual(by_slot["09:00"]["state"], "COMPLETE_5_PRIZES")
             self.assertEqual(by_slot["11:00"]["state"], "INCOMPLETE_OR_CONFLICT")
             self.assertEqual(by_slot["11:00"]["missing_positions"], [5])
-            self.assertEqual(by_slot["14:00"]["state"], "MISSING_DRAW")
-            self.assertEqual(report["group_zero_summary"]["placeholder_0000"], 1)
+            self.assertEqual(by_slot["14:00"]["state"], "INCOMPLETE_OR_CONFLICT")
+            self.assertEqual(by_slot["14:00"]["invalid_positions"], [1])
+            self.assertEqual(report["group_zero_summary"]["placeholder_0000"], 0)
             self.assertEqual(report["group_zero_summary"]["informed_zero_total"], 3)
             self.assertEqual(report["group_zero_summary"]["stored_zero_total"], 1)
-            self.assertEqual(report["group_zero_summary"]["informed_zero_with_valid_milhar"], 1)
+            self.assertEqual(report["group_zero_summary"]["informed_zero_with_valid_milhar"], 3)
+            self.assertEqual(report["group_zero_summary"]["confirmed_group_mismatch"], 3)
             self.assertEqual(report["group_zero_summary"]["stored_invalid"], 1)
             self.assertTrue(json_path.is_file())
             self.assertTrue(csv_path.is_file())

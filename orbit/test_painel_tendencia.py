@@ -1,6 +1,9 @@
 import importlib.util
 import pathlib
+import re
+import shutil
 import sqlite3
+import subprocess
 import unittest
 from datetime import date, timedelta
 
@@ -59,6 +62,11 @@ class TrendTests(unittest.TestCase):
         self.assertIn("trend-occ", html)
         self.assertIn("walk-forward", html)
         self.assertIn("atraso é somente referência comparativa", html)
+        node = shutil.which("node")
+        if node:
+            script = re.search(r"<script>(.*?)</script>", html, re.S).group(1)
+            checked = subprocess.run([node, "--check", "-"], input=script, text=True, capture_output=True)
+            self.assertEqual(checked.returncode, 0, checked.stderr)
         for label in ("1º prêmio", "2º prêmio", "3º prêmio", "4º prêmio", "5º prêmio", "1º ao 5º"):
             self.assertIn(label, html)
         con.close()

@@ -370,22 +370,6 @@ def tarefas_vencidas(raiz):
     return venc
 
 
-def set_owner_file(raiz, owner):
-    p = os.path.join(raiz, "data", "state.json")
-    st = {}
-    if os.path.isfile(p):
-        try:
-            st = json.load(open(p, "r", encoding="utf-8"))
-        except Exception:
-            st = {}
-    st["tg_mode"] = owner
-    st["tg_mode_ts"] = _now().isoformat(timespec="seconds")
-    os.makedirs(os.path.dirname(p), exist_ok=True)
-    with open(p, "w", encoding="utf-8") as f:
-        json.dump(st, f, ensure_ascii=False, indent=2, sort_keys=True)
-    return f"tg_mode={owner}"
-
-
 def deploy_check(raiz):
     test = testes(raiz)
     integ = integridade(raiz)
@@ -394,7 +378,7 @@ def deploy_check(raiz):
     return {"ok": ok, "sha": sha, "testes": test, "integridade": integ}
 
 
-def registrar_deploy(raiz, sha, cid):
+def registrar_deploy(raiz, sha, operador="manual"):
     p = os.path.join(raiz, "data", "deploy_log.json")
     log = []
     if os.path.isfile(p):
@@ -407,14 +391,14 @@ def registrar_deploy(raiz, sha, cid):
     log.append({
         "ts": _now().isoformat(timespec="seconds"),
         "sha": sha,
-        "chat": str(cid),
+        "operador": str(operador),
         "status": "confirmado_registro",
         "nota": "Registro manual confirmado; nenhum merge/deploy automatico executado.",
     })
     os.makedirs(os.path.dirname(p), exist_ok=True)
     with open(p, "w", encoding="utf-8") as f:
         json.dump(log, f, ensure_ascii=False, indent=2)
-    return f"Deploy registrado para {sha} (status confirmado_registro, sem merge automatico)."
+    return f"Deploy registrado para {sha} por {operador} (status confirmado_registro, sem merge automatico)."
 
 
 def preparar_pr(raiz, tipo):

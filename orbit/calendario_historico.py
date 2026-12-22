@@ -376,6 +376,8 @@ def _enrich_group_zero(findings, cache_dir: Path, refresh=False):
             daily[day] = parsed
             sources.append(meta)
             meta_by_day[day] = meta
+            if meta.get("stale"):
+                warnings.append(f"{day}: página diária indisponível; usando cache antigo")
         except Exception as exc:
             warnings.append(f"{day}: {type(exc).__name__}: {exc}")
             daily[day] = None
@@ -556,6 +558,8 @@ def audit(root: Path, output_dir: Path, cache_dir: Path, refresh=False):
             parsed, meta = _fetch_month(year, month, cache_dir, refresh=refresh)
             months.update(parsed["days"])
             sources.append(meta)
+            if meta.get("stale"):
+                warnings.append(f"{year:04d}-{month:02d}: página mensal indisponível; usando cache antigo")
         except Exception as exc:
             warnings.append(f"{year:04d}-{month:02d}: {type(exc).__name__}: {exc}")
 

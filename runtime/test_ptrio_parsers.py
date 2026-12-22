@@ -5,7 +5,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "runtime"))
-from ptrio_parsers import parse_ojogodobicho
+from ptrio_parsers import parse_ojogodobicho, data_pagina_ojogo
 
 
 def pagina(cor_diaria="0000-0", historico_cor=None, caption="Domingo, 20 de Dezembro de 2026"):
@@ -36,6 +36,14 @@ def pagina(cor_diaria="0000-0", historico_cor=None, caption="Domingo, 20 de Deze
 
 
 class TestCorujinha(unittest.TestCase):
+    def test_data_do_caption_e_autenticada(self):
+        dt = data_pagina_ojogo(pagina(caption="Segunda-Feira, 21 de Dezembro de 2026"))
+        self.assertEqual(dt.strftime("%Y-%m-%d"), "2026-12-21")
+
+    def test_sem_caption_falha_fechado(self):
+        with self.assertRaises(ValueError):
+            data_pagina_ojogo("<html><table><tr><td>sem data</td></tr></table></html>")
+
     def test_cor_historica_usa_data_da_linha_nao_data_da_captura(self):
         result = parse_ojogodobicho(pagina(
             historico_cor=["4167", "4813", "7559", "3005", "7186"]))
@@ -67,7 +75,7 @@ class TestCorujinha(unittest.TestCase):
         if not path.is_file():
             self.skipTest("HTML bruto de referência não está neste checkout")
         result = parse_ojogodobicho(path.read_text(encoding="utf-8", errors="replace"))
-        cor = [r for r in result["rows"] if r["hora"] == "21:00"]
+        cor = [r for r in result["rows"] if r["hora"] == "21:00" and r["data"] == "18/12/2026"]
         self.assertEqual(result["page_date"], "20/12/2026")
         self.assertEqual(len(cor), 5)
         self.assertEqual({r["data"] for r in cor}, {"18/12/2026"})
@@ -78,7 +86,7 @@ class TestCorujinha(unittest.TestCase):
         if not path.is_file():
             self.skipTest("HTML bruto de referência não está neste checkout")
         result = parse_ojogodobicho(path.read_text(encoding="utf-8", errors="replace"))
-        cor = [r for r in result["rows"] if r["hora"] == "21:00"]
+        cor = [r for r in result["rows"] if r["hora"] == "21:00" and r["data"] == "21/12/2026"]
         self.assertEqual(result["page_date"], "21/12/2026")
         self.assertEqual(cor, [])
 

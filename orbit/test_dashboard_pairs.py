@@ -304,6 +304,7 @@ class DashboardPairAudit(unittest.TestCase):
         panel_source = (ROOT / "orbit/painel_inst.py").read_text(encoding="utf-8")
         self.assertIn("futuro · não sorteado", panel_source)
         self.assertIn("resultado confirmado", panel_source)
+        self.assertIn("sujeita a viés de seleção", panel_source)
 
     def test_predictions_filter_is_multiselect_and_uses_only_live_predictions(self):
         con = sqlite3.connect(":memory:")

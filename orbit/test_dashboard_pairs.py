@@ -181,7 +181,7 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertIn('P(A e B) conjunta', html)
         self.assertIn('P(B | nao A)', html)
         self.assertIn('par-alvo', html)
-        self.assertIn('P1 · 1º contra 2º–5º', html)
+        self.assertIn('G1 · 1º contra 2º–5º', html)
         self.assertIn('CURRENT=DATA.G5', html)
         self.assertIn('orbit-target-change', html)
         self.assertIn('par-grafico', html)
@@ -342,7 +342,7 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertIn("AGUARDANDO RESULTADO", dashboard_source)
         panel_source = (ROOT / "orbit/painel_inst.py").read_text(encoding="utf-8")
         self.assertIn("futuro · não sorteado", panel_source)
-        self.assertIn("P1 e X5 mantêm os palpites LIVE legados", panel_source)
+        self.assertIn("G1 e X5 mantêm os palpites LIVE legados", panel_source)
 
     def test_predictions_filter_is_multiselect_and_uses_only_live_predictions(self):
         con = sqlite3.connect(":memory:")
@@ -366,12 +366,12 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertIn("18:00", html)
         self.assertIn("gap_v1", html)
         self.assertIn("freq_all_v1", html)
-        self.assertIn("P1", html)
+        self.assertIn("G1", html)
         self.assertIn("X5", html)
         self.assertIn("set.has(String(r[key]))", html)
         self.assertNotIn("id=pf-data", html)
         self.assertNotIn("Data mais recente", html)
-        self.assertIn("P2 a P5 são alimentados pelo replay integrado", html)
+        self.assertIn("G2 a G5 são alimentados pelo replay integrado", html)
         # O backtest nao pode ser exibido como previsao LIVE.
         self.assertIn('"date":"2026-12-21"', html)
         self.assertIn('"date":"2026-12-22"', html)
@@ -457,11 +457,11 @@ class DashboardPairAudit(unittest.TestCase):
             );
             CREATE TABLE x5_live_outcomes(prediction_id INTEGER PRIMARY KEY,hit INTEGER);
         """)
-        for target in ("P1","P2","P3","P4","P5","X5"):
+        for target in ("G1","G2","G3","G4","G5","X5"):
             for predictor in ("freq_all_v1","freq_recent20_v1","gap_v1","repeat_prev_v1"):
                 x5.execute("INSERT INTO x5_predictions VALUES(?,?,3,1,'2026-12-01','09:00')",
                            (target,predictor))
-        for target in ("P2","P3","P4","P5"):
+        for target in ("G2","G3","G4","G5"):
             for predictor in ("freq_all_v1","freq_recent20_v1","gap_v1","repeat_prev_v1"):
                 x5.execute("INSERT INTO x5_live_predictions(draw_slot,predictor,target,picks,draw_date) "
                            "VALUES('16:00',?,?, '[1,2,3]','2026-12-22')",(predictor,target))
@@ -470,7 +470,7 @@ class DashboardPairAudit(unittest.TestCase):
             dia.append(("16:00",predictor,"G1","01 · 🦩 02 · 🦅 03 · 🫏","<span>futuro</span>"))
             dia.append(("16:00",predictor,"G5","01 · 🦩 02 · 🦅 03 · 🫏","<span>futuro</span>"))
         html=painel_inst.render_palpites_dia(dia,legacy,"2026-12-22",x5)
-        for target in ("P1","P2","P3","P4","P5","X5"):
+        for target in ("G1","G2","G3","G4","G5","X5"):
             self.assertIn(f"<b>{target}</b>",html)
         self.assertEqual(html.count('class="today-strategy"'),18)
         legacy.close()
@@ -478,11 +478,11 @@ class DashboardPairAudit(unittest.TestCase):
 
     def test_x5_target_mapping_is_positional_and_aggregate(self):
         draw = ("2026-12-22", "09:00", ("0001", "0005", "0009", "0013", "0017"))
-        self.assertEqual(ptrio_lab_x5.target_groups(draw, "P1"), [1])
-        self.assertEqual(ptrio_lab_x5.target_groups(draw, "P2"), [2])
-        self.assertEqual(ptrio_lab_x5.target_groups(draw, "P3"), [3])
-        self.assertEqual(ptrio_lab_x5.target_groups(draw, "P4"), [4])
-        self.assertEqual(ptrio_lab_x5.target_groups(draw, "P5"), [5])
+        self.assertEqual(ptrio_lab_x5.target_groups(draw, "G1"), [1])
+        self.assertEqual(ptrio_lab_x5.target_groups(draw, "G2"), [2])
+        self.assertEqual(ptrio_lab_x5.target_groups(draw, "G3"), [3])
+        self.assertEqual(ptrio_lab_x5.target_groups(draw, "G4"), [4])
+        self.assertEqual(ptrio_lab_x5.target_groups(draw, "G5"), [5])
         self.assertEqual(ptrio_lab_x5.target_groups(draw, "X5"), [1, 2, 3, 4, 5])
 
     def test_predictions_panel_includes_new_targets_when_x5_ledger_is_present(self):
@@ -503,15 +503,15 @@ class DashboardPairAudit(unittest.TestCase):
             );
         """)
         x5.execute("INSERT INTO x5_predictions VALUES(?,?,?,?,?,?,?,?,?,?)",
-                   ("2026-12-20","09:00","P2","freq_all_v1","[1,2,3]","[2]",1,20,"2026-12-19 21:00",3))
-        for i, target in enumerate(("P2", "P3", "P4", "P5"), 1):
+                   ("2026-12-20","09:00","G2","freq_all_v1","[1,2,3]","[2]",1,20,"2026-12-19 21:00",3))
+        for i, target in enumerate(("G2", "G3", "G4", "G5"), 1):
             x5.execute("INSERT INTO x5_live_predictions VALUES(?,?,?,?,?,?,?)",
                        (i, "2026-12-22", "16:00", "freq_all_v1", target, 3, "[4,5,6]"))
         html = painel_inst.secao_previsoes(legacy, x5)
-        for target in ("P1", "P2", "P3", "P4", "P5", "X5"):
+        for target in ("G1", "G2", "G3", "G4", "G5", "X5"):
             self.assertIn(target, html)
-        self.assertIn('"target":"P2"', html)
-        self.assertIn('"target":"P5"', html)
+        self.assertIn('"target":"G2"', html)
+        self.assertIn('"target":"G5"', html)
         self.assertIn('class="x5-history"', html)
         self.assertIn("Backtest retroativo", html)
         self.assertIn("2026-12-20", html)
@@ -544,7 +544,7 @@ class DashboardPairAudit(unittest.TestCase):
             self.assertIn(f"id={control}", html)
         self.assertIn("Melhores cortes", html)
         self.assertIn("Sorteios incluídos no filtro", html)
-        self.assertIn("gap_v1 P1", html)
+        self.assertIn("gap_v1 G1", html)
         self.assertIn("freq_all_v1 X5", html)
         self.assertIn("somente leitura", html.lower())
         con.close()

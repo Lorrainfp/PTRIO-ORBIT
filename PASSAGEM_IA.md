@@ -77,7 +77,7 @@ Execução Termux na raiz: `python3 orbit/calendario_historico.py --root .` e de
 
 Estados: `COMPLETE_5_PRIZES`, `INCOMPLETE_OR_CONFLICT`, `MISSING_DRAW`, `UNEXPECTED_OBSERVED`, `NO_DRAW_IN_REFERENCE`, `UNVERIFIED_REFERENCE`. Dia sem extração na referência não é contado como sorteio perdido; não se infere feriado sem comunicado. A Federal só informa exceção de calendário e permanece fora das extrações próprias PT-RIO. PTN de sábado normaliza para `19:00`.
 
-O relatório de grupo zero consulta observações inválidas e `rejected_rows`, derivando o grupo a partir da milhar. `0000-0` é placeholder inválido, não grupo 25. Não preencher, corrigir ou apagar dados automaticamente. A fonte externa é referência independente, não confirmação oficial da banca.
+O relatório de grupo zero consulta observações inválidas e `rejected_rows`, deriva o grupo a partir da milhar e cruza cada linha com a página diária do mesmo horário/posição. A milhar `0000` é válida e deriva para o grupo 25 (Vaca). Um registro `0000-0` só vira placeholder_candidate se a página diária não publicar resultado naquela posição; se a página mostrar `0000/25`, classifica divergência confirmada. Se a página não puder ser consultada, fica ambíguo, nunca presumido placeholder. Não preencher, corrigir ou apagar dados automaticamente. A fonte externa é referência independente, não confirmação oficial da banca.
 
 Ainda pendente: executar no banco real do Termux, revisar warnings/meses sem referência, validar as 30 linhas antigas e fechar causa de cada zero; não declarar homologado antes disso. Nenhum arquivo em `data/` foi alterado nesta branch.
 

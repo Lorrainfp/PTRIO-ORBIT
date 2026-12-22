@@ -135,3 +135,14 @@ O titular decidiu suspender a integração Telegram por recorrência de falhas. 
 - Telegram suspenso temporariamente. Não implementar nem ativar bot, comandos, poller, dispatcher, callbacks ou envio de arquivos.
 - Não apagar os nomes dos segredos nem os endpoints de referência; manter os valores existentes no armazenamento seguro. Nenhum valor secreto deve ser copiado para arquivos ou chat.
 - Referências: `docs/REFERENCIA_MENSAGERIA_SUSPENSA.md` e `EXTERNO.md`.
+
+
+## Resultado de homologação do PR #49 — 22/12/2026
+
+- PR Check: aprovado.
+- Testes forenses: aprovados, incluindo teste de horários, HTMLs/bancos versionados em somente leitura, recuperação isolada de raws e atualização de gráficos/PDF.
+- Documentos CI: aprovado; pacote oficial gerado, validado e publicado como artefato de CI.
+- Benchmark X5 em cópia isolada do banco oficial: 125 sorteios completos, 3.390 previsões posicionais, 1,355 s, verificação OK.
+- SHA-256 do banco original antes/depois: `f6ffea2fb6e7e7724eecd76c93cd047f5209a73bb8b2ad42ee21c9cff26a12d8`; nenhuma alteração em `data/` no PR.
+- PR #49 permanece aberto em draft; nenhuma integração à main foi feita.
+- Pendências antes do merge: revisão humana; reexecução independente do algoritmo de previsão para cada linha histórica; validação temporal fora da amostra para a escolha das três estratégias; homologação local no Termux depois do merge.

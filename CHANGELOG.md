@@ -355,3 +355,11 @@
 - Revisão estática identificou que o módulo inicial de tendência ainda é apenas descritivo: seta em tabela separada, sem integração ao gráfico azul existente e sem backtest walk-forward. Não homologar nem anunciar como previsão validada.
 - A documentação de passagem foi corrigida para não afirmar que o cabeçalho do módulo V1 contém uma nota semântica que não está presente.
 - Nenhuma alteração em data/, bancos, raws ou credenciais; sem merge, deploy ou reativação do Telegram.
+
+## 2026-12-22 — Calendário histórico e auditoria de cobertura
+- Adicionado `orbit/calendario_historico.py`: reconstrói, para o intervalo real do banco, as extrações publicadas em cada data a partir do arquivo mensal externo; confere as posições 1º–5º e classifica sorteios completos, incompletos, ausentes, inesperados e dias sem extração de referência.
+- O calendário usa a matriz diária, não aplica a grade atual retroativamente; a Federal é tratada como referência de calendário, não como apuração própria PT-RIO.
+- Incluída investigação somente leitura de grupo zero: separa placeholder `0000-0`, grupo zero informado com milhar válida, divergência de grupo e linhas inválidas; mostra fonte/arquivo/posição.
+- Relatórios JSON/CSV e cache ficam fora de `data/`; nenhuma observação, previsão, captura bruta ou banco foi alterado.
+- Integrado resumo e calendário detalhado ao painel institucional; CI inclui testes de parser, calendário e grupo zero.
+- A auditoria real do banco Termux ainda precisa ser executada; até então não declarar resolvida a causa dos grupos zero nem a cobertura histórica.

@@ -29,7 +29,10 @@ class OccurrenceWalkForwardTests(unittest.TestCase):
         self.assertEqual(result["n_history"], 2)
 
     def test_model_does_not_use_delay_as_a_positive_feature(self):
-        result = evaluate(self.make_events(), "G2", 8)
+        events = self.make_events(120)
+        for i, event in enumerate(events):
+            event["groups"][1] = 8 if i % 2 == 0 else 9
+        result = evaluate(events, "G2", 8)
         self.assertEqual(
             result["model"],
             "0.50*cumulativa + 0.30*media_50 + 0.20*recente"

@@ -1,6 +1,6 @@
 """Painel institucional. Recebe os dados de dashboard.collect e le os bancos em modo ro."""
 import hashlib, html, json, math, os, sqlite3
-from datetime import date
+from datetime import date, timedelta
 E = html.escape
 B = ("Avestruz Aguia Burro Borboleta Cachorro Cabra Carneiro Camelo Cobra Coelho Cavalo Elefante Galo "
      "Gato Jacare Leao Macaco Porco Pavao Peru Touro Tigre Urso Veado Vaca").split()

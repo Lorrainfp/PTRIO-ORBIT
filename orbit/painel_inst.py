@@ -1076,7 +1076,7 @@ def render_palpites_dia(dia, lab, hoje, x5=None):
             elif target in ("G2", "G3", "G4", "G5"):
                 alvos.append(
                     f'<div class="today-target"><div class="today-target-head">'
-                    f'<b>{target}</b><span>{alvo_nome[target]}</span></div>'
+                    f'<b>{alvo_nome[target]}</b></div>'
                     f'<p class=n>Backfill ou previsão LIVE ainda não disponível para este alvo.</p></div>'
                 )
         if alvos:

@@ -52,3 +52,21 @@ assert '_ensure_artifacts()' in callback and 'data[3:]' in callback, (
 assert 'Erro callback:' in cloud, "falhas de callback precisam ser reportadas no Telegram"
 
 print("telegram routing: OK (retry de rede, erro HTTP definitivo e dl:painel)")
+
+# Acesso público: uma central no Telegram; comandos operacionais internos
+# continuam utilizáveis pelo Termux via workflow_dispatch/TG_CMD.
+public_dispatch = cloud[cloud.rfind("for upd in resultado:"):]
+assert 'if cmd in ("/orbit", "/menu", "/start", "/ajuda", "/help"):' in public_dispatch
+assert 'Comandos operacionais avançados podem ser disparados pelo menu do Termux.' in public_dispatch
+assert 'if CHAT_ENV and TG_CMD_ENV:' in cloud
+assert '_run_command_text(CHAT_ENV, TG_CMD_ENV, force=True)' in cloud
+assert 'callback_data": "act:owner_local"' in cloud
+assert 'callback_data": "act:owner_cloud"' in cloud
+
+termux = (ROOT / "orbit" / "menu.sh").read_text(encoding="utf-8")
+assert 'modo=telegram -f tg_cmd="$cmd"' in termux
+assert 'Enviar comando ao sistema (resposta no Telegram)' in termux
+assert 'Painel no navegador' not in termux and 'termux-open' not in termux
+assert 'painel_navegador' not in termux
+print("telegram central + Termux: OK (entrada única, TG_CMD interno e sem navegador)")
+

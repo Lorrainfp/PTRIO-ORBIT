@@ -380,11 +380,23 @@ class X5Replay:
                     break
                 prev, seq = record_hash, seq + 1
             bad = con.execute(
-                "SELECT COUNT(*) FROM x5_predictions p WHERE p.row_hash NOT IN "
-                "(SELECT record_hash FROM x5_chain)"
+                "SELECT (SELECT COUNT(*) FROM x5_predictions p WHERE p.row_hash NOT IN (SELECT record_hash FROM x5_chain)) + "
+                "(SELECT COUNT(*) FROM x5_live_predictions p WHERE p.row_hash NOT IN (SELECT record_hash FROM x5_chain)) + "
+                "(SELECT COUNT(*) FROM x5_live_outcomes o WHERE o.score_hash NOT IN (SELECT record_hash FROM x5_chain))"
             ).fetchone()[0]
             if bad:
-                problems.append(f"{bad} previsoes sem hash correspondente")
+                problems.append(f"{bad} registros sem hash correspondente")
+            chain_count = con.execute("SELECT COUNT(*) FROM x5_chain").fetchone()[0]
+            record_count = sum(con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+                               for t in ("x5_predictions", "x5_live_predictions", "x5_live_outcomes"))
+            if chain_count != record_count:
+                problems.append("quantidade de registros difere da cadeia")
+            for idx, draw_json, draw_hash in con.execute(
+                "SELECT idx,draw_json,draw_hash FROM x5_source_events ORDER BY idx"
+            ):
+                if hashlib.sha256(draw_json.encode()).hexdigest() != draw_hash:
+                    problems.append(f"snapshot da fonte divergente no índice {idx}")
+                    break
             dup = con.execute(
                 "SELECT COUNT(*) FROM (SELECT predictor,target,k,draw_date,draw_slot,COUNT(*) n "
                 "FROM x5_predictions GROUP BY 1,2,3,4,5 HAVING n>1)"
@@ -415,3 +427,63 @@ class X5Replay:
             return sorted(output, key=lambda x: (x["target"], -x["rate"], -x["n"], x["predictor"]))
         finally:
             con.close()
+
+    def live_rows(self, draw_date=None):
+        con = sqlite3.connect(f"file:{self.db}?mode=ro", uri=True)
+        con.row_factory = sqlite3.Row
+        try:
+            sql = ("SELECT p.id,p.predictor,p.target,p.k,p.draw_date,p.draw_slot,p.picks,"
+                   "p.n_hist,p.cutoff,o.actual,o.hit FROM x5_live_predictions p "
+                   "LEFT JOIN x5_live_outcomes o ON o.prediction_id=p.id")
+            args = ()
+            if draw_date:
+                sql += " WHERE p.draw_date=?"
+                args = (draw_date,)
+            sql += " ORDER BY p.draw_date,p.draw_slot,p.target,p.predictor"
+            return [dict(r) for r in con.execute(sql, args)]
+        finally:
+            con.close()
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Laboratório X5 walk-forward integrado")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    for name in ("backfill", "score", "verify", "summary"):
+        p = sub.add_parser(name)
+        p.add_argument("--db", required=True)
+        if name in ("backfill", "score"):
+            p.add_argument("--store", required=True)
+        if name == "backfill":
+            p.add_argument("--k", type=int, default=DEFAULT_K)
+            p.add_argument("--min-hist", type=int, default=MIN_HIST)
+        if name == "summary":
+            p.add_argument("--k", type=int, default=DEFAULT_K)
+    p = sub.add_parser("forecast")
+    p.add_argument("--db", required=True)
+    p.add_argument("--store", required=True)
+    p.add_argument("--date", required=True)
+    p.add_argument("--slots", required=True, help="horários separados por vírgula")
+    p.add_argument("--k", type=int, default=DEFAULT_K)
+    p.add_argument("--min-hist", type=int, default=MIN_HIST)
+    args = parser.parse_args()
+    engine = X5Replay(args.db)
+    engine.initialize()
+    if args.cmd == "backfill":
+        result = engine.run(args.store, args.k, args.min_hist)
+    elif args.cmd == "score":
+        result = engine.score_live(args.store)
+    elif args.cmd == "forecast":
+        result = engine.forecast_live(args.store, args.date,
+                                      [x.strip() for x in args.slots.split(",") if x.strip()],
+                                      args.k, args.min_hist)
+    elif args.cmd == "verify":
+        result = engine.verify()
+    else:
+        result = engine.summary(args.k)
+    print(json.dumps(result, ensure_ascii=False, sort_keys=True))
+    if args.cmd == "verify" and not result["ok"]:
+        raise SystemExit(2)
+
+
+if __name__ == "__main__":
+    main()

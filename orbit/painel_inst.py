@@ -1197,7 +1197,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
             "Somente resultados observados e limpos do dia. Parcial significa que nem todas as cinco posições foram observadas.")
         + sec("Palpites de hoje · três estratégias por horário",
             render_palpites_dia(dia, lab, hoje, x5),
-            "Mostra G1 a G5 e X5 agregado. G1 e X5 mantêm os palpites LIVE legados; G2 a G5 são gerados pelo replay integrado. As taxas são resultados históricos walk-forward, com amostra n, e não probabilidades garantidas.")
+            "Mostra G1 a G5 e X5 agregado. G1 e X5 mantêm os palpites LIVE legados; G2 a G5 são gerados pelo replay integrado. As três estratégias são selecionadas pela taxa histórica na própria amostra: leitura exploratória, sujeita a viés de seleção, não validação fora da amostra nem probabilidade garantida.")
         + detalhe("Frequência histórica recente · descritiva",
             resumo_freq50,
             "Indicador dos últimos até 50 sorteios completos; frequência passada e atraso não tornam um grupo mais provável no próximo sorteio.")

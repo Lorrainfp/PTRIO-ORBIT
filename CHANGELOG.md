@@ -367,3 +367,8 @@
 - Revisão complementar da PR #50: corrigidos rótulos ainda visíveis com IDs internos G1–G5/X5 nos rankings, seletores, uniformidade e cartões de previsões; a interface usa apenas 1º prêmio, 2º prêmio, 3º prêmio, 4º prêmio, 5º prêmio e 1º ao 5º.
 - A PR #50 foi incorporada à branch da PR #49, não à main. A PR #49 foi atualizada para usar a main atual como base; permanece aberta, draft e sem merge.
 - Registradas como pendências separadas a integração das setas ao gráfico azul e o indicador binário de ocorrência, que exige validação temporal independente.
+
+- O ranking estático foi substituído no ponto do gráfico azul por barras filtráveis com seta da curva completa (↑/→/↓) e indicador de ocorrência separado (🔴 ON / ⚪ OFF).
+- Todos os filtros, inclusive o intervalo cronológico 0–100%, recalculam o mesmo recorte para frequência, direção, atraso, sequência, momentum, aceleração, volatilidade e ocorrência.
+- Implementado modelo walk-forward sem vazamento temporal; o modelo combinado é comparado contra chance, cumulativa, média, recente, atraso, momentum, aceleração, volatilidade e persistência. ON exige amostra mínima e melhora bootstrap em blocos contra todas as referências; atraso não é usado isoladamente.
+- O indicador ainda não foi validado no banco real do Termux. Até homologação, OFF significa ausência de vantagem demonstrada, não impossibilidade de ocorrência.

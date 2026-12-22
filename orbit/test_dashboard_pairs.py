@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT / "orbit"))
 
 import dashboard
 import painel_inst
+import ptrio_lab_x5
 import artefatos_documentos
 from ptrio_lab_core import binom_sf
 from ptrio_data import DataStore
@@ -153,7 +154,7 @@ class DashboardPairAudit(unittest.TestCase):
             ("2026-12-05", "09:00", 2, "2400", 24),
         ])
         con.executemany("INSERT INTO observations VALUES(?,?,?,?,?)", rows)
-        data = painel_inst.comparar_grupos(con, "G5")
+        data = painel_inst.comparar_grupos(con, "X5")
         self.assertEqual(data["n"], 4)
         a = next(g for g in data["groups"] if g["id"] == 8)
         b = next(r for r in a["rows"] if r["id"] == 24)
@@ -181,7 +182,7 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertIn('P(B | nao A)', html)
         self.assertIn('par-alvo', html)
         self.assertIn('G1 · 1º contra 2º–5º', html)
-        self.assertIn('CURRENT=DATA.G5', html)
+        self.assertIn('CURRENT=DATA.X5', html)
         self.assertIn('orbit-target-change', html)
         self.assertIn('par-grafico', html)
         self.assertIn('chartRows=ga.rows', html)
@@ -208,6 +209,7 @@ class DashboardPairAudit(unittest.TestCase):
                 )
         events = painel_inst.eventos_coocorrencia(con)
         self.assertEqual(len(events), 5)
+        self.assertEqual(events[0]["positions"], draws[0])
         data = painel_inst.calcular_coocorrencia(events, 8, 3, 4)
         self.assertEqual(data["n"], 3)
         self.assertEqual(data["a_count"], 2)
@@ -219,11 +221,19 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertAlmostEqual(pair["delta"], -0.5)
         self.assertEqual(len(data["rows"]), 24)
         html = painel_inst.secao_coocorrencia(con)
-        for control in ("co-a", "co-pct", "co-fim", "co-bancas", "co-horas",
-                        "co-semana", "co-mes", "co-resumo", "co-tabela"):
+        for control in ("co-a", "co-pct-inicio", "co-pct-fim", "co-premios",
+                        "co-horas", "co-semana", "co-mes", "co-resumo", "co-tabela"):
             self.assertIn(f"id={control}", html)
-        self.assertIn("máximo 3", html)
-        self.assertIn("100% usa todo o histórico filtrado", html)
+        self.assertNotIn("co-bancas", html)
+        self.assertNotIn("co-fim", html)
+        self.assertNotIn("Até o sorteio", html)
+        self.assertNotIn("Bancas", html)
+        self.assertIn("Math.floor(filtered.length*startPercent/100)", html)
+        self.assertIn("Math.ceil(filtered.length*endPercent/100)", html)
+        self.assertIn("filtered.slice(startIndex,endIndex)", html)
+        self.assertIn("20%–100%", html)
+        self.assertIn("Dias da semana", html)
+        self.assertIn("Dias do mês", html)
         with self.assertRaises(ValueError):
             painel_inst.calcular_coocorrencia(events, 26, 3, 4)
         with self.assertRaises(ValueError):
@@ -251,7 +261,7 @@ class DashboardPairAudit(unittest.TestCase):
                     pid += 1
         data = painel_inst.dados_mapa_propagacao(con)
         self.assertEqual(data["targets"]["G1"]["n"], 12)
-        self.assertEqual(data["targets"]["G5"]["n"], 12)
+        self.assertEqual(data["targets"]["X5"]["n"], 12)
         self.assertEqual(set(data["targets"]["G1"]["windows"]), {str(x) for x in range(10, 13)})
         self.assertEqual(data["targets"]["G1"]["windows"]["12"]["used"], 12)
         html_map = painel_inst.secao_mapa_propagacao(con)
@@ -293,7 +303,8 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertIn("AGUARDANDO RESULTADO", dashboard_source)
         panel_source = (ROOT / "orbit/painel_inst.py").read_text(encoding="utf-8")
         self.assertIn("futuro · não sorteado", panel_source)
-        self.assertIn("resultados consolidados", panel_source)
+        self.assertIn("resultado confirmado", panel_source)
+        self.assertIn("sujeita a viés de seleção", panel_source)
 
     def test_predictions_filter_is_multiselect_and_uses_only_live_predictions(self):
         con = sqlite3.connect(":memory:")
@@ -322,7 +333,8 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertIn("set.has(String(r[key]))", html)
         self.assertNotIn("id=pf-data", html)
         self.assertNotIn("Data mais recente", html)
-        self.assertIn("banco atual não separa previsões específicas", html)
+        self.assertIn("G1 a G5 são alvos posicionais independentes", html)
+        self.assertIn("X5 é o agregado", html)
         # O backtest nao pode ser exibido como previsao LIVE.
         self.assertIn('"date":"2026-12-21"', html)
         self.assertIn('"date":"2026-12-22"', html)
@@ -358,9 +370,227 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertIn("Melhores cortes", html)
         self.assertIn("Sorteios incluídos no filtro", html)
         self.assertIn("gap_v1 G1", html)
-        self.assertIn("freq_all_v1 G5", html)
+        self.assertIn("freq_all_v1 X5", html)
         self.assertIn("somente leitura", html.lower())
         con.close()
+
+
+    def test_daily_panel_renders_three_strategies_for_all_six_targets(self):
+        lab = sqlite3.connect(":memory:")
+        lab.executescript("""
+            CREATE TABLE preds(mode TEXT,predictor TEXT,target TEXT);
+            CREATE TABLE outcomes(pred_id INTEGER,hit INTEGER);
+        """)
+        x5 = sqlite3.connect(":memory:")
+        x5.executescript("""
+            CREATE TABLE x5_predictions(
+                target TEXT,predictor TEXT,k INTEGER,hit INTEGER
+            );
+            CREATE TABLE x5_live_predictions(
+                id INTEGER PRIMARY KEY,predictor TEXT,target TEXT,k INTEGER,
+                draw_date TEXT,draw_slot TEXT,picks TEXT
+            );
+            CREATE TABLE x5_live_outcomes(prediction_id INTEGER,hit INTEGER);
+        """)
+        predictors = ("freq_all_v1","freq_recent20_v1","gap_v1","repeat_prev_v1")
+        targets = ("G1","G2","G3","G4","G5","X5")
+        pid = 1
+        dia = []
+        for target in targets:
+            for index, predictor in enumerate(predictors):
+                x5.execute("INSERT INTO x5_predictions VALUES(?,?,3,?)",
+                           (target,predictor,(index + 1) % 2))
+                if target in ("G2","G3","G4","G5"):
+                    x5.execute(
+                        "INSERT INTO x5_live_predictions VALUES(?,?,?,?,?,?,?)",
+                        (pid,predictor,target,3,"2026-12-22","14:00","[1,2,3]")
+                    )
+                    pid += 1
+                else:
+                    legacy_target = "G1" if target == "G1" else "G5"
+                    dia.append(("14:00",predictor,legacy_target,"01 · 🦩 02 · 🦅 03 · 🫏",
+                                "<span>futuro · não sorteado</span>"))
+        html = painel_inst.render_palpites_dia(dia,lab,"2026-12-22",x5)
+        for target in targets:
+            self.assertIn(f"<b>{target}</b>",html)
+        self.assertEqual(html.count('class="today-strategy"'),18)
+        self.assertNotIn("random_v1",html)
+        x5.close()
+        lab.close()
+
+    def test_cooccurrence_filters_have_no_empty_bank_or_cutoff_controls(self):
+        con=sqlite3.connect(":memory:")
+        con.execute("CREATE TABLE observations(draw_date TEXT,draw_time TEXT,position INTEGER,milhar TEXT,grupo INTEGER)")
+        con.execute("CREATE VIEW v_clean_results AS SELECT * FROM observations")
+        for pos,group in enumerate((1,2,3,4,5),1):
+            con.execute("INSERT INTO observations VALUES(?,?,?,?,?)",
+                        ("2026-12-20","19:00",pos,f"{group:02d}00",group))
+        html=painel_inst.secao_coocorrencia(con)
+        self.assertIn("PTN · 19h30 (sábado)",html)
+        self.assertIn("Dias da semana",html)
+        self.assertIn("Dias do mês",html)
+        self.assertNotIn("co-bancas",html)
+        self.assertNotIn("co-fim",html)
+        self.assertNotIn("Até o sorteio",html)
+        self.assertNotIn("PT-RIO",html)
+        con.close()
+
+
+    def test_x5_replay_is_incremental_idempotent_and_scores_positional_live(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store_db = pathlib.Path(tmp) / "store.db"
+            x5_db = pathlib.Path(tmp) / "x5.db"
+            con = sqlite3.connect(store_db)
+            con.execute("""CREATE TABLE observations(
+                id INTEGER PRIMARY KEY, draw_date TEXT, draw_time TEXT,
+                position INTEGER, milhar TEXT, grupo INTEGER
+            )""")
+            con.execute("CREATE VIEW v_clean_results AS SELECT * FROM observations")
+
+            def add_draw(day, slot, offset):
+                for pos in range(1, 6):
+                    group = ((offset + pos * 3) % 25) + 1
+                    dezena = (group - 1) * 4 + 1
+                    con.execute(
+                        "INSERT INTO observations(draw_date,draw_time,position,milhar,grupo) VALUES(?,?,?,?,?)",
+                        (day, slot, pos, f"{dezena:04d}", group)
+                    )
+            for i in range(1, 16):
+                add_draw(f"2026-12-{i:02d}", "09:00", i)
+            con.commit()
+            engine = ptrio_lab_x5.X5Replay(x5_db)
+            engine.initialize()
+            first = engine.run(store_db, k=3, min_hist=3, start_date="2026-12-05")
+            self.assertEqual(first["draws"], 15)
+            self.assertEqual(first["inserted"], 11 * 5 * 6)
+            self.assertEqual(first["start_date"], "2026-12-05")
+            self.assertTrue(engine.verify()["ok"])
+            self.assertEqual(engine.run(store_db, k=3, min_hist=3, start_date="2026-12-05")["inserted"], 0)
+            add_draw("2026-12-16", "09:00", 16)
+            con.commit()
+            grown = engine.run(store_db, k=3, min_hist=3, start_date="2026-12-05")
+            self.assertEqual(grown["inserted"], 5 * 6)
+            forecast = engine.forecast_live(store_db, "2026-12-17", ["09:00"], k=3, min_hist=3)
+            self.assertEqual(forecast["inserted"], 4 * 5)
+            self.assertEqual(engine.forecast_live(store_db, "2026-12-17", ["09:00"], k=3, min_hist=3)["inserted"], 0)
+            add_draw("2026-12-17", "09:00", 17)
+            con.commit()
+            engine.run(store_db, k=3, min_hist=3, start_date="2026-12-05")
+            scored = engine.score_live(store_db)
+            self.assertEqual(scored["scored"], 4 * 5)
+            live = engine.live_rows("2026-12-17")
+            self.assertEqual(len(live), 20)
+            self.assertTrue(all(row["hit"] in (0, 1) for row in live))
+            self.assertTrue(all(row["cutoff"] < "2026-12-17 09:00" for row in live))
+            self.assertTrue(engine.verify()["ok"])
+            con.execute("UPDATE observations SET milhar='9999',grupo=25 WHERE id=1")
+            con.commit()
+            with self.assertRaises(RuntimeError):
+                engine.run(store_db, k=3, min_hist=3, start_date="2026-12-05")
+            con.close()
+
+    def test_x5_verifier_detects_row_tampering_even_when_chain_is_intact(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store_db=pathlib.Path(tmp)/"store.db"
+            x5_db=pathlib.Path(tmp)/"x5.db"
+            con=sqlite3.connect(store_db)
+            con.execute("""CREATE TABLE observations(
+                id INTEGER PRIMARY KEY,draw_date TEXT,draw_time TEXT,
+                position INTEGER,milhar TEXT,grupo INTEGER
+            )""")
+            con.execute("CREATE VIEW v_clean_results AS SELECT * FROM observations")
+            for day in range(1,16):
+                for pos in range(1,6):
+                    group=((day+pos*3)%25)+1
+                    dezena=(group-1)*4+1
+                    con.execute("INSERT INTO observations(draw_date,draw_time,position,milhar,grupo) VALUES(?,?,?,?,?)",
+                                (f"2026-12-{day:02d}","09:00",pos,f"{dezena:04d}",group))
+            con.commit()
+            engine=ptrio_lab_x5.X5Replay(x5_db)
+            engine.initialize()
+            engine.run(store_db,k=3,min_hist=3)
+            self.assertTrue(engine.verify()["ok"])
+            tamper=sqlite3.connect(x5_db)
+            tamper.execute("DROP TRIGGER x5_predictions_no_update")
+            tamper.execute("UPDATE x5_predictions SET picks='[25]' WHERE id=(SELECT MIN(id) FROM x5_predictions)")
+            tamper.commit()
+            tamper.close()
+            audit=engine.verify()
+            self.assertFalse(audit["ok"])
+            self.assertTrue(any("conteúdo da linha" in x or "grupos previstos inválidos" in x
+                                for x in audit["problems"]),audit["problems"])
+            con.close()
+
+    def test_x5_maps_each_prize_position_and_aggregate_separately(self):
+        draw=("2026-12-22","09:00",("0001","0005","0009","0013","0017"))
+        self.assertEqual(ptrio_lab_x5.target_groups(draw,"G1"),[1])
+        self.assertEqual(ptrio_lab_x5.target_groups(draw,"G2"),[2])
+        self.assertEqual(ptrio_lab_x5.target_groups(draw,"G3"),[3])
+        self.assertEqual(ptrio_lab_x5.target_groups(draw,"G4"),[4])
+        self.assertEqual(ptrio_lab_x5.target_groups(draw,"G5"),[5])
+        self.assertEqual(ptrio_lab_x5.target_groups(draw,"X5"),[1,2,3,4,5])
+
+    def test_predictions_filter_reads_x5_live_and_replay_history(self):
+        legacy=sqlite3.connect(":memory:")
+        legacy.execute("""CREATE TABLE preds(
+            draw_date TEXT,draw_slot TEXT,predictor TEXT,target TEXT,k INTEGER,picks TEXT,mode TEXT
+        )""")
+        legacy.execute("INSERT INTO preds VALUES('2026-12-22','16:00','gap_v1','G1',3,'[1,2,3]','LIVE')")
+        x5=sqlite3.connect(":memory:")
+        x5.executescript("""
+            CREATE TABLE x5_live_predictions(
+                id INTEGER PRIMARY KEY,draw_date TEXT,draw_slot TEXT,predictor TEXT,target TEXT,k INTEGER,picks TEXT
+            );
+            CREATE TABLE x5_live_outcomes(prediction_id INTEGER PRIMARY KEY,hit INTEGER);
+            CREATE TABLE x5_predictions(
+                draw_date TEXT,draw_slot TEXT,target TEXT,predictor TEXT,picks TEXT,
+                actual TEXT,hit INTEGER,n_hist INTEGER,cutoff TEXT,k INTEGER
+            );
+        """)
+        x5.execute("INSERT INTO x5_predictions VALUES(?,?,?,?,?,?,?,?,?,?)",
+                   ("2026-12-20","09:00","G2","freq_all_v1","[1,2,3]","[2]",1,20,"2026-12-19 21:00",3))
+        for i,target in enumerate(("G2","G3","G4","G5"),1):
+            x5.execute("INSERT INTO x5_live_predictions VALUES(?,?,?,?,?,?,?)",
+                       (i,"2026-12-22","16:00","freq_all_v1",target,3,"[4,5,6]"))
+        html=painel_inst.secao_previsoes(legacy,x5)
+        for target in ("G1","G2","G3","G4","G5","X5"):
+            self.assertIn(target,html)
+        self.assertIn('"target":"G2"',html)
+        self.assertIn('"target":"G5"',html)
+        self.assertIn('class="x5-history"',html)
+        self.assertIn("Backtest retroativo",html)
+        self.assertIn("2026-12-20",html)
+        legacy.close()
+        x5.close()
+
+
+    def test_x5_official_store_readonly_snapshot_benchmark(self):
+        import hashlib
+        import shutil
+        import time
+        store = ROOT / "data" / "store" / "data.db"
+        if not store.is_file():
+            self.skipTest("banco oficial de resultados não versionado neste ambiente")
+        original_hash = hashlib.sha256(store.read_bytes()).hexdigest()
+        with tempfile.TemporaryDirectory() as tmp:
+            snapshot = pathlib.Path(tmp) / "store_snapshot.db"
+            x5_db = pathlib.Path(tmp) / "x5_snapshot.db"
+            shutil.copy2(store, snapshot)
+            started = time.perf_counter()
+            engine = ptrio_lab_x5.X5Replay(x5_db)
+            engine.initialize()
+            result = engine.run(snapshot, k=3, min_hist=12)
+            audit = engine.verify()
+            elapsed = time.perf_counter() - started
+            self.assertGreater(result["draws"], 12)
+            self.assertGreater(result["inserted"], 0)
+            self.assertTrue(audit["ok"], audit["problems"])
+            self.assertEqual(hashlib.sha256(store.read_bytes()).hexdigest(), original_hash)
+            print(
+                "X5_OFFICIAL_BENCHMARK "
+                f"draws={result['draws']} inserted={result['inserted']} "
+                f"elapsed={elapsed:.3f}s verify=OK source_sha256={original_hash}"
+            )
 
 
 

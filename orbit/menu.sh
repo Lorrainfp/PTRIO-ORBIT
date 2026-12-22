@@ -82,7 +82,7 @@ while true; do
   echo " 7) Ver ultimas alteracoes no codigo"
   echo " 8) Ver estado e execucoes"
   echo " 9) Pausar a rotina automatica no GitHub"
-  echo " a) Relig ar a rotina automatica no GitHub"
+  echo " a) Religar a rotina automatica no GitHub"
   echo " b) Atualizar este celular (fast-forward)"
   echo " 0) Sair"
   read -r -p "Escolha: " op

@@ -82,5 +82,16 @@ class IntegracaoSistemaTests(unittest.TestCase):
         for rel in forbidden:
             self.assertFalse((ROOT / rel).exists(), rel)
 
+    def test_estado_e_manifesto_nao_guardam_controles_de_mensageria(self):
+        import json
+        state = json.loads(self.read("data/state.json"))
+        for key in ("painel_msg", "tg_mode", "tg_mode_ts", "tg_offset"):
+            self.assertNotIn(key, state)
+        sums = self.read("runtime/SHA256SUMS")
+        self.assertNotIn("ptrio_telegram.py", sums)
+        agent = self.read("orbit/agent.py")
+        self.assertNotIn("set_owner_file", agent)
+        self.assertNotIn('"chat":', agent)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

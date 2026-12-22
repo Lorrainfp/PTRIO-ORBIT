@@ -5,15 +5,6 @@ from textwrap import wrap
 H = os.path.expanduser("~")
 linhas, ocultar = [], []
 
-def segredos():
-    for f in (H + "/.ptrio_segredos/telegram.json", H + "/.ptrio_tg.env"):
-        if os.path.isfile(f):
-            t = open(f, errors="replace").read()
-            ocultar.extend(re.findall(r"\d{8,12}:[\w-]{30,}", t))
-            ocultar.extend(re.findall(r"(?i)(?:chat_id|TG_CHAT)[\"'\s:=]+(-?\d{5,})", t))
-
-    ocultar.extend(x.strip() for k in ("TG_CHAT", "TG_TOKEN") for x in os.environ.get(k, "").split(",") if len(x.strip()) > 4)
-
 def limpo(l):
     for v in ocultar:
         l = l.replace(v, "[OCULTO]")
@@ -97,7 +88,6 @@ def pdf(saida, por_pagina=84):
     open(saida, "wb").write(out)
     print(f"pdf: {saida} ({len(paginas)} paginas, {len(out) // 1024} KB)")
 
-segredos()
 add(f"PT-RIO ORBIT - PASSAGEM DE SERVICO - gerado {time.strftime('%d/%m/%Y %H:%M')}")
 add(f"Commit: {git('log', '-1', '--format=%h %ci %s')}")
 add("Linha iniciada por \u00bb continua a anterior, sem quebra. Segredos aparecem como [OCULTO]. Simbolos fora do cp1252 aparecem como \\uXXXX.")

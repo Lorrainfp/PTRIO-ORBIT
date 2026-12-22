@@ -2,8 +2,9 @@
 import hashlib, html, json, math, os, sqlite3
 from datetime import date, datetime
 E = html.escape
-B = ("Avestruz Aguia Burro Borboleta Cachorro Cabra Carneiro Camelo Cobra Coelho Cavalo Elefante Galo "
-     "Gato Jacare Leao Macaco Porco Pavao Peru Touro Tigre Urso Veado Vaca").split()
+from orbit.grupos import BICHOS, EMOJIS, group_emoji, group_label
+B = list(BICHOS)
+EMOJI = EMOJIS
 CSS = """:root{color-scheme:light dark;--bg:#f4f6fa;--surface:#fff;--surface-2:#f8fafc;--fg:#172033;--muted:#667085;--line:#e6eaf0;--accent:#4263eb;--ok:#16845b;--warn:#b7791f;--danger:#c0392b;--shadow:0 8px 24px rgba(16,24,40,.045)}
 @media(prefers-color-scheme:dark){:root{--bg:#0b1220;--surface:#121c2b;--surface-2:#172335;--fg:#e7edf7;--muted:#9aa9bd;--line:#26364b;--accent:#8aa5ff;--ok:#55c99a;--warn:#f0bd62;--danger:#ff8585;--shadow:0 8px 24px rgba(0,0,0,.16)}}
 *{box-sizing:border-box}.today-grid{grid-template-columns:1fr!important}.insight-panel{margin-top:14px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--surface-2)}.insight-panel h3{margin:0 0 10px;font-size:14px}.insight-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}.insight{display:flex;flex-direction:column;gap:4px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}.insight b{font-size:17px}.insight span{font-size:11px;color:var(--muted)}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
@@ -63,15 +64,13 @@ def wilson(h, n, z=1.96):
     c, a = p + z * z / (2 * n), z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))
     return (c - a) / d, (c + a) / d
 
-EMOJI = ("🦩","🦅","🫏","🦋","🐕","🐐","🐏","🐪","🐍","🐇","🐎","🐘","🐓","🐈","🐊","🦁","🐒","🐖","🦚","🦃","🐂","🐅","🐻","🦌","🐄")
-
 def nomes(gs):
-    return ", ".join(f"{g:02d} {EMOJI[g - 1]} {B[g - 1]}" for g in gs if 1 <= int(g) <= 25)
+    return ", ".join(group_label(g) for g in gs if 1 <= int(g) <= 25)
 
 
 def grupos_curto(gs):
     """Formato compacto para consulta humana: somente grupos 01–25 e emoji."""
-    return " · ".join(f"{int(g):02d} {EMOJI[int(g) - 1]}" for g in gs if 1 <= int(g) <= 25)
+    return " · ".join(f"{int(g):02d} {group_emoji(g)}" for g in gs if 1 <= int(g) <= 25)
 
 def calor(sorteios):
     dias = sorted({d for d, _ in sorteios})[-14:]

@@ -17,6 +17,7 @@ class PainelUnicoTests(unittest.TestCase):
     def test_dashboard_hub_does_not_link_parallel_terminal_screens(self):
         dashboard = (ROOT / "orbit" / "dashboard.py").read_text(encoding="utf-8")
         self.assertIn("Painel institucional único", dashboard)
+        self.assertIn("CALENDARIO.audit", dashboard)
         self.assertNotIn("python3 orbit/tela.py", dashboard)
 
     def test_only_one_pairwise_comparison_and_no_redundant_evolution_charts(self):
@@ -24,6 +25,7 @@ class PainelUnicoTests(unittest.TestCase):
         self.assertIn("secao_coocorrencia(st)", panel)
         self.assertNotIn("secao_comparador(st)", panel)
         self.assertNotIn("Evolução acumulada por combinação", panel)
+        self.assertIn("Acertos recentes · previsões LIVE confirmadas", panel)
         self.assertIn("secao_mapa_propagacao(lab)", panel)
         self.assertIn("Comparações OOS", (ROOT / "orbit" / "painel_tendencia.py").read_text(encoding="utf-8"))
 

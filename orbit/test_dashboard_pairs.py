@@ -281,6 +281,20 @@ class DashboardPairAudit(unittest.TestCase):
             self.assertEqual(store.verify()["ok"], True)
 
 
+    def test_daily_predictions_include_all_future_weekday_slots(self):
+        script = (ROOT / "orbit/orbit.sh").read_text(encoding="utf-8")
+        self.assertIn("09:00 11:00 14:00 16:00 18:00 21:00", script)
+        self.assertIn("sort -u", script)
+        self.assertIn('[[ "$s" > "$AGORA" ]] || continue', script)
+        self.assertNotIn('dt -gt $((JAN * 60))', script)
+        dashboard_source = (ROOT / "orbit/dashboard.py").read_text(encoding="utf-8")
+        self.assertIn("LEFT JOIN outcomes o ON o.pred_id=p.id", dashboard_source)
+        self.assertIn("FUTURO · NÃO SORTEADO", dashboard_source)
+        self.assertIn("AGUARDANDO RESULTADO", dashboard_source)
+        panel_source = (ROOT / "orbit/painel_inst.py").read_text(encoding="utf-8")
+        self.assertIn("futuro · não sorteado", panel_source)
+        self.assertIn("resultados consolidados", panel_source)
+
     def test_predictions_filter_is_multiselect_and_uses_only_live_predictions(self):
         con = sqlite3.connect(":memory:")
         con.execute("""CREATE TABLE preds(

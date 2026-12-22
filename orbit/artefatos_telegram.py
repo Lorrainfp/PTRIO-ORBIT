@@ -47,7 +47,7 @@ SOURCES = [
     "ESTADO.md", "LEIAME.md", "CHANGELOG.md", "PENDENCIAS.md",
     "DIARIO_OPERACIONAL.md", "PROTOCOLO.md", "PROTOCOLO_IA.md",
     "PASSAGEM_IA.md", "DOSSIE_PAINEL.md", "EXTERNO.md", "DESVIOS.md",
-    "RELATORIO_H1_N250.md", "data/lab/lab.db", "data/store/data.db",
+    "data/lab/lab.db", "data/store/data.db",
 ]
 
 def sha(path):

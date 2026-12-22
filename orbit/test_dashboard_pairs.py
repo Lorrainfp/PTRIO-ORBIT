@@ -154,7 +154,7 @@ class DashboardPairAudit(unittest.TestCase):
             ("2026-12-05", "09:00", 2, "2400", 24),
         ])
         con.executemany("INSERT INTO observations VALUES(?,?,?,?,?)", rows)
-        data = painel_inst.comparar_grupos(con, "G5")
+        data = painel_inst.comparar_grupos(con, "X5")
         self.assertEqual(data["n"], 4)
         a = next(g for g in data["groups"] if g["id"] == 8)
         b = next(r for r in a["rows"] if r["id"] == 24)
@@ -182,7 +182,7 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertIn('P(B | nao A)', html)
         self.assertIn('par-alvo', html)
         self.assertIn('G1 · 1º contra 2º–5º', html)
-        self.assertIn('CURRENT=DATA.G5', html)
+        self.assertIn('CURRENT=DATA.X5', html)
         self.assertIn('orbit-target-change', html)
         self.assertIn('par-grafico', html)
         self.assertIn('chartRows=ga.rows', html)
@@ -261,7 +261,7 @@ class DashboardPairAudit(unittest.TestCase):
                     pid += 1
         data = painel_inst.dados_mapa_propagacao(con)
         self.assertEqual(data["targets"]["G1"]["n"], 12)
-        self.assertEqual(data["targets"]["G5"]["n"], 12)
+        self.assertEqual(data["targets"]["X5"]["n"], 12)
         self.assertEqual(set(data["targets"]["G1"]["windows"]), {str(x) for x in range(10, 13)})
         self.assertEqual(data["targets"]["G1"]["windows"]["12"]["used"], 12)
         html_map = painel_inst.secao_mapa_propagacao(con)

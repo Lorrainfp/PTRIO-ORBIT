@@ -1,4 +1,4 @@
-"""Motor X5: replay historico walk-forward para P1..P5 e X5 (geral).
+"""Motor X5: replay historico walk-forward para G1..G5 e X5 (agregado).
 
 Banco separado de lab.db: nao altera nem apaga o livro-razao LIVE V1.
 Cada previsao e gerada apenas com sorteios anteriores ao alvo; o resultado
@@ -14,7 +14,7 @@ import sqlite3
 from datetime import datetime
 from pathlib import Path
 
-TARGETS = ("P1", "P2", "P3", "P4", "P5", "X5")
+TARGETS = ("G1", "G2", "G3", "G4", "G5", "X5")
 PREDICTORS = ("random_v1", "freq_all_v1", "freq_recent20_v1", "gap_v1", "repeat_prev_v1")
 DEFAULT_K = 3
 MIN_HIST = 12
@@ -123,7 +123,7 @@ def _schema(con):
     );
     CREATE TABLE IF NOT EXISTS x5_predictions(
       id INTEGER PRIMARY KEY, run_id INTEGER NOT NULL REFERENCES x5_runs(id),
-      predictor TEXT NOT NULL, target TEXT NOT NULL CHECK(target IN('P1','P2','P3','P4','P5','X5')),
+      predictor TEXT NOT NULL, target TEXT NOT NULL CHECK(target IN('G1','G2','G3','G4','G5','X5')),
       k INTEGER NOT NULL, draw_date TEXT NOT NULL, draw_slot TEXT NOT NULL,
       picks TEXT NOT NULL, actual TEXT NOT NULL, hit INTEGER NOT NULL CHECK(hit IN(0,1)),
       n_hist INTEGER NOT NULL, cutoff TEXT NOT NULL, input_hash TEXT NOT NULL,
@@ -134,7 +134,7 @@ def _schema(con):
     );
     CREATE TABLE IF NOT EXISTS x5_live_predictions(
       id INTEGER PRIMARY KEY, predictor TEXT NOT NULL, target TEXT NOT NULL
-        CHECK(target IN('P2','P3','P4','P5')),
+        CHECK(target IN('G2','G3','G4','G5')),
       k INTEGER NOT NULL, draw_date TEXT NOT NULL, draw_slot TEXT NOT NULL,
       picks TEXT NOT NULL, n_hist INTEGER NOT NULL, cutoff TEXT NOT NULL,
       input_hash TEXT NOT NULL, created_at TEXT NOT NULL, row_hash TEXT NOT NULL,
@@ -284,7 +284,7 @@ class X5Replay:
                 "targets": list(TARGETS), "predictors": len(PREDICTORS), "k": k}
 
     def forecast_live(self, store_db, draw_date, slots, k=DEFAULT_K, min_hist=MIN_HIST):
-        """Registra previsões ao vivo somente para P2..P5; P1 e X5 continuam no ledger LIVE V1."""
+        """Registra previsões ao vivo somente para G2..G5; G1 e X5 continuam no ledger LIVE V1."""
         if not 1 <= k <= 24 or min_hist < 1:
             raise ValueError("parametros invalidos")
         draws, _ = load_clean_draws(store_db)
@@ -309,7 +309,7 @@ class X5Replay:
                     continue
                 cutoff = f"{hist[-1][0]} {hist[-1][1]}"
                 input_hash = _history_hash(hist)
-                for target in ("P2", "P3", "P4", "P5"):
+                for target in ("G2", "G3", "G4", "G5"):
                     for predictor in PREDICTORS:
                         key = (predictor, target, k, draw_date, slot)
                         if key in existing:

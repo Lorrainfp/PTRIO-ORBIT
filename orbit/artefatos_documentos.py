@@ -43,10 +43,10 @@ SOURCES = [
     "orbit/artefatos_documentos.py", "orbit/menu.sh",
     "orbit/integracao.py", "orbit/auditoria_dependencias.py",
     "orbit/test_integracao_sistema.py",
-    "orbit/test_dashboard_pairs.py", "orbit/test_painel_estudo.py", "orbit/painel_tema.py", "orbit/orbit.sh", "docs/ARQUITETURA_INTEGRADA.md",
+    "orbit/test_dashboard_pairs.py", "orbit/test_painel_estudo.py", "orbit/painel_tema.py", "orbit/orbit.sh", "docs/ARQUITETURA_INTEGRADA.md", "docs/REFERENCIA_MENSAGERIA_SUSPENSA.md",
     "runtime/ptrio_ciclo.py", "runtime/ptrio_data.py",
     "runtime/ptrio_coletor.py", "runtime/ptrio_parsers.py",
-    "runtime/ptrio_lab.py", "runtime/ptrio_lab_core.py",
+    "runtime/ptrio_lab.py", "runtime/ptrio_lab_core.py", "runtime/ptrio_lab_x5.py",
     "runtime/ptrio_lab_read.py", "runtime/ptrio_lab_report.py",
     "runtime/SHA256SUMS",
     ".github/workflows/orbit.yml",
@@ -234,7 +234,7 @@ def build(root):
     for rel in ("ESTADO.md", "LEIAME.md", "CHANGELOG.md", "PENDENCIAS.md",
                 "DIARIO_OPERACIONAL.md", "PROTOCOLO.md", "PROTOCOLO_IA.md",
                 "PASSAGEM_IA.md", "DOSSIE_PAINEL.md", "EXTERNO.md", "DESVIOS.md",
-                "RELATORIO_H1_N250.md", "docs/ARQUITETURA_INTEGRADA.md"):
+                "RELATORIO_H1_N250.md", "docs/ARQUITETURA_INTEGRADA.md", "docs/REFERENCIA_MENSAGERIA_SUSPENSA.md"):
         if os.path.isfile(os.path.join(root, rel)):
             include.append(rel)
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:

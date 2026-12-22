@@ -468,6 +468,7 @@ def verify(vault_path, ledger_path, reveals_path):
             prev, expected_seq = row_hash, expected_seq + 1
 
         revealed_by_event = {}
+        revealed_predictors = {}
         reveal_count = 0
         for row in reveals.execute(
             "SELECT event_seq,draw_date,draw_time,target,predictor,k,prediction_id,actual,hit,event_hash,row_hash "
@@ -499,6 +500,7 @@ def verify(vault_path, ledger_path, reveals_path):
                 if reveal_chain.get(row_hash) != payload:
                     problems.append(f"revelação não confere com a cadeia: evento {seq} {target} {predictor}")
                 revealed_by_event.setdefault(seq, set()).add(target)
+                revealed_predictors.setdefault((seq, target), set()).add(predictor)
             except Exception as exc:
                 problems.append(f"revelação inválida evento {seq} {target}: {exc}")
             reveal_count += 1
@@ -507,6 +509,9 @@ def verify(vault_path, ledger_path, reveals_path):
             problems.append("quantidade da cadeia de previsões difere do ledger")
         if len(reveal_chain) != reveal_count:
             problems.append("quantidade da cadeia de revelações difere do ledger")
+        for (seq, target), predictors in revealed_predictors.items():
+            if predictors != set(PREDICTORS):
+                problems.append(f"revelação parcial de preditores: evento {seq} {target}")
         for seq, targets in revealed_by_event.items():
             if not targets.issubset(set(TARGETS)):
                 problems.append(f"alvo desconhecido revelado no evento {seq}")

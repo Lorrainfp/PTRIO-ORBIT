@@ -13,6 +13,20 @@ disparar() {
   if gh workflow run orbit.yml -f modo="$1" >/dev/null; then echo "Disparado: modo $1. O resultado chega no Telegram."
   else echo "Falhou ao disparar (conexao ou permissao)."; fi
 }
+disparar_cmd() {
+  echo "Comandos avançados disponíveis no dispatcher interno do ORBIT."
+  echo "Exemplos: /status | /hoje | /agenda | /agendar NOME FREQUENCIA ACAO | /cancelar NOME | /owner local"
+  read -r -p "Digite o comando: " cmd
+  case "$cmd" in
+    /*) ;;
+    *) echo "Comando inválido: deve começar com /."; return 1 ;;
+  esac
+  if gh workflow run orbit.yml -f modo=telegram -f tg_cmd="$cmd" >/dev/null; then
+    echo "Solicitado ao GitHub. A resposta será entregue no Telegram."
+  else
+    echo "Falhou ao disparar (conexão, autenticação ou permissão do GitHub CLI)."
+  fi
+}
 estado() {
   atualizar; echo
   sed -n 1,14p ESTADO.md | cut -c1-110; echo
@@ -22,21 +36,6 @@ estado() {
 alteracoes() {
   git fetch -q origin 2>/dev/null
   git log origin/main -12 --format='%ad %an: %s' --date=format:'%d/%m %H:%M' -- . ':!data' ':!ESTADO.md' | cut -c1-100
-}
-painel_navegador() {
-  atualizar
-  local d="$HOME/p2_painel" f
-  rm -rf "$d"
-  python3 orbit/painel2.py data/lab/lab.db data/store/data.db "$d/painel.html" "$d/pal" || { echo "Nao consegui gerar o painel."; return; }
-  if [ -d "$HOME/storage/downloads" ]; then
-    f="$HOME/storage/downloads/ptrio_painel.html"
-    cp "$d/painel.html" "$f" && echo "Painel salvo em Downloads: ptrio_painel.html"
-    if command -v termux-open >/dev/null 2>&1; then termux-open "$f" || echo "Abra o arquivo pelo app Arquivos (Downloads)."; fi
-  else
-    echo "Para abrir no navegador, libere o acesso ao armazenamento uma vez:"
-    echo "  termux-setup-storage"
-    echo "e escolha esta opcao de novo. O painel esta em $d/painel.html"
-  fi
 }
 horarios() {
   echo "Rodadas agendadas (horario de Brasilia, GitHub pode atrasar ou pular):"
@@ -66,13 +65,13 @@ while true; do
   clear
   echo "=== PT-RIO ORBIT ==="
   echo " 1) Ver estado agora"
-  echo " 2) Tela de palpites (aqui no Termux)"
+  echo " 2) Tela de palpites (Termux)"
   echo " 3) Tela ao vivo (atualiza sozinha)"
-  echo " 4) Painel no navegador do celular"
-  echo " 5) Rodar uma coleta agora"
-  echo " 6) Teste rapido (diagnostico)"
-  echo " 7) Ver horarios da agenda"
-  echo " 8) Ver ultimas alteracoes no codigo"
+  echo " 4) Rodar uma coleta agora"
+  echo " 5) Teste rapido (diagnostico)"
+  echo " 6) Ver horarios da agenda"
+  echo " 7) Ver ultimas alteracoes no codigo"
+  echo " 8) Enviar comando ao sistema (resposta no Telegram)"
   echo " 9) Pausar a nuvem"
   echo " a) Religar a nuvem"
   echo " b) Atualizar este celular"
@@ -83,11 +82,11 @@ while true; do
     1) estado; pausa ;;
     2) python3 orbit/tela.py; pausa ;;
     3) python3 orbit/tela.py --vivo 5 ;;
-    4) painel_navegador; pausa ;;
-    5) disparar coleta; pausa ;;
-    6) disparar diagnostico; pausa ;;
-    7) horarios; pausa ;;
-    8) alteracoes; pausa ;;
+    4) disparar coleta; pausa ;;
+    5) disparar diagnostico; pausa ;;
+    6) horarios; pausa ;;
+    7) alteracoes; pausa ;;
+    8) disparar_cmd; pausa ;;
     9) if confirma "Pausar a nuvem? Ninguem mais coleta ate religar."; then gh variable set ORBIT_ATIVO --body false && echo "Nuvem pausada."; fi; pausa ;;
     a|A) gh variable set ORBIT_ATIVO --body true && echo "Nuvem ligada."; pausa ;;
     b|B) atualizar; pausa ;;

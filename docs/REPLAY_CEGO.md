@@ -42,7 +42,8 @@ Auditar o replay:
     python3 orbit/replay_cego.py verify \
       --vault reports/replay_cego/replay_cego_vault.db \
       --ledger reports/replay_cego/replay_cego_ledger.db \
-      --reveals reports/replay_cego/replay_cego_reveals.db
+      --reveals reports/replay_cego/replay_cego_reveals.db \
+      --store data/store/data.db
 
 ## Garantias implementadas
 
@@ -54,6 +55,7 @@ Auditar o replay:
 - O avanço para o evento seguinte fica bloqueado enquanto a revelação anterior estiver incompleta.
 - Vault, previsões e revelações possuem tabelas append-only e cadeias SHA-256 separadas.
 - A auditoria reexecuta os preditores sem chamar o motor LIVE e compara picks, prefixo, cutoff, hash, resultado e hit.
+- A verificação opcional com `--store` confirma que o vault continua sendo prefixo idêntico do banco PT-RIO atual; a população é filtrada por `banca='PT-RIO'`.
 - O teste de não vazamento altera resultados do evento-alvo e do futuro mantendo o prefixo anterior; as previsões congeladas precisam permanecer idênticas.
 
 ## Limites que continuam explícitos

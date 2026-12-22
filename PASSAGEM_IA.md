@@ -1,84 +1,37 @@
-# Passagem de serviço para IA — PT-RIO ORBIT
+# Passagem de serviço — PT-RIO ORBIT
 
-**Leia este arquivo antes de propor ou executar mudanças.** O contrato técnico detalhado está em [docs/ARQUITETURA_INTEGRADA.md](docs/ARQUITETURA_INTEGRADA.md).
+**Leia antes de propor ou executar mudanças.** O contrato técnico está em [docs/ARQUITETURA_INTEGRADA.md](docs/ARQUITETURA_INTEGRADA.md).
 
 ## Objetivo operacional
 
-Manter um único sistema coerente entre GitHub Actions, repositório, Termux, Telegram, bancos históricos, painel, relatórios e documentos. Os módulos podem ser separados, mas não podem divergir em dados, regras, versões ou resultados.
+Manter o sistema coerente entre GitHub, Termux, bancos históricos, painel, relatórios e documentos. O ChatGPT auxilia na análise, implementação e revisão; decisões e evidências ficam registradas no GitHub.
 
-## Fonte oficial por camada
+## Arquitetura ativa
 
-1. **Dados históricos:** `data/raw_in/`, `data/store/data.db` e `data/lab/lab.db`. Preservar os originais. Painel, auditoria e PDF devem ler os bancos em modo somente leitura.
-2. **Motor central:** `runtime/` — coleta, parsers, normalização, calendário, hipóteses e laboratório. Mudanças em runtime exigem atualizar `runtime/SHA256SUMS`.
-3. **Apresentação:** `orbit/dashboard.py` coordena o HTML e `orbit/painel_inst.py` é o renderer web oficial. `orbit/painel2.py` e `orbit/tela.py` mantêm a interface local de terminal; não são fonte alternativa do painel web.
-4. **Comunicação:** `orbit/poller_local.py`, `orbit/tg_comandos.py`, `orbit/tg.py`, `orbit/menu_telegram.py` e `orbit/catalogo_comandos.py`. O catálogo central define comandos, descrições, ajuda e botões; `orbit/auditoria_dependencias.py` mapeia referências sem excluir arquivos. Verificar o caminho local e o caminho da nuvem e confirmar handler funcional.
-5. **Operação:** `orbit/orbit.sh` e `.github/workflows/` executam, validam e publicam. O Termux pode executar comandos locais, mas toda saída deve identificar a versão de origem.
-6. **Governança:** `ESTADO.md`, `CHANGELOG.md`, `PENDENCIAS.md`, `DIARIO_OPERACIONAL.md`, `PROTOCOLO.md`, `PROTOCOLO_IA.md` e este arquivo.
+1. **Dados:** `data/raw_in/`, `data/store/data.db` e `data/lab/lab.db`. Preservar os originais e usar consultas somente leitura para apresentação.
+2. **Motor:** `runtime/` — coleta, parsers, normalização, calendário, hipóteses e laboratório. Qualquer mudança exige atualizar `runtime/SHA256SUMS`.
+3. **Painel:** `orbit/dashboard.py` gera `site/index.html` com `orbit/painel_inst.py`, o renderer oficial.
+4. **Termux:** `bash orbit/menu.sh`; opção 1 gera e abre o painel no navegador Android. Comando direto: `python3 orbit/dashboard.py . site && termux-open "$PWD/site/index.html"`.
+5. **GitHub:** `.github/workflows/orbit.yml` executa a rotina e os workflows de CI validam sintaxe, testes e documentos.
+6. **Documentos:** `python3 orbit/artefatos_documentos.py . build` gera o pacote; `python3 orbit/artefatos_documentos.py . check` valida hashes, dependências, commit e ZIP.
+7. **Diagnóstico:** `python3 orbit/integracao.py` ou o comando equivalente documentado no menu.
 
-## Entrega de documentos
+## Integrações retiradas
 
-- `python orbit/artefatos_telegram.py . build`: regenera os documentos oficiais.
-- `python orbit/artefatos_telegram.py . check`: verifica hashes, dependências, commit e ZIP.
-- `site/ptrio_documentos.zip`: pacote integral com HTMLs, JSON, PDFs, PNGs, manifestos e governança.
-- `site/ptrio_sistema.pdf`: PDF de passagem de serviço que também incorpora o conteúdo legível de `index.html`, `critica.html` e `forense.html`.
-- `/documentos`: gera/valida e entrega pacote, PDF consolidado e painel HTML; os demais arquivos ficam no ZIP.
-- `/integracao`: diagnóstico somente leitura de bancos, hashes do runtime, painel, manifesto e arquivos de integração.
-- `/verificar`: valida a última geração sem regenerar.
+A integração Telegram foi desativada e removida do caminho de execução: não há bot, poller, dispatcher, menu de comandos, envio de mensagens ou workflow de notificação. Não recriar nem configurar esses componentes durante esta fase. O histórico antigo permanece apenas para rastreabilidade.
 
 ## Regras imutáveis
 
-- Nunca editar `data/` manualmente nem modificar resultados históricos para fazer testes passarem.
-- Nunca publicar renderer legado silenciosamente quando `painel_inst` falhar. Falha do painel oficial deve reprovar a geração.
-- Não considerar um arquivo atual só porque existe: conferir commit, manifesto, hash e conteúdo.
-- Não excluir arquivo sem mapear importações, chamadas, workflows, Termux, Telegram, uso dinâmico e histórico Git.
-- Comparações entre grupos são estritamente pareadas: exatamente dois grupos por análise.
-- G1 considera somente o primeiro prêmio; G5 considera qualquer um dos cinco.
-- Não confundir frequência observada, probabilidade teórica, força de propagação e previsão.
-- Nenhum merge automático. Entregar branch/PR e aguardar validação/aprovação humana.
-- Nunca incluir tokens, IDs privados ou credenciais no código, logs, PDF ou contexto enviado a outras IAs.
+- Nunca editar `data/` manualmente nem corrigir resultados históricos para fazer testes passarem.
+- Não executar rotinas que escrevem nos bancos simultaneamente no celular e no GitHub.
+- Não substituir silenciosamente o renderer oficial por um legado.
+- Não declarar um painel atualizado sem conferir commit, manifesto, hash e conteúdo.
+- Comparações entre grupos são estritamente pareadas: exatamente dois grupos.
+- G1 considera o primeiro prêmio; G5 considera qualquer um dos cinco, conforme a análise.
+- Não confundir frequência observada, probabilidade teórica, associação e previsão.
+- Não expor tokens, senhas, IDs privados ou URLs secretas.
+- Nenhum merge automático; aguardar aprovação humana.
 
-## Protocolo de colaboração entre IAs
+## Antes de encerrar uma rodada
 
-A IA que receber esta passagem deve responder neste formato:
-1. Diagnóstico e objetivo.
-2. Evidência concreta (arquivo, função, trecho ou teste).
-3. Arquivos que pretende alterar e motivo.
-4. Riscos e compatibilidade com as seis camadas.
-5. Testes executados e resultado real.
-6. Diff/commit/PR e pendências.
-7. O que precisa de decisão humana.
-
-Não repetir varreduras já concluídas sem motivo. Não afirmar que algo funciona sem teste. Não inventar métricas, arquivos, comandos ou resultados. Se o contexto estiver incompleto, pedir o artefato exato antes de alterar.
-
-## Estado desta evolução
-
-Esta evolução introduz:
-- falha fechada do painel web, sem fallback silencioso para o renderer antigo;
-- identificação do renderer e commit no HTML oficial;
-- manifesto que rastreia os principais motores, adaptadores, workflows, bancos e documentos e reprova se o commit mudar;
-- PDF de sistema com conteúdo legível dos três HTMLs oficiais;
-- entrega Telegram reduzida a três arquivos principais, com todos os demais no ZIP;
-- confirmação imediata e geração do pacote em worker no poller local;
-- comando `/integracao` nos caminhos local e nuvem;
-- testes de regressão específicos.
-
-**Não é certificado ainda como integração integral de produção.** A CI desta branch precisa passar e os comandos, botões, envio real de arquivos, sincronização Termux/GitHub e preservação dos bancos precisam de validação operacional. Os arquivos históricos e possíveis obsoletos não foram apagados.
-
-## Continuação
-
-Ler `ESTADO.md`, `PENDENCIAS.md`, `CHANGELOG.md` e `docs/ARQUITETURA_INTEGRADA.md`. Rodar `/integracao` e `/verificar`; para regenerar tudo, usar `/documentos`. Registrar cada alteração e manter este documento atualizado.
-
-
-## Complemento do estudo do painel (0049)
-- `orbit/painel_estudo.py` acrescenta cinco blocos ao renderer institucional: rastreabilidade, projeção descritiva da H1, qualidade/cobertura, estabilidade e sobreposição entre estratégias.
-- Testes: `python3 -m unittest orbit.test_painel_estudo -v`.
-- Todas as consultas SQLite são somente leitura. Não altera `data/`, `runtime/`, previsões, outcomes, agenda, tokens nem entrega Telegram.
-- Valores extraídos do dossiê reconstruído de PDF não são tratados como números atuais confirmados; a validação real ocorre quando o painel é gerado sobre os bancos atuais.
-
-
-## Unidade dos três relatórios e pacote do dossiê
-- Único overview web oficial: `site/index.html`, gerado por `orbit/dashboard.py` com `orbit/painel_inst.py`.
-- Relatórios complementares: `site/critica.html` e `site/forense.html`; não são painéis concorrentes.
-- Tema compartilhado: `orbit/painel_tema.py`, usado pelos três renderers.
-- `DOSSIE_PAINEL.md` é incluído no manifesto e no ZIP integral, junto de `PASSAGEM_IA.md` e `CHANGELOG.md`.
-- Teste de integração: `python3 -m unittest orbit.test_integracao_sistema -v`.
+Rodar sintaxe, testes e geração/validação do painel e documentos; conferir diff, branch, commit e checks; atualizar CHANGELOG, PENDENCIAS, DIARIO_OPERACIONAL e esta passagem. Distinguir claramente o que foi testado do que não foi.

@@ -71,3 +71,6 @@ O cálculo usa os dois últimos dígitos da milhar: 01–04 = grupo 1, ..., 97�
 - A ausência de uma extração na referência não prova, isoladamente, feriado.
 - O histórico externo consultado cobre o Rio desde julho de 2019; o intervalo auditado é limitado ao mínimo/máximo realmente existente no v_clean_results local.
 - A auditoria não deve ser considerada concluída se houver meses em warnings ou dias UNVERIFIED_REFERENCE.
+
+
+O comando gera três artefatos derivados em site/: calendario_historico.json, calendario_historico.csv e calendario_grupo_zero.csv. O CSV de grupo zero preserva data, horário, posição, milhar, grupo informado/derivado, classificação, grupo/milhar da referência diária, URL, arquivo de origem e motivo. Os caches mensais e diários ficam em reports/calendario_referencia/ e nunca em data/.

@@ -53,7 +53,7 @@ class PainelReplayCegoTests(unittest.TestCase):
             self.assertIn("1º prêmio", html)
             self.assertIn("REVELADO", html)
             self.assertIn("OCULTO · 0/5", html)
-            self.assertIn("Não abre nem consulta o vault", html)
+            self.assertIn("não abre nem consulta o vault", html)
 
 
 if __name__ == "__main__":

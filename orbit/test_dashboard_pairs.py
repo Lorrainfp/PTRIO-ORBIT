@@ -229,7 +229,9 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertNotIn("Data mais recente", html)
         self.assertIn("banco atual não separa previsões específicas", html)
         # O backtest nao pode ser exibido como previsao LIVE.
-        self.assertIn("WHERE mode='LIVE'", html)
+        self.assertIn('"date":"2026-12-21"', html)
+        self.assertIn('"date":"2026-12-22"', html)
+        self.assertNotIn('"date":"2026-12-23"', html)
         con.close()
 
 

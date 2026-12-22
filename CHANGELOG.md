@@ -378,3 +378,4 @@
 
 - A auditoria do calendário passou a ler observations diretamente para não ocultar linhas inválidas e detectar duplicatas idênticas; grupo zero é cruzado com a página diária, que também tem seu próprio grupo validado contra a milhar. A milhar 0000 deriva para o grupo 25.
 - Placeholder candidato só é atribuído quando a página diária reconhece a apuração, mas não publica aquela posição. Página indisponível ou seção não reconhecida permanece não verificada.
+- A cobertura agora também sinaliza posições extras fora do intervalo obrigatório 1º–5º, além de ausências, grupos inválidos e duplicatas idênticas.

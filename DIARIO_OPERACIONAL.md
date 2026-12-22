@@ -77,4 +77,6 @@ Branch `feat/integracao-sistema-v1`: correções de falha fechada do painel, man
 - Concorrência entre bichos: filtros de posição do prêmio, horário/apuração, dia da semana e dia do mês; sem dimensão banca e sem corte “até o sorteio”. Intervalo percentual cronológico de início/fim.
 - Dias da semana por extenso; dias do mês em grade 01–31; limite de três horários selecionados simultaneamente.
 - Telegram permanece suspenso temporariamente. Endpoints, nomes de segredos/variáveis e caminhos locais foram preservados em `docs/REFERENCIA_MENSAGERIA_SUSPENSA.md` e `EXTERNO.md`; valores secretos não foram copiados nem apagados.
-- Nenhum arquivo em `data/` foi alterado nesta branch. Testes/CI e revisão do replay ainda pendentes.
+- Nenhum arquivo em `data/` foi alterado nesta branch. No commit `a03a0f15`, PR Check, testes forenses e documentos CI passaram. Benchmark em snapshot somente leitura: 125 sorteios, 3.390 previsões, 1,355 s, verify=OK; SHA-256 do banco original antes/depois igual (`f6ffea2fb6e7e7724eecd76c93cd047f5209a73bb8b2ad42ee21c9cff26a12d8`).
+
+- O verificador X5 passou a conferir vínculo linha↔cadeia, snapshot, prefixo temporal, corte e pontuação LIVE; teste de adulteração no payload detectou o erro esperado. Continua pendente reexecutar independentemente o algoritmo de previsão para cada linha histórica e avaliar seleção de estratégia em amostra futura.

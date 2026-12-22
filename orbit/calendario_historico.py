@@ -275,12 +275,12 @@ def audit(root: Path, output_dir: Path, cache_dir: Path, refresh=False):
     con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     try:
         start_s, end_s = con.execute(
-            "SELECT MIN(draw_date),MAX(draw_date) FROM v_clean_results"
+            "SELECT MIN(draw_date),MAX(draw_date) FROM observations"
         ).fetchone()
     finally:
         con.close()
     if not start_s or not end_s:
-        raise ValueError("v_clean_results não contém datas para reconstruir o calendário")
+        raise ValueError("observations não contém datas para reconstruir o calendário")
     start, end = date.fromisoformat(start_s), date.fromisoformat(end_s)
 
     months, sources, warnings = {}, [], []
@@ -384,6 +384,8 @@ def audit(root: Path, output_dir: Path, cache_dir: Path, refresh=False):
         "summary": totals,
         "group_zero_summary": {
             "total_findings": len(group_zero),
+            "informed_zero_total": sum(str(x.get("informed_group", "")).strip() == "0" for x in group_zero),
+            "stored_zero_total": sum(x["kind"] == "stored_group_zero_or_out_of_range" and str(x.get("informed_group", "")).strip() == "0" for x in group_zero),
             "placeholder_0000": sum(x["classification"] == "placeholder_0000" for x in group_zero),
             "informed_zero_with_valid_milhar": sum(x["classification"] == "informed_zero_with_valid_milhar" for x in group_zero),
             "group_mismatch": sum(x["classification"] == "group_mismatch" for x in group_zero),

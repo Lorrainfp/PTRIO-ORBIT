@@ -316,3 +316,13 @@
 
 ## 0045 - Claude - 2026-12-21
 - orbit/calendario_filtros.py: pagina de filtros por horario, dia da semana e semana do mes, com ajuste de multiplicidade.
+
+
+## 0021 — ChatGPT (GPT-6) — 2026-12-22
+- Retirada da integração Telegram: removidos bot, poller, dispatcher, catálogo/menu, remetente, scripts auxiliares de envio e workflows de notificação.
+- Menu Termux reorganizado para abrir o painel institucional localmente e operar apenas com Termux/GitHub Actions.
+- Workflow principal deixou de receber modos/comandos Telegram e não carrega segredos de mensageria.
+- Empacotador documental renomeado para `orbit/artefatos_documentos.py`; CI documental preservada com nome neutro.
+- Atualizados arquitetura, inventário, passagem, protocolo, estado e pendências.
+- Preservados bancos, previsões, resultados, raws e histórico de auditoria.
+- Testes de CI e execução local ainda pendentes nesta branch; não houve merge.

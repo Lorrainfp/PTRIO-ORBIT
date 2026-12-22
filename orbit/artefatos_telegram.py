@@ -167,7 +167,8 @@ def validate_navigation_links(root):
             with zipfile.ZipFile(zip_path) as archive:
                 names = set(archive.namelist())
                 for rel in sorted(set(relative_targets)):
-                    if rel not in names:
+                    # O ZIP é entregue à parte e não pode conter a si próprio.
+                    if rel != "site/ptrio_documentos.zip" and rel not in names:
                         missing.append(rel + " (ausente no ZIP oficial)")
         except zipfile.BadZipFile as exc:
             missing.append("ptrio_documentos.zip (ZIP inválido: " + type(exc).__name__ + ")")

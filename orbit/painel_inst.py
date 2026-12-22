@@ -1283,7 +1283,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
             ("Taxa H1", f"{100 * h1['hits'] / h1['n']:.1f}%" if h1["n"] else "-", f"{h1['hits']} acertos; acaso 12%"),
             ("Efeito detectavel", mde, "com a amostra atual"), ("Ultimo sorteio", ultimo, f"{len(comp)} completos"),
             ("Divergencias", au["div"], f"{au['quar']} em quarentena"), ("Aguardando", D["pending"] - antigos, f"+ {antigos} antigos sem resultado")]
-    nav = '<nav aria-label="Navegação do painel"><a href="#hoje">Hoje</a><a href="#h1">H1</a><a href="#rankings">Rankings</a><a href="#coocorrencia">Coocorrência</a><a href="#estrategias">Estratégias</a><a href="#propagacao">Propagação</a><a href="#operacao">Operação</a><a href="#auditoria">Auditoria</a></nav>'
+    nav = '<nav aria-label="Navegação do painel"><a href="#hoje">Hoje</a><a href="#h1">H1</a><a href="#rankings">Rankings</a><a href="#resultados-bancas">Resultados por fonte</a><a href="#coocorrencia">Coocorrência</a><a href="#estrategias">Estratégias</a><a href="#propagacao">Propagação</a><a href="#operacao">Operação</a><a href="#auditoria">Auditoria</a></nav>'
     hoje_secao = (
         sec("Resultados de hoje · grupos 01–25", hoje_table,
             "Somente resultados observados e limpos do dia. Parcial significa que nem todas as cinco posições foram observadas.")

@@ -1,0 +1,94 @@
+import importlib.util
+import json
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+
+MODULE = Path(__file__).with_name("calendario_historico.py")
+SPEC = importlib.util.spec_from_file_location("calendario_historico", MODULE)
+mod = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(mod)
+
+MONTH = """<!doctype html><html><body><table>
+<tr><th>Dia</th><th>PPT 9h</th><th>PTM 11h</th><th>PT 14h</th><th>PTV 16h</th><th>PTN 18h</th><th>Federal</th><th>Coruja 21h</th></tr>
+<tr><td><a>1 ter</a></td><td>1111 Leão</td><td>2222 Águia</td><td>3333 Burro</td><td>4444 Gato</td><td>5555 Tigre</td><td>—</td><td>6666 Cobra</td></tr>
+<tr><td><a>2 qua</a></td><td>1112 Leão</td><td>2223 Águia</td><td>3334 Burro</td><td>4445 Gato</td><td>—</td><td>7777 Vaca</td><td>6667 Cobra</td></tr>
+<tr><td><a>3 qui</a></td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+<tr><td><a>5 sáb</a></td><td>1115 Leão</td><td>2226 Águia</td><td>3337 Burro</td><td>4448 Gato</td><td>5559 Tigre</td><td>—</td><td>6660 Cobra</td></tr>
+</table></body></html>"""
+
+
+def make_db(path):
+    con = sqlite3.connect(path)
+    con.executescript("""
+      CREATE TABLE raw_sources(id INTEGER PRIMARY KEY, source_name TEXT, original_name TEXT);
+      CREATE TABLE parse_runs(id INTEGER PRIMARY KEY, raw_id INTEGER, parser_name TEXT, parser_version TEXT, run_at TEXT);
+      CREATE TABLE observations(id INTEGER PRIMARY KEY, raw_id INTEGER, banca TEXT, draw_date TEXT,
+        draw_time TEXT, position INTEGER, milhar TEXT, grupo INTEGER);
+      CREATE TABLE rejected_rows(run_id INTEGER, row_number INTEGER, reason TEXT, row_json TEXT);
+      CREATE VIEW v_clean_results AS SELECT draw_date,draw_time,position,milhar,grupo FROM observations WHERE grupo BETWEEN 1 AND 25;
+      INSERT INTO raw_sources VALUES(1,'OJOGODOBICHO','capture.html');
+      INSERT INTO parse_runs VALUES(1,1,'ojogo_v1','1','2026-12-01T12:00:00');
+    """)
+    # 01/12: five positions for 09:00; four for 11:00; 14:00 absent.
+    for slot in ("09:00", "11:00"):
+        upto = 5 if slot == "09:00" else 4
+        for p in range(1, upto + 1):
+            milhar = f"{(p * 4):04d}"
+            dezena = int(milhar[-2:])
+            group = 25 if dezena == 0 else (dezena - 1) // 4 + 1
+            con.execute("INSERT INTO observations(raw_id,banca,draw_date,draw_time,position,milhar,grupo) VALUES(1,'PT-RIO','2026-12-01',?,?,?,?)",
+                        (slot, p, milhar, group))
+    # Grupo zero em observação armazenada: milhar 1234 deveria ser grupo 9.
+    con.execute("INSERT INTO observations(raw_id,banca,draw_date,draw_time,position,milhar,grupo) VALUES(1,'PT-RIO','2026-12-01','14:00',1,'1234',0)")
+    con.execute("INSERT INTO rejected_rows VALUES(1,99,'grupo inconsistente (informado 0, derivado 9)',?)",
+                (json.dumps({"banca":"PT-RIO","data":"01/12/2026","hora":"14:00","posicao":"2","milhar":"1234","grupo":"0"}),))
+    con.execute("INSERT INTO rejected_rows VALUES(1,100,'grupo inconsistente (informado 0, derivado 25)',?)",
+                (json.dumps({"banca":"PT-RIO","data":"01/12/2026","hora":"14:00","posicao":"3","milhar":"0000","grupo":"0"}),))
+    con.commit()
+    con.close()
+
+
+class CalendarArchiveTests(unittest.TestCase):
+    def test_archive_detects_weekday_saturday_and_no_draw(self):
+        parsed = mod.parse_month_archive(MONTH, 2026, 12)
+        self.assertEqual(set(parsed["days"]["2026-12-01"]["slots"]), {
+            "09:00", "11:00", "14:00", "16:00", "18:00", "21:00"
+        })
+        self.assertNotIn("18:00", parsed["days"]["2026-12-02"]["slots"])
+        self.assertTrue(parsed["days"]["2026-12-02"]["federal_reference"])
+        self.assertEqual(parsed["days"]["2026-12-05"]["slots"]["19:00"], "PTN")
+        self.assertEqual(parsed["days"]["2026-12-03"]["slots"], {})
+
+    def test_full_audit_five_prize_coverage_and_group_zero_classification(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "data/store").mkdir(parents=True)
+            (root / "reports/calendario_referencia").mkdir(parents=True)
+            (root / "site").mkdir()
+            db = root / "data/store/data.db"
+            make_db(db)
+            (root / "reports/calendario_referencia/2026-12.html").write_text(MONTH, encoding="utf-8")
+            report, json_path, csv_path = mod.audit(
+                root, root / "site", root / "reports/calendario_referencia"
+            )
+            self.assertEqual(report["range"], {"start":"2026-12-01","end":"2026-12-01"})
+            day = report["days"][0]
+            by_slot = {x["time"]: x for x in day["slots"]}
+            self.assertEqual(by_slot["09:00"]["state"], "COMPLETE_5_PRIZES")
+            self.assertEqual(by_slot["11:00"]["state"], "INCOMPLETE_OR_CONFLICT")
+            self.assertEqual(by_slot["11:00"]["missing_positions"], [5])
+            self.assertEqual(by_slot["14:00"]["state"], "MISSING_DRAW")
+            self.assertEqual(report["group_zero_summary"]["placeholder_0000"], 1)
+            self.assertEqual(report["group_zero_summary"]["informed_zero_total"], 3)
+            self.assertEqual(report["group_zero_summary"]["stored_zero_total"], 1)
+            self.assertEqual(report["group_zero_summary"]["informed_zero_with_valid_milhar"], 1)
+            self.assertEqual(report["group_zero_summary"]["stored_invalid"], 1)
+            self.assertTrue(json_path.is_file())
+            self.assertTrue(csv_path.is_file())
+            self.assertEqual(report["summary"]["expected_draws"], 6)
+
+
+if __name__ == "__main__":
+    unittest.main()

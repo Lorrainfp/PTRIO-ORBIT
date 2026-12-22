@@ -122,5 +122,5 @@ def ajuda_texto():
         linhas.extend(f"• {label} — {desc}" for label, action, desc in menu["acoes"])
         linhas.append("")
     linhas.append("Arquivos disponíveis: " + ", ".join(key for _, key in ARQUIVOS))
-    linhas.append("Atalhos antigos continuam aceitos por compatibilidade; não são comandos públicos separados.")
+    linhas.append("No Telegram, as ferramentas são acessadas pelos botões da central. Comandos operacionais avançados ficam disponíveis pelo menu do Termux.")
     return "\n".join(linhas)

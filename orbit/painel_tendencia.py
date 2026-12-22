@@ -9,7 +9,7 @@ def load_events(st):
     """Retorna sorteios completos, únicos e sem ambiguidade nas cinco posições."""
     rows = st.execute(
         "SELECT draw_date,draw_time,position,MIN(grupo) "
-        "FROM v_clean_results GROUP BY draw_date,draw_time,position "
+        "FROM v_clean_results WHERE banca='PT-RIO' GROUP BY draw_date,draw_time,position "
         "HAVING COUNT(DISTINCT milhar)=1 AND COUNT(DISTINCT grupo)=1 "
         "ORDER BY draw_date,draw_time,position"
     )

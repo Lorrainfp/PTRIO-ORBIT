@@ -347,3 +347,11 @@
 - Uniformidade agora é calculada separadamente para cada posição G1–G5 e para X5 agregado, com denominadores posicionais n e agregado n×5.
 - Registrado no código que o G5 do ledger V1 é legado agregado; dados antigos não são convertidos nem sobrescritos.
 - Testes de unidade e validação CI ainda precisam executar nesta branch; base Termux e planilhas locais aguardam auditoria somente leitura.
+
+
+## 0053 — Auditoria de reconstrução semântica e tendência — 2026-12-22
+- Confirmada a distinção: G1–G5 representam posições individuais; X5 representa o agregado. O alvo G5 legado do laboratório V1 permanece agregado e não pode ser reinterpretado como 5º prêmio.
+- Nomenclatura visível aprovada: 1º prêmio, 2º prêmio, 3º prêmio, 4º prêmio, 5º prêmio e 1º ao 5º.
+- Revisão estática identificou que o módulo inicial de tendência ainda é apenas descritivo: seta em tabela separada, sem integração ao gráfico azul existente e sem backtest walk-forward. Não homologar nem anunciar como previsão validada.
+- A documentação de passagem foi corrigida para não afirmar que o cabeçalho do módulo V1 contém uma nota semântica que não está presente.
+- Nenhuma alteração em data/, bancos, raws ou credenciais; sem merge, deploy ou reativação do Telegram.

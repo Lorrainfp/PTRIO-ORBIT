@@ -363,3 +363,7 @@
 - Relatórios JSON/CSV e cache ficam fora de `data/`; nenhuma observação, previsão, captura bruta ou banco foi alterado.
 - Integrado resumo e calendário detalhado ao painel institucional; CI inclui testes de parser, calendário e grupo zero.
 - A auditoria real do banco Termux ainda precisa ser executada; até então não declarar resolvida a causa dos grupos zero nem a cobertura histórica.
+
+- Revisão complementar da PR #50: corrigidos rótulos ainda visíveis com IDs internos G1–G5/X5 nos rankings, seletores, uniformidade e cartões de previsões; a interface usa apenas 1º prêmio, 2º prêmio, 3º prêmio, 4º prêmio, 5º prêmio e 1º ao 5º.
+- A PR #50 foi incorporada à branch da PR #49, não à main. A PR #49 foi atualizada para usar a main atual como base; permanece aberta, draft e sem merge.
+- Registradas como pendências separadas a integração das setas ao gráfico azul e o indicador binário de ocorrência, que exige validação temporal independente.

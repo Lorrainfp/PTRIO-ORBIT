@@ -120,7 +120,7 @@ def validate(root):
     missing = [r for r in REQUIRED if not (root / r).is_file() or (root / r).stat().st_size == 0]
     if missing:
         raise RuntimeError("artefatos ausentes/vazios: " + ", ".join(missing))
-    for rel in ("site/forense.json",):
+    for rel in ("site/forense.json", "site/engenharia.json"):
         with open(root / rel, encoding="utf-8") as f:
             json.load(f)
     for rel in ("site/relatorio.pdf", "site/ptrio_sistema.pdf"):

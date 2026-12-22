@@ -617,7 +617,7 @@ def secao_resultados_bancas(st, hoje):
             else:
                 parciais.append(f"{apuracao} ({len(posicoes)}/5)")
         situacao = ("PENDENTE · fonte/feriado a conferir"
-                    if pendentes or parciais else "GRADE COMPLETA OBSERVADA")
+                    if pendentes or parciais else "5/5 NA BASE · fonte não autenticada")
         cobertura.append([
             dia.strftime("%d/%m/%Y"), dias[dia.weekday()],
             " · ".join(esperada.keys()),
@@ -628,7 +628,7 @@ def secao_resultados_bancas(st, hoje):
         ])
         dia += timedelta(days=1)
     corpo_cobertura = tab(
-        ["Data", "Dia", "Grade prevista", "Com 5/5", "Sem registro", "Parcial", "Situação"],
+        ["Data", "Dia", "Grade prevista", "5/5 na base", "Sem registro", "Parcial", "Situação"],
         cobertura
     )
     payload = json.dumps(rows, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")

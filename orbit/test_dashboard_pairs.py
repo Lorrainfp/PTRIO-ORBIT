@@ -531,6 +531,35 @@ class DashboardPairAudit(unittest.TestCase):
         x5.close()
 
 
+    def test_x5_official_store_readonly_snapshot_benchmark(self):
+        import hashlib
+        import shutil
+        import time
+        store = ROOT / "data" / "store" / "data.db"
+        if not store.is_file():
+            self.skipTest("banco oficial de resultados não versionado neste ambiente")
+        original_hash = hashlib.sha256(store.read_bytes()).hexdigest()
+        with tempfile.TemporaryDirectory() as tmp:
+            snapshot = pathlib.Path(tmp) / "store_snapshot.db"
+            x5_db = pathlib.Path(tmp) / "x5_snapshot.db"
+            shutil.copy2(store, snapshot)
+            started = time.perf_counter()
+            engine = ptrio_lab_x5.X5Replay(x5_db)
+            engine.initialize()
+            result = engine.run(snapshot, k=3, min_hist=12)
+            audit = engine.verify()
+            elapsed = time.perf_counter() - started
+            self.assertGreater(result["draws"], 12)
+            self.assertGreater(result["inserted"], 0)
+            self.assertTrue(audit["ok"], audit["problems"])
+            self.assertEqual(hashlib.sha256(store.read_bytes()).hexdigest(), original_hash)
+            print(
+                "X5_OFFICIAL_BENCHMARK "
+                f"draws={result['draws']} inserted={result['inserted']} "
+                f"elapsed={elapsed:.3f}s verify=OK source_sha256={original_hash}"
+            )
+
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -59,15 +59,19 @@ PR Check, testes forenses e documentos CI passaram. O benchmark X5 em cópia som
 Limites que continuam explícitos: a taxa usada para escolher as três estratégias é exploratória e calculada na própria amostra histórica; não equivale a desempenho fora da amostra. O verificador X5 confere cadeia/payload/corte/pontuação, mas ainda não reexecuta independentemente o algoritmo de cada previsão histórica. Telegram segue suspenso temporariamente; referências e nomes de segredos estão em `docs/REFERENCIA_MENSAGERIA_SUSPENSA.md`, sem valores secretos.
 
 
-## Reconstrução semântica e painel de tendência — branch de revisão
+## Reconstrução semântica, gráfico e indicador duplo — branch atual
 
-Branch: `feat/reconstrucao-semantica-g1-g5-x5-tendencia-20261222`. O módulo `orbit/painel_tendencia.py` está em revisão, não homologado. A implementação atual apresenta uma tabela descritiva separada; ainda não insere a seta no gráfico azul existente, não executa backtest walk-forward da seta e não demonstra desempenho preditivo. Seus filtros previstos são horário, dia da semana, dia do mês e intervalo cronológico percentual 0–100. Não apresentar como concluído.
+Branch atual: feat/calendario-historico-cobertura-premios-20261222; PR #51 aberta, sem merge. A PR #50 foi incorporada à branch da PR #49, não à main. Foram corrigidos os rótulos visíveis que ainda mostravam IDs internos; a interface usa somente 1º prêmio, 2º prêmio, 3º prêmio, 4º prêmio, 5º prêmio e 1º ao 5º.
 
-O pacote 0048 passa a calcular uniformidade separadamente para G1–G5 e X5. O banco V1 continua intacto. Seu significado legado (target=G5 representa o agregado dos cinco prêmios) é documentado em docs/CONTRATO_SEMANTICO_G1_G5_X5.md; não se altera o código nem o conteúdo histórico do ledger V1. A homologação com a base real e as planilhas locais depende de execução somente leitura no Termux; não foi presumida nesta branch.
+O ranking estático foi substituído, no ponto do gráfico azul do painel, por barras azuis filtráveis. Cada grupo tem seta independente (↑/→/↓) calculada pela primeira e última quarta parte da curva móvel completa, com mínimo de 30 sorteios para direção. Ao lado aparece o indicador separado 🔴 ON / ⚪ OFF. Todos os filtros — prêmio, janela, horários, dias da semana, dias do mês e intervalo cronológico percentual 0–100 — recalculam barras, seta, atraso, sequência, momentum, aceleração, volatilidade e indicador no mesmo recorte.
+
+O indicador de ocorrência foi implementado com walk-forward sem vazamento temporal. O modelo combinado usa 50% taxa cumulativa, 30% média de 50 e 20% janela recente. É comparado contra chance, cumulativa, média, recente, atraso, momentum, aceleração, volatilidade e persistência, com bootstrap em blocos de cinco sorteios. ON exige pelo menos 50 previsões fora da amostra, 8 ocorrências, 8 ausências, melhora estatística contra todas as referências e probabilidade atual acima da base em mais de 1 p.p. Atraso e demais fatores alternativos não acendem o sinal isoladamente. O código ainda depende de validação no banco real do Termux; não afirmar desempenho preditivo antes dessa execução.
+
+O pacote 0048 calcula uniformidade separadamente para G1–G5 e X5. O banco V1 permanece intacto: o significado legado target=G5 é o agregado dos cinco prêmios, e os consumidores adaptam esse G5 legado para X5. Não reinterpretar registros históricos V1 como quinto prêmio.
 
 ## Calendário histórico e investigação de grupo zero — branch de revisão
 
-Branch: `feat/calendario-historico-cobertura-premios-20261222`, criada sobre o HEAD da PR #49 depois da incorporação da PR #50 à branch de revisão. O módulo `orbit/calendario_historico.py` consulta o intervalo MIN/MAX de `v_clean_results`, baixa/cacheia páginas mensais do arquivo histórico do Rio, identifica extrações pela presença do 1º prêmio na matriz diária e compara cada slot com as cinco posições válidas no ORBIT. `orbit/painel_calendario.py` apresenta o JSON no painel único; `orbit/painel_inst.py` integra a seção.
+Branch: `feat/calendario-historico-cobertura-premios-20261222`, criada sobre o HEAD da PR #49 depois da incorporação da PR #50 à branch de revisão. O módulo `orbit/calendario_historico.py` consulta o intervalo MIN/MAX de `observations`, baixa/cacheia páginas mensais do arquivo histórico do Rio, identifica extrações pela presença do 1º prêmio na matriz diária e compara cada slot com as cinco posições válidas no ORBIT. `orbit/painel_calendario.py` apresenta o JSON no painel único; `orbit/painel_inst.py` integra a seção.
 
 Execução Termux na raiz: `python3 orbit/calendario_historico.py --root .` e depois `python3 orbit/dashboard.py . site`. Para rebaixar todas as páginas mensais: acrescentar `--refresh`. Relatórios: `site/calendario_historico.json` e `.csv`; cache: `reports/calendario_referencia/`. Tudo fora de `data/`.
 
@@ -86,4 +90,4 @@ Especificação do titular para a análise dupla:
 1. Seta da curva: ↑, → ou ↓; descreve a direção da curva de frequência no histórico selecionado.
 2. Indicador de ocorrência separado: ligado/desligado, visualizado por bolinha vermelha quando a evidência temporal demonstrar vantagem contra referências. Não usar atraso isolado como sinal. Uma curva pode ficar estável e o indicador de ocorrência ser ligado, se os testes sustentarem essa conclusão.
 
-O segundo indicador ainda não foi implementado nem validado. A seta também ainda não foi integrada ao gráfico azul existente e não tem backtest walk-forward. Não declarar qualquer um deles como preditivo até concluir os testes temporais e a comparação com referências.
+Os dois sinais estão implementados na interface e na lógica de validação, mas ainda não foram homologados com o histórico real local. Até a execução do Termux e a análise dos relatórios, o indicador deve permanecer OFF quando não cumprir os critérios. Não declarar desempenho preditivo antes da validação temporal real.

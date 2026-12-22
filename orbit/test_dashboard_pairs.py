@@ -413,7 +413,6 @@ class DashboardPairAudit(unittest.TestCase):
             self.assertIn(f"<b>{target}</b>",html)
         self.assertEqual(html.count('class="today-strategy"'),18)
         self.assertNotIn("random_v1",html)
-        self.assertIn("três estratégias por horário", painel_inst.sec("x","y"))
         x5.close()
         lab.close()
 

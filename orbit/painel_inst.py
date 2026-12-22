@@ -250,10 +250,10 @@ def secao_frequencia_posicional(st, janela=107):
     for _, pos in amostra:
         for p in range(1, 6):
             contagens[f"{p}º prêmio"][pos[p]] += 1
-            contagens["G5 agregado"][pos[p]] += 1
+            contagens["X5 agregado"][pos[p]] += 1
     blocos = []
     for label, counts in contagens.items():
-        den = n if label != "G5 agregado" else n * 5
+        den = n if label != "X5 agregado" else n * 5
         rows = []
         for rank, g in enumerate(sorted(range(1, 26), key=lambda x: (-counts[x], x)), 1):
             count = counts[g]
@@ -842,8 +842,9 @@ def secao_filtros_calendario(lab):
         ultimo_dia = (date(dia.year + (dia.month == 12), 1 if dia.month == 12 else dia.month + 1, 1)
                       - date.resolution).day
         rows.append({
-            "date": dia.isoformat(), "slot": str(slot), "strategy": str(predictor) + " " + str(target),
-            "target": str(target), "mode": str(mode), "hit": int(hit),
+            "date": dia.isoformat(), "slot": str(slot),
+            "strategy": str(predictor) + " " + ("P1" if target == "G1" else "X5"),
+            "target": "P1" if target == "G1" else "X5", "mode": str(mode), "hit": int(hit),
             "chance": round(chance, 8), "weekday": (dia.weekday() + 1) % 7,
             "week": (dia.day - 1) // 7 + 1,
             "last_week": dia.day + 7 > ultimo_dia, "day": dia.day,
@@ -881,7 +882,7 @@ def secao_filtros_calendario(lab):
         $("cal-semana").querySelectorAll("option").forEach((o,i)=>{if(i)o.value=String(i-1);});
         addOptions($("cal-semana-mes"),["1","2","3","4","5","ultima"],"Todas");
         addOptions($("cal-dia-mes"),Array.from({length:31},(_,i)=>i+1),"Todos");
-        const strategies=unique("strategy");$("cal-estrategia").value=strategies.includes("gap_v1 G1")?"gap_v1 G1":(strategies[0]||"");
+        const strategies=unique("strategy");$("cal-estrategia").value=strategies.includes("gap_v1 P1")?"gap_v1 P1":(strategies[0]||"");
         const selected=()=>({strategy:$("cal-estrategia").value,mode:$("cal-modo").value,slot:$("cal-horario").value,
           weekday:$("cal-semana").value,week:$("cal-semana-mes").value,day:$("cal-dia-mes").value});
         const filter=(f,source=DATA)=>source.filter(x=>(!f.strategy||x.strategy===f.strategy)&&(!f.mode||x.mode===f.mode)&&

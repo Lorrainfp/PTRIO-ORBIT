@@ -774,6 +774,9 @@ def integrated_navigation():
             ("Cobertura", "Mapa de calor por horário.", "plots/heatmap.png"),
             ("Sorteios", "Volume de sorteios por dia.", "plots/draws.png"),
         ]),
+        ("Motor e coleta", [
+            ("Operação do motor", "Status dos componentes, integridade, fontes, dataset e calendário de cobertura.", "#motor-operacao"),
+        ]),
     ]
     sections = []
     for title, items in groups:

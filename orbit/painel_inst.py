@@ -678,7 +678,7 @@ def integridade(raiz):
         return False
 
 
-def secao_previsoes(lab):
+def secao_previsoes(lab, x5=None):
     """Previsoes LIVE com filtros multisselecao; nao mistura resultados observados."""
     rows = []
     query = ("SELECT draw_date,draw_slot,predictor,target,k,picks FROM preds "
@@ -689,11 +689,28 @@ def secao_previsoes(lab):
             groups = sorted({int(x) for x in json.loads(picks) if 1 <= int(x) <= 25})
         except (TypeError, ValueError, json.JSONDecodeError):
             continue
-        if target not in ("G1", "G5") or not groups:
+        mapped = {"G1": "P1", "G5": "X5"}.get(str(target))
+        if mapped is None or not groups:
             continue
         rows.append({"date": str(d), "slot": str(slot), "day": dia.day,
                      "weekday": (dia.weekday() + 1) % 7, "strategy": str(predictor),
-                     "target": str(target), "k": int(k), "picks": groups})
+                     "target": mapped, "k": int(k), "picks": groups,
+                     "status": "LIVE legado"})
+    if x5 is not None:
+        try:
+            for d, slot, predictor, target, k, picks, hit in x5.execute(
+                "SELECT p.draw_date,p.draw_slot,p.predictor,p.target,p.k,p.picks,o.hit "
+                "FROM x5_live_predictions p LEFT JOIN x5_live_outcomes o ON o.prediction_id=p.id "
+                "ORDER BY p.draw_date DESC,p.draw_slot DESC,p.predictor,p.target"
+            ):
+                dia = date.fromisoformat(str(d))
+                rows.append({"date": str(d), "slot": str(slot), "day": dia.day,
+                             "weekday": (dia.weekday() + 1) % 7, "strategy": str(predictor),
+                             "target": str(target), "k": int(k),
+                             "picks": sorted({int(x) for x in json.loads(picks) if 1 <= int(x) <= 25}),
+                             "status": "acertou" if hit == 1 else ("errou" if hit == 0 else "aguardando")})
+        except sqlite3.Error:
+            pass
     payload = json.dumps(rows, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     weekdays = ["Domingo", "Segunda-feira", "Terça-feira", "Quarta-feira",
                 "Quinta-feira", "Sexta-feira", "Sábado"]
@@ -740,7 +757,7 @@ def secao_previsoes(lab):
         function values(key){
           if(key==="day")return Array.from({length:31},(_,i)=>i+1);
           if(key==="weekday")return [0,1,2,3,4,5,6];
-          if(key==="target")return ["G1","G5"];
+          if(key==="target")return ["P1","P2","P3","P4","P5","X5"];
           return [...new Set(DATA.map(x=>x[key]))].sort();
         }
         specs.forEach(([id,key,label])=>{
@@ -754,8 +771,8 @@ def secao_previsoes(lab):
           const rows=DATA.filter(r=>chosen.every(([key,set])=>set.has(String(r[key]))));
           $("pf-status").textContent=rows.length+" previsão(ões) LIVE encontradas de "+DATA.length+" registrada(s).";
           if(!rows.length){$("pf-tabela").innerHTML='<p class=n>Nenhuma previsão LIVE registrada corresponde à combinação. Isso não autoriza criar previsão retroativa.</p>';return;}
-          $("pf-tabela").innerHTML='<table><thead><tr><th>Data-alvo</th><th>Apuração</th><th>Dia da semana</th><th>Estratégia</th><th>Prêmio / alvo</th><th>Grupos previstos</th></tr></thead><tbody>'+
-            rows.map(r=>'<tr><td>'+r.date.split("-").reverse().join("/")+'</td><td>'+esc(r.slot)+'</td><td>'+DAYS[r.weekday]+'</td><td>'+esc(NAMES[r.strategy]||r.strategy)+'</td><td>'+(r.target==="G1"?"1º prêmio · G1":"Qualquer dos cinco · G5")+'</td><td><b>'+r.picks.map(g=>String(g).padStart(2,"0")).join(" · ")+'</b></td></tr>').join("")+
+          $("pf-tabela").innerHTML='<table><thead><tr><th>Data-alvo</th><th>Horário</th><th>Dia da semana</th><th>Estratégia</th><th>Prêmio / alvo</th><th>Grupos previstos</th><th>Situação</th></tr></thead><tbody>'+
+            rows.map(r=>'<tr><td>'+r.date.split("-").reverse().join("/")+'</td><td>'+esc(r.slot)+'</td><td>'+DAYS[r.weekday]+'</td><td>'+esc(NAMES[r.strategy]||r.strategy)+'</td><td>'+esc(r.target)+'</td><td><b>'+r.picks.map(g=>String(g).padStart(2,"0")).join(" · ")+'</b></td><td>'+esc(r.status||"LIVE")+'</td></tr>').join("")+
             '</tbody></table>';
         }
         $("pf-todos").addEventListener("click",()=>{specs.forEach(([id])=>$(id).querySelectorAll("input").forEach(x=>x.checked=true));render();});
@@ -764,7 +781,7 @@ def secao_previsoes(lab):
       })();
       </script>""".replace("__DATA__", payload).replace("__DAYS__", json.dumps(weekdays, ensure_ascii=False)).replace("__NAMES__", json.dumps(strategies, ensure_ascii=False))
     return sec("Previsões por apuração · filtros múltiplos", body,
-               "G1 representa o grupo do 1º prêmio. G5 representa presença em qualquer um dos cinco prêmios; o banco atual não separa previsões específicas para 2º, 3º, 4º e 5º prêmio.")
+               "P1 a P5 são alvos posicionais independentes. X5 é o agregado de qualquer grupo nos cinco prêmios. P1 e X5 preservam o LIVE legado; P2 a P5 são alimentados pelo replay integrado.")
 
 
 def secao_filtros_calendario(lab):

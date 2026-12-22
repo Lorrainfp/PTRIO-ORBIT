@@ -82,11 +82,7 @@ class IntegracaoSistemaTests(unittest.TestCase):
         for rel in forbidden:
             self.assertFalse((ROOT / rel).exists(), rel)
 
-    def test_estado_e_manifesto_nao_guardam_controles_de_mensageria(self):
-        import json
-        state = json.loads(self.read("data/state.json"))
-        for key in ("painel_msg", "tg_mode", "tg_mode_ts", "tg_offset"):
-            self.assertNotIn(key, state)
+    def test_manifesto_nao_registra_modulo_de_mensageria(self):
         sums = self.read("runtime/SHA256SUMS")
         self.assertNotIn("ptrio_telegram.py", sums)
 

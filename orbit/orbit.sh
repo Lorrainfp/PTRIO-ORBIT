@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # PT-RIO ORBIT 1.1 - rotina automatica na nuvem (GitHub Actions).
-# Uso: bash orbit/orbit.sh [auto|diagnostico|convite]
-#   auto         coleta, pontua, gera antecipadamente os palpites de todos os horarios futuros validos de hoje, atualiza o painel e avisa no Telegram
-#   diagnostico  NAO altera dados: testa as fontes e o Telegram
-#   convite      responde a quem escreveu ao bot com o proprio ID de chat (para autorizar novos destinatarios)
+# Uso: bash orbit/orbit.sh [auto|diagnostico]
+#   auto         coleta, pontua, gera palpites e atualiza o painel institucional
+#   diagnostico  NAO altera dados: testa as fontes e a integridade do processamento
 # PTRIO_HOJE, PTRIO_AGORA e PTRIO_JANELA_MIN existem para testes e ajuste.
 set -Eeuo pipefail
 umask 077
@@ -16,20 +15,14 @@ MODO="${1:-auto}"
 HOJE="${PTRIO_HOJE:-$(date +%F)}"; AGORA="${PTRIO_AGORA:-$(date +%H:%M)}"; JAN="${PTRIO_JANELA_MIN:-60}"
 T="$(mktemp -d)"; OUT="$T/ciclo.txt"; T0="$(date +%s)"
 mkdir -p "$RAW" "$SITE"
-export TG_TOKEN="${TG_TOKEN:-}" TG_CHAT="${TG_CHAT:-}"
-TG=0
-if [ -n "$TG_TOKEN" ] && [ -n "$TG_CHAT" ]; then TG=1; else echo "AVISO: Telegram nao configurado (secrets ausentes)"; fi
-tg() { if [ "$TG" = 1 ]; then python3 "$ORB/tg.py" msg "$1" || true; fi; }
 ciclo_py() { python3 "$RT/ptrio_ciclo.py" "$RT" "$RT" "$STORE" "$LAB" "$RAW" "$@"; }
 cal_py() { python3 "$RT/ptrio_ciclo_cal.py" "$RT" "$RT" "$STORE" "$LAB" "$RAW" "$@"; }
 if ! ( cd "$RT" && sha256sum -c SHA256SUMS >/dev/null 2>&1 ); then
   echo "ERRO: codigo do laboratorio difere do registrado (runtime/SHA256SUMS); rotina nao executada"
-  tg "PT-RIO ALERTA (nuvem): codigo do laboratorio difere do registrado; rotina nao executada"
   python3 "$ORB/extras.py" runlog "$RUNS" "$MODO" 3 "$(( $(date +%s) - T0 ))" || true
   exit 3
 fi
-case "$MODO" in auto|diagnostico|convite) ;; manha|coleta|noite) MODO=auto ;; *) echo "modo invalido: $MODO"; exit 2 ;; esac
-if [ "$MODO" = convite ]; then python3 "$ORB/tg.py" quem; exit 0; fi
+case "$MODO" in auto|diagnostico) ;; manha|coleta|noite) MODO=auto ;; *) echo "modo invalido: $MODO"; exit 2 ;; esac
 if [ "$MODO" = diagnostico ]; then
   echo "== diagnostico (nao altera dados) =="
   echo "python: $(python3 --version 2>&1) | agora: $(date '+%F %H:%M %Z')"
@@ -39,7 +32,6 @@ if [ "$MODO" = diagnostico ]; then
   OKS="$(grep -o "'salvos': [0-9]*" "$T/col.txt" | grep -o '[0-9]*$' || true)"; OKS="${OKS:-0}"
   if [ "$OKS" -ge 1 ]; then R="a fonte respondeu ($OKS paginas)"; else R="ATENCAO: nenhuma pagina coletada (fonte bloqueada ou fora do ar?)"; fi
   echo "RESULTADO: $R"
-  tg "PT-RIO nuvem | diagnostico $(date '+%d/%m %H:%M')"$'\n'"$R"$'\n'"$(printf '%s\n' "$ST" | grep -E '^(dados|store):' || true)"
   [ "$OKS" -ge 1 ] || exit 2
   exit 0
 fi
@@ -54,7 +46,7 @@ main() {
   ciclo_py pontuar
   ciclo_py backtest
   ciclo_py status
-  S="$(python3 "$ORB/sentinela.py" "$STORE/data.db" "$HOJE" || echo "PT-RIO ALERTA: sentinela falhou")"; [ -z "$S" ] || { echo "$S"; tg "$S"; }
+  S="$(python3 "$ORB/sentinela.py" "$STORE/data.db" "$HOJE" || echo "PT-RIO ALERTA: sentinela falhou")"; [ -z "$S" ] || echo "$S"
   echo "== palpites (todos os horarios futuros validos de hoje) =="
   if SLOTS="$(python3 "$RT/ptrio_horarios.py" "$RAW/COLETA_AUTOMATICA" "$HOJE")"; then
     echo "horarios identificados na pagina do PixNoBicho: $SLOTS"
@@ -84,20 +76,6 @@ set +e
 main 2>&1 | tee "$OUT"
 RC="${PIPESTATUS[0]}"
 SEG=$(( $(date +%s) - T0 ))
-H1="$(grep -m1 '^H1 (' "$OUT")"
-python3 "$ORB/extras.py" resumo "$LAB/lab.db" "$STORE/data.db" "$STATE" "$T/estado.json" "$RUNS" "$HOJE" "$AGORA" > "$T/msg.txt" 2> "$T/msg.err" || cat "$T/msg.err"
-MSG="$(cat "$T/msg.txt")"
-if [ "$RC" != 0 ]; then MSG="PT-RIO ALERTA (nuvem): rotina falhou em $(date '+%d/%m %H:%M')"$'\n'"$(tail -n 4 "$OUT")"$'\n\n'"$MSG"; fi
-NOVO=0
-if [ -n "$MSG" ]; then
-  NOVO=1
-  [ -z "$H1" ] || MSG="$MSG"$'\n\n'"$H1"
-  if [ "$TG" = 1 ]; then
-    if python3 "$ORB/tg.py" msg "$MSG"; then [ ! -s "$T/estado.json" ] || cp "$T/estado.json" "$STATE"; fi
-  else [ ! -s "$T/estado.json" ] || cp "$T/estado.json" "$STATE"; fi
-else
-  [ ! -s "$T/estado.json" ] || cp "$T/estado.json" "$STATE"
-fi
 if ! python3 "$ORB/dashboard.py" "$ROOT" "$SITE"; then
   echo "ERRO: painel nao gerado"
   RC=1
@@ -118,12 +96,6 @@ fi
 if ! python3 "$ORB/h1_relatorio.py" "$ROOT"; then
   echo "ERRO: verificacao H1 falhou"
   RC=1
-fi
-if [ "$TG" = 1 ]; then
-  if ! python3 "$ORB/tg.py" painel "$SITE/index.html" "Painel PT-RIO | atualizado $(date '+%d/%m %H:%M')" "$STATE" "$NOVO"; then
-    echo "ERRO: envio do painel ao Telegram falhou"
-    RC=1
-  fi
 fi
 python3 "$ORB/extras.py" runlog "$RUNS" "$MODO" "$RC" "$SEG"
 exit "$RC"

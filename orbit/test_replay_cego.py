@@ -67,7 +67,7 @@ class ReplayCegoTests(unittest.TestCase):
 
             next_event = freeze_next(vault, ledger, reveals)
             self.assertEqual(next_event["event_seq"], 14)
-            checked = verify(vault, ledger, reveals)
+            checked = verify(vault, ledger, reveals, store)
             self.assertTrue(checked["ok"], checked["problems"])
             self.assertEqual(checked["events_frozen"], 2)
             self.assertEqual(checked["events_fully_revealed"], 1)

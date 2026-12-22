@@ -39,6 +39,9 @@ class OccurrenceWalkForwardTests(unittest.TestCase):
             self.assertIn(baseline, result["brier"])
             self.assertIn(baseline, result["comparison_lower95"])
         self.assertTrue(result["momentum_acceleration_volatility_persistence_are_comparators"])
+        self.assertTrue(result["fdr_required"])
+        self.assertEqual(result["indicator"], "OFF")
+        self.assertEqual(result["reason"], "correção FDR entre 25 grupos não aplicada")
 
     def test_invalid_target_and_group_are_rejected(self):
         with self.assertRaises(ValueError):

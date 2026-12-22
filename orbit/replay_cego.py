@@ -36,9 +36,11 @@ def _meta(con):
     return dict(con.execute("SELECT key,value FROM blind_meta"))
 
 
-def _put_meta(con, values):
+def _put_meta(con, values, table="blind_meta"):
+    if table not in ("blind_meta", "vault_meta"):
+        raise ValueError("tabela de metadados inválida")
     con.executemany(
-        "INSERT INTO blind_meta(key,value) VALUES(?,?) "
+        f"INSERT INTO {table}(key,value) VALUES(?,?) "
         "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
         [(str(k), str(v)) for k, v in values.items()],
     )
@@ -175,7 +177,7 @@ def prepare(store_path, vault_path, ledger_path, reveals_path, start_date=None, 
             "target_definition": "G1-G5=posicao individual; X5=uniao dos grupos presentes em qualquer premio 1-5",
             "population_definition": "v_clean_results filtrada para PT-RIO; evento PT-RIO completo com uma milhar unica e grupo derivado coerente em cada posicao 1-5",
             "format_version": "blind_replay_v1",
-        })
+        }, table="vault_meta")
         vault.commit()
     finally:
         vault.close()

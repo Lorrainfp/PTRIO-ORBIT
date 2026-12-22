@@ -227,7 +227,7 @@ class DashboardPairAudit(unittest.TestCase):
         con.executemany("INSERT INTO preds VALUES(?,?,?,?,?,?,?)", [
             ("2026-12-21", "18:00", "gap_v1", "G1", 3, "[1,2,3]", "LIVE"),
             ("2026-12-22", "09:00", "freq_all_v1", "G5", 3, "[4,5,6]", "LIVE"),
-            ("2026-12-22", "11:00", "gap_v1", "G1", 3, "[7,8,9]", "BACKTEST"),
+            ("2026-12-23", "11:00", "gap_v1", "G1", 3, "[7,8,9]", "BACKTEST"),
         ])
         html = painel_inst.secao_previsoes(con)
         for control in ("pf-apuracao", "pf-dia", "pf-semana", "pf-premio", "pf-estrategia"):

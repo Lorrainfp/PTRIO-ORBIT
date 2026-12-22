@@ -160,3 +160,11 @@ O titular decidiu suspender a integração Telegram por recorrência de falhas. 
 ## Inventário de continuidade
 
 A lista consolidada de frentes, PRs antigas, itens portados, itens pendentes e regras de segurança está em `docs/CONTINUIDADE_ORBIT.md`. Antes de reabrir uma implementação antiga, conferir o estado atual das PRs e a decisão de suspensão do Telegram. Backlog canônico: issue #46.
+
+
+## 2026-12-22 — Auditoria de impacto e engenharia de rastreabilidade
+
+- Relatório: docs/RELATORIO_IMPACTO_QUARENTENA_E_OPERACAO.md; separa impacto em disponibilidade, atualização, integridade, calendário, placeholders, duplicatas e replay.
+- Vista explodida: docs/ENGENHARIA_RASTREABILIDADE.md e orbit/mapa_engenharia.py; inventário, conexões e simulação lógica integrados ao painel único.
+- Permanecem pendentes: recontar/reconciliar cada registro da quarentena no snapshot oficial; replay oficial no Termux; reprodução dos estudos históricos e OOS; calendário por ano/dia/horário com fontes independentes; testes 0000 por parser/fonte; publicação pública sanitizada e verificação HTTP.
+- Nenhum arquivo em data/, raw, banco, resultado ou previsão foi alterado; sem merge/deploy.

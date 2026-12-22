@@ -54,6 +54,8 @@ def diagnostico(root):
     for rel in ("orbit/dashboard.py", "orbit/painel_inst.py", "orbit/painel2.py",
                 "orbit/artefatos_documentos.py", "orbit/pdf_sistema.py",
                 "orbit/auditoria_dependencias.py",
+                "orbit/mapa_engenharia.py",
+                "docs/ENGENHARIA_RASTREABILIDADE.md",
                 "docs/ARQUITETURA_INTEGRADA.md"):
         add("Arquivo " + rel, (root / rel).is_file(), "presente" if (root / rel).is_file() else "ausente")
     code, refs = run(root, [sys.executable, str(root / "orbit/auditoria_dependencias.py"), str(root)], timeout=60)

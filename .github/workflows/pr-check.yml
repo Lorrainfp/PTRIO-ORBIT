@@ -57,5 +57,6 @@ jobs:
           python3 -m unittest orbit.test_grupos_catalog -v
           python3 -m unittest orbit.test_provenance_catalog -v
           python3 -m unittest orbit.test_painel_unico -v
+          python3 -m unittest orbit.test_mapa_engenharia -v
           python3 -m unittest orbit.test_ocorrencia_walkforward -v
           python3 orbit/teste_pares_horarios.py .

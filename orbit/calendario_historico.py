@@ -499,7 +499,7 @@ def audit(root: Path, output_dir: Path, cache_dir: Path, refresh=False):
     days = []
     totals = {"expected_draws": 0, "complete_draws": 0, "incomplete_draws": 0,
               "missing_draws": 0, "unexpected_observed_draws": 0, "unverified_days": 0,
-              "no_draw_reference_days": 0}
+              "no_draw_reference_days": 0, "duplicate_positions": 0}
     for offset in range((end - start).days + 1):
         day = (start.fromordinal(start.toordinal() + offset)).isoformat()
         reference = months.get(day)
@@ -537,6 +537,7 @@ def audit(root: Path, output_dir: Path, cache_dir: Path, refresh=False):
                         invalid.append(p)
                     else:
                         present.append(p)
+            totals["duplicate_positions"] += len(duplicates)
             if not positions:
                 state = "MISSING_DRAW"
                 totals["missing_draws"] += 1

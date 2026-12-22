@@ -1,5 +1,6 @@
 import importlib.util
 import pathlib
+import sqlite3
 import unittest
 
 MODULE = pathlib.Path(__file__).with_name("painel_tendencia.py")
@@ -32,6 +33,34 @@ class TrendTests(unittest.TestCase):
         self.assertEqual(mod._direction([float(i) for i in range(40)])["arrow"], "↑")
         self.assertEqual(mod._direction([float(40-i) for i in range(40)])["arrow"], "↓")
         self.assertEqual(mod._direction([1.0] * 4)["label"], "evidência insuficiente")
+
+
+    def test_render_keeps_all_filters_and_separates_arrow_from_occurrence(self):
+        con = sqlite3.connect(":memory:")
+        con.execute(
+            "CREATE TABLE v_clean_results(draw_date TEXT,draw_time TEXT,position INTEGER,"
+            "grupo INTEGER,milhar TEXT,banca TEXT)"
+        )
+        for i in range(40):
+            day = f"2026-01-{(i % 28) + 1:02d}"
+            for pos in range(1, 6):
+                group = ((i + pos - 1) % 25) + 1
+                milhar = f"{(group - 1) * 4 + 1:04d}"
+                con.execute(
+                    "INSERT INTO v_clean_results VALUES(?,?,?,?,?,?)",
+                    (day, "09:00", pos, group, milhar, "PT-RIO"),
+                )
+        html = mod.render(con, [f"Animal {i}" for i in range(1, 26)], [""] * 25)
+        for control in ("trend-target", "trend-window", "trend-hours", "trend-week",
+                        "trend-month", "trend-start", "trend-end"):
+            self.assertIn(f"id={control}", html)
+        self.assertIn("trend-direction", html)
+        self.assertIn("trend-occ", html)
+        self.assertIn("walk-forward", html)
+        self.assertIn("atraso é somente referência comparativa", html)
+        for label in ("1º prêmio", "2º prêmio", "3º prêmio", "4º prêmio", "5º prêmio", "1º ao 5º"):
+            self.assertIn(label, html)
+        con.close()
 
     def test_invalid_target(self):
         with self.assertRaises(ValueError):

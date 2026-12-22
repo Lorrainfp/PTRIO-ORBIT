@@ -36,6 +36,10 @@ python3 orbit/dashboard.py . site && termux-open "$PWD/site/index.html"
 - Segredos e credenciais ficam fora do repositório e das conversas.
 - A integração de mensageria foi retirada e permanece desativada; não configurar nem chamar bots ou serviços de chat.
 
+## Referência de mensageria suspensa
+
+Telegram está temporariamente suspenso. Os nomes dos segredos e endpoints de referência foram preservados em `docs/REFERENCIA_MENSAGERIA_SUSPENSA.md`; não remover nem reativar sem autorização. Os valores secretos permanecem fora do repositório.
+
 ## Documentos de governança
 
 Leia `ESTADO.md`, `PROTOCOLO.md`, `PROTOCOLO_IA.md`, `PASSAGEM_IA.md`, `PENDENCIAS.md` e `CHANGELOG.md` antes de alterar a arquitetura.

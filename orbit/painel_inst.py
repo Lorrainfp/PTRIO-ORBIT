@@ -1201,10 +1201,14 @@ def render(D, raiz, g_h1, g_dias, g_horas):
         f'<div class="insight"><b>{g:02d} {EMOJI[g-1]}</b><span>{freq50[g]} ocorrencias em ate {n_freq50} sorteios completos</span></div>'
         for g in top_freq50 if freq50[g] > 0) + '</div>') if n_freq50 else '<p>Sem amostra recente completa.</p>'
     ultimo = f"{comp[-1][0][8:]}/{comp[-1][0][5:7]} {comp[-1][1]}" if comp else "sem dados"
-    series, acertos, dia = {}, [], []
-    for d, s, pr, tg, picks, actual, hit in lab.execute("""SELECT p.draw_date,p.draw_slot,p.predictor,p.target,p.picks,o.actual,o.hit
+    dia, acertos = [], []
+    alvo_nome = {
+        "G1": "1º prêmio", "G2": "2º prêmio", "G3": "3º prêmio",
+        "G4": "4º prêmio", "G5": "5º prêmio", "X5": "1º ao 5º",
+    }
+    for d, s, pr, tg, picks, hit in lab.execute("""SELECT p.draw_date,p.draw_slot,p.predictor,p.target,p.picks,o.hit
         FROM preds p LEFT JOIN outcomes o ON o.pred_id=p.id WHERE p.mode='LIVE' ORDER BY p.draw_date,p.draw_slot,p.predictor,p.target"""):
-        esc = json.loads(picks)
+        picks_list = json.loads(picks)
         if d == hoje:
             alvo = datetime.strptime(str(d) + " " + str(s), "%Y-%m-%d %H:%M").replace(tzinfo=D["generated"].tzinfo)
             if hit is not None:
@@ -1213,14 +1217,46 @@ def render(D, raiz, g_h1, g_dias, g_horas):
                 estado = "<span class=tag warn>futuro · não sorteado</span>"
             else:
                 estado = "<span class=tag muted>aguardando resultado</span>"
-            dia.append((s, pr, tg, grupos_curto(esc), estado))
-        if hit is None:
+            dia.append((s, pr, tg, grupos_curto(picks_list), estado))
+    # Acertos recentes: G1/G5 legados e G2..G5 posicionais do replay.
+    for d, s, pr, tg, picks, actual in lab.execute("""SELECT p.draw_date,p.draw_slot,p.predictor,p.target,p.picks,o.actual
+        FROM preds p JOIN outcomes o ON o.pred_id=p.id
+        WHERE p.mode='LIVE' AND o.hit=1 ORDER BY p.draw_date DESC,p.draw_slot DESC,p.predictor,p.target"""):
+        if tg not in alvo_nome or not actual:
             continue
-        series.setdefault((pr, tg), []).append(hit)
-        if hit:
-            a = json.loads(actual)
-            acertos.append((f"{d[8:]}/{d[5:7]} {s}", E(pr), '1º prêmio' if tg == 'G1' else '1º ao 5º', nomes(sorted(set(esc) & set(a[:1] if tg == "G1" else a)))))
-    linhas, floresta, curvas, ic_rows, acima = [], [], [], [], 0
+        picks_list, actual_list = json.loads(picks), json.loads(actual)
+        if tg == "G1":
+            actual_pos = actual_list[:1]
+        elif tg in ("G5", "X5"):
+            actual_pos = actual_list[:5]
+        else:
+            idx = int(tg[1:]) - 1
+            actual_pos = actual_list[idx:idx + 1]
+        matched = sorted(set(picks_list) & set(actual_pos))
+        if matched:
+            acertos.append((d + " " + s, f"{d[8:]}/{d[5:7]}/{d[:4]} {s}",
+                            E(pr), alvo_nome[tg], grupos_curto(matched)))
+    if x5 is not None:
+        try:
+            rows = x5.execute("""SELECT p.draw_date,p.draw_slot,p.predictor,p.target,p.picks,o.actual
+                FROM x5_live_predictions p JOIN x5_live_outcomes o ON o.prediction_id=p.id
+                WHERE o.hit=1 ORDER BY p.draw_date DESC,p.draw_slot DESC,p.target,p.predictor""")
+            for d, s, pr, tg, picks, actual in rows:
+                if tg not in alvo_nome or not actual:
+                    continue
+                picks_list, actual_list = json.loads(picks), json.loads(actual)
+                idx = int(tg[1:]) - 1
+                matched = sorted(set(picks_list) & set(actual_list[idx:idx + 1]))
+                if matched:
+                    acertos.append((d + " " + s, f"{d[8:]}/{d[5:7]}/{d[:4]} {s}",
+                                    E(pr), alvo_nome[tg], grupos_curto(matched)))
+        except sqlite3.Error:
+            pass
+    acertos.sort(key=lambda x: x[0], reverse=True)
+    acertos_html = (tab(["Data/hora", "Estratégia", "Alvo", "Grupo(s) acertado(s)"],
+                        [(x[1], x[2], x[3], x[4]) for x in acertos[:20]])
+                    if acertos else "<p>Sem acertos LIVE confirmados no histórico disponível.</p>")
+    linhas, ic_rows, acima = [], [], 0
     for i, s in enumerate(D["strategies"]):
         n, h, p0 = s["n"], s["hits"], s["p0"]
         if not n:
@@ -1234,17 +1270,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
                        f"{s['pv']:.3f}", f"{s['pa']:.3f}", E(s["reading"])))
         ic_rows.append((nome, n, h, f"{100*h/n:.1f}%", f"{100*lo:.1f}% a {100*hi:.1f}%",
                         f"{100*p0:.1f}%", f"{p0*n:.1f}", f"{100*(h/n-p0):+.1f} p.p."))
-        y = 14 + 20 * len(floresta)
-        x = lambda v: 190 + 400 * v
-        floresta.append(f"<text x=0 y={y + 4} font-size=11>{nome}</text><line x1={x(lo):.0f} x2={x(hi):.0f} y1={y} y2={y} stroke='#1d4ed8' stroke-width=3 />"
-                        f"<circle cx={x(h / n):.0f} cy={y} r=4 fill='#0b1f3a' /><line x1={x(p0):.0f} x2={x(p0):.0f} y1={y - 8} y2={y + 8} stroke='#b42318' stroke-width=2 />")
-        serie = series.get((s["predictor"], s["target"]), [])
-        soma, pts = 0, []
-        for j, v in enumerate(serie):
-            soma += v
-            pts.append(f"{300 * j / max(len(serie) - 1, 1):.1f},{100 - 100 * soma / (j + 1):.1f}")
-        curvas.append(f"<div><b>{nome}</b> {100 * h / n:.1f}%<svg viewBox='0 -2 300 104'><line x1=0 x2=300 y1={100 - 100 * p0:.1f} y2={100 - 100 * p0:.1f} "
-                      f"stroke='#b42318' stroke-dasharray=4 /><polyline fill=none stroke='#1d4ed8' stroke-width=2 points='{' '.join(pts)}' /></svg></div>")
+
     pend = lab.execute("""SELECT p.draw_date,p.draw_slot,COUNT(*) FROM preds p LEFT JOIN outcomes o ON o.pred_id=p.id
         WHERE p.mode='LIVE' AND o.pred_id IS NULL GROUP BY 1,2 ORDER BY 1,2""").fetchall()
     pend_status = []
@@ -1289,7 +1315,9 @@ def render(D, raiz, g_h1, g_dias, g_horas):
             "Somente resultados observados e limpos do dia. Parcial significa que nem todas as cinco posições foram observadas.")
         + sec("Palpites de hoje · três estratégias por horário",
             render_palpites_dia(dia, lab, hoje, x5),
-            "Mostra G1 a G5 e 1º ao 5º. G1 e X5 mantêm os palpites LIVE legados; G2 a G5 são gerados pelo replay integrado. As três estratégias são selecionadas pela taxa histórica na própria amostra: leitura exploratória, sujeita a viés de seleção, não validação fora da amostra nem probabilidade garantida.")
+            "Mostra 1º prêmio, 2º prêmio, 3º prêmio, 4º prêmio, 5º prêmio e 1º ao 5º. G1 e o G5 legado são exibidos com seus significados corretos; G2 a G5 posicionais vêm do replay.")
+        + sec("Acertos recentes · previsões LIVE confirmadas", acertos_html,
+            "Somente previsões com resultado confirmado e acerto. Cada alvo usa sua posição correta; o G5 legado é apresentado como agregado 1º ao 5º.")
         + detalhe("Frequência histórica recente · descritiva",
             resumo_freq50,
             "Indicador dos últimos até 50 sorteios completos; frequência passada e atraso não tornam um grupo mais provável no próximo sorteio.")
@@ -1313,7 +1341,6 @@ def render(D, raiz, g_h1, g_dias, g_horas):
 
         '<div id="previsoes-apuracao"></div>' + secao_previsoes(lab, x5),
         '<div id="propagacao"></div>' + secao_mapa_propagacao(lab),
-        detalhe("Evolução acumulada por combinação", f"<div class=m>{''.join(curvas)}</div>", "Cada curva é uma combinação estratégia/alvo; abrir para consultar."),
         '<div id="operacao"></div>' + dobra("Últimos resultados · grupos 01–25", tab(["Sorteio", "1º", "2º", "3º", "4º", "5º"], res)),
         dobra("Sorteios por dia", g_dias),
         sec("Cobertura por hora", calor(sorteios), "Cada célula representa posições observadas no sorteio; 5 = completo."),

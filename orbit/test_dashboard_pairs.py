@@ -20,6 +20,14 @@ from ptrio_data import DataStore
 
 
 class DashboardPairAudit(unittest.TestCase):
+    def test_csv_link_targets_are_packaged_and_sent(self):
+        expected = {
+            "site/exports/previsoes_live.csv",
+            "site/exports/resultados_limpos.csv",
+        }
+        self.assertTrue(expected.issubset(set(artefatos_telegram.REQUIRED)))
+        self.assertTrue(expected.issubset({item[0] for item in artefatos_telegram.SEND}))
+
     def test_navigation_link_validator_detects_missing_targets(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)

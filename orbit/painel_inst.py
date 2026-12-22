@@ -680,15 +680,15 @@ def secao_coocorrencia(st):
           NOTE.textContent='Referência: '+String(a).padStart(2,'0')+' '+NAMES[a-1]+'. Cada linha é um par independente; nunca há comparação simultânea de três bichos. Ranking por quantidade de aparições conjuntas. Diferença negativa = B apareceu menos quando A saiu; positiva = apareceu mais. Amostra: '+inicio.date+' '+inicio.time+' ('+inicio.bank+') até '+final.date+' '+final.time+' ('+final.bank+'). Associação histórica não é previsão.';
         }}
         [A,PCT,END,BANKS,WEEK,MONTH].forEach(el=>el.addEventListener('change',render));
-        [PRIZES,HOURS].forEach(group=>{
+        [PRIZES,HOURS].forEach(group=>{{
           group.addEventListener('change',render);
-          group.querySelector('[data-all]').addEventListener('click',()=>{
+          group.querySelector('[data-all]').addEventListener('click',()=>{{
             group.querySelectorAll('input[type=checkbox]').forEach(x=>x.checked=true);render();
-          });
-          group.querySelector('[data-clear]').addEventListener('click',()=>{
+          }});
+          group.querySelector('[data-clear]').addEventListener('click',()=>{{
             group.querySelectorAll('input[type=checkbox]').forEach(x=>x.checked=false);render();
-          });
-        });
+          }});
+        }});
         render();
       }})();
       </script>"""

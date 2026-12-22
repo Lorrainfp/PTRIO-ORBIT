@@ -830,6 +830,7 @@ def secao_previsoes(lab, x5=None):
         const DATA=__DATA__, DAYS=__DAYS__, NAMES=__NAMES__;
         const $=id=>document.getElementById(id);
         const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+        const TARGET_LABELS={"G1":"1º prêmio","G2":"2º prêmio","G3":"3º prêmio","G4":"4º prêmio","G5":"5º prêmio","X5":"1º ao 5º"};
         const specs=[
           ["pf-apuracao","slot",x=>x],
           ["pf-dia","day",x=>String(x).padStart(2,"0")],
@@ -855,7 +856,7 @@ def secao_previsoes(lab, x5=None):
           $("pf-status").textContent=rows.length+" previsão(ões) LIVE encontradas de "+DATA.length+" registrada(s).";
           if(!rows.length){$("pf-tabela").innerHTML='<p class=n>Nenhuma previsão LIVE registrada corresponde à combinação. Isso não autoriza criar previsão retroativa.</p>';return;}
           $("pf-tabela").innerHTML='<table><thead><tr><th>Data-alvo</th><th>Horário</th><th>Dia da semana</th><th>Estratégia</th><th>Prêmio / alvo</th><th>Grupos previstos</th><th>Situação</th></tr></thead><tbody>'+
-            rows.map(r=>'<tr><td>'+r.date.split("-").reverse().join("/")+'</td><td>'+esc(r.slot)+'</td><td>'+DAYS[r.weekday]+'</td><td>'+esc(NAMES[r.strategy]||r.strategy)+'</td><td>'+esc(r.target)+'</td><td><b>'+r.picks.map(g=>String(g).padStart(2,"0")).join(" · ")+'</b></td><td>'+esc(r.status||"LIVE")+'</td></tr>').join("")+
+            rows.map(r=>'<tr><td>'+r.date.split("-").reverse().join("/")+'</td><td>'+esc(r.slot)+'</td><td>'+DAYS[r.weekday]+'</td><td>'+esc(NAMES[r.strategy]||r.strategy)+'</td><td>'+esc(TARGET_LABELS[r.target]||r.target)+'</td><td><b>'+r.picks.map(g=>String(g).padStart(2,"0")).join(" · ")+'</b></td><td>'+esc(r.status||"LIVE")+'</td></tr>').join("")+
             '</tbody></table>';
         }
         $("pf-todos").addEventListener("click",()=>{specs.forEach(([id])=>$(id).querySelectorAll("input").forEach(x=>x.checked=true));render();});

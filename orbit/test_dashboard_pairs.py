@@ -219,18 +219,20 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertAlmostEqual(pair["delta"], -0.5)
         self.assertEqual(len(data["rows"]), 24)
         html = painel_inst.secao_coocorrencia(con)
-        for control in ("co-a", "co-pct", "co-fim", "co-bancas", "co-horas",
+        for control in ("co-a", "co-pct", "co-premios", "co-horas",
                         "co-semana", "co-mes", "co-resumo", "co-tabela"):
             self.assertIn(f"id={control}", html)
-        self.assertIn('id="co-premios"', html)
-        self.assertIn('id=co-horas', html)
+        self.assertNotIn("co-fim", html)
+        self.assertNotIn("co-bancas", html)
         self.assertIn('value="4"', html)
         self.assertIn('value="5"', html)
         self.assertIn('value="21:00"', html)
+        self.assertIn('co-calendar-grid', html)
         self.assertIn('data-all', html)
         self.assertIn('data-clear', html)
-        self.assertIn('querySelectorAll(\'input[type=checkbox]:checked\')', html)
-        self.assertIn("100% usa todo o histórico filtrado", html)
+        self.assertIn("input[type=checkbox]:checked", html)
+        self.assertIn("0% significa nenhuma observação", html)
+        self.assertIn("<details open>", html)
         self.assertEqual(events[0]["positions"], [8, 24, 1, 2, 3])
         with self.assertRaises(ValueError):
             painel_inst.calcular_coocorrencia(events, 26, 3, 4)

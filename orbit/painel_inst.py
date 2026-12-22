@@ -470,15 +470,15 @@ def integridade(raiz):
 
 
 def grade_esperada(data_iso):
-    """Grade regular PT-RIO por dia da semana; exceções/feriados devem ser conferidos na fonte."""
+    """Grade regular publicada para as seis apurações; slots internos HH:00."""
     d = date.fromisoformat(str(data_iso))
     wd = d.weekday()
     if wd == 6:
         return {"PT": "14:00", "PTV": "16:00"}
-    grade = {"PPT": "09:00", "PTM": "11:00", "PT": "14:00",
-             "PTV": "16:00", "COR": "21:00"}
+    grade = {"PPT": "09:00", "PTM": "11:00", "PT": "14:00", "PTV": "16:00"}
     if wd != 2:
         grade["PTN"] = "19:00" if wd == 5 else "18:00"
+    grade["COR"] = "21:00"
     return grade
 
 
@@ -585,32 +585,52 @@ def secao_resultados_bancas(st, hoje):
             "groups": [pos.get(i) for i in range(1, 6)]
         })
 
-    # Calendário de cobertura: grade regular versus observações reais.
-    # Ausência significa "não observado na base", não prova de sorteio não realizado.
+    # Calendário integral da base. Ausência não é classificada como feriado sem prova.
     observadas = {}
     for row in rows:
         key = (row["date"], row["apuracao"])
-        observadas.setdefault(key, set()).update(i + 1 for i, g in enumerate(row["groups"]) if g is not None)
+        observadas.setdefault(key, set()).update(
+            i + 1 for i, g in enumerate(row["groups"]) if g is not None
+        )
     base = date.fromisoformat(hoje)
+    try:
+        data_min, data_max = st.execute(
+            "SELECT MIN(draw_date), MAX(draw_date) FROM v_clean_results"
+        ).fetchone()
+        inicio = date.fromisoformat(data_min) if data_min else base
+        fim = max(base, date.fromisoformat(data_max)) if data_max else base
+    except (sqlite3.Error, ValueError, TypeError):
+        datas = [date.fromisoformat(r["date"]) for r in rows]
+        inicio, fim = min(datas, default=base), max([base] + datas)
     cobertura = []
     dias = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"]
-    for delta in range(30, -1, -1):
-        dia = base.fromordinal(base.toordinal() - delta)
+    dia = inicio
+    while dia <= fim:
         esperada = grade_esperada(dia.isoformat())
-        ausentes, parciais = [], []
+        confirmadas, pendentes, parciais = [], [], []
         for apuracao in esperada:
             posicoes = observadas.get((dia.isoformat(), apuracao), set())
-            if not posicoes:
-                ausentes.append(apuracao)
-            elif len(posicoes) < 5:
+            if len(posicoes) == 5:
+                confirmadas.append(apuracao)
+            elif not posicoes:
+                pendentes.append(apuracao)
+            else:
                 parciais.append(f"{apuracao} ({len(posicoes)}/5)")
+        situacao = ("PENDENTE · fonte/feriado a conferir"
+                    if pendentes or parciais else "GRADE COMPLETA OBSERVADA")
         cobertura.append([
             dia.strftime("%d/%m/%Y"), dias[dia.weekday()],
             " · ".join(esperada.keys()),
-            ", ".join(ausentes) if ausentes else "—",
+            ", ".join(confirmadas) if confirmadas else "—",
+            ", ".join(pendentes) if pendentes else "—",
             ", ".join(parciais) if parciais else "—",
+            situacao,
         ])
-    corpo_cobertura = tab(["Data", "Dia", "Grade regular esperada", "Não observado", "Parcial"], cobertura)
+        dia += timedelta(days=1)
+    corpo_cobertura = tab(
+        ["Data", "Dia", "Grade prevista", "Com 5/5", "Sem registro", "Parcial", "Situação"],
+        cobertura
+    )
     payload = json.dumps(rows, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     weekdays = ["Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira",
                 "Sexta-feira", "Sábado", "Domingo"]
@@ -661,8 +681,8 @@ def secao_resultados_bancas(st, hoje):
       })();
       </script>""".replace("__DATA__", payload).replace("__DAYS__", json.dumps(weekdays, ensure_ascii=False)).replace("__TODAY__", hoje)
     return (sec("Resultados por apuração · cinco prêmios", body)
-            + sec("Calendário de cobertura · últimos 31 dias", corpo_cobertura,
-                  "Grade regular de referência: COR não ocorre aos domingos; PTN não ocorre às quartas nem aos domingos; no sábado PTN usa o slot 19:00. Feriados, avisos especiais e alterações extraordinárias precisam ser conferidos na fonte. 'Não observado' indica lacuna na base/coleta, não confirmação de sorteio perdido."))
+            + sec("Calendário integral de cobertura · todo o intervalo da base", corpo_cobertura,
+                  "Grade regular publicada: PPT, PTM, PT e PTV de segunda a sábado; PTN de segunda, terça, quinta, sexta e sábado; COR de segunda a sábado. Domingo: PT e PTV. Quarta: sem PTN, mas com COR. Sábado: PTN no slot interno 19:00. Ausências ficam pendentes: feriados e suspensões só serão classificados como 'não realizado' com aviso ou resultado histórico verificável. FED é extração separada e não integra estas seis apurações."))
 
 def render(D, raiz, g_h1, g_dias, g_horas):
     hoje = D["generated"].strftime("%Y-%m-%d")

@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 0052 — ChatGPT (GPT-6) — 2026-12-21
+- Integração dos filtros de calendário no painel institucional: estratégia/alvo, modo LIVE/BACKTEST, horário, dia da semana, semana do mês e dia do mês, com indicadores, cortes exploratórios e lista filtrada.
+- A página independente calendario.html deixa de ser utilizada; a análise passa a ser renderizada dentro de index.html pelo painel institucional. As demais seções do painel permanecem.
+- Teste de regressão adicionado para a presença dos controles e áreas de análise integradas. Validação de execução completa pendente.
+
+
 ## 0051 — ChatGPT (GPT-6) — 2026-12-21
 - orbit/menu_telegram.py: incluido /sistema em COMANDOS para que o Telegram apresente o PDF de passagem de servico no menu.
 - Evidencia de base: /sistema ja era tratado por orbit/poller_local.py e orbit/tg_comandos.py; orbit/pdf_sistema.py inclui PASSAGEM_IA.md, ESTADO.md, inventario e conteudo dos demais arquivos textuais versionados.

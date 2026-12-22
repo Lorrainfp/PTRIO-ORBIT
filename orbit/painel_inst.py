@@ -559,11 +559,11 @@ def secao_coocorrencia(st):
       <div id=co-tabela style="overflow-x:auto"></div>
       <p class=n id=co-nota>Diferença condicional negativa indica que B apareceu menos quando A estava presente do que quando A estava ausente. Isso descreve o histórico; não prevê o próximo resultado.</p>
       <style>
-        .co-controls{grid-template-columns:repeat(auto-fit,minmax(190px,1fr));align-items:end}
-        .co-controls label{display:flex;flex-direction:column;gap:6px;min-width:0}
-        .co-controls select,.co-controls input{width:100%;min-width:0}
-        #co-tabela table{min-width:690px}
-        #co-tabela th,#co-tabela td{white-space:nowrap}
+        .co-controls{{grid-template-columns:repeat(auto-fit,minmax(190px,1fr));align-items:end}}
+        .co-controls label{{display:flex;flex-direction:column;gap:6px;min-width:0}}
+        .co-controls select,.co-controls input{{width:100%;min-width:0}}
+        #co-tabela table{{min-width:690px}}
+        #co-tabela th,#co-tabela td{{white-space:nowrap}}
       </style>
       <script>
       (function(){{

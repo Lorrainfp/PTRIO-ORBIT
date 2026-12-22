@@ -429,8 +429,9 @@ def _audit_group_zero(db_path: Path):
                 "date": row["draw_date"], "time": row["draw_time"],
                 "position": row["position"], "milhar": row["milhar"],
                 "informed_group": row["grupo"], "derived_group": expected,
-                "classification": "placeholder_0000" if str(row["milhar"]) == "0000"
-                    else ("invalid_milhar" if expected is None else "group_mismatch"),
+                "classification": "invalid_milhar" if expected is None
+                    else ("informed_zero_with_valid_milhar" if str(row["grupo"]).strip() == "0"
+                          else "group_mismatch"),
                 "source": row["source_name"], "original_file": row["original_name"],
             })
         rejected = con.execute(
@@ -450,7 +451,6 @@ def _audit_group_zero(db_path: Path):
             informed = payload.get("grupo", "")
             derived = _group_from_milhar(milhar)
             zero = str(informed).strip() == "0"
-            placeholder = milhar == "0000"
             findings.append({
                 "kind": "rejected_group_row",
                 "observation_id": None, "banca": payload.get("banca", ""),
@@ -459,9 +459,8 @@ def _audit_group_zero(db_path: Path):
                 "position": payload.get("posicao", payload.get("position", "")),
                 "milhar": milhar, "informed_group": informed,
                 "derived_group": derived,
-                "classification": "placeholder_0000" if placeholder
-                    else ("informed_zero_with_valid_milhar" if zero and derived is not None
-                          else ("group_mismatch" if derived is not None else "invalid_or_unparsed")),
+                "classification": "informed_zero_with_valid_milhar" if zero and derived is not None
+                    else ("group_mismatch" if derived is not None else "invalid_or_unparsed"),
                 "source": row["source_name"], "original_file": row["original_name"],
                 "parser": row["parser_name"], "parser_version": row["parser_version"],
                 "parse_run": row["run_at"], "row_number": row["row_number"],

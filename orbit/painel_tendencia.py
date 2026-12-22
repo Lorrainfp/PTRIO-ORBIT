@@ -306,7 +306,8 @@ def render(st, names=None, emojis=None):
               const bar=maxRate?100*(x.rate||0)/maxRate:0,animal=NAMES[x.g-1]||('Grupo '+x.g),emoji=EMOJIS[x.g-1]||'';
               const dot=x.occ.indicator==='ON'?'🔴':'⚪',delta=x.trend.delta==null?'—':(x.trend.delta>0?'+':'')+x.trend.delta.toFixed(2)+' p.p.';
               const moment=x.momentum==null?'—':(x.momentum>0?'+':'')+x.momentum.toFixed(2)+' p.p.';
-              const vol=x.volatility==null?'—':x.volatility.toFixed(2)+' p.p.';\n              const qmax=x.occ.qvalues?Math.max(...Object.values(x.occ.qvalues)):null;
+              const vol=x.volatility==null?'—':x.volatility.toFixed(2)+' p.p.';
+              const qmax=x.occ.qvalues?Math.max(...Object.values(x.occ.qvalues)):null;
               return '<div class=trend-row><div class=trend-animal><b>'+(i+1)+'. '+String(x.g).padStart(2,'0')+' · '+esc(animal)+'</b><span>'+esc(emoji)+'</span></div>'+
                 '<div class=trend-frequency><div class=trend-bar><i style="width:'+bar.toFixed(1)+'%"></i></div><small>'+x.count+' · '+pct(x.rate)+'</small></div>'+
                 '<div><b>'+x.recent+'</b><small>'+pct(x.recentRate)+'</small></div>'+

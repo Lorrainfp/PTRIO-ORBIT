@@ -270,7 +270,7 @@ def secao_frequencia_posicional(st, janela=107):
         blocos.append(detalhe(f"{label} · ranking completo 01–25", body,
             f"Denominador: {den} observações. Frequência = ocorrências / denominador. Empates ordenados pelo número do grupo."))
     inicio, fim = amostra[0][0], amostra[-1][0]
-    nota = f"Janela dos últimos {janela} sorteios completos; usados {n}. Período: {inicio[0]} {inicio[1]} até {fim[0]} {fim[1]}. P1 usa n sorteios por posição; X5 agregado usa n × 5 observações."
+    nota = f"Janela dos últimos {janela} sorteios completos; usados {n}. Período: {inicio[0]} {inicio[1]} até {fim[0]} {fim[1]}. G1 usa n sorteios por posição; X5 agregado usa n × 5 observações."
     return sec("Rankings de frequência dos bichos", "<p class=n>Selecione uma posição para abrir o ranking completo. Barras mostram a participação percentual dentro do denominador daquela visão.</p>" + "".join(blocos), nota)
 
 
@@ -287,7 +287,7 @@ def secao_mapa_propagacao(st):
       A força é o número de linhas em que cada grupo aparece entre os seis mais selecionados.
       Base: previsões BACKTEST pontuadas, k=3, com os quatro métodos presentes no mesmo sorteio.</p>
       <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:10px 0">
-        <label>Alvo <select id=mp-alvo><option value=G1>P1 · 1º prêmio</option><option value=G5>X5 · agregado (cinco prêmios)</option></select></label>
+        <label>Alvo <select id=mp-alvo><option value=G1>G1 · 1º prêmio</option><option value=G5>X5 · agregado (cinco prêmios)</option></select></label>
         <label style="min-width:240px;flex:1">Janela móvel: <b id=mp-janela-valor>40</b> sorteios<input id=mp-janela type=range min=10 max=120 step=1 value=40 style="width:100%;accent-color:#2563eb"><small class=n>Escolha qualquer janela de 10 até o máximo disponível (limite visual de 120).</small></label>
       </div>
       <div id=mp-resumo class=g></div>
@@ -367,7 +367,7 @@ def secao_comparador(st):
     body = f"""
       <p class=n><b>Como ler:</b> A é a referência; B é o grupo comparado. X5 verifica se B aparece em qualquer dos cinco prêmios quando A aparece em algum deles, comparando com sorteios sem A. P1 verifica se B aparece do 2º ao 5º prêmio quando A saiu no 1º, comparando com sorteios em que A não saiu no 1º. Cada análise usa exatamente dois grupos. São associações históricas, não chances do próximo sorteio.</p>
       <div class=g>
-        <label>Universo <select id=par-alvo><option value=G5>X5 · agregado</option><option value=G1>P1 · 1º contra 2º–5º</option></select></label>
+        <label>Universo <select id=par-alvo><option value=G5>X5 · agregado</option><option value=G1>G1 · 1º contra 2º–5º</option></select></label>
         <label>Grupo A (referencia)
           <select id=par-a style="padding:8px;margin:8px 0;max-width:100%;font:inherit">{opts}</select>
         </label>
@@ -689,7 +689,7 @@ def secao_previsoes(lab, x5=None):
             groups = sorted({int(x) for x in json.loads(picks) if 1 <= int(x) <= 25})
         except (TypeError, ValueError, json.JSONDecodeError):
             continue
-        mapped = {"G1": "P1", "G5": "X5"}.get(str(target))
+        mapped = {"G1": "G1", "G5": "X5"}.get(str(target))
         if mapped is None or not groups:
             continue
         rows.append({"date": str(d), "slot": str(slot), "day": dia.day,
@@ -787,7 +787,7 @@ def secao_previsoes(lab, x5=None):
           ["pf-apuracao","slot",x=>x],
           ["pf-dia","day",x=>String(x).padStart(2,"0")],
           ["pf-semana","weekday",x=>DAYS[Number(x)]],
-          ["pf-premio","target",x=>({"P1":"1º prêmio · P1","P2":"2º prêmio · P2","P3":"3º prêmio · P3","P4":"4º prêmio · P4","P5":"5º prêmio · P5","X5":"Agregado · qualquer dos cinco"}[x]||x)],
+          ["pf-premio","target",x=>({"G1":"1º prêmio · G1","G2":"2º prêmio · G2","G3":"3º prêmio · G3","G4":"4º prêmio · G4","G5":"5º prêmio · G5","X5":"Agregado · qualquer dos cinco"}[x]||x)],
           ["pf-estrategia","strategy",x=>NAMES[x]||x]
         ];
         function values(key){
@@ -818,7 +818,7 @@ def secao_previsoes(lab, x5=None):
       </script>""".replace("__DATA__", payload).replace("__DAYS__", json.dumps(weekdays, ensure_ascii=False)).replace("__NAMES__", json.dumps(strategies, ensure_ascii=False))
     body += '<details class="x5-history"><summary>Backtest retroativo · dias já sorteados (abrir para revisar)</summary>' + historico_html + '</details>'
     return sec("Previsões por apuração · filtros múltiplos", body,
-               "P1 a P5 são alvos posicionais independentes. X5 é o agregado de qualquer grupo nos cinco prêmios. P1 e X5 preservam o LIVE legado; P2 a P5 são alimentados pelo replay integrado.")
+               "G1 a G5 são alvos posicionais independentes. X5 é o agregado de qualquer grupo nos cinco prêmios. G1 e X5 preservam o LIVE legado; G2 a G5 são alimentados pelo replay integrado.")
 
 
 def secao_filtros_calendario(lab):
@@ -843,8 +843,8 @@ def secao_filtros_calendario(lab):
                       - date.resolution).day
         rows.append({
             "date": dia.isoformat(), "slot": str(slot),
-            "strategy": str(predictor) + " " + ("P1" if target == "G1" else "X5"),
-            "target": "P1" if target == "G1" else "X5", "mode": str(mode), "hit": int(hit),
+            "strategy": str(predictor) + " " + ("G1" if target == "G1" else "X5"),
+            "target": "G1" if target == "G1" else "X5", "mode": str(mode), "hit": int(hit),
             "chance": round(chance, 8), "weekday": (dia.weekday() + 1) % 7,
             "week": (dia.day - 1) // 7 + 1,
             "last_week": dia.day + 7 > ultimo_dia, "day": dia.day,
@@ -882,7 +882,7 @@ def secao_filtros_calendario(lab):
         $("cal-semana").querySelectorAll("option").forEach((o,i)=>{if(i)o.value=String(i-1);});
         addOptions($("cal-semana-mes"),["1","2","3","4","5","ultima"],"Todas");
         addOptions($("cal-dia-mes"),Array.from({length:31},(_,i)=>i+1),"Todos");
-        const strategies=unique("strategy");$("cal-estrategia").value=strategies.includes("gap_v1 P1")?"gap_v1 P1":(strategies[0]||"");
+        const strategies=unique("strategy");$("cal-estrategia").value=strategies.includes("gap_v1 G1")?"gap_v1 P1":(strategies[0]||"");
         const selected=()=>({strategy:$("cal-estrategia").value,mode:$("cal-modo").value,slot:$("cal-horario").value,
           weekday:$("cal-semana").value,week:$("cal-semana-mes").value,day:$("cal-dia-mes").value});
         const filter=(f,source=DATA)=>source.filter(x=>(!f.strategy||x.strategy===f.strategy)&&(!f.mode||x.mode===f.mode)&&
@@ -928,7 +928,7 @@ def secao_filtros_calendario(lab):
 
 
 def render_palpites_dia(dia, lab, hoje, x5=None):
-    """Apresenta P1..P5 e X5; P1/X5 preservam o LIVE V1 e P2..P5 usam o replay integrado."""
+    """Apresenta G1..G5 e X5; P1/X5 preservam o LIVE V1 e P2..P5 usam o replay integrado."""
     nomes = {
         "freq_all_v1": "Frequência geral",
         "freq_recent20_v1": "Frequência recente · 20",
@@ -936,8 +936,8 @@ def render_palpites_dia(dia, lab, hoje, x5=None):
         "repeat_prev_v1": "Repetição do sorteio anterior",
     }
     alvo_nome = {
-        "P1": "1º prêmio", "P2": "2º prêmio", "P3": "3º prêmio",
-        "P4": "4º prêmio", "P5": "5º prêmio", "X5": "Agregado · qualquer dos 5",
+        "G1": "1º prêmio", "G2": "2º prêmio", "G3": "3º prêmio",
+        "G4": "4º prêmio", "G5": "5º prêmio", "X5": "Agregado · qualquer dos 5",
     }
     metricas = {}
     if x5 is not None:
@@ -962,7 +962,7 @@ def render_palpites_dia(dia, lab, hoje, x5=None):
             "GROUP BY p.target,p.predictor"
         ).fetchall()
         for target, predictor, n, hits in rows:
-            mapped = {"G1": "P1", "G5": "X5"}.get(target)
+            mapped = {"G1": "G1", "G5": "X5"}.get(target)
             if mapped and predictor in nomes and n:
                 metricas.setdefault(mapped, []).append(
                     {"predictor": predictor, "n": int(n), "hits": int(hits or 0),
@@ -996,7 +996,7 @@ def render_palpites_dia(dia, lab, hoje, x5=None):
     blocos = []
     for slot in sorted(por_slot):
         alvos = []
-        for target in ("P1", "P2", "P3", "P4", "P5", "X5"):
+        for target in ("G1", "G2", "G3", "G4", "G5", "X5"):
             disponiveis = por_slot[slot].get(target, {})
             selecionadas = [x["predictor"] for x in metricas.get(target, []) if x["predictor"] in disponiveis]
             for predictor in nomes:
@@ -1022,7 +1022,7 @@ def render_palpites_dia(dia, lab, hoje, x5=None):
                     f'<b>{target}</b><span>{alvo_nome[target]}</span>'
                     f'</div>{"".join(linhas)}</div>'
                 )
-            elif target in ("P2", "P3", "P4", "P5"):
+            elif target in ("G2", "G3", "G4", "G5"):
                 alvos.append(
                     f'<div class="today-target"><div class="today-target-head">'
                     f'<b>{target}</b><span>{alvo_nome[target]}</span></div>'
@@ -1077,7 +1077,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
         series.setdefault((pr, tg), []).append(hit)
         if hit:
             a = json.loads(actual)
-            acertos.append((f"{d[8:]}/{d[5:7]} {s}", E(pr), 'P1' if tg == 'G1' else 'X5', nomes(sorted(set(esc) & set(a[:1] if tg == "G1" else a)))))
+            acertos.append((f"{d[8:]}/{d[5:7]} {s}", E(pr), 'G1' if tg == 'G1' else 'X5', nomes(sorted(set(esc) & set(a[:1] if tg == "G1" else a)))))
     linhas, floresta, curvas, ic_rows, acima = [], [], [], [], 0
     for i, s in enumerate(D["strategies"]):
         n, h, p0 = s["n"], s["hits"], s["p0"]
@@ -1147,7 +1147,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
             "Somente resultados observados e limpos do dia. Parcial significa que nem todas as cinco posições foram observadas.")
         + sec("Palpites de hoje · três estratégias por horário",
             render_palpites_dia(dia, lab, hoje, x5),
-            "Mostra P1 a P5 e X5 agregado. P1 e X5 mantêm os palpites LIVE legados; P2 a P5 são gerados pelo replay integrado. As taxas são resultados históricos walk-forward, com amostra n, e não probabilidades garantidas.")
+            "Mostra P1 a P5 e X5 agregado. G1 e X5 mantêm os palpites LIVE legados; P2 a P5 são gerados pelo replay integrado. As taxas são resultados históricos walk-forward, com amostra n, e não probabilidades garantidas.")
         + detalhe("Frequência histórica recente · descritiva",
             resumo_freq50,
             "Indicador dos últimos até 50 sorteios completos; frequência passada e atraso não tornam um grupo mais provável no próximo sorteio.")

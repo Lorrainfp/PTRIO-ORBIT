@@ -365,7 +365,7 @@ def secao_comparador(st):
         for g in range(1, 26)
     )
     body = f"""
-      <p class=n><b>Como ler:</b> A é a referência; B é o grupo comparado. X5 verifica se B aparece em qualquer dos cinco prêmios quando A aparece em algum deles, comparando com sorteios sem A. P1 verifica se B aparece do 2º ao 5º prêmio quando A saiu no 1º, comparando com sorteios em que A não saiu no 1º. Cada análise usa exatamente dois grupos. São associações históricas, não chances do próximo sorteio.</p>
+      <p class=n><b>Como ler:</b> A é a referência; B é o grupo comparado. X5 verifica se B aparece em qualquer dos cinco prêmios quando A aparece em algum deles, comparando com sorteios sem A. G1 verifica se B aparece do 2º ao 5º prêmio quando A saiu no 1º, comparando com sorteios em que A não saiu no 1º. Cada análise usa exatamente dois grupos. São associações históricas, não chances do próximo sorteio.</p>
       <div class=g>
         <label>Universo <select id=par-alvo><option value=G5>X5 · agregado</option><option value=G1>G1 · 1º contra 2º–5º</option></select></label>
         <label>Grupo A (referencia)
@@ -793,7 +793,7 @@ def secao_previsoes(lab, x5=None):
         function values(key){
           if(key==="day")return Array.from({length:31},(_,i)=>i+1);
           if(key==="weekday")return [0,1,2,3,4,5,6];
-          if(key==="target")return ["P1","P2","P3","P4","P5","X5"];
+          if(key==="target")return ["G1","G2","G3","G4","G5","X5"];
           return [...new Set(DATA.map(x=>x[key]))].sort();
         }
         specs.forEach(([id,key,label])=>{
@@ -882,7 +882,7 @@ def secao_filtros_calendario(lab):
         $("cal-semana").querySelectorAll("option").forEach((o,i)=>{if(i)o.value=String(i-1);});
         addOptions($("cal-semana-mes"),["1","2","3","4","5","ultima"],"Todas");
         addOptions($("cal-dia-mes"),Array.from({length:31},(_,i)=>i+1),"Todos");
-        const strategies=unique("strategy");$("cal-estrategia").value=strategies.includes("gap_v1 G1")?"gap_v1 P1":(strategies[0]||"");
+        const strategies=unique("strategy");$("cal-estrategia").value=strategies.includes("gap_v1 G1")?"gap_v1 G1":(strategies[0]||"");
         const selected=()=>({strategy:$("cal-estrategia").value,mode:$("cal-modo").value,slot:$("cal-horario").value,
           weekday:$("cal-semana").value,week:$("cal-semana-mes").value,day:$("cal-dia-mes").value});
         const filter=(f,source=DATA)=>source.filter(x=>(!f.strategy||x.strategy===f.strategy)&&(!f.mode||x.mode===f.mode)&&
@@ -928,7 +928,7 @@ def secao_filtros_calendario(lab):
 
 
 def render_palpites_dia(dia, lab, hoje, x5=None):
-    """Apresenta G1..G5 e X5; P1/X5 preservam o LIVE V1 e P2..P5 usam o replay integrado."""
+    """Apresenta G1..G5 e X5; G1/X5 preservam o LIVE V1 e G2..G5 usam o replay integrado."""
     nomes = {
         "freq_all_v1": "Frequência geral",
         "freq_recent20_v1": "Frequência recente · 20",
@@ -972,7 +972,7 @@ def render_palpites_dia(dia, lab, hoje, x5=None):
         metricas[target].sort(key=lambda x: (-x["rate"], -x["n"], x["predictor"]))
     por_slot = {}
     for slot, predictor, target, picks, status in dia:
-        mapped = {"G1": "P1", "G5": "X5"}.get(target)
+        mapped = {"G1": "G1", "G5": "X5"}.get(target)
         if mapped:
             por_slot.setdefault(slot, {}).setdefault(mapped, {})[predictor] = (picks, status)
     if x5 is not None:
@@ -1147,7 +1147,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
             "Somente resultados observados e limpos do dia. Parcial significa que nem todas as cinco posições foram observadas.")
         + sec("Palpites de hoje · três estratégias por horário",
             render_palpites_dia(dia, lab, hoje, x5),
-            "Mostra P1 a P5 e X5 agregado. G1 e X5 mantêm os palpites LIVE legados; P2 a P5 são gerados pelo replay integrado. As taxas são resultados históricos walk-forward, com amostra n, e não probabilidades garantidas.")
+            "Mostra G1 a G5 e X5 agregado. G1 e X5 mantêm os palpites LIVE legados; G2 a G5 são gerados pelo replay integrado. As taxas são resultados históricos walk-forward, com amostra n, e não probabilidades garantidas.")
         + detalhe("Frequência histórica recente · descritiva",
             resumo_freq50,
             "Indicador dos últimos até 50 sorteios completos; frequência passada e atraso não tornam um grupo mais provável no próximo sorteio.")
@@ -1158,7 +1158,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
         nav,
         '<div class="g">' + "".join(f'<div class=k><span>{a}</span><b>{b}</b><span>{c}</span></div>' for a, b, c in kpis) + '</div>',
         '<div id="hoje"></div>' + hoje_secao,
-        '<div id="h1"></div>' + sec("H1 · estratégia Gap · P1 · 3 grupos por palpite", g_h1,
+        '<div id="h1"></div>' + sec("H1 · estratégia Gap · G1 · 3 grupos por palpite", g_h1,
             "Azul: taxa acumulada de acertos. Vermelho tracejado: -log10(p). Referência cinza: acaso; linha vermelha: p=0,05. Meta planejada: n=250. O gráfico não representa três grupos comparados."),
         '<div id="estrategias"></div>' + sec("Desempenho das estratégias ao vivo", tab(["Combinação", "n", "Acertos", "Esperado", "Taxa", "IC 95%", "Acaso", "Dif. p.p.", "Backtest", "p", "p ajustado", "Leitura"], linhas),
             "p ajustado por Bonferroni. Amostras pequenas devem ser interpretadas com cautela."),

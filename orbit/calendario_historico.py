@@ -23,6 +23,7 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 
 BASE_URL = "https://www.eojogodobicho.com/resultados/rio/arquivo-{year}-{month:02d}.html"
+BASE_DAY_URL = "https://www.eojogodobicho.com/resultados/rio/resultados-do-bicho-{day}.html"
 SOURCE_NAME = "Arquivo mensal de resultados PT-RIO (referência independente)"
 SLOT_MAP = {
     "PPT": "09:00",
@@ -72,6 +73,59 @@ class _Tables(HTMLParser):
             self._depth -= 1
             if self._depth == 0:
                 self.tables.append(self._rows or [])
+                self._rows = None
+
+
+class _DayTables(HTMLParser):
+    """Captura as tabelas de prêmios associadas aos títulos de cada apuração."""
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.tables = []
+        self.heading = ""
+        self._heading_depth = 0
+        self._heading_parts = []
+        self._table_depth = 0
+        self._table_heading = ""
+        self._rows = None
+        self._row = None
+        self._cell = None
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("h2", "h3"):
+            self._heading_depth += 1
+            self._heading_parts = []
+        elif tag == "table":
+            self._table_depth += 1
+            if self._table_depth == 1:
+                self._table_heading = self.heading
+                self._rows = []
+        elif self._table_depth == 1:
+            if tag == "tr":
+                self._row = []
+            elif tag in ("td", "th") and self._row is not None:
+                self._cell = []
+
+    def handle_data(self, data):
+        if self._heading_depth:
+            self._heading_parts.append(data)
+        if self._table_depth == 1 and self._cell is not None:
+            self._cell.append(data)
+
+    def handle_endtag(self, tag):
+        if tag in ("h2", "h3") and self._heading_depth:
+            self.heading = " ".join("".join(self._heading_parts).split())
+            self._heading_depth = 0
+            self._heading_parts = []
+        elif self._table_depth == 1 and tag in ("td", "th") and self._cell is not None:
+            self._row.append(" ".join("".join(self._cell).split()))
+            self._cell = None
+        elif self._table_depth == 1 and tag == "tr" and self._row is not None:
+            self._rows.append(self._row)
+            self._row = None
+        elif tag == "table" and self._table_depth:
+            self._table_depth -= 1
+            if self._table_depth == 0:
+                self.tables.append((self._table_heading, self._rows or []))
                 self._rows = None
 
 
@@ -150,6 +204,45 @@ def parse_month_archive(source: str, year: int, month: int) -> dict:
     if not days:
         raise ValueError(f"tabela mensal sem linhas de calendário em {year:04d}-{month:02d}")
     return {"year": year, "month": month, "days": days}
+
+
+def parse_day_archive(source: str, day: str) -> dict:
+    """Extrai somente posições 1º a 5º de cada apuração própria no quadro diário."""
+    dt = date.fromisoformat(day)
+    parser = _DayTables()
+    parser.feed(source)
+    parser.close()
+    results = {}
+    for heading, table in parser.tables:
+        match = re.search(r"Resultado\s+(PPT|PTM|PTV|PTN|PT|CORUJINHA|COR)\b", heading, re.I)
+        if not match:
+            continue
+        label = match.group(1).upper()
+        slot = SLOT_MAP.get(label)
+        if not slot:
+            continue
+        if label == "PTN" and dt.weekday() == 5:
+            slot = "19:00"
+        header_idx = next((i for i, row in enumerate(table)
+                           if len(row) >= 3 and "MILHAR" in row[1].upper()
+                           and "GRUPO" in row[2].upper()), None)
+        if header_idx is None:
+            continue
+        for row in table[header_idx + 1:]:
+            if len(row) < 3:
+                continue
+            pos_match = re.match(r"^\s*([1-5])\s*º?", row[0])
+            if not pos_match:
+                continue
+            milhar = re.sub(r"\D", "", row[1])
+            group_text = re.sub(r"\D", "", row[2])
+            if len(milhar) != 4 or not group_text:
+                continue
+            results[(slot, int(pos_match.group(1)))] = {
+                "milhar": milhar, "group": int(group_text),
+                "section": heading,
+            }
+    return {"date": day, "results": results}
 
 
 def _month_iter(start: date, end: date):

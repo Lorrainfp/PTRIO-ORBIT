@@ -4,6 +4,7 @@ import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 MODULE = Path(__file__).with_name("calendario_historico.py")
 SPEC = importlib.util.spec_from_file_location("calendario_historico", MODULE)
@@ -78,6 +79,21 @@ class CalendarArchiveTests(unittest.TestCase):
         daily = mod.parse_day_archive(DAY, "2026-12-01")
         self.assertEqual(daily["results"][("14:00", 3)]["milhar"], "0000")
         self.assertEqual(daily["results"][("14:00", 3)]["group"], 25)
+        self.assertIn("14:00", daily["slots"])
+
+    def test_0000_without_daily_reference_remains_ambiguous(self):
+        finding = {
+            "kind": "rejected_group_row", "date": "2026-12-01", "time": "14:00",
+            "position": "1", "milhar": "0000", "informed_group": "0",
+            "derived_group": 25, "classification": "informed_zero_with_valid_milhar",
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.object(mod, "_fetch_day", side_effect=OSError("sem conexão")):
+                sources, warnings = mod._enrich_group_zero([finding], Path(tmp))
+        self.assertEqual(sources, [])
+        self.assertTrue(warnings)
+        self.assertEqual(finding["classification"], "ambiguous_0000_group_zero")
+        self.assertEqual(finding["reference_state"], "DAY_PAGE_UNAVAILABLE")
 
     def test_full_audit_five_prize_coverage_and_group_zero_classification(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -1,7 +1,7 @@
 # Pendencias abertas (uma por rodada)
 Historico das rodadas: CHANGELOG.md. Versoes antigas deste arquivo: git log.
 
-1. Conferir que a nuvem enviou o painel novo (0046).
+1. [CANCELADA EM 22/12/2026 — entrega por mensageria retirada] Conferir que a nuvem enviou o painel novo (0046).
    - [2026-12-21 08:19] [tag=inv-1-20261221] ESTADO: INVESTIGADA -- 0046 (85321a4) troca orbit.sh->dashboard.py+tg.py painel; ea8dbfa (07:31:08) rodou depois; painel.html 07:48 29769B = site/index.html 29769B (sha 30102832d16a vs 8e8bb9599430, mesmo=False); poller.log menciona painel.html apos 07:31 = False.
    - [2026-12-21 08:19] [tag=pend-1-20261221] RESOLUCAO_PENDENTE: log do poller nao confirma download apos 07:31 (has_after=False) ou hash diverge (same=False). Verificar Actions log do ea8dbfa (step orbit.sh -> tg.py painel) e/ou reenviar o painel manualmente via Telegram para confirmar.
 2. healthchecks.io: criar o check e o segredo HEALTHCHECKS_PING_URL (ver EXTERNO.md).
@@ -70,9 +70,9 @@ VERIFICADA significa que a evidencia foi conferida; ANALISADA significa que a ca
 15. **Etapas essenciais podem falhar sem falhar o workflow.** Estado: ABERTA. Em .github/workflows/orbit.yml, geracao de critica/painel, graficos/PDF e comandos Telegram usam continue-on-error e/ou capturam erros. Na run 50832866961 o ping Healthchecks falhou sem derrubar a rotina. Criterio: status explicito por artefato e falha visivel para etapas obrigatorias, com teste de falha controlada.
 16. **Auditoria de dados/horarios da run 50832866961.** Estado: ANALISADA, nao resolvida. Log: 4 arquivos salvos, 2 bloqueados, 0 erros; 118 sorteios completos; ultimo resultado 11:00; pagina listou 09:00, 11:00, 14:00, 16:00, 18:00, 21:00. A coleta ocorreu as 12:22 BRT, portanto slots posteriores ainda eram futuros. Criterio: conferir execucoes posteriores e resultados coletados; nao confundir agenda com resultado publicado.
 
-## Nova pendencia — reconciliacao Termux/Telegram e disponibilidade do painel principal (2026-12-22)
+## Registro histórico — reconciliação Termux e mensageria (2026-12-22; supersedido pela decisão abaixo)
 
-17. **Integrar a linha local `validar-telegram-0050` com a `main`, unificar o painel e comprovar a entrega online ponta a ponta.** Estado: DECISAO REGISTRADA; INTEGRACAO E VALIDACAO OPERACIONAL PENDENTES.
+17. [CANCELADA EM 22/12/2026] Integrar a linha local `validar-telegram-0050` e comprovar a entrega por mensageria. A arquitetura foi simplificada por decisão do titular; painel local e fluxo GitHub serão homologados separadamente.
 
    **Decisao de preservacao**
    - Preservar os commits locais de entrega individual, catalogo unico, arvore compartilhada e controle de intervalo entre anexos, incluindo os commits listados na auditoria do titular: `ea33490`, `7419593`, `54e28f0`, `3b715cc`, `124453b`, `9d23c46`, `a66e610`, `bbc1d79`, `7616ea1`, `fa8b6e5`, `c89557e`, `f3d7f32`, `ec814f4`, `efa94d6`, `4098573`, `9a53177`, `16bd00e`, `248de95`, `a8efd5e`, `7de071a`, `f19e3f1`, `1154eb2`, `c08953f`, `f915376`, `818e357`, `06938be`, `dc15347`, `d514193`, `b63f9c6`, `b09891c`, `0efd924`.
@@ -106,19 +106,8 @@ VERIFICADA significa que a evidencia foi conferida; ANALISADA significa que a ca
    - Log confirma envio Telegram bem-sucedido do mesmo HTML.
    - Teste de falha controlada demonstra que erro de geracao/publicacao/envio fica visivel e nao e reportado como sucesso.
 
-   **Estado atual:** ABERTA. O menu local apresentado pelo titular ainda chama `orbit/painel2.py` e a atualizacao falha por divergencia. O Telegram exibiu a central, mas tambem respondeu que `act:cat:painel` foi enviado para a nuvem; nao ha prova de entrega do HTML. Nao declarar painel online/funcionando ate cumprir os criterios acima.
+   **Estado histórico:** SUPERSEDIDO. A entrega por mensageria foi retirada. A disponibilidade do painel deve ser validada pela abertura local no Termux e pela publicação online, se configurada.
 
-
-
-## Decisão operacional — 22/12/2026: mensageria retirada
-
-O titular decidiu suspender a integração Telegram por recorrência de falhas. A partir desta alteração, a operação é exclusivamente pelo Termux, GitHub Actions e apoio do ChatGPT.
-
-- Removidos do caminho ativo: bot, poller local, dispatcher, catálogo/menu de comandos, envio de mensagens/arquivos, registro de comandos e workflows de notificação.
-- Removidos comandos de Telegram do menu Termux e inputs correspondentes do workflow.
-- Preservados bancos, resultados, previsões, capturas brutas e registros históricos.
-- O painel passa a ser aberto localmente pelo Termux; CI e pacote documental permanecem no GitHub.
-- Não reativar mensageria sem nova decisão expressa do titular e nova homologação ponta a ponta.
 
 
 ## Decisão operacional — 22/12/2026: mensageria retirada

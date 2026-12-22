@@ -34,7 +34,7 @@ MENUS = {
             ("Cobertura das fontes", "fontes", "Resumo de fontes coletadas."),
             ("Próxima atualização automática", "refresh", "Consultar a previsão do próximo ciclo automático; não força geração."),
             ("Baixar arquivo", "baixar_menu", "Abrir a lista de arquivos autorizados."),
-            ("Definir proprietário", "owner", "Uso: /owner local ou /owner cloud."),
+            ("Definir proprietário", "owner", "Escolher local ou nuvem pelos botões do Telegram."),
         ],
     },
     "auditoria": {
@@ -58,8 +58,8 @@ MENUS = {
         "titulo": "GESTÃO E AUTOMAÇÃO",
         "acoes": [
             ("Listar agenda", "agenda", "Listar rotinas agendadas."),
-            ("Agendar rotina", "agendar", "Instruções para criar rotina agendada."),
-            ("Cancelar rotina", "cancelar", "Instruções para cancelar rotina agendada."),
+            ("Agendar rotina", "agendar", "Executar cadastro pelo Termux, opção 8; resposta no Telegram."),
+            ("Cancelar rotina", "cancelar", "Executar cancelamento pelo Termux, opção 8; resposta no Telegram."),
             ("Preparar PR de correção", "corrigir", "Preparar pull request; não faz merge."),
             ("Preparar PR de atualização", "atualizar", "Preparar pull request; não faz merge."),
             ("Deploy", "deploy", "Solicitar deploy com confirmação explícita."),

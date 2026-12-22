@@ -336,12 +336,13 @@ def _normal_slot(value, day):
 
 def _enrich_group_zero(findings, cache_dir: Path, refresh=False):
     dates = sorted({d for item in findings if (d := _iso_date(item.get("date")))})
-    sources, warnings, daily = [], [], {}
+    sources, warnings, daily, meta_by_day = [], [], {}, {}
     for day in dates:
         try:
             parsed, meta = _fetch_day(day, cache_dir, refresh=refresh)
             daily[day] = parsed
             sources.append(meta)
+            meta_by_day[day] = meta
         except Exception as exc:
             warnings.append(f"{day}: {type(exc).__name__}: {exc}")
             daily[day] = None
@@ -410,6 +411,7 @@ def _enrich_group_zero(findings, cache_dir: Path, refresh=False):
                 item["reason"] = "A página diária não confirma a seção/horário; não classificar como placeholder."
         item["reference_date"] = day
         item["reference_time"] = slot
+        item["reference_sha256"] = meta_by_day.get(day, {}).get("sha256")
         item["reference_url"] = BASE_DAY_URL.format(day=date.fromisoformat(day).strftime("%d-%m-%Y")) if day else None
     return sources, warnings
 
@@ -674,7 +676,7 @@ def audit(root: Path, output_dir: Path, cache_dir: Path, refresh=False):
         "kind", "observation_id", "banca", "date", "time", "position", "milhar",
         "informed_group", "derived_group", "classification", "reference_state",
         "reference_date", "reference_time", "reference_milhar", "reference_group",
-        "reference_section", "reference_url", "source", "original_file", "parser",
+        "reference_section", "reference_url", "reference_sha256", "source", "original_file", "parser",
         "parser_version", "parse_run", "row_number", "reason", "raw_row",
     ]
     with group_zero_csv_path.open("w", newline="", encoding="utf-8-sig") as fh:

@@ -52,6 +52,7 @@ jobs:
           python3 -m unittest orbit.test_calendario_historico -v
           python3 -m unittest orbit.test_feriados_nacionais -v
           python3 -m unittest orbit.test_replay_auditor -v
+          python3 -m unittest orbit.test_replay_cego -v
           python3 -m unittest orbit.test_grupos_catalog -v
           python3 -m unittest orbit.test_provenance_catalog -v
           python3 -m unittest orbit.test_painel_unico -v

@@ -47,3 +47,4 @@ jobs:
           python3 -m unittest orbit.test_pacote_0048 -v
           python3 -m unittest orbit.test_painel_estudo -v
           python3 -m unittest orbit.test_integracao_sistema -v
+          python3 -m unittest orbit.test_dashboard_pairs -v

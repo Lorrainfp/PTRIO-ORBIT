@@ -46,3 +46,8 @@ Telegram está fora da arquitetura de execução atual. A operação vigente é 
 Preservar como referência futura: API base `https://api.telegram.org`; override `PTRIO_TG_API`; endpoints Bot API `/bot<TG_TOKEN>/sendMessage`, `sendDocument`, `sendPhoto`, `getUpdates`, `setMyCommands`, `answerCallbackQuery`, `editMessageMedia`; nomes históricos de credenciais `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TG_TOKEN`, `TG_CHAT`, `TG_CMD`; configuração local histórica `~/.ptrio_tg.env` e `~/.ptrio_segredos/telegram.json`. São referências, não integrações ativas.
 
 Não registrar valores de tokens, IDs privados ou URLs autenticadas em arquivos versionados. Preservar os valores já existentes no armazenamento de segredos; não os excluir nesta etapa. A futura implementação deve revalidar permissões, fluxo, limites, entrega de arquivos e privacidade.
+
+
+## Engenharia e rastreabilidade — vista explodida
+
+O módulo orbit/mapa_engenharia.py inventaria peças, caminhos, contratos e propagação lógica de falhas. O painel único incorpora a vista e o simulador; site/engenharia.json contém inventário e hashes de código, sem bancos nem raws. Simulação é estática/sintética, não teste prático de fonte, Android, SQLite oficial ou URL pública. Consulte docs/ENGENHARIA_RASTREABILIDADE.md e docs/RELATORIO_IMPACTO_QUARENTENA_E_OPERACAO.md.

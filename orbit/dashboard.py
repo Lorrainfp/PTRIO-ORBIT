@@ -824,6 +824,8 @@ def main(raiz, saida=None):
             print(f"AVISO: auditoria forense nao gerada ({type(e).__name__}: {e})")
     # O painel institucional e a unica apresentacao web oficial.
     # Falha fechada: nunca publicar silenciosamente o renderer legado.
+    import mapa_engenharia
+    mapa_engenharia.export_json(raiz, os.path.join(pasta, "engenharia.json"))
     import painel_inst
     page = painel_inst.render(
         D, raiz,

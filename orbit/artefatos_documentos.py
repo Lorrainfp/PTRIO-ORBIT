@@ -24,6 +24,7 @@ REQUIRED = [
     "site/forense.html",
     "site/forense.json",
     "site/forense_resumo.txt",
+    "site/engenharia.json",
     "site/calendario_historico.json",
     "site/calendario_historico.csv",
     "site/calendario_grupo_zero.csv",
@@ -54,6 +55,9 @@ SOURCES = [
     "orbit/test_painel_unico.py", "orbit/plots.py", "orbit/relatorio.py", "orbit/pdf_sistema.py",
     "orbit/artefatos_documentos.py", "orbit/menu.sh",
     "orbit/integracao.py", "orbit/auditoria_dependencias.py",
+    "orbit/mapa_engenharia.py", "orbit/test_mapa_engenharia.py",
+    "orbit/auditoria_quarentena.py", "orbit/test_auditoria_quarentena.py",
+    "docs/ENGENHARIA_RASTREABILIDADE.md", "docs/RELATORIO_IMPACTO_QUARENTENA_E_OPERACAO.md",
     "orbit/test_integracao_sistema.py",
     "orbit/test_dashboard_pairs.py", "orbit/test_painel_estudo.py", "orbit/painel_tema.py",
     "docs/CALENDARIO_HISTORICO_COBERTURA.md", "docs/ESCOPO_DADOS_CRUZAMENTOS.md",
@@ -80,6 +84,7 @@ PACKAGE_LINKS = [
     ("site/forense.html", "PT-RIO — auditoria forense HTML"),
     ("site/forense.json", "PT-RIO — dados completos da auditoria forense (JSON)"),
     ("site/forense_resumo.txt", "PT-RIO — resumo da auditoria forense"),
+    ("site/engenharia.json", "PT-RIO — mapa de componentes, conexões e hashes de código"),
     ("site/calendario_historico.json", "PT-RIO — calendário histórico de cobertura (JSON)"),
     ("site/calendario_historico.csv", "PT-RIO — calendário histórico de cobertura (CSV)"),
     ("site/calendario_grupo_zero.csv", "PT-RIO — auditoria forense do grupo zero (CSV)"),
@@ -116,7 +121,7 @@ def validate(root):
     missing = [r for r in REQUIRED if not (root / r).is_file() or (root / r).stat().st_size == 0]
     if missing:
         raise RuntimeError("artefatos ausentes/vazios: " + ", ".join(missing))
-    for rel in ("site/forense.json",):
+    for rel in ("site/forense.json", "site/engenharia.json"):
         with open(root / rel, encoding="utf-8") as f:
             json.load(f)
     for rel in ("site/relatorio.pdf", "site/ptrio_sistema.pdf"):

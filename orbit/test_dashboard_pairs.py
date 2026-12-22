@@ -222,5 +222,39 @@ class DashboardPairAudit(unittest.TestCase):
         con.close()
 
 
+
+    def test_calendar_filters_are_embedded_in_institutional_panel(self):
+        con = sqlite3.connect(":memory:")
+        con.executescript("""
+            CREATE TABLE preds(
+                id INTEGER PRIMARY KEY, draw_date TEXT, draw_slot TEXT,
+                predictor TEXT, target TEXT, mode TEXT, picks TEXT
+            );
+            CREATE TABLE outcomes(pred_id INTEGER PRIMARY KEY, hit INTEGER);
+        """)
+        rows = [
+            (1, "2026-12-01", "09:00", "gap_v1", "G1", "BACKTEST", "[1,2,3]"),
+            (2, "2026-12-02", "11:00", "gap_v1", "G1", "LIVE", "[1,2,3]"),
+            (3, "2026-12-03", "09:00", "freq_all_v1", "G5", "BACKTEST", "[4,5,6]"),
+        ]
+        for row in rows:
+            con.execute("INSERT INTO preds VALUES(?,?,?,?,?,?,?)", row)
+            con.execute("INSERT INTO outcomes VALUES(?,?)", (row[0], row[0] % 2))
+        html = painel_inst.secao_filtros_calendario(con)
+        for control in (
+            "cal-estrategia", "cal-modo", "cal-horario",
+            "cal-semana", "cal-semana-mes", "cal-dia-mes",
+            "cal-kpis", "cal-ranking", "cal-lista",
+        ):
+            self.assertIn(f"id={control}", html)
+        self.assertIn("Melhores cortes", html)
+        self.assertIn("Sorteios incluídos no filtro", html)
+        self.assertIn("gap_v1 G1", html)
+        self.assertIn("freq_all_v1 G5", html)
+        self.assertIn("somente leitura", html.lower())
+        con.close()
+
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

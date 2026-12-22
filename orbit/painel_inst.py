@@ -470,7 +470,14 @@ def integridade(raiz):
 
 
 def secao_resultados_bancas(st, hoje):
-    """Resultados por banca e sorteio, com filtros client-side; somente observacoes limpas."""
+    """Resultados por apuracao e sorteio, com filtros client-side; somente observacoes limpas."""
+    # Horarios extraidos do mapeamento oficial do parser OJOGODOBICHO.
+    # PTN pode ocupar 19:00 aos sabados; COR e a apuracao Corujinha.
+    apuracao_por_hora = {
+        "09:00": "PPT", "11:00": "PTM", "14:00": "PT",
+        "16:00": "PTV", "18:00": "PTN", "19:00": "PTN",
+        "21:00": "COR",
+    }
     draws = {}
     for banca, d, h, p, grupo in st.execute(
         "SELECT banca,draw_date,draw_time,position,MIN(grupo) FROM v_clean_results "
@@ -484,8 +491,11 @@ def secao_resultados_bancas(st, hoje):
     for (banca, d, h), pos in sorted(draws.items(), key=lambda x: (x[0][1], x[0][2], x[0][0]), reverse=True):
         if not any(1 <= g <= 25 for g in pos.values()):
             continue
+        apuracao = apuracao_por_hora.get(str(h))
+        if apuracao is None:
+            continue
         rows.append({
-            "banca": banca, "date": d, "time": h,
+            "banca": banca, "apuracao": apuracao, "date": d, "time": h,
             "weekday": date.fromisoformat(d).weekday(),
             "day": int(d[8:10]),
             "groups": [pos.get(i) for i in range(1, 6)]
@@ -494,10 +504,9 @@ def secao_resultados_bancas(st, hoje):
     weekdays = ["Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira",
                 "Sexta-feira", "Sábado", "Domingo"]
     body = """
-      <p class=n>Resultados observados por banca. Cada linha reúne os cinco prêmios do mesmo sorteio.
-      Registros em quarentena ou com posição ambígua não entram nesta tabela.</p>
+      <p class=n>Resultados por apuração PT-RIO. PT é uma apuração própria; PT-RIO identifica o sistema/banca. Cada linha reúne os cinco prêmios do mesmo sorteio. Registros em quarentena ou com posição ambígua não entram nesta tabela.</p>
       <div class=g>
-        <label>Banca <select id=rb-banca><option value="">Todas as bancas</option></select></label>
+        <label>Apuração <select id=rb-banca><option value="">Todas</option></select></label>
         <label>Data <select id=rb-data><option value="">Data mais recente disponível</option></select></label>
         <label>Dia da semana <select id=rb-semana><option value="">Todos</option></select></label>
         <label>Dia do mês <select id=rb-dia><option value="">Todos</option></select></label>
@@ -511,29 +520,29 @@ def secao_resultados_bancas(st, hoje):
         const $=id=>document.getElementById(id);
         const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
         const dates=[...new Set(DATA.map(x=>x.date))].sort().reverse();
-        const banks=[...new Set(DATA.map(x=>x.banca))].sort();
-        banks.forEach(x=>$("rb-banca").insertAdjacentHTML("beforeend",'<option value="'+esc(x)+'">'+esc(x)+'</option>'));
+        const apuracoes=["PPT","PTM","PT","PTV","PTN","COR"];
+        apuracoes.forEach(x=>$("rb-banca").insertAdjacentHTML("beforeend",'<option value="'+x+'">'+x+'</option>'));
         dates.forEach(x=>$("rb-data").insertAdjacentHTML("beforeend",'<option value="'+x+'">'+x.split("-").reverse().join("/")+'</option>'));
         DAYS.forEach((x,i)=>$("rb-semana").insertAdjacentHTML("beforeend",'<option value="'+i+'">'+x+'</option>'));
         for(let i=1;i<=31;i++)$("rb-dia").insertAdjacentHTML("beforeend",'<option value="'+i+'">'+String(i).padStart(2,"0")+'</option>');
         function render(){
           const bank=$("rb-banca").value, day=$("rb-data").value, week=$("rb-semana").value,
                 monthDay=$("rb-dia").value, prize=Number($("rb-premio").value);
-          let rows=DATA.filter(r=>(!bank||r.banca===bank)&&(!day||r.date===day)&&
+          let rows=DATA.filter(r=>(!bank||r.apuracao===bank)&&(!day||r.date===day)&&
             (week===""||String(r.weekday)===week)&&(!monthDay||String(r.day)===monthDay));
           if(!day){
             const latest={};
-            rows.forEach(r=>{const stamp=r.date+" "+r.time;if(!latest[r.banca]||stamp>latest[r.banca])latest[r.banca]=stamp;});
-            rows=rows.filter(r=>r.date+" "+r.time===latest[r.banca]);
+            rows.forEach(r=>{const stamp=r.date+" "+r.time;if(!latest[r.apuracao]||stamp>latest[r.apuracao])latest[r.apuracao]=stamp;});
+            rows=rows.filter(r=>r.date+" "+r.time===latest[r.apuracao]);
           }
           rows.sort((a,b)=>(b.date+b.time+b.banca).localeCompare(a.date+a.time+a.banca));
-          $("rb-status").textContent=rows.length+" sorteio(s) encontrados · "+(day||"último resultado disponível de cada banca")+
+          $("rb-status").textContent=rows.length+" sorteio(s) encontrados · "+(day||"último resultado disponível de cada apuração")+
             ". Posições sem resultado aparecem como —; isso não significa prêmio zero.";
           if(!rows.length){$("rb-tabela").innerHTML='<p class=n>Nenhum resultado observado para esses filtros. Confira a data de atualização e a cobertura da coleta.</p>';return;}
           const heads=prize?[String(prize)+"º prêmio"]:["1º prêmio","2º prêmio","3º prêmio","4º prêmio","5º prêmio"];
-          $("rb-tabela").innerHTML='<table><thead><tr><th>Banca</th><th>Data</th><th>Hora</th>'+
+          $("rb-tabela").innerHTML='<table><thead><tr><th>Apuração</th><th>Data</th><th>Hora</th>'+
             heads.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+
-            rows.map(r=>'<tr><td>'+esc(r.banca)+'</td><td>'+r.date.split("-").reverse().join("/")+'</td><td>'+esc(r.time)+'</td>'+
+            rows.map(r=>'<tr><td>'+esc(r.apuracao)+'</td><td>'+r.date.split("-").reverse().join("/")+'</td><td>'+esc(r.time)+'</td>'+
               (prize?[r.groups[prize-1]]:r.groups).map(g=>'<td><b>'+(g?String(g).padStart(2,"0")+' '+['🦩','🦅','🫏','🦋','🐕','🐐','🐏','🐪','🐍','🐇','🐎','🐘','🐓','🐈','🐊','🦁','🐒','🐖','🦚','🦃','🐂','🐅','🐻','🦌','🐄'][g-1]:'—')+'</b></td>').join('')+'</tr>').join('')+'</tbody></table>';
         }
         ["rb-banca","rb-data","rb-semana","rb-dia","rb-premio"].forEach(id=>$(id).addEventListener("change",render));

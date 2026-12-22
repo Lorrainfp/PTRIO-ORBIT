@@ -391,15 +391,14 @@ def _deliver_documentos_sync(cid):
         if r.returncode != 0:
             send_msg(cid, "Falha ao gerar/validar documentos.\n" + (r.stderr or r.stdout)[-2500:])
             return True
-        send_msg(cid, "GERACAO E VALIDACAO CONCLUIDAS. Todos os artefatos foram regenerados e validados; o ZIP contem HTML, JSON, resumos, PDFs, PNGs e documentos de referencia.")
+        send_msg(cid, "GERACAO E VALIDACAO CONCLUIDAS. Todos os artefatos foram regenerados e validados. Para abrir o painel com todos os links funcionando, extraia o ZIP e abra index.html dentro da pasta extraida.")
         enviados = 0
         # Entrega curta: o ZIP contem todos os HTMLs, JSONs, PDFs, PNGs,
         # documentos de governanca e manifestos. O PDF consolidado incorpora
         # o texto do painel, critica e auditoria forense.
         documentos = [
-            ("site/ptrio_documentos.zip", "Pacote integral — HTMLs, PDFs, PNGs, JSON, governanca e hashes"),
+            ("site/ptrio_documentos.zip", "Pacote integral — extraia para manter funcionando os links do painel"),
             ("site/ptrio_sistema.pdf", "PDF consolidado — sistema + painel + critica + forense"),
-            ("site/index.html", "Painel HTML oficial (painel_inst)"),
         ]
         for rel, legenda in documentos:
             if send_file(cid, os.path.join(RAIZ, rel), legenda, "document"):
@@ -452,15 +451,10 @@ def deliver(kind, cid):
     if kind in ("verificar", "check"):
         return verificar_documentos(cid)
     if kind in ("painel", "html"):
-        p = gen_painel()
-        if p:
-            digest = hashlib.sha256(open(p, "rb").read()).hexdigest()
-            legenda = f"PT-RIO — Painel oficial atualizado (HTML) | painel_inst | SHA256 {digest[:16]}"
-            if send_file(cid, p, legenda, "document"):
-                return True
-        send_msg(cid, "A geracao local do painel nao passou na validacao. Encaminhando o pedido para a rotina oficial na nuvem.")
-        forward_cloud(cid, "act:painel")
-        return True
+        # O HTML depende de PDFs, PNGs e manifestos relativos; entregar somente
+        # index.html no Telegram quebra esses destinos. Enviar o pacote completo.
+        send_msg(cid, "O painel tem arquivos auxiliares. Vou enviar o ZIP completo para preservar os links; depois extraia e abra index.html.")
+        return deliver_documentos(cid)
     if kind == "forense":
         out = _site_dir()
         p = _run_gen([sys.executable, os.path.join(RAIZ, "orbit/forense.py"), RAIZ, out],
@@ -503,11 +497,7 @@ def deliver(kind, cid):
             return True
         forward_cloud(cid, "act:estado"); return True
     if kind == "pacote":
-        gen_painel(); gen_critica(); gen_pdf(); gen_plots()
-        zp = pack_zip()
-        if send_file(cid, zp, "PT-RIO pacote completo", "document"):
-            return True
-        forward_cloud(cid, "act:pacote"); return True
+        return deliver_documentos(cid)
     if kind == "backup":
         zp = pack_zip()
         if send_file(cid, zp, "PT-RIO backup rapido", "document"):

@@ -457,6 +457,165 @@ def secao_comparador(st):
       </script>"""
     return sec("Probabilidades historicas | comparacao pareada A x B", body)
 
+
+
+def eventos_coocorrencia(st):
+    """Sorteios completos e sem conflitos, representados pelos grupos presentes em G5."""
+    eventos = {}
+    query = (
+        "SELECT draw_date,draw_time,position,MIN(grupo) FROM v_clean_results "
+        "GROUP BY draw_date,draw_time,position "
+        "HAVING COUNT(DISTINCT milhar)=1 AND COUNT(DISTINCT grupo)=1 "
+        "ORDER BY draw_date,draw_time,position"
+    )
+    for dia, hora, posicao, grupo in st.execute(query):
+        eventos.setdefault((str(dia), str(hora)), {})[int(posicao)] = int(grupo) if grupo is not None else None
+    completos = []
+    for (dia, hora), posicoes in sorted(eventos.items()):
+        if sorted(posicoes) != [1, 2, 3, 4, 5]:
+            continue
+        grupos = [posicoes[p] for p in range(1, 6)]
+        if all(g is not None and 1 <= int(g) <= 25 for g in grupos):
+            completos.append({
+                "date": dia,
+                "time": hora,
+                "groups": sorted(set(int(g) for g in grupos)),
+            })
+    return completos
+
+
+def calcular_coocorrencia(eventos, grupo_a, quantidade, fim):
+    """Calcula 24 pares A x B na janela de sorteios completos, com fim inclusivo."""
+    grupo_a, quantidade, fim = int(grupo_a), int(quantidade), int(fim)
+    if not 1 <= grupo_a <= 25:
+        raise ValueError("grupo A deve estar entre 1 e 25")
+    if quantidade < 1 or not eventos:
+        raise ValueError("quantidade e eventos devem ser positivos")
+    if not 1 <= fim <= len(eventos):
+        raise ValueError("sorteio final fora da amostra")
+    amostra = eventos[max(0, fim - quantidade):fim]
+    n = len(amostra)
+    a_count = sum(grupo_a in ev["groups"] for ev in amostra)
+    linhas = []
+    for b in range(1, 26):
+        if b == grupo_a:
+            continue
+        b_count = sum(b in ev["groups"] for ev in amostra)
+        ambos = sum(grupo_a in ev["groups"] and b in ev["groups"] for ev in amostra)
+        sem_a = n - a_count
+        cond_a = ambos / a_count if a_count else None
+        cond_nao = (b_count - ambos) / sem_a if sem_a else None
+        delta = cond_a - cond_nao if cond_a is not None and cond_nao is not None else None
+        esperado = (a_count * b_count / n) if n else 0
+        lift = ambos / esperado if esperado else None
+        linhas.append({
+            "id": b, "name": B[b - 1], "count": b_count, "both": ambos,
+            "cond_a": cond_a, "cond_not": cond_nao, "delta": delta, "lift": lift,
+        })
+    linhas.sort(key=lambda x: (
+        x["delta"] is None, x["delta"] if x["delta"] is not None else 0,
+        -x["both"], x["id"]
+    ))
+    return {
+        "n": n, "a": grupo_a, "a_count": a_count,
+        "start": amostra[0]["date"] + " " + amostra[0]["time"],
+        "end": amostra[-1]["date"] + " " + amostra[-1]["time"],
+        "rows": linhas,
+    }
+
+
+def secao_coocorrencia(st):
+    """Comparação opcional de um grupo de referência com os outros 24, sempre em pares."""
+    eventos = eventos_coocorrencia(st)
+    if not eventos:
+        return sec(
+            "Coocorrência entre bichos · comparação pareada",
+            "<p>Não há sorteios completos e válidos suficientes para esta análise.</p>"
+        )
+    payload = json.dumps(eventos, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    opts = "".join(
+        f'<option value="{g}">{g:02d} · {E(B[g-1])}</option>'
+        for g in range(1, 26)
+    )
+    end_opts = "".join(
+        f'<option value="{i}"{" selected" if i == len(eventos) else ""}>{E(ev["date"])} · {E(ev["time"])}</option>'
+        for i, ev in enumerate(eventos, 1)
+    )
+    padrao = min(100, len(eventos))
+    body = f"""
+      <p class=n>Escolha um bicho de referência. O painel compara esse bicho com cada um dos outros 24, uma dupla por linha, considerando os cinco prêmios. A janela usa somente sorteios completos e sem conflito. O banco atual não guarda o número oficial do concurso; por isso, o limite final é identificado pela data e pelo horário do sorteio.</p>
+      <div class="g co-controls">
+        <label>Bicho de referência
+          <select id=co-a>{opts}</select>
+        </label>
+        <label>Quantidade de sorteios completos
+          <input id=co-n type=number min=1 max="{len(eventos)}" value="{padrao}" inputmode=numeric>
+        </label>
+        <label>Até o sorteio (data e horário)
+          <select id=co-fim>{end_opts}</select>
+        </label>
+      </div>
+      <div id=co-resumo class=g aria-live=polite></div>
+      <div id=co-tabela style="overflow-x:auto"></div>
+      <p class=n id=co-nota>Diferença condicional negativa indica que B apareceu menos quando A estava presente do que quando A estava ausente. Isso descreve o histórico; não prevê o próximo resultado.</p>
+      <style>
+        .co-controls{{grid-template-columns:repeat(auto-fit,minmax(190px,1fr));align-items:end}}
+        .co-controls label{{display:flex;flex-direction:column;gap:6px;min-width:0}}
+        .co-controls select,.co-controls input{{width:100%;min-width:0}}
+        #co-tabela table{{min-width:690px}}
+        #co-tabela th,#co-tabela td{{white-space:nowrap}}
+      </style>
+      <script>
+      (function(){{
+        const DATA={payload}, A=document.getElementById('co-a');
+        const Q=document.getElementById('co-n'), END=document.getElementById('co-fim');
+        const SUMMARY=document.getElementById('co-resumo'), TABLE=document.getElementById('co-tabela');
+        const NOTE=document.getElementById('co-nota');
+        const NAMES={json.dumps(B, ensure_ascii=False)};
+        const pct=x=>x===null||x===undefined?'—':(100*x).toFixed(1)+'%';
+        const pp=x=>x===null||x===undefined?'—':(100*x).toFixed(1)+' p.p.';
+        function render(){{
+          const fim=Math.max(1,Math.min(DATA.length,Number(END.value)||DATA.length));
+          const max=fim;
+          Q.max=String(max);
+          const quantidade=Math.max(1,Math.min(max,Number.parseInt(Q.value,10)||1));
+          Q.value=String(quantidade);
+          const sample=DATA.slice(fim-quantidade,fim), a=Number(A.value);
+          const aCount=sample.filter(x=>x.groups.includes(a)).length;
+          const rows=[];
+          for(let b=1;b<=25;b++){{
+            if(b===a)continue;
+            const bCount=sample.filter(x=>x.groups.includes(b)).length;
+            const both=sample.filter(x=>x.groups.includes(a)&&x.groups.includes(b)).length;
+            const noA=sample.length-aCount;
+            const condA=aCount?both/aCount:null;
+            const condNot=noA?(bCount-both)/noA:null;
+            const delta=condA===null||condNot===null?null:condA-condNot;
+            const expected=sample.length?aCount*bCount/sample.length:0;
+            const lift=expected?both/expected:null;
+            rows.push({{id:b,name:NAMES[b-1],count:bCount,both,condA,condNot,delta,lift}});
+          }}
+          rows.sort((x,y)=>(x.delta===null)-(y.delta===null)||
+            (x.delta===null?x.id-y.id:x.delta-y.delta)||y.both-x.both||x.id-y.id);
+          const inicio=sample[0], final=sample[sample.length-1];
+          SUMMARY.innerHTML=[
+            '<div class=k><span>Sorteios na janela</span><b>'+sample.length+'</b><span>de '+DATA.length+' completos disponíveis</span></div>',
+            '<div class=k><span>'+String(a).padStart(2,'0')+' '+NAMES[a-1]+' apareceu</span><b>'+aCount+'</b><span>'+pct(aCount/sample.length)+' dos sorteios da janela</span></div>',
+            '<div class=k><span>Janela analisada</span><b>'+String(quantidade)+'</b><span>'+inicio.date+' '+inicio.time+' até '+final.date+' '+final.time+'</span></div>'
+          ].join('');
+          TABLE.innerHTML='<table><thead><tr><th>Bicho comparado</th><th>B apareceu</th><th>A e B juntos</th><th>P(B | A)</th><th>P(B | não A)</th><th>Diferença</th><th>Lift</th></tr></thead><tbody>'+
+            rows.map(r=>'<tr><td>'+String(r.id).padStart(2,'0')+' '+r.name+'</td><td>'+r.count+'/'+sample.length+'</td><td><b>'+r.both+'</b></td><td>'+pct(r.condA)+'</td><td>'+pct(r.condNot)+'</td><td class="'+(r.delta===null?'':r.delta<0?'no':'ok')+'">'+pp(r.delta)+'</td><td>'+(r.lift===null?'—':r.lift.toFixed(2)+'×')+'</td></tr>').join('')+
+            '</tbody></table>';
+          NOTE.textContent='Referência: '+String(a).padStart(2,'0')+' '+NAMES[a-1]+'. Cada linha é um par independente; não há comparação simultânea de três bichos. Diferença negativa = B apareceu menos quando A saiu; positiva = apareceu mais. Lift compara a coocorrência observada com a esperada sob independência. A amostra vai de '+inicio.date+' '+inicio.time+' até '+final.date+' '+final.time+'. Associação histórica não é previsão.';
+        }}
+        A.addEventListener('change',render);
+        Q.addEventListener('change',render);
+        END.addEventListener('change',render);
+        render();
+      }})();
+      </script>"""
+    return sec("Coocorrência entre bichos · comparação pareada", body)
+
 def integridade(raiz):
     try:
         rt = os.path.join(raiz, "runtime")
@@ -760,7 +919,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
             ("Taxa H1", f"{100 * h1['hits'] / h1['n']:.1f}%" if h1["n"] else "-", f"{h1['hits']} acertos; acaso 12%"),
             ("Efeito detectavel", mde, "com a amostra atual"), ("Ultimo sorteio", ultimo, f"{len(comp)} completos"),
             ("Divergencias", au["div"], f"{au['quar']} em quarentena"), ("Aguardando", D["pending"] - antigos, f"+ {antigos} antigos sem resultado")]
-    nav = '<nav aria-label="Navegação do painel"><a href="#hoje">Hoje</a><a href="#h1">H1</a><a href="#rankings">Rankings</a><a href="#estrategias">Estratégias</a><a href="#propagacao">Propagação</a><a href="#operacao">Operação</a><a href="#auditoria">Auditoria</a></nav>'
+    nav = '<nav aria-label="Navegação do painel"><a href="#hoje">Hoje</a><a href="#h1">H1</a><a href="#rankings">Rankings</a><a href="#coocorrencia">Coocorrência</a><a href="#estrategias">Estratégias</a><a href="#propagacao">Propagação</a><a href="#operacao">Operação</a><a href="#auditoria">Auditoria</a></nav>'
     hoje_secao = (
         sec("Resultados de hoje · grupos 01–25", hoje_table,
             "Somente resultados observados e limpos do dia. Parcial significa que nem todas as cinco posições foram observadas.")
@@ -784,6 +943,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
         detalhe("Intervalo de confiança versus acaso", tab(["Combinação", "n", "Acertos", "Taxa observada", "IC95% Wilson", "Taxa de acaso", "Acertos esperados", "Diferença"], ic_rows),
             "Barra azul: IC95%; ponto: taxa observada; marca vermelha: taxa de acaso."),
         '<div id="rankings"></div>' + secao_frequencia_posicional(st, 107),
+        '<div id="coocorrencia"></div>' + secao_coocorrencia(st),
 
         '<div id="previsoes-apuracao"></div>' + secao_previsoes(lab),
         '<div id="propagacao"></div>' + secao_mapa_propagacao(lab),

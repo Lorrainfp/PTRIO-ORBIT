@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 import json
+import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "runtime"))
@@ -21,12 +22,16 @@ from ptrio_data import DataStore
 
 class DashboardPairAudit(unittest.TestCase):
     def test_csv_link_targets_are_packaged_and_sent(self):
-        expected = {
+        csv_expected = {
             "site/exports/previsoes_live.csv",
             "site/exports/resultados_limpos.csv",
         }
-        self.assertTrue(expected.issubset(set(artefatos_telegram.REQUIRED)))
-        self.assertTrue(expected.issubset({item[0] for item in artefatos_telegram.SEND}))
+        manifest_expected = {
+            "site/manifesto_artefatos.json",
+            "site/manifesto_artefatos.txt",
+        }
+        self.assertTrue(csv_expected.issubset(set(artefatos_telegram.REQUIRED)))
+        self.assertTrue(csv_expected | manifest_expected <= {item[0] for item in artefatos_telegram.SEND})
 
     def test_navigation_link_validator_detects_missing_targets(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -34,13 +39,21 @@ class DashboardPairAudit(unittest.TestCase):
             site = root / "site"
             site.mkdir()
             (site / "index.html").write_text(
-                '<a href="critica.html">Crítica</a><a href="plots/h1.png">H1</a><a href="#hoje">Hoje</a>',
+                '<div id="hoje"></div><a href="critica.html">Crítica</a><a href="plots/h1.png">H1</a><a href="#hoje">Hoje</a>',
                 encoding="utf-8",
             )
             (site / "critica.html").write_text("<html>ok</html>", encoding="utf-8")
             (site / "plots").mkdir()
             (site / "plots/h1.png").write_bytes(b"PNG")
             self.assertTrue(artefatos_telegram.validate_navigation_links(root))
+            with zipfile.ZipFile(site / "ptrio_documentos.zip", "w") as archive:
+                archive.write(site / "critica.html", "site/critica.html")
+                archive.write(site / "plots/h1.png", "site/plots/h1.png")
+            self.assertTrue(artefatos_telegram.validate_navigation_links(root))
+            with zipfile.ZipFile(site / "ptrio_documentos.zip", "w") as archive:
+                archive.write(site / "critica.html", "site/critica.html")
+            with self.assertRaisesRegex(RuntimeError, "ausente no ZIP oficial"):
+                artefatos_telegram.validate_navigation_links(root)
             (site / "plots/h1.png").unlink()
             with self.assertRaisesRegex(RuntimeError, "plots/h1.png"):
                 artefatos_telegram.validate_navigation_links(root)
@@ -173,6 +186,46 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertIn('par-grafico', html)
         self.assertIn('chartRows=ga.rows', html)
         self.assertIn('P(B | A)', html)
+        con.close()
+
+
+    def test_cooccurrence_pairwise_window_and_reference_end(self):
+        con = sqlite3.connect(":memory:")
+        con.execute("CREATE TABLE observations(draw_date TEXT,draw_time TEXT,position INTEGER,milhar TEXT,grupo INTEGER)")
+        con.execute("CREATE VIEW v_clean_results AS SELECT * FROM observations")
+        draws = [
+            [8, 24, 1, 2, 3],
+            [8, 24, 4, 5, 6],
+            [8, 7, 9, 10, 11],
+            [7, 24, 10, 11, 12],
+            [8, 24, 13, 14, 15],
+        ]
+        for day, groups in enumerate(draws, 1):
+            for pos, group in enumerate(groups, 1):
+                con.execute(
+                    "INSERT INTO observations VALUES(?,?,?,?,?)",
+                    (f"2026-12-{day:02d}", "09:00", pos, f"{group:02d}00", group),
+                )
+        events = painel_inst.eventos_coocorrencia(con)
+        self.assertEqual(len(events), 5)
+        data = painel_inst.calcular_coocorrencia(events, 8, 3, 4)
+        self.assertEqual(data["n"], 3)
+        self.assertEqual(data["a_count"], 2)
+        pair = next(row for row in data["rows"] if row["id"] == 24)
+        self.assertEqual(pair["count"], 2)
+        self.assertEqual(pair["both"], 1)
+        self.assertAlmostEqual(pair["cond_a"], 0.5)
+        self.assertAlmostEqual(pair["cond_not"], 1.0)
+        self.assertAlmostEqual(pair["delta"], -0.5)
+        self.assertEqual(len(data["rows"]), 24)
+        html = painel_inst.secao_coocorrencia(con)
+        for control in ("co-a", "co-n", "co-fim", "co-resumo", "co-tabela"):
+            self.assertIn(f"id={control}", html)
+        self.assertIn("banco atual não guarda o número oficial do concurso", html)
+        with self.assertRaises(ValueError):
+            painel_inst.calcular_coocorrencia(events, 26, 3, 4)
+        with self.assertRaises(ValueError):
+            painel_inst.calcular_coocorrencia(events, 8, 3, 6)
         con.close()
 
     def test_propagation_windows_cover_every_available_size(self):

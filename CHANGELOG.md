@@ -325,7 +325,7 @@
 - Empacotador documental renomeado para `orbit/artefatos_documentos.py`; CI documental preservada com nome neutro.
 - Atualizados arquitetura, inventário, passagem, protocolo, estado e pendências.
 - Preservados bancos, previsões, resultados, raws e histórico de auditoria.
-- CI do PR #48: PR Check, documentos CI e testes forenses aprovados em 22/12/2026 no commit a3b3dbd03bb463373d73c744a9f3256995f9507a. A abertura local no Termux e a aplicação na main ainda aguardam validação; não houve merge.
+- CI do PR #48: PR Check, documentos CI e testes forenses aprovados no commit a3b3dbd03bb463373d73c744a9f3256995f9507a. PR #48 integrado à main em 22/12/2026 (merge commit 62a4570). A abertura local no Termux ainda precisa de validação.
 
 
 ## 0053 — ChatGPT (GPT-6) — 2026-12-22

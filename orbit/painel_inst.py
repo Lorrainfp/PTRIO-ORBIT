@@ -538,7 +538,7 @@ def secao_coocorrencia(st):
         for g in range(1, 26)
     )
     end_opts = "".join(
-        f'<option value="{i}">{E(ev["date"])} · {E(ev["time"])}</option>'
+        f'<option value="{i}"{" selected" if i == len(eventos) else ""}>{E(ev["date"])} · {E(ev["time"])}</option>'
         for i, ev in enumerate(eventos, 1)
     )
     padrao = min(100, len(eventos))

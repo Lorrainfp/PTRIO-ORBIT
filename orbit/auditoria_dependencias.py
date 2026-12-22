@@ -6,9 +6,8 @@ import sys
 from pathlib import Path
 
 ENTRYPOINTS = {
-    "orbit/orbit.sh", "orbit/dashboard.py", "orbit/poller_local.py",
-    "orbit/tg_comandos.py", "orbit/menu_telegram.py", "orbit/tg.py",
-    "orbit/artefatos_telegram.py", "orbit/pdf_sistema.py",
+    "orbit/orbit.sh", "orbit/dashboard.py",
+    "orbit/artefatos_documentos.py", "orbit/pdf_sistema.py",
     "orbit/integracao.py", "orbit/auditoria_dependencias.py",
     "orbit/agent.py", "orbit/tela.py", "orbit/plots.py",
 }

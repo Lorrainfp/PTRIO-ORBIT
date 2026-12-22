@@ -214,6 +214,16 @@ def parse_day_archive(source: str, day: str) -> dict:
     parser = _DayTables()
     parser.feed(source)
     parser.close()
+    recognized_slots = set()
+    for heading in parser.headings:
+        match = re.search(r"Resultado\s+(PPT|PTM|PTV|PTN|PT|CORUJINHA|COR)\b", heading, re.I)
+        if match:
+            label = match.group(1).upper()
+            slot = SLOT_MAP.get(label)
+            if slot:
+                if label == "PTN" and dt.weekday() == 5:
+                    slot = "19:00"
+                recognized_slots.add(slot)
     results = {}
     for heading, table in parser.tables:
         match = re.search(r"Resultado\s+(PPT|PTM|PTV|PTN|PT|CORUJINHA|COR)\b", heading, re.I)
@@ -244,7 +254,7 @@ def parse_day_archive(source: str, day: str) -> dict:
                 "milhar": milhar, "group": int(group_text),
                 "section": heading,
             }
-    return {"date": day, "results": results}
+    return {"date": day, "results": results, "slots": sorted(recognized_slots)}
 
 
 def _month_iter(start: date, end: date):

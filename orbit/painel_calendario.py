@@ -16,6 +16,9 @@ def _pill(state):
         "UNEXPECTED_OBSERVED": ("Observado fora da referência", "warn"),
         "NO_DRAW_IN_REFERENCE": ("Sem extração na referência", "muted"),
         "UNVERIFIED_REFERENCE": ("Referência não verificada", "muted"),
+        "OBSERVED_REFERENCE_UNVERIFIED": ("Observado · referência indisponível", "warn"),
+        "HAS_UNEXPECTED_OBSERVATION": ("Observação fora da grade", "warn"),
+        "UNEXPECTED_OBSERVATION_ON_NO_DRAW_DAY": ("Observado em dia sem extração na referência", "warn"),
         "COVERED": ("Cobertura completa", "ok"),
         "HAS_COVERAGE_GAP": ("Falha de cobertura", "bad"),
     }
@@ -107,7 +110,7 @@ def render(root):
                 f'<td>{_e(item.get("informed_group"))}</td>',
                 f'<td>{_e(item.get("derived_group"))}</td>',
                 f'<td>{_e(item.get("source"))}<small>{_e(item.get("original_file"))}</small></td>',
-                f'<td>{_e(item.get("reason", ""))}</td>',
+                f'<td>{_e(item.get("reason", ""))}<details><summary>linha bruta</summary><code>{_e(item.get("raw_row", ""))}</code></details></td>',
             ]) + '</tr>')
         out.append('</tbody></table></div>')
     else:

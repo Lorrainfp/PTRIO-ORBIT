@@ -146,6 +146,7 @@ class CalendarArchiveTests(unittest.TestCase):
             self.assertEqual(report["group_zero_summary"]["stored_invalid"], 1)
             self.assertTrue(json_path.is_file())
             self.assertTrue(csv_path.is_file())
+            self.assertTrue(Path(report["group_zero_csv"]).is_file())
             self.assertEqual(report["summary"]["expected_draws"], 6)
 
 

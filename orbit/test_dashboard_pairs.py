@@ -222,12 +222,58 @@ class DashboardPairAudit(unittest.TestCase):
         for control in ("co-a", "co-pct", "co-fim", "co-bancas", "co-horas",
                         "co-semana", "co-mes", "co-resumo", "co-tabela"):
             self.assertIn(f"id={control}", html)
-        self.assertIn("máximo 3", html)
+        self.assertIn('id="co-premios"', html)
+        self.assertIn('id="co-horas"', html)
+        self.assertIn('value="4"', html)
+        self.assertIn('value="5"', html)
+        self.assertIn('value="21:00"', html)
+        self.assertIn('data-all', html)
+        self.assertIn('data-clear', html)
+        self.assertIn('querySelectorAll(\'input[type=checkbox]:checked\')', html)
         self.assertIn("100% usa todo o histórico filtrado", html)
+        self.assertEqual(events[0]["positions"], [8, 24, 1, 2, 3])
         with self.assertRaises(ValueError):
             painel_inst.calcular_coocorrencia(events, 26, 3, 4)
         with self.assertRaises(ValueError):
             painel_inst.calcular_coocorrencia(events, 8, 3, 6)
+        con.close()
+
+    def test_daily_panel_ranks_three_nonrandom_strategies_per_target(self):
+        con = sqlite3.connect(":memory:")
+        con.executescript("""
+            CREATE TABLE preds(
+                id INTEGER PRIMARY KEY, mode TEXT, predictor TEXT, target TEXT, draw_date TEXT
+            );
+            CREATE TABLE outcomes(pred_id INTEGER PRIMARY KEY, hit INTEGER);
+        """)
+        rates = {
+            "freq_all_v1": 0.60,
+            "freq_recent20_v1": 0.70,
+            "gap_v1": 0.30,
+            "repeat_prev_v1": 0.50,
+        }
+        pid = 1
+        for target in ("G1", "G5"):
+            for predictor, rate in rates.items():
+                hits = round(rate * 20)
+                for i in range(20):
+                    con.execute("INSERT INTO preds VALUES(?,?,?,?,?)",
+                                (pid, "BACKTEST", predictor, target, f"2026-12-{i+1:02d}"))
+                    con.execute("INSERT INTO outcomes VALUES(?,?)", (pid, int(i < hits)))
+                    pid += 1
+        dia = []
+        for predictor in rates:
+            dia.append(("16:00", predictor, "G1", "01 · 🦩 08 · 🦅 19 · 🫏", "<span>futuro</span>"))
+            dia.append(("16:00", predictor, "G5", "03 · 🫏 12 · 🐎 25 · 🐄", "<span>futuro</span>"))
+        html = painel_inst.render_palpites_dia(dia, con, "2026-12-31")
+        self.assertIn("16:00", html)
+        self.assertIn("Frequência recente · 20", html)
+        self.assertIn("Frequência geral", html)
+        self.assertIn("Repetição do sorteio anterior", html)
+        self.assertNotIn("Maior intervalo · Gap", html)
+        self.assertIn("70.0%", html)
+        self.assertIn("n=20", html)
+        self.assertEqual(html.count('class="today-strategy"'), 6)
         con.close()
 
     def test_propagation_windows_cover_every_available_size(self):

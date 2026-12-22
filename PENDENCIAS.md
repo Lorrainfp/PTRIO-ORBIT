@@ -76,7 +76,7 @@ VERIFICADA significa que a evidencia foi conferida; ANALISADA significa que a ca
 
    **Decisao de preservacao**
    - Preservar os commits locais de entrega individual, catalogo unico, arvore compartilhada e controle de intervalo entre anexos, incluindo os commits listados na auditoria do titular: `ea33490`, `7419593`, `54e28f0`, `3b715cc`, `124453b`, `9d23c46`, `a66e610`, `bbc1d79`, `7616ea1`, `fa8b6e5`, `c89557e`, `f3d7f32`, `ec814f4`, `efa94d6`, `4098573`, `9a53177`, `16bd00e`, `248de95`, `a8efd5e`, `7de071a`, `f19e3f1`, `1154eb2`, `c08953f`, `f915376`, `818e357`, `06938be`, `dc15347`, `d514193`, `b63f9c6`, `b09891c`, `0efd924`.
-   - Preservar os tres arquivos modificados no celular e seus backups: `docs/CATALOGO_TELEGRAM.md`, `orbit/artefatos_telegram.py`, `orbit/catalogo_comandos.py`. Nao sobrescrever nem descartar sem comparacao e integracao revisada.
+   - [SUPERSEDIDO EM 22/12/2026] Os arquivos de catálogo/integração de mensageria foram removidos por decisão expressa do titular; o histórico permanece recuperável pelo Git.
    - Reconciliar os 42 commits exclusivos do celular com os 9 commits exclusivos da `origin/main`; nao usar `reset --hard`, force-push ou pull automatico enquanto houver divergencia/alteracoes locais.
    - Manter as melhorias ja presentes na main, inclusive filtros de calendario e centralizacao de acesso, e portar as mudancas locais compativeis por conjuntos logicos, com testes.
 

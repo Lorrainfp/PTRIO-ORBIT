@@ -116,8 +116,12 @@ def render(root,D):
     blocks.append('<section><h2>Lacunas candidatas de coleta</h2><p>Dias sem sorteio completo no intervalo observado: <b>%s</b></p><p class=note>Ausência de registro completo não prova que havia sorteio esperado; validar calendário oficial antes de classificar falha.</p></section>'%E(", ".join(missing) if missing else "Nenhum dia ausente no intervalo."))
     u=uniformity(store)
     def fmt(x):return "sem amostra" if x["p"] is None else "χ²=%.3f; gl=%d; p=%.4f; n=%d"%(x["chi2"],x["df"],x["p"],x["n"])
+    target_labels = {
+        "G1": "1º prêmio", "G2": "2º prêmio", "G3": "3º prêmio",
+        "G4": "4º prêmio", "G5": "5º prêmio", "X5": "1º ao 5º",
+    }
     rows_uniformity="".join(
-        "<tr><td>%s</td><td>%s</td></tr>"%(E(target),fmt(u[target]))
+        "<tr><td>%s</td><td>%s</td></tr>"%(E(target_labels[target]),fmt(u[target]))
         for target in ("G1","G2","G3","G4","G5","X5")
     )
     blocks.append('<section><h2>Uniformidade por posição e agregado</h2><table><tr><th>Alvo</th><th>Qui-quadrado · 25 grupos</th></tr>'+rows_uniformity+'</table><p class=note>G1–G5 são posições individuais; X5 agrega as cinco posições (denominador n × 5). O G5 do laboratório legado é agregado e não é interpretado como quinto prêmio. Compatibilidade com uniformidade não prova aleatoriedade nem capacidade preditiva.</p></section>')

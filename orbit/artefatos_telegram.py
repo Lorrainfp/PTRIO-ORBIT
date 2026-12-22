@@ -10,6 +10,7 @@ Os geradores existentes são executados sem alterar os bancos históricos.
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import zipfile
@@ -120,6 +121,35 @@ def validate(root):
             raise RuntimeError("modulo nao integrado ao painel institucional: " + target)
     return True
 
+
+def validate_navigation_links(root):
+    """Confere que todo link relativo do painel aponta para um artefato gerado."""
+    root = Path(root)
+    panel = root / "site/index.html"
+    if not panel.is_file():
+        raise RuntimeError("painel ausente ao validar links internos")
+    html = panel.read_text(encoding="utf-8", errors="replace")
+    links = re.findall(r"""\\bhref\\s*=\\s*["']([^"']+)["']""", html, flags=re.I)
+    missing = []
+    for href in links:
+        href = href.strip()
+        if not href or href.startswith(("#", "/", "//")) or "://" in href:
+            continue
+        rel = href.split("#", 1)[0].split("?", 1)[0]
+        if not rel:
+            continue
+        target = (root / "site" / rel).resolve()
+        site = (root / "site").resolve()
+        if site not in target.parents and target != site:
+            missing.append(href + " (fora de site/)")
+        elif not target.is_file() or target.stat().st_size == 0:
+            missing.append(href)
+    if missing:
+        raise RuntimeError("links internos sem arquivo de destino: " + ", ".join(sorted(set(missing))))
+    print("LINKS_PAINEL: OK (" + str(len(links)) + " links verificados)")
+    return True
+
+
 def source_fingerprint(root):
     out = {}
     for rel in SOURCES:
@@ -186,6 +216,7 @@ def build(root):
             p = os.path.join(root, rel)
             if os.path.isfile(p):
                 z.write(p, rel)
+    validate_navigation_links(root)
     print("ARTEFATOS_TELEGRAM: OK")
     print("ZIP:", zip_path)
     print("ARQUIVOS_ENVIAVEIS:", len(SEND))

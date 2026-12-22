@@ -482,6 +482,7 @@ def eventos_coocorrencia(st):
         if all(g is not None and 1 <= int(g) <= 25 for g in grupos):
             completos.append({
                 "bank": banca, "date": dia, "time": hora,
+                "positions": [int(posicoes[p]) for p in range(1, 6)],
                 "groups": sorted(set(int(g) for g in grupos)),
             })
     return completos
@@ -539,7 +540,7 @@ def secao_coocorrencia(st):
         for g in range(1, 26)
     )
     banks = sorted({ev["bank"] for ev in eventos})
-    hours = sorted({ev["time"] for ev in eventos})
+    hours = ["09:00", "11:00", "14:00", "16:00", "18:00", "21:00"]
     bank_opts = "".join(f'<option value="{E(x)}">{E(x)}</option>' for x in banks)
     hour_opts = "".join(f'<option value="{E(x)}">{E(x)}</option>' for x in hours)
     weekday_names = ["domingo", "segunda-feira", "terça-feira", "quarta-feira",
@@ -563,11 +564,14 @@ def secao_coocorrencia(st):
         <label>Até o sorteio (data, horário e banca)
           <select id=co-fim>{end_opts}</select>
         </label>
+        <label>Posições dos prêmios · 1º ao 5º (vazio = todas)
+          <select id=co-premios multiple size=5>{''.join(f'<option value="{i}">{i}º prêmio</option>' for i in range(1, 6))}</select>
+        </label>
         <label>Bancas (vazio = todas)
           <select id=co-bancas multiple size=3>{bank_opts}</select>
         </label>
-        <label>Horários · máximo 3 (vazio = todos)
-          <select id=co-horas multiple size=3>{hour_opts}</select>
+        <label>Horários · um, vários ou todos
+          <select id=co-horas multiple size=6>{hour_opts}</select>
         </label>
         <label>Dias da semana (vazio = todos)
           <select id=co-semana multiple size=3>{weekday_opts}</select>
@@ -593,6 +597,7 @@ def secao_coocorrencia(st):
         const DATA={payload}, A=document.getElementById('co-a');
         const PCT=document.getElementById('co-pct'), PCTVAL=document.getElementById('co-pct-value');
         const END=document.getElementById('co-fim');
+        const PRIZES=document.getElementById('co-premios');
         const BANKS=document.getElementById('co-bancas'), HOURS=document.getElementById('co-horas');
         const WEEK=document.getElementById('co-semana'), MONTH=document.getElementById('co-mes');
         const SUMMARY=document.getElementById('co-resumo'), TABLE=document.getElementById('co-tabela');
@@ -604,22 +609,25 @@ def secao_coocorrencia(st):
         const weekday=e=>{{const [y,m,d]=e.date.split('-').map(Number);return new Date(y,m-1,d).getDay();}};
         function render(){{
           const endIndex=Math.max(1,Math.min(DATA.length,Number(END.value)||DATA.length));
-          const banks=selected(BANKS), hours=selected(HOURS), weekdays=selected(WEEK), monthdays=selected(MONTH);
+          const prizes=selected(PRIZES), banks=selected(BANKS), hours=selected(HOURS);
+          const weekdays=selected(WEEK), monthdays=selected(MONTH);
+          const groupsOf=e=>e.positions.filter((g,i)=>!prizes.length||prizes.includes(String(i+1)));
           let filtered=DATA.filter((e,i)=>i<endIndex&&
+            (!prizes.length||groupsOf(e).length>0)&&
             (!banks.length||banks.includes(e.bank))&&
             (!hours.length||hours.includes(e.time))&&
             (!weekdays.length||weekdays.includes(String(weekday(e))))&&
-            (!monthdays.length||monthdays.includes(String(Number(e.date.slice(8,10))))));
+            (!monthdays.length||monthdays.includes(String(Number(e.date.slice(8,10)))));
           const percent=Number(PCT.value)||0;
           const used=Math.max(1,Math.ceil(filtered.length*percent/100));
           const sample=filtered.slice(-used), a=Number(A.value);
           PCTVAL.textContent=percent+'% · '+sample.length+' de '+filtered.length;
-          const aCount=sample.filter(x=>x.groups.includes(a)).length;
+          const aCount=sample.filter(x=>groupsOf(x).includes(a)).length;
           const rows=[];
           for(let b=1;b<=25;b++){{
             if(b===a)continue;
-            const bCount=sample.filter(x=>x.groups.includes(b)).length;
-            const both=sample.filter(x=>x.groups.includes(a)&&x.groups.includes(b)).length;
+            const bCount=sample.filter(x=>groupsOf(x).includes(b)).length;
+            const both=sample.filter(x=>groupsOf(x).includes(a)&&groupsOf(x).includes(b)).length;
             const noA=sample.length-aCount;
             const condA=aCount?both/aCount:null;
             const condNot=noA?(bCount-both)/noA:null;
@@ -639,23 +647,14 @@ def secao_coocorrencia(st):
           SUMMARY.innerHTML=[
             '<div class=k><span>Sorteios analisados</span><b>'+sample.length+'</b><span>'+percent+'% do histórico filtrado</span></div>',
             '<div class=k><span>'+String(a).padStart(2,'0')+' '+NAMES[a-1]+' apareceu</span><b>'+aCount+'</b><span>'+pct(aCount/sample.length)+' dos sorteios</span></div>',
-            '<div class=k><span>Filtros ativos</span><b>'+[banks.length,hours.length,weekdays.length,monthdays.length].filter(x=>x>0).length+'</b><span>banca · horário · semana · dia do mês</span></div>'
+            '<div class=k><span>Filtros ativos</span><b>'+[prizes.length,banks.length,hours.length,weekdays.length,monthdays.length].filter(x=>x>0).length+'</b><span>prêmio · banca · horário · semana · dia do mês</span></div>'
           ].join('');
           TABLE.innerHTML='<table><thead><tr><th>Bicho comparado</th><th>B apareceu</th><th>A e B juntos</th><th>P(B | A)</th><th>P(B | não A)</th><th>Diferença</th><th>Lift</th></tr></thead><tbody>'+
             rows.map(r=>'<tr><td>'+String(r.id).padStart(2,'0')+' '+r.name+'</td><td>'+r.count+'/'+sample.length+'</td><td><b>'+r.both+'</b></td><td>'+pct(r.condA)+'</td><td>'+pct(r.condNot)+'</td><td class="'+(r.delta===null?'':r.delta<0?'no':'ok')+'">'+pp(r.delta)+'</td><td>'+(r.lift===null?'—':r.lift.toFixed(2)+'×')+'</td></tr>').join('')+
             '</tbody></table>';
           NOTE.textContent='Referência: '+String(a).padStart(2,'0')+' '+NAMES[a-1]+'. Cada linha é um par independente; nunca há comparação simultânea de três bichos. Ranking por quantidade de aparições conjuntas. Diferença negativa = B apareceu menos quando A saiu; positiva = apareceu mais. Amostra: '+inicio.date+' '+inicio.time+' ('+inicio.bank+') até '+final.date+' '+final.time+' ('+final.bank+'). Associação histórica não é previsão.';
         }}
-        HOURS.addEventListener('change',()=>{{
-          const chosen=selected(HOURS);
-          if(chosen.length>3){{
-            const keep=new Set(chosen.slice(0,3));
-            Array.from(HOURS.options).forEach(o=>o.selected=keep.has(o.value));
-            NOTE.textContent='Limite respeitado: selecione no máximo três horários.';
-          }}
-          render();
-        }});
-        [A,PCT,END,BANKS,WEEK,MONTH].forEach(el=>el.addEventListener('change',render));
+        [A,PCT,END,PRIZES,BANKS,HOURS,WEEK,MONTH].forEach(el=>el.addEventListener('change',render));
         render();
       }})();
       </script>"""

@@ -211,8 +211,9 @@ def render(st, names=None, emojis=None):
           const probability=.50*cumulative+.30*medium+.20*recent;
           const names=['chance','cumulative','medium','recent','delay','momentum','acceleration','volatility','persistence'];
           const comboPairs=forecasts.map(x=>({p:x.combined,y:x.y}));
-          const comboScore=brier(comboPairs),comparison={},pvalues={};
+          const comboScore=brier(comboPairs),comparison={},pvalues={},scores={combined:comboScore};
           for(const name of names){
+            scores[name]=brier(forecasts.map(x=>({p:x[name],y:x.y})));
             const diffs=forecasts.map(x=>(x[name]-x.y)*(x[name]-x.y)-(x.combined-x.y)*(x.combined-x.y));
             const stats=blockStats(diffs,20261222+g*97+positions.length*13+name.length);
             comparison[name]=stats?stats.lower:null;pvalues[name]=stats?stats.p:null;
@@ -224,7 +225,7 @@ def render(st, names=None, emojis=None):
           const baseline=Math.max(cumulative,p0),delta=probability-baseline;
           return {indicator:'OFF',reason:'aguardando correção FDR',validated:false,validatedRaw,enough,
             probability,baseline,p0,delta,n:forecasts.length,positives,negatives,
-            brier:comboScore,comparison,pvalues};
+            brier:comboScore,scores,comparison,pvalues};
         }
         function applyFdr(items){
           const names=['chance','cumulative','medium','recent','delay','momentum','acceleration','volatility','persistence'];
@@ -313,7 +314,8 @@ def render(st, names=None, emojis=None):
                 '<div><b>'+x.recent+'</b><small>'+pct(x.recentRate)+'</small></div>'+
                 '<div><b>'+x.delay+' sorteios</b><small>'+x.streak+' '+x.streakState+' seguidas</small></div>'+
                 '<div class=trend-direction><b>'+x.trend.arrow+'</b><small>'+esc(x.trend.label)+'</small><small>'+delta+'</small></div>'+
-                '<div class=trend-occ><b>'+dot+' '+x.occ.indicator+'</b><small>'+esc(x.occ.reason)+'</small><small>'+pct(x.occ.probability)+' · base '+pct(x.occ.baseline)+'</small></div>'+
+                '<div class=trend-occ><b>'+dot+' '+x.occ.indicator+'</b><small>'+esc(x.occ.reason)+'</small><small>'+pct(x.occ.probability)+' · base '+pct(x.occ.baseline)+'</small>'+
+                '<details class=trend-validation><summary>Comparações OOS</summary>'+[['chance','acaso'],['cumulative','cumulativa'],['medium','média 50'],['recent','recente'],['delay','atraso'],['momentum','momentum'],['acceleration','aceleração'],['volatility','volatilidade'],['persistence','persistência']].map(([key,label])=>'<small>'+label+': Brier '+(x.occ.scores[key]==null?'—':x.occ.scores[key].toFixed(4))+' · q '+(x.occ.qvalues[key]==null?'—':x.occ.qvalues[key].toFixed(3))+'</small>').join('')+'</details></div>'+
                 '<div><small>Momentum '+moment+'</small><small>Aceleração '+(x.accel>0?'+':'')+x.accel.toFixed(2)+' p.p.</small><small>Volatilidade '+vol+'</small><small>OOS n='+x.occ.n+' · Brier '+(x.occ.brier==null?'—':x.occ.brier.toFixed(4))+'</small><small>FDR qmax '+(qmax==null?'—':qmax.toFixed(3))+'</small></div></div>';
             }).join('');
           const enough=items.some(x=>x.occ.validated&&x.occ.indicator==='ON');
@@ -349,7 +351,7 @@ def render(st, names=None, emojis=None):
     .trend-bar{height:9px;background:var(--surface-2);border-radius:8px;overflow:hidden}
     .trend-bar i{display:block;height:100%;background:#2563eb;border-radius:8px}
     .trend-direction b{font-size:19px}
-    .trend-occ b{font-size:13px}
+    .trend-occ b{font-size:13px}.trend-validation{margin-top:4px}.trend-validation summary{cursor:pointer;font-size:10px;color:var(--muted)}
     @media(max-width:650px){.trend-head,.trend-row{min-width:900px}}
     </style>
     """

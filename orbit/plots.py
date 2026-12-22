@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-orbit/plots.py - gera PNGs dos graficos (matplotlib, Agg) para Telegram/PDF.
+orbit/plots.py - gera PNGs dos graficos (matplotlib, Agg) para o painel e os relatórios.
 Somente leitura. Degrada silenciosamente se matplotlib faltar.
 """
 import os

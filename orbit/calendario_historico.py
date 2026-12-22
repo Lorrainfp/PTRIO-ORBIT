@@ -339,7 +339,7 @@ def _enrich_group_zero(findings, cache_dir: Path, refresh=False):
     for day in dates:
         try:
             parsed, meta = _fetch_day(day, cache_dir, refresh=refresh)
-            daily[day] = parsed["results"]
+            daily[day] = parsed
             sources.append(meta)
         except Exception as exc:
             warnings.append(f"{day}: {type(exc).__name__}: {exc}")
@@ -353,7 +353,7 @@ def _enrich_group_zero(findings, cache_dir: Path, refresh=False):
         except (TypeError, ValueError):
             position = None
         reference = daily.get(day) if day else None
-        reference_row = reference.get((slot, position)) if reference is not None and slot and position else None
+        reference_row = reference["results"].get((slot, position)) if reference is not None and slot and position else None
         informed = str(item.get("informed_group", "")).strip()
         local_milhar = re.sub(r"\D", "", str(item.get("milhar", "") or "")).zfill(4)
         if reference is None:
@@ -382,15 +382,20 @@ def _enrich_group_zero(findings, cache_dir: Path, refresh=False):
             else:
                 item["classification"] = "reference_matches"
         else:
-            item["reference_state"] = "NO_RESULT_AT_POSITION"
             item["reference_milhar"] = None
             item["reference_group"] = None
-            if local_milhar == "0000" and informed == "0":
-                item["classification"] = "placeholder_candidate"
-                item["reason"] = "A página diária não publica resultado nessa posição; candidato a placeholder, não confirmado como resultado."
+            if slot in reference["slots"]:
+                item["reference_state"] = "NO_RESULT_AT_POSITION"
+                if local_milhar == "0000" and informed == "0":
+                    item["classification"] = "placeholder_candidate"
+                    item["reason"] = "A página diária reconhece a apuração, mas não publica resultado nessa posição; candidato a placeholder, não confirmado como resultado."
+                else:
+                    item["classification"] = "no_reference_result_at_position"
+                    item["reason"] = "A página diária reconhece a apuração, mas não contém resultado para essa posição."
             else:
-                item["classification"] = "no_reference_result_at_position"
-                item["reason"] = "A página diária não contém resultado para essa posição."
+                item["reference_state"] = "SLOT_NOT_VERIFIED"
+                item["classification"] = "reference_unverified_slot"
+                item["reason"] = "A página diária não confirma a seção/horário; não classificar como placeholder."
         item["reference_date"] = day
         item["reference_time"] = slot
         item["reference_url"] = BASE_DAY_URL.format(day=date.fromisoformat(day).strftime("%d-%m-%Y")) if day else None

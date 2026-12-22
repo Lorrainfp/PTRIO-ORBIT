@@ -27,7 +27,7 @@ def make_db(path):
       CREATE TABLE observations(id INTEGER PRIMARY KEY, raw_id INTEGER, banca TEXT, draw_date TEXT,
         draw_time TEXT, position INTEGER, milhar TEXT, grupo INTEGER);
       CREATE TABLE rejected_rows(run_id INTEGER, row_number INTEGER, reason TEXT, row_json TEXT);
-      CREATE VIEW v_clean_results AS SELECT draw_date,draw_time,position,milhar,grupo FROM observations WHERE grupo BETWEEN 1 AND 25;
+      CREATE VIEW v_clean_results AS SELECT banca,draw_date,draw_time,position,milhar,grupo FROM observations WHERE grupo BETWEEN 1 AND 25;
       INSERT INTO raw_sources VALUES(1,'OJOGODOBICHO','capture.html');
       INSERT INTO parse_runs VALUES(1,1,'ojogo_v1','1','2026-12-01T12:00:00');
     """)

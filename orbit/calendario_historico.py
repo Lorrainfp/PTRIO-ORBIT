@@ -370,7 +370,9 @@ def _normal_slot(value, day):
 def _enrich_group_zero(findings, cache_dir: Path, refresh=False):
     dates = sorted({d for item in findings if (d := _iso_date(item.get("date")))})
     sources, warnings, daily, meta_by_day = [], [], {}, {}
-    for day in dates:
+    total_days = len(dates)
+    started = time.time()
+    for index, day in enumerate(dates, 1):
         try:
             parsed, meta = _fetch_day(day, cache_dir, refresh=refresh)
             daily[day] = parsed
@@ -381,6 +383,9 @@ def _enrich_group_zero(findings, cache_dir: Path, refresh=False):
         except Exception as exc:
             warnings.append(f"{day}: {type(exc).__name__}: {exc}")
             daily[day] = None
+        elapsed = time.time() - started
+        eta = elapsed * (total_days - index) / max(index, 1)
+        print(f"[CALENDARIO] páginas diárias {index}/{total_days} ({100*index/max(total_days,1):.1f}%) ETA {eta:.0f}s", flush=True)
 
     for item in findings:
         day = _iso_date(item.get("date"))
@@ -553,7 +558,11 @@ def audit(root: Path, output_dir: Path, cache_dir: Path, refresh=False):
     start, end = date.fromisoformat(start_s), date.fromisoformat(end_s)
 
     months, sources, warnings = {}, [], []
-    for year, month in _month_iter(start, end):
+    month_list = list(_month_iter(start, end))
+    month_total = len(month_list)
+    started = time.time()
+    print(f"[CALENDARIO] intervalo {start.isoformat()} a {end.isoformat()} · {month_total} meses", flush=True)
+    for index, (year, month) in enumerate(month_list, 1):
         try:
             parsed, meta = _fetch_month(year, month, cache_dir, refresh=refresh)
             months.update(parsed["days"])
@@ -562,6 +571,9 @@ def audit(root: Path, output_dir: Path, cache_dir: Path, refresh=False):
                 warnings.append(f"{year:04d}-{month:02d}: página mensal indisponível; usando cache antigo")
         except Exception as exc:
             warnings.append(f"{year:04d}-{month:02d}: {type(exc).__name__}: {exc}")
+        elapsed = time.time() - started
+        eta = elapsed * (month_total - index) / max(index, 1)
+        print(f"[CALENDARIO] meses {index}/{month_total} ({100*index/max(month_total,1):.1f}%) ETA {eta:.0f}s", flush=True)
 
     actual = _read_actual(db_path, start_s, end_s)
     days = []

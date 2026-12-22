@@ -326,3 +326,14 @@
 - Atualizados arquitetura, inventário, passagem, protocolo, estado e pendências.
 - Preservados bancos, previsões, resultados, raws e histórico de auditoria.
 - CI do PR #48: PR Check, documentos CI e testes forenses aprovados em 22/12/2026 no commit a3b3dbd03bb463373d73c744a9f3256995f9507a. A abertura local no Termux e a aplicação na main ainda aguardam validação; não houve merge.
+
+
+## 0053 — ChatGPT (GPT-6) — 2026-12-22
+- Integração dos alvos posicionais G1–G5 e agregado X5 no painel institucional, com replay walk-forward e previsões LIVE de G2–G5.
+- Palpites diários agrupados por horário/apuração, com até três estratégias não aleatórias por alvo e status de resultado.
+- Concorrência estritamente pareada, filtros por posição dos prêmios, horários com dados, dias da semana e dias do mês.
+- Intervalo de histórico cronológico com início e fim percentuais independentes; removidos os filtros por banca e por sorteio/data final.
+- Registrada a suspensão temporária do Telegram; preservados nomes de credenciais e endpoints em documento de referência, sem valores secretos.
+- Incluída referência de mensageria suspensa no pacote documental e manifesto.
+- Branch `fix/palpites-posicionais-filtros-cronologia-20261222`; PR e CI pendentes no momento deste registro. Nenhum arquivo em `data/` foi alterado.
+- Correção de histórico: PR #48 foi integrado à `main` em 22/12/2026; as credenciais antigas de Telegram não foram apagadas.

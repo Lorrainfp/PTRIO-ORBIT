@@ -532,7 +532,7 @@ def verify(vault_path, ledger_path, reveals_path, store_path=None):
             if not targets.issubset(set(TARGETS)):
                 problems.append(f"alvo desconhecido revelado no evento {seq}")
             ordered = [t for t in TARGETS if t in targets]
-            if ordered != TARGETS[:len(ordered)]:
+            if tuple(ordered) != TARGETS[:len(ordered)]:
                 problems.append(f"ordem de revelação fora do protocolo no evento {seq}")
         return {
             "ok": not problems,

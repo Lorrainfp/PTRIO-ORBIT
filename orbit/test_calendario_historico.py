@@ -27,7 +27,7 @@ def make_db(path):
       CREATE TABLE observations(id INTEGER PRIMARY KEY, raw_id INTEGER, banca TEXT, draw_date TEXT,
         draw_time TEXT, position INTEGER, milhar TEXT, grupo INTEGER);
       CREATE TABLE rejected_rows(run_id INTEGER, row_number INTEGER, reason TEXT, row_json TEXT);
-      CREATE VIEW v_clean_results AS SELECT draw_date,draw_time,position,milhar,grupo FROM observations;
+      CREATE VIEW v_clean_results AS SELECT draw_date,draw_time,position,milhar,grupo FROM observations WHERE grupo BETWEEN 1 AND 25;
       INSERT INTO raw_sources VALUES(1,'OJOGODOBICHO','capture.html');
       INSERT INTO parse_runs VALUES(1,1,'ojogo_v1','1','2026-12-01T12:00:00');
     """)
@@ -38,7 +38,7 @@ def make_db(path):
             milhar = f"{(p * 4):04d}"
             dezena = int(milhar[-2:])
             group = 25 if dezena == 0 else (dezena - 1) // 4 + 1
-            con.execute("INSERT INTO observations(raw_id,banca,draw_date,draw_time,position,milhar,grupo) VALUES(1,'PT-RIO','2026-12-01',?,?,?,?,?)",
+            con.execute("INSERT INTO observations(raw_id,banca,draw_date,draw_time,position,milhar,grupo) VALUES(1,'PT-RIO','2026-12-01',?,?,?,?)",
                         (slot, p, milhar, group))
     # Grupo zero em observação armazenada: milhar 1234 deveria ser grupo 9.
     con.execute("INSERT INTO observations(raw_id,banca,draw_date,draw_time,position,milhar,grupo) VALUES(1,'PT-RIO','2026-12-01','14:00',1,'1234',0)")
@@ -56,7 +56,6 @@ class CalendarArchiveTests(unittest.TestCase):
         self.assertEqual(set(parsed["days"]["2026-12-01"]["slots"]), {
             "09:00", "11:00", "14:00", "16:00", "18:00", "21:00"
         })
-        self.assertEqual(parsed["days"]["2026-12-02"]["slots"]["18:00"], None) if False else None
         self.assertNotIn("18:00", parsed["days"]["2026-12-02"]["slots"])
         self.assertTrue(parsed["days"]["2026-12-02"]["federal_reference"])
         self.assertEqual(parsed["days"]["2026-12-05"]["slots"]["19:00"], "PTN")

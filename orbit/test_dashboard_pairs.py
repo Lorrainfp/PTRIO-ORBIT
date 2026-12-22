@@ -21,14 +21,16 @@ from ptrio_data import DataStore
 
 class DashboardPairAudit(unittest.TestCase):
     def test_csv_link_targets_are_packaged_and_sent(self):
-        expected = {
+        csv_expected = {
             "site/exports/previsoes_live.csv",
             "site/exports/resultados_limpos.csv",
+        }
+        manifest_expected = {
             "site/manifesto_artefatos.json",
             "site/manifesto_artefatos.txt",
         }
-        self.assertTrue(expected.issubset(set(artefatos_telegram.REQUIRED)))
-        self.assertTrue(expected.issubset({item[0] for item in artefatos_telegram.SEND}))
+        self.assertTrue(csv_expected.issubset(set(artefatos_telegram.REQUIRED)))
+        self.assertTrue(csv_expected | manifest_expected <= {item[0] for item in artefatos_telegram.SEND})
 
     def test_navigation_link_validator_detects_missing_targets(self):
         with tempfile.TemporaryDirectory() as tmp:

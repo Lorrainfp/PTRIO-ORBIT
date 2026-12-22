@@ -629,6 +629,7 @@ def audit(root: Path, output_dir: Path, cache_dir: Path, refresh=False):
             "informed_zero_with_valid_milhar": sum(str(x.get("informed_group", "")).strip() == "0" and x.get("derived_group") is not None for x in group_zero),
             "confirmed_group_mismatch": sum(x["classification"] == "confirmed_group_mismatch" for x in group_zero),
             "source_milhar_mismatch": sum(x["classification"] == "source_milhar_mismatch" for x in group_zero),
+            "reference_source_inconsistent": sum(x["classification"] == "reference_source_inconsistent" for x in group_zero),
             "reference_unverified": sum(x.get("reference_state") in ("DAY_PAGE_UNAVAILABLE", "SLOT_NOT_VERIFIED") for x in group_zero),
             "group_mismatch": sum(x["classification"] in ("group_mismatch", "confirmed_group_mismatch") for x in group_zero),
             "stored_invalid": sum(x["kind"] == "stored_group_zero_or_out_of_range" for x in group_zero),

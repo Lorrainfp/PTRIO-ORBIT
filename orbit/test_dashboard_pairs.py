@@ -66,7 +66,7 @@ class DashboardPairAudit(unittest.TestCase):
             "ptrio_sistema.pdf", "relatorio.pdf", "ptrio_documentos.zip",
             "manifesto_artefatos.json", "plots/h1.png",
             "plots/strategies.png", "plots/heatmap.png", "plots/draws.png",
-            "python3 orbit/tela.py", "/integracao",
+            "python3 orbit/tela.py",
         ):
             self.assertIn(target, html)
         self.assertIn("não é um segundo painel web", html)

@@ -70,3 +70,41 @@ VERIFICADA significa que a evidencia foi conferida; ANALISADA significa que a ca
 15. **Etapas essenciais podem falhar sem falhar o workflow.** Estado: ABERTA. Em .github/workflows/orbit.yml, geracao de critica/painel, graficos/PDF e comandos Telegram usam continue-on-error e/ou capturam erros. Na run 50832866961 o ping Healthchecks falhou sem derrubar a rotina. Criterio: status explicito por artefato e falha visivel para etapas obrigatorias, com teste de falha controlada.
 16. **Auditoria de dados/horarios da run 50832866961.** Estado: ANALISADA, nao resolvida. Log: 4 arquivos salvos, 2 bloqueados, 0 erros; 118 sorteios completos; ultimo resultado 11:00; pagina listou 09:00, 11:00, 14:00, 16:00, 18:00, 21:00. A coleta ocorreu as 12:22 BRT, portanto slots posteriores ainda eram futuros. Criterio: conferir execucoes posteriores e resultados coletados; nao confundir agenda com resultado publicado.
 
+## Nova pendencia — reconciliacao Termux/Telegram e disponibilidade do painel principal (2026-12-22)
+
+17. **Integrar a linha local `validar-telegram-0050` com a `main`, unificar o painel e comprovar a entrega online ponta a ponta.** Estado: DECISAO REGISTRADA; INTEGRACAO E VALIDACAO OPERACIONAL PENDENTES.
+
+   **Decisao de preservacao**
+   - Preservar os commits locais de entrega individual, catalogo unico, arvore compartilhada e controle de intervalo entre anexos, incluindo os commits listados na auditoria do titular: `ea33490`, `7419593`, `54e28f0`, `3b715cc`, `124453b`, `9d23c46`, `a66e610`, `bbc1d79`, `7616ea1`, `fa8b6e5`, `c89557e`, `f3d7f32`, `ec814f4`, `efa94d6`, `4098573`, `9a53177`, `16bd00e`, `248de95`, `a8efd5e`, `7de071a`, `f19e3f1`, `1154eb2`, `c08953f`, `f915376`, `818e357`, `06938be`, `dc15347`, `d514193`, `b63f9c6`, `b09891c`, `0efd924`.
+   - Preservar os tres arquivos modificados no celular e seus backups: `docs/CATALOGO_TELEGRAM.md`, `orbit/artefatos_telegram.py`, `orbit/catalogo_comandos.py`. Nao sobrescrever nem descartar sem comparacao e integracao revisada.
+   - Reconciliar os 42 commits exclusivos do celular com os 9 commits exclusivos da `origin/main`; nao usar `reset --hard`, force-push ou pull automatico enquanto houver divergencia/alteracoes locais.
+   - Manter as melhorias ja presentes na main, inclusive filtros de calendario e centralizacao de acesso, e portar as mudancas locais compativeis por conjuntos logicos, com testes.
+
+   **Plano de integracao**
+   1. Criar snapshot/backup verificavel da branch local, tres arquivos modificados e backups existentes; registrar HEAD, merge-base, contagens ahead/behind e hashes.
+   2. Comparar os commits e agrupa-los por funcionalidade; reconciliar com os commits remotos. Resolver conflitos arquivo a arquivo, preservando historico e dados.
+   3. Consolidar um unico contrato de comandos: `/orbit` abre a central; `act:cat:painel` executa a acao de painel e nao e encaminhado como comando generico para workflow; demais acoes continuam roteadas conforme o catalogo.
+   4. Unificar o painel: `orbit/dashboard.py` gera o HTML institucional; `orbit/painel_inst.py` permanece como motor/renderizador integrado; `site/index.html` e a unica saida oficial. Remover do menu operacional chamadas/atalhos para telas antigas, sem apagar arquivos legados ate auditoria de dependencias.
+   5. Manter entrega individual de documentos, sem ZIP, com intervalo entre anexos, mesma lista/catalogo e mesma ordem no Termux e Telegram.
+   6. Corrigir atualizacao Termux para bloquear com mensagem clara quando houver alteracoes locais ou branches divergentes; somente fast-forward limpo deve ser automatico.
+   7. Rodar testes unitarios, sintaxe, testes de catalogo/roteamento, geracao do painel, verificacao de artefatos e regressao de entrega individual. Publicar em PR e exigir CI verde antes de merge.
+
+   **Validacao obrigatoria do painel e disponibilidade online**
+   - Gerar o painel a partir do mesmo HEAD/codigo que sera publicado; exigir `site/index.html` existente, nao vazio, HTML valido e marcador `name="ptrio-panel-engine" content="painel_inst"`.
+   - Registrar SHA-256, tamanho, commit de origem e horario da geracao.
+   - Confirmar que o arquivo gerado foi efetivamente publicado no destino online configurado; fazer requisicao HTTP(S) ao URL de producao, validar status HTTP, conteudo/identificador de versao e comparar o hash do artefato quando a infraestrutura permitir.
+   - Confirmar que o Telegram recebeu o mesmo artefato por resposta de sucesso da API e comparar tamanho/hash do arquivo enviado com o gerado.
+   - Testar tambem abertura local no Android por `termux-open` e acesso remoto no navegador. Um workflow Actions com conclusao `success`, por si so, nao comprova que o painel esta online nem que o Telegram recebeu o arquivo.
+   - Se o destino online for tunnel temporario (Cloudflare Quick Tunnel), registrar que o endereco pode mudar e validar o tunnel ativo; nao declarar disponibilidade permanente com base em URL antiga.
+   - Na consulta desta rodada, a run #107 do Actions terminou com `success` no commit `51a48624`; isso nao comprova publicacao/acesso online do painel. O repositorio informa Pages desabilitado (`has_pages=false`); o destino real de publicacao/tunnel ainda precisa ser identificado e testado.
+
+   **Criterio de encerramento**
+   - Reconciliacao integrada e revisada, sem perda de commits/alteracoes locais/dados.
+   - CI verde e testes de regressao aprovados.
+   - Um unico painel oficial abre no Termux e e entregue pelo Telegram.
+   - URL online responde com o HTML da mesma versao gerada; SHA/versao registrados.
+   - Log confirma envio Telegram bem-sucedido do mesmo HTML.
+   - Teste de falha controlada demonstra que erro de geracao/publicacao/envio fica visivel e nao e reportado como sucesso.
+
+   **Estado atual:** ABERTA. O menu local apresentado pelo titular ainda chama `orbit/painel2.py` e a atualizacao falha por divergencia. O Telegram exibiu a central, mas tambem respondeu que `act:cat:painel` foi enviado para a nuvem; nao ha prova de entrega do HTML. Nao declarar painel online/funcionando ate cumprir os criterios acima.
+

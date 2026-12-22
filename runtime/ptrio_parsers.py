@@ -234,18 +234,18 @@ def _pos_int(s):
 
 
 def data_pagina_ojogo(html: str) -> datetime:
-    """Lê a data efetiva do caption da tabela diária do OJOGODOBICHO."""
+    """Extrai a data do caption da tabela diária; falha fechado sem evidência."""
     meses = ("janeiro", "fevereiro", "março", "abril", "maio", "junho",
              "julho", "agosto", "setembro", "outubro", "novembro", "dezembro")
-    longa = re.compile(r"(\\d{1,2})\\s+de\\s+(%s)\\s+de\\s+(\\d{4})" % "|".join(meses), re.I)
-    for bloco in re.findall(r"<table\\b.*?</table>", html, re.I | re.S):
-        cap = re.search(r"<caption\\b[^>]*>(.*?)</caption>", bloco, re.I | re.S)
-        m = longa.search(" ".join(cap.group(1).split())) if cap else None
+    padrao = re.compile(r"(\d{1,2})\s+de\s+(%s)\s+de\s+(\d{4})" % "|".join(meses), re.I)
+    for bloco in re.findall(r"<table\b.*?</table>", html, re.I | re.S):
+        cap = re.search(r"<caption\b[^>]*>(.*?)</caption>", bloco, re.I | re.S)
+        texto = re.sub(r"<[^>]+>", " ", cap.group(1)) if cap else ""
+        m = padrao.search(" ".join(texto.split()))
         if m:
             dia, mes, ano = m.groups()
             return datetime(int(ano), meses.index(mes.lower()) + 1, int(dia))
-    raise ValueError("caption da tabela diária não encontrado; data da página não autenticada")
-
+    raise ValueError("caption da tabela diária não encontrado; data não autenticada")
 
 def _grupo_de_milhar(milhar: str) -> int:
     """Mesma regra de validação do pipeline: grupo calculado pela dezena final."""

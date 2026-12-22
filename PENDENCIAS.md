@@ -146,3 +146,12 @@ O titular decidiu suspender a integração Telegram por recorrência de falhas. 
 - SHA-256 do banco original antes/depois: `f6ffea2fb6e7e7724eecd76c93cd047f5209a73bb8b2ad42ee21c9cff26a12d8`; nenhuma alteração em `data/` no PR.
 - PR #49 permanece aberto em draft; nenhuma integração à main foi feita.
 - Pendências antes do merge: revisão humana; reexecução independente do algoritmo de previsão para cada linha histórica; validação temporal fora da amostra para a escolha das três estratégias; homologação local no Termux depois do merge.
+
+
+## Nova auditoria — calendário histórico e grupo zero (22/12/2026)
+
+18. **Reconstrução integral do calendário e cobertura 1º–5º.** Estado: IMPLEMENTAÇÃO EM REVISÃO; auditoria real pendente no Termux. O módulo `orbit/calendario_historico.py` usa o arquivo mensal externo por data, compara cada horário esperado com as cinco posições válidas do banco e separa dias sem extração de sorteios ausentes. Não presume feriado quando a referência apenas não mostra resultado. A Federal é referência de grade e não entra como apuração própria PT-RIO. Relatórios em `site/calendario_historico.json/.csv`; cache em `reports/calendario_referencia/`; nenhum arquivo em `data/` é alterado. Critério: executar no banco real, revisar todos os meses/avisos, dias sem referência, slots ausentes/incompletos/inesperados e confirmar cobertura das cinco posições.
+
+19. **Origem das linhas de grupo zero.** Estado: IMPLEMENTAÇÃO EM REVISÃO; causa raiz ainda não homologada. O relatório separa placeholder `0000-0`, grupo 0 informado com milhar válida, divergência entre grupo informado e grupo derivado, e linha inválida/não interpretável. Critério: conferir fonte, captura, linha HTML, data, horário, posição e motivo de rejeição para cada ocorrência; não corrigir, apagar ou preencher manualmente.
+
+20. **Indicador duplo de tendência/ocorrência.** Estado: ESPECIFICAÇÃO REGISTRADA; não implementado nem validado. A seta da curva será ↑/→/↓ e descreve apenas direção da frequência. O indicador separado ligado/desligado deverá ser demonstrado por validação temporal walk-forward contra referências; atraso isolado não ativa o indicador. Ainda não há integração ao gráfico azul nem evidência para classificar chance de ocorrência.

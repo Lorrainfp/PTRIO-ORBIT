@@ -1,5 +1,7 @@
 # Dossiê do estudo do painel PT-RIO ORBIT — complemento 0049
 
+> **Estado operacional atual (22/12/2026):** referências a Telegram neste dossiê são registros históricos. A integração foi retirada; o fluxo ativo é Termux + GitHub Actions. Bancos e evidências históricas foram preservados.
+
 **Data de referência do material reconstruído: 21/12/2026.** Painel em teste, não homologado. Uso em pesquisa; não é recomendação de aposta.
 
 ## 1. Escopo e limite da evidência

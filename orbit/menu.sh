@@ -6,8 +6,39 @@ trap ':' INT
 pausa() { echo; read -r -p "Enter para voltar ao menu... " _; }
 confirma() { read -r -p "$1 [s/N] " r; [ "$r" = s ] || [ "$r" = S ]; }
 atualizar() {
-  if git pull -q --ff-only origin main; then echo "Celular atualizado: $(git log -1 --format='%h %s' | cut -c1-70)"
-  else echo "Nao consegui atualizar (conexao ou alteracao local pendente)."; fi
+  if ! git fetch -q origin; then
+    echo "Falha ao consultar origin/main. Nenhum arquivo local foi alterado."
+    return 1
+  fi
+  local atual remoto contagens frente tras sujo
+  atual="$(git branch --show-current)"
+  remoto="$(git rev-parse --verify origin/main 2>/dev/null)" || {
+    echo "origin/main nao encontrado. Nenhum arquivo local foi alterado."
+    return 1
+  }
+  contagens="$(git rev-list --left-right --count HEAD...origin/main 2>/dev/null)" || return 1
+  read -r frente tras <<< "$contagens"
+  sujo="$(git status --porcelain)"
+  if [ -n "$sujo" ]; then
+    echo "Existem alteracoes locais. Atualizacao automatica bloqueada para preservar seus arquivos."
+    echo "Revise: git status --short"
+    return 1
+  fi
+  if [ "${frente:-0}" -gt 0 ] && [ "${tras:-0}" -gt 0 ]; then
+    echo "A branch local e origin/main divergiram (local: $frente commit(s), remoto: $tras)."
+    echo "Nenhum merge/rebase automatico foi feito. Primeiro precisamos revisar os commits locais."
+    return 2
+  fi
+  if [ "${tras:-0}" -eq 0 ]; then
+    echo "Este celular ja contem origin/main (branch: $atual)."
+    return 0
+  fi
+  if git merge --ff-only origin/main; then
+    echo "Celular atualizado: $(git log -1 --format='%h %s' | cut -c1-70)"
+  else
+    echo "Atualizacao bloqueada sem alterar arquivos: branches nao permitem fast-forward."
+    return 2
+  fi
 }
 disparar() {
   if gh workflow run orbit.yml -f modo="$1" >/dev/null; then echo "Disparado: modo $1. O resultado chega no Telegram."
@@ -37,6 +68,45 @@ alteracoes() {
   git fetch -q origin 2>/dev/null
   git log origin/main -12 --format='%ad %an: %s' --date=format:'%d/%m %H:%M' -- . ':!data' ':!ESTADO.md' | cut -c1-100
 }
+painel_navegador() {
+  local d="$HOME/p2_painel" f
+  mkdir -p "$d" || return 1
+  python3 orbit/painel2.py data/lab/lab.db data/store/data.db "$d/painel.html" "$d/pal" || {
+    echo "Nao consegui gerar o painel local. Verifique o erro acima."
+    return 1
+  }
+  if [ -d "$HOME/storage/downloads" ]; then
+    f="$HOME/storage/downloads/ptrio_painel.html"
+    cp "$d/painel.html" "$f" || return 1
+    echo "Painel salvo em Downloads: ptrio_painel.html"
+    if command -v termux-open >/dev/null 2>&1; then
+      termux-open "$f" || echo "Abra o arquivo pelo app Arquivos (Downloads)."
+    fi
+  else
+    echo "Para abrir no navegador, libere o armazenamento uma vez:"
+    echo "  termux-setup-storage"
+    echo "Painel gerado em: $d/painel.html"
+  fi
+}
+consultas_painel() {
+  while true; do
+    clear
+    echo "=== CONSULTAS E PAINEL ==="
+    echo " 1) Palpites no Termux"
+    echo " 2) Tela ao vivo (atualiza a cada 5 minutos)"
+    echo " 3) Painel completo no navegador"
+    echo " 0) Voltar ao menu principal"
+    read -r -p "Escolha: " sub
+    echo
+    case "$sub" in
+      1) python3 orbit/tela.py; pausa ;;
+      2) python3 orbit/tela.py --vivo 5 ;;
+      3) painel_navegador; pausa ;;
+      0) return ;;
+      *) echo "Opcao invalida."; sleep 1 ;;
+    esac
+  done
+}
 horarios() {
   echo "Rodadas agendadas (horario de Brasilia, GitHub pode atrasar ou pular):"
   python3 - <<'PY'
@@ -65,14 +135,13 @@ while true; do
   clear
   echo "=== PT-RIO ORBIT ==="
   echo " 1) Ver estado agora"
-  echo " 2) Tela de palpites (Termux)"
-  echo " 3) Tela ao vivo (atualiza sozinha)"
-  echo " 4) Rodar uma coleta agora"
-  echo " 5) Teste rapido (diagnostico)"
-  echo " 6) Ver horarios da agenda"
-  echo " 7) Ver ultimas alteracoes no codigo"
-  echo " 8) Enviar comando ao sistema (resposta no Telegram)"
-  echo " 9) Pausar a nuvem"
+  echo " 2) Consultas e painel"
+  echo " 3) Rodar uma coleta agora"
+  echo " 4) Teste rapido (diagnostico)"
+  echo " 5) Ver horarios da agenda"
+  echo " 6) Ver ultimas alteracoes no codigo"
+  echo " 7) Enviar comando ao sistema (resposta no Telegram)"
+  echo " 8) Pausar a nuvem"
   echo " a) Religar a nuvem"
   echo " b) Atualizar este celular"
   echo " 0) Sair"
@@ -80,14 +149,13 @@ while true; do
   echo
   case "$op" in
     1) estado; pausa ;;
-    2) python3 orbit/tela.py; pausa ;;
-    3) python3 orbit/tela.py --vivo 5 ;;
-    4) disparar coleta; pausa ;;
-    5) disparar diagnostico; pausa ;;
-    6) horarios; pausa ;;
-    7) alteracoes; pausa ;;
-    8) disparar_cmd; pausa ;;
-    9) if confirma "Pausar a nuvem? Ninguem mais coleta ate religar."; then gh variable set ORBIT_ATIVO --body false && echo "Nuvem pausada."; fi; pausa ;;
+    2) consultas_painel ;;
+    3) disparar coleta; pausa ;;
+    4) disparar diagnostico; pausa ;;
+    5) horarios; pausa ;;
+    6) alteracoes; pausa ;;
+    7) disparar_cmd; pausa ;;
+    8) if confirma "Pausar a nuvem? Ninguem mais coleta ate religar."; then gh variable set ORBIT_ATIVO --body false && echo "Nuvem pausada."; fi; pausa ;;
     a|A) gh variable set ORBIT_ATIVO --body true && echo "Nuvem ligada."; pausa ;;
     b|B) atualizar; pausa ;;
     0) exit 0 ;;

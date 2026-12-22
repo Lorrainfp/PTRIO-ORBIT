@@ -15,6 +15,7 @@ import sqlite3
 import time
 import subprocess
 import html as H
+from pathlib import Path
 from datetime import datetime, timezone, timedelta
 
 try:
@@ -799,8 +800,8 @@ def integrated_navigation():
         + "".join(sections) +
         '<section class="orbit-module-group"><h3>Acesso e operação</h3>'
         '<div class="orbit-ops"><div><b>Termux</b><span>Menu local para abrir este painel, consultar o estado e executar tarefas autorizadas no GitHub Actions.</span></div>'
-        '<div><b>Painel institucional</b><span>Esta é a interface web oficial; as telas de terminal são ferramentas auxiliares, não painéis concorrentes.</span>'
-        '<span class="orbit-code">python3 orbit/tela.py</span></div>'
+        '<div><b>Painel institucional único</b><span>Esta é a única interface visual oficial: calendário, análises, rankings, comparações, diagnósticos e relatórios integrados.</span>'
+        '<span class="orbit-code">python3 orbit/dashboard.py . site</span></div>'
         '<div><b>Coleta, dados e laboratório</b><span>Camada operacional e bases SQLite consumidas em modo somente leitura pelo painel.</span>'
         '<span class="orbit-code">runtime/ · data/store/ · data/lab/</span></div></div></section>'
         '</section>'
@@ -810,6 +811,12 @@ def integrated_navigation():
 def main(raiz, saida=None):
     D = collect(raiz)
     pasta = saida or os.environ.get("PTRIO_SITE") or os.path.join(raiz, "site")
+    # O calendário histórico é parte obrigatória do painel único; consulta cache e
+    # atualiza automaticamente as páginas vencidas, sem escrever em data/.
+    import calendario_historico as CALENDARIO
+    CALENDARIO.audit(
+        Path(raiz), Path(pasta), Path(raiz) / "reports" / "calendario_referencia"
+    )
     if FORENSE is not None:
         try:
             FORENSE.gerar(raiz, pasta)

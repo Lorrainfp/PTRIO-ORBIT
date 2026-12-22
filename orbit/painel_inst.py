@@ -1,6 +1,6 @@
 """Painel institucional. Recebe os dados de dashboard.collect e le os bancos em modo ro."""
 import hashlib, html, json, math, os, sqlite3
-from datetime import date
+from datetime import date, timedelta
 E = html.escape
 B = ("Avestruz Aguia Burro Borboleta Cachorro Cabra Carneiro Camelo Cobra Coelho Cavalo Elefante Galo "
      "Gato Jacare Leao Macaco Porco Pavao Peru Touro Tigre Urso Veado Vaca").split()
@@ -469,8 +469,99 @@ def integridade(raiz):
         return False
 
 
+def grade_esperada(data_iso):
+    """Grade regular publicada para as seis apurações; slots internos HH:00."""
+    d = date.fromisoformat(str(data_iso))
+    wd = d.weekday()
+    if wd == 6:
+        return {"PT": "14:00", "PTV": "16:00"}
+    grade = {"PPT": "09:00", "PTM": "11:00", "PT": "14:00", "PTV": "16:00"}
+    if wd != 2:
+        grade["PTN"] = "19:00" if wd == 5 else "18:00"
+    grade["COR"] = "21:00"
+    return grade
+
+
+def secao_motor_operacao(raiz, st, D):
+    """Visão navegável e somente leitura do motor que alimenta este mesmo painel."""
+    rt = os.path.join(raiz, "runtime")
+    manifest = {}
+    try:
+        with open(os.path.join(rt, "SHA256SUMS"), encoding="utf-8") as f:
+            for line in f:
+                parts = line.split()
+                if len(parts) == 2:
+                    manifest[parts[1].lstrip("*")] = parts[0]
+    except OSError:
+        pass
+    arquivos = [
+        ("Coletor", "ptrio_coletor.py"),
+        ("Parser e normalização", "ptrio_parsers.py"),
+        ("Pipeline e banco", "ptrio_data.py"),
+        ("Laboratório", "ptrio_lab.py"),
+    ]
+    linhas = []
+    for nome, rel in arquivos:
+        path = os.path.join(rt, rel)
+        if not os.path.isfile(path):
+            status = "AUSENTE"
+        elif rel not in manifest:
+            status = "SEM HASH NO MANIFESTO"
+        else:
+            try:
+                atual = hashlib.sha256(open(path, "rb").read()).hexdigest()
+                status = "OK" if atual == manifest[rel] else "HASH DIVERGENTE"
+            except OSError:
+                status = "ERRO DE LEITURA"
+        linhas.append((E(nome), E(rel), E(status)))
+    try:
+        n_obs = st.execute("SELECT COUNT(*) FROM v_clean_results").fetchone()[0]
+        n_dias = st.execute("SELECT COUNT(DISTINCT draw_date) FROM v_clean_results").fetchone()[0]
+        n_slots = st.execute("SELECT COUNT(DISTINCT draw_date || ' ' || draw_time) FROM v_clean_results").fetchone()[0]
+    except sqlite3.Error:
+        n_obs = n_dias = n_slots = "indisponível"
+    fontes = D.get("sources", {})
+    fonte_rows = [(E(k), *[E(str(v)) for v in vals]) for k, vals in fontes.items()]
+    log_path = os.path.join(raiz, "data", "raw_in", "COLETA_AUTOMATICA", "COLETA_LOG.jsonl")
+    log_status = "Log de coleta ainda não encontrado."
+    try:
+        with open(log_path, encoding="utf-8", errors="replace") as f:
+            tail = f.readlines()[-1:]
+        if tail:
+            rec = json.loads(tail[0])
+            log_status = "Último registro: " + " · ".join(
+                E(str(rec.get(k, "—"))) for k in ("ts", "site", "data", "resultado")
+            )
+    except (OSError, ValueError):
+        pass
+    corpo = (
+        '<div class="g">'
+        + "".join(f'<div class="k"><span>{label}</span><b>{value}</b><span>{detail}</span></div>'
+                  for label, value, detail in (
+                      ("Observações limpas", E(str(n_obs)), "Consulta somente leitura"),
+                      ("Dias com dados", E(str(n_dias)), "Datas presentes no banco"),
+                      ("Sorteios observados", E(str(n_slots)), "Combinações data + horário"),
+                  ))
+        + '</div>'
+        + tab(["Componente do motor", "Arquivo", "Integridade"], linhas)
+        + '<p class=n>' + log_status + '</p>'
+        + (tab(["Fonte", "Páginas", "Registros", "De", "Até"], fonte_rows) if fonte_rows else '<p class=n>Sem resumo de fontes nesta execução.</p>')
+        + '<p class=n><a href="#resultados-bancas">Abrir resultados e calendário de cobertura</a> · '
+          '<a href="#auditoria">Abrir auditoria</a> · <a href="#topo">Voltar à página principal</a></p>'
+    )
+    return sec("Motor central · coleta, dados e validação", corpo,
+        "Esta área é uma leitura do mesmo motor e da mesma execução que geraram o painel. Não executa coleta nem altera bancos ou arquivos originais.")
+
+
 def secao_resultados_bancas(st, hoje):
-    """Resultados por banca e sorteio, com filtros client-side; somente observacoes limpas."""
+    """Resultados por apuracao e sorteio, com filtros client-side; somente observacoes limpas."""
+    # Horarios extraidos do mapeamento oficial do parser OJOGODOBICHO.
+    # PTN pode ocupar 19:00 aos sabados; COR e a apuracao Corujinha.
+    apuracao_por_hora = {
+        "09:00": "PPT", "11:00": "PTM", "14:00": "PT",
+        "16:00": "PTV", "18:00": "PTN", "19:00": "PTN",
+        "21:00": "COR",
+    }
     draws = {}
     for banca, d, h, p, grupo in st.execute(
         "SELECT banca,draw_date,draw_time,position,MIN(grupo) FROM v_clean_results "
@@ -484,20 +575,69 @@ def secao_resultados_bancas(st, hoje):
     for (banca, d, h), pos in sorted(draws.items(), key=lambda x: (x[0][1], x[0][2], x[0][0]), reverse=True):
         if not any(1 <= g <= 25 for g in pos.values()):
             continue
+        apuracao = apuracao_por_hora.get(str(h))
+        if apuracao is None:
+            continue
         rows.append({
-            "banca": banca, "date": d, "time": h,
+            "banca": banca, "apuracao": apuracao, "date": d, "time": h,
             "weekday": date.fromisoformat(d).weekday(),
             "day": int(d[8:10]),
             "groups": [pos.get(i) for i in range(1, 6)]
         })
+
+    # Calendário integral da base. Ausência não é classificada como feriado sem prova.
+    observadas = {}
+    for row in rows:
+        key = (row["date"], row["apuracao"])
+        observadas.setdefault(key, set()).update(
+            i + 1 for i, g in enumerate(row["groups"]) if g is not None
+        )
+    base = date.fromisoformat(hoje)
+    try:
+        data_min, data_max = st.execute(
+            "SELECT MIN(draw_date), MAX(draw_date) FROM v_clean_results"
+        ).fetchone()
+        inicio = date.fromisoformat(data_min) if data_min else base
+        fim = max(base, date.fromisoformat(data_max)) if data_max else base
+    except (sqlite3.Error, ValueError, TypeError):
+        datas = [date.fromisoformat(r["date"]) for r in rows]
+        inicio, fim = min(datas, default=base), max([base] + datas)
+    cobertura = []
+    dias = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"]
+    dia = inicio
+    while dia <= fim:
+        esperada = grade_esperada(dia.isoformat())
+        confirmadas, pendentes, parciais = [], [], []
+        for apuracao in esperada:
+            posicoes = observadas.get((dia.isoformat(), apuracao), set())
+            if len(posicoes) == 5:
+                confirmadas.append(apuracao)
+            elif not posicoes:
+                pendentes.append(apuracao)
+            else:
+                parciais.append(f"{apuracao} ({len(posicoes)}/5)")
+        situacao = ("PENDENTE · fonte/feriado a conferir"
+                    if pendentes or parciais else "5/5 NA BASE · fonte não autenticada")
+        cobertura.append([
+            dia.strftime("%d/%m/%Y"), dias[dia.weekday()],
+            " · ".join(esperada.keys()),
+            ", ".join(confirmadas) if confirmadas else "—",
+            ", ".join(pendentes) if pendentes else "—",
+            ", ".join(parciais) if parciais else "—",
+            situacao,
+        ])
+        dia += timedelta(days=1)
+    corpo_cobertura = tab(
+        ["Data", "Dia", "Grade prevista", "5/5 na base", "Sem registro", "Parcial", "Situação"],
+        cobertura
+    )
     payload = json.dumps(rows, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     weekdays = ["Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira",
                 "Sexta-feira", "Sábado", "Domingo"]
     body = """
-      <p class=n>Resultados observados por banca. Cada linha reúne os cinco prêmios do mesmo sorteio.
-      Registros em quarentena ou com posição ambígua não entram nesta tabela.</p>
+      <p class=n>Resultados por apuração PT-RIO. PT é uma apuração própria; PT-RIO identifica o sistema/banca. Cada linha reúne os cinco prêmios do mesmo sorteio. Registros em quarentena ou com posição ambígua não entram nesta tabela.</p>
       <div class=g>
-        <label>Banca <select id=rb-banca><option value="">Todas as bancas</option></select></label>
+        <label>Apuração <select id=rb-banca><option value="">Todas</option></select></label>
         <label>Data <select id=rb-data><option value="">Data mais recente disponível</option></select></label>
         <label>Dia da semana <select id=rb-semana><option value="">Todos</option></select></label>
         <label>Dia do mês <select id=rb-dia><option value="">Todos</option></select></label>
@@ -511,36 +651,38 @@ def secao_resultados_bancas(st, hoje):
         const $=id=>document.getElementById(id);
         const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
         const dates=[...new Set(DATA.map(x=>x.date))].sort().reverse();
-        const banks=[...new Set(DATA.map(x=>x.banca))].sort();
-        banks.forEach(x=>$("rb-banca").insertAdjacentHTML("beforeend",'<option value="'+esc(x)+'">'+esc(x)+'</option>'));
+        const apuracoes=["PPT","PTM","PT","PTV","PTN","COR"];
+        apuracoes.forEach(x=>$("rb-banca").insertAdjacentHTML("beforeend",'<option value="'+x+'">'+x+'</option>'));
         dates.forEach(x=>$("rb-data").insertAdjacentHTML("beforeend",'<option value="'+x+'">'+x.split("-").reverse().join("/")+'</option>'));
         DAYS.forEach((x,i)=>$("rb-semana").insertAdjacentHTML("beforeend",'<option value="'+i+'">'+x+'</option>'));
         for(let i=1;i<=31;i++)$("rb-dia").insertAdjacentHTML("beforeend",'<option value="'+i+'">'+String(i).padStart(2,"0")+'</option>');
         function render(){
           const bank=$("rb-banca").value, day=$("rb-data").value, week=$("rb-semana").value,
                 monthDay=$("rb-dia").value, prize=Number($("rb-premio").value);
-          let rows=DATA.filter(r=>(!bank||r.banca===bank)&&(!day||r.date===day)&&
+          let rows=DATA.filter(r=>(!bank||r.apuracao===bank)&&(!day||r.date===day)&&
             (week===""||String(r.weekday)===week)&&(!monthDay||String(r.day)===monthDay));
           if(!day){
             const latest={};
-            rows.forEach(r=>{const stamp=r.date+" "+r.time;if(!latest[r.banca]||stamp>latest[r.banca])latest[r.banca]=stamp;});
-            rows=rows.filter(r=>r.date+" "+r.time===latest[r.banca]);
+            rows.forEach(r=>{const stamp=r.date+" "+r.time;if(!latest[r.apuracao]||stamp>latest[r.apuracao])latest[r.apuracao]=stamp;});
+            rows=rows.filter(r=>r.date+" "+r.time===latest[r.apuracao]);
           }
           rows.sort((a,b)=>(b.date+b.time+b.banca).localeCompare(a.date+a.time+a.banca));
-          $("rb-status").textContent=rows.length+" sorteio(s) encontrados · "+(day||"último resultado disponível de cada banca")+
+          $("rb-status").textContent=rows.length+" sorteio(s) encontrados · "+(day||"último resultado disponível de cada apuração")+
             ". Posições sem resultado aparecem como —; isso não significa prêmio zero.";
           if(!rows.length){$("rb-tabela").innerHTML='<p class=n>Nenhum resultado observado para esses filtros. Confira a data de atualização e a cobertura da coleta.</p>';return;}
           const heads=prize?[String(prize)+"º prêmio"]:["1º prêmio","2º prêmio","3º prêmio","4º prêmio","5º prêmio"];
-          $("rb-tabela").innerHTML='<table><thead><tr><th>Banca</th><th>Data</th><th>Hora</th>'+
+          $("rb-tabela").innerHTML='<table><thead><tr><th>Apuração</th><th>Data</th><th>Hora</th>'+
             heads.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+
-            rows.map(r=>'<tr><td>'+esc(r.banca)+'</td><td>'+r.date.split("-").reverse().join("/")+'</td><td>'+esc(r.time)+'</td>'+
+            rows.map(r=>'<tr><td>'+esc(r.apuracao)+'</td><td>'+r.date.split("-").reverse().join("/")+'</td><td>'+esc(r.time)+'</td>'+
               (prize?[r.groups[prize-1]]:r.groups).map(g=>'<td><b>'+(g?String(g).padStart(2,"0")+' '+['🦩','🦅','🫏','🦋','🐕','🐐','🐏','🐪','🐍','🐇','🐎','🐘','🐓','🐈','🐊','🦁','🐒','🐖','🦚','🦃','🐂','🐅','🐻','🦌','🐄'][g-1]:'—')+'</b></td>').join('')+'</tr>').join('')+'</tbody></table>';
         }
         ["rb-banca","rb-data","rb-semana","rb-dia","rb-premio"].forEach(id=>$(id).addEventListener("change",render));
         render();
       })();
       </script>""".replace("__DATA__", payload).replace("__DAYS__", json.dumps(weekdays, ensure_ascii=False)).replace("__TODAY__", hoje)
-    return sec("Resultados mais recentes por banca · cinco prêmios", body)
+    return (sec("Resultados por apuração · cinco prêmios", body)
+            + sec("Calendário integral de cobertura · todo o intervalo da base", corpo_cobertura,
+                  "Grade regular publicada: PPT, PTM, PT e PTV de segunda a sábado; PTN de segunda, terça, quinta, sexta e sábado; COR de segunda a sábado. Domingo: PT e PTV. Quarta: sem PTN, mas com COR. Sábado: PTN no slot interno 19:00. Ausências ficam pendentes: feriados e suspensões só serão classificados como 'não realizado' com aviso ou resultado histórico verificável. FED é extração separada e não integra estas seis apurações."))
 
 def render(D, raiz, g_h1, g_dias, g_horas):
     hoje = D["generated"].strftime("%Y-%m-%d")
@@ -640,7 +782,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
             ("Taxa H1", f"{100 * h1['hits'] / h1['n']:.1f}%" if h1["n"] else "-", f"{h1['hits']} acertos; acaso 12%"),
             ("Efeito detectavel", mde, "com a amostra atual"), ("Ultimo sorteio", ultimo, f"{len(comp)} completos"),
             ("Divergencias", au["div"], f"{au['quar']} em quarentena"), ("Aguardando", D["pending"] - antigos, f"+ {antigos} antigos sem resultado")]
-    nav = '<nav aria-label="Navegação do painel"><a href="#hoje">Hoje</a><a href="#h1">H1</a><a href="#rankings">Rankings</a><a href="#estrategias">Estratégias</a><a href="#propagacao">Propagação</a><a href="#operacao">Operação</a><a href="#auditoria">Auditoria</a></nav>'
+    nav = '<nav aria-label="Navegação do painel"><a href="#hoje">Hoje</a><a href="#h1">H1</a><a href="#rankings">Rankings</a><a href="#estrategias">Estratégias</a><a href="#propagacao">Propagação</a><a href="#operacao">Operação</a><a href="#motor-operacao">Motor e coleta</a><a href="#auditoria">Auditoria</a></nav>'
     hoje_secao = (
         sec("Resultados de hoje · grupos 01–25", hoje_table,
             "Somente resultados observados e limpos do dia. Parcial significa que nem todas as cinco posições foram observadas.")
@@ -665,6 +807,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
             "Barra azul: IC95%; ponto: taxa observada; marca vermelha: taxa de acaso."),
         '<div id="rankings"></div>' + secao_frequencia_posicional(st, 107),
         '<div id="resultados-bancas"></div>' + secao_resultados_bancas(st, hoje),
+        '<div id="motor-operacao"></div>' + secao_motor_operacao(raiz, st, D),
         '<div id="propagacao"></div>' + secao_mapa_propagacao(lab),
         detalhe("Evolução acumulada por combinação", f"<div class=m>{''.join(curvas)}</div>", "Cada curva é uma combinação estratégia/alvo; abrir para consultar."),
         '<div id="operacao"></div>' + dobra("Últimos resultados · grupos 01–25", tab(["Sorteio", "1º", "2º", "3º", "4º", "5º"], res)),
@@ -682,4 +825,4 @@ def render(D, raiz, g_h1, g_dias, g_horas):
     import painel_estudo
     partes.append(painel_estudo.render(raiz, D))
     return ("<!doctype html><html lang=pt-BR><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
-            f"<title>PT-RIO ORBIT - Painel</title><style>{CSS}</style></head><body><main>{''.join(partes)}</main></body></html>")
+            f"<title>PT-RIO ORBIT - Painel</title><style>{CSS}</style></head><body><main id=topo>{''.join(partes)}</main></body></html>")

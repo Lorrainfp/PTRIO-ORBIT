@@ -211,9 +211,12 @@ def parse_pixnobicho(html: str) -> dict:
 
 
 # ---------------- OJOGODOBICHO ----------------
-# PPT=09:00  PTM=11:00  PT=14:00  PTV=16:00  PTN=18:00
-# FED (Loteria Federal) ignorada; Coruja (21:00) em outra tabela.
-OJOGO_COLS = {"PPT": "09:00", "PTM": "11:00", "PT": "14:00", "PTV": "16:00", "PTN": "18:00"}
+# PPT=09:00  PTM=11:00  PT=14:00  PTV=16:00  PTN=18:00 (19:00 sabado)
+# COR=21:00. No HTML original do OJOGODOBICHO, COR e uma coluna da MESMA
+# tabela diaria (nao uma tabela separada). Aos domingos e em datas especiais
+# a coluna pode nao existir ou permanecer 0000; esses placeholders sao ignorados.
+# FED (Loteria Federal) continua fora do conjunto de apuracoes do bicho.
+OJOGO_COLS = {"PPT": "09:00", "PTM": "11:00", "PT": "14:00", "PTV": "16:00", "PTN": "18:00", "COR": "21:00"}
 OJOGO_CELL = re.compile(r"^\s*(\d{4})\s*-\s*(\d{1,2})\s*$")
 OJOGO_DATE = re.compile(r"\b(\d{2}/\d{2}/\d{4})\b")
 
@@ -230,21 +233,75 @@ def _pos_int(s):
     return None
 
 
-def parse_ojogodobicho(html: str) -> dict:
-    meses = ("janeiro", "fevereiro", "mar\u00e7o", "abril", "maio", "junho", "julho",
-             "agosto", "setembro", "outubro", "novembro", "dezembro")
-    longa = re.compile(r"(\d{1,2})\s+de\s+(%s)\s+de\s+(\d{4})" % "|".join(meses), re.I)
-    rows, labels, ignored = [], [], 0
+def data_pagina_ojogo(html: str) -> datetime:
+    """Extrai a data do caption da tabela diária; falha fechado sem evidência."""
+    meses = ("janeiro", "fevereiro", "março", "abril", "maio", "junho",
+             "julho", "agosto", "setembro", "outubro", "novembro", "dezembro")
+    padrao = re.compile(r"(\d{1,2})\s+de\s+(%s)\s+de\s+(\d{4})" % "|".join(meses), re.I)
     for bloco in re.findall(r"<table\b.*?</table>", html, re.I | re.S):
         cap = re.search(r"<caption\b[^>]*>(.*?)</caption>", bloco, re.I | re.S)
-        data = longa.search(" ".join(cap.group(1).split())) if cap else None
+        texto = re.sub(r"<[^>]+>", " ", cap.group(1)) if cap else ""
+        m = padrao.search(" ".join(texto.split()))
+        if m:
+            dia, mes, ano = m.groups()
+            return datetime(int(ano), meses.index(mes.lower()) + 1, int(dia))
+    raise ValueError("caption da tabela diária não encontrado; data não autenticada")
+
+def _grupo_de_milhar(milhar: str) -> int:
+    """Mesma regra de validação do pipeline: grupo calculado pela dezena final."""
+    dezena = int(milhar[-2:])
+    return 25 if dezena == 0 else (dezena - 1) // 4 + 1
+
+
+def _data_historica(ddmm: str, data_pagina: datetime) -> str:
+    """Resolve DD/MM para o ano da página, recuando um ano na virada anual."""
+    dia, mes = (int(x) for x in ddmm.split("/"))
+    ano = data_pagina.year
+    if (mes, dia) > (data_pagina.month, data_pagina.day):
+        ano -= 1
+    return datetime(ano, mes, dia).strftime("%d/%m/%Y")
+
+
+def parse_ojogodobicho(html: str) -> dict:
+    """Extrai a tabela do dia e COR da tabela 'Resultados anteriores'.
+
+    A data vem do caption do HTML, nunca do nome da pasta/arquivo da coleta.
+    COR só é emitida quando há cinco milhares reais; 0000, hífen e células
+    incompletas não são transformados em observações.
+    """
+    meses = ("janeiro", "fevereiro", "março", "abril", "maio", "junho",
+             "julho", "agosto", "setembro", "outubro", "novembro", "dezembro")
+    longa = re.compile(r"(\d{1,2})\s+de\s+(%s)\s+de\s+(\d{4})" % "|".join(meses), re.I)
+    rows, labels, ignored = [], [], 0
+    data_pagina = None
+    tabelas = []
+    for bloco in re.findall(r"<table\b.*?</table>", html, re.I | re.S):
         trs = next((it[2] for it in _items(bloco) if it[0] == "table"), [])
-        if not data or not trs:
+        if not trs:
             ignored += 1
             continue
-        d, mes, ano = data.groups()
-        dt = f"{int(d):02d}/{meses.index(mes.lower()) + 1:02d}/{ano}"
-        dia_semana = datetime.strptime(dt, "%d/%m/%Y").weekday()
+        cap = re.search(r"<caption\b[^>]*>(.*?)</caption>", bloco, re.I | re.S)
+        mdata = longa.search(" ".join(cap.group(1).split())) if cap else None
+        if mdata:
+            d, mes, ano = mdata.groups()
+            data_pagina = datetime(int(ano), meses.index(mes.lower()) + 1, int(d))
+            tabelas.append(("diaria", trs))
+        else:
+            cab = [re.sub(r"\s+", " ", x).strip().upper() for x in trs[0]]
+            if len(cab) >= 7 and cab[0] == "DATA" and cab[1] == "TIPO":
+                tabelas.append(("historica", trs))
+            else:
+                ignored += 1
+
+    if data_pagina is None:
+        return {"rows": [], "derived": [], "labels": [], "ignored_tables": ignored + 1,
+                "errors": ["caption da tabela diária não encontrado; data não autenticada"]}
+
+    seen = set()
+    for tipo, trs in tabelas:
+        if tipo != "diaria":
+            continue
+        dia_semana = data_pagina.weekday()
         ptn_slot = "19:00" if dia_semana == 5 else "18:00"
         cols = {
             j: (ptn_slot if c.strip().upper() == "PTN" else OJOGO_COLS[c.strip().upper()])
@@ -254,6 +311,7 @@ def parse_ojogodobicho(html: str) -> dict:
         if not cols:
             ignored += 1
             continue
+        dt = data_pagina.strftime("%d/%m/%Y")
         for j, slot in cols.items():
             labels.append({"data": dt, "slot": slot, "rotulo": slot, "nome": trs[0][j].strip()})
         for r in trs[1:]:
@@ -265,8 +323,40 @@ def parse_ojogodobicho(html: str) -> dict:
             for j, slot in cols.items():
                 mc = OJOGO_CELL.match(r[j])
                 if mc and mc.group(1) != "0000":
-                    rows.append(_row(dt, slot, pos, mc.group(1), mc.group(2)))
-    return {"rows": rows, "derived": [], "labels": labels, "ignored_tables": ignored}
+                    key = (dt, slot, pos)
+                    if key not in seen:
+                        rows.append(_row(dt, slot, pos, mc.group(1), mc.group(2)))
+                        seen.add(key)
+
+    # A Corujinha também aparece no quadro histórico por TIPO=COR.
+    # Não atribuímos sua data à pasta da captura: usamos a data DD/MM da linha
+    # e o ano resolvido contra o caption da própria página.
+    for tipo, trs in tabelas:
+        if tipo != "historica":
+            continue
+        for r in trs[1:]:
+            if len(r) < 7 or r[1].strip().upper() != "COR":
+                continue
+            dt = _data_historica(r[0].strip(), data_pagina)
+            valores = [r[i].strip() for i in range(2, 7)]
+            milhares = []
+            for valor in valores:
+                m = re.fullmatch(r"(\d{4})", valor)
+                milhares.append(m.group(1) if m and m.group(1) != "0000" else None)
+            # Cinco posições completas ou nenhuma: evita sorteio parcial inventado.
+            if any(x is None for x in milhares):
+                ignored += 1
+                continue
+            for pos, milhar in enumerate(milhares, 1):
+                key = (dt, "21:00", pos)
+                if key not in seen:
+                    rows.append(_row(dt, "21:00", pos, milhar, str(_grupo_de_milhar(milhar))))
+                    seen.add(key)
+            labels.append({"data": dt, "slot": "21:00", "rotulo": "COR", "nome": "Corujinha · histórico"})
+    return {"rows": rows, "derived": [], "labels": labels, "ignored_tables": ignored,
+            "page_date": data_pagina.strftime("%d/%m/%Y")}
+
+
 
 
 PARSERS = {

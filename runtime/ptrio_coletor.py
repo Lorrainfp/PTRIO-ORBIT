@@ -4,6 +4,7 @@ Uso: ptrio_coletor.py PASTA_SAIDA [DIAS]   (so roda quando VOCE executa; nada ag
 import hashlib, json, os, random, sys, time, urllib.error, urllib.request, urllib.robotparser
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from ptrio_parsers import data_pagina_ojogo
 sys.dont_write_bytecode = True
 
 UA = "PTRIO-pesquisa-pessoal/1.0 (uso individual; ~1 requisicao a cada 4 s)"
@@ -54,8 +55,12 @@ for i in range(days):
         if stop or n_req >= MAX_REQ:
             stop = True
             break
+        # OJOGODOBICHO usa endpoint fixo (/deu_no_poste.htm), sem parâmetro
+        # de data. A página atual é consultada uma vez, não simulada para dias passados.
+        if site == "OJOGODOBICHO" and i > 0:
+            continue
         folder = out_dir / site / d.isoformat()
-        if i >= 2 and folder.is_dir() and any(folder.glob("*.html")):
+        if site != "OJOGODOBICHO" and i >= 2 and folder.is_dir() and any(folder.glob("*.html")):
             st["pulados"] += 1
             continue
         if base not in rps:
@@ -79,7 +84,21 @@ for i in range(days):
             if len(data) > MAX_BYTES or len(data) < 3000 or b"<html" not in data[:5000].lower() + b"<html" * (b"<!doctype" in data[:200].lower()):
                 raise ValueError(f"conteudo suspeito ({len(data)} bytes)")
             consec = 0
+            data_registro = d.isoformat()
+            if site == "OJOGODOBICHO":
+                # A data oficial vem do caption do próprio HTML, nunca da data pedida.
+                data_pagina = data_pagina_ojogo(data.decode("utf-8", "replace")).date()
+                if data_pagina > today:
+                    raise ValueError("caption do OJOGODOBICHO aponta data futura")
+                data_registro = data_pagina.isoformat()
+                folder = out_dir / site / data_registro
+            digest = hashlib.sha256(data).hexdigest()
             folder.mkdir(parents=True, exist_ok=True)
+            if any(hashlib.sha256(p.read_bytes()).hexdigest() == digest for p in folder.glob("*.html")):
+                log({"site": site, "data": data_registro, "data_solicitada": d.isoformat(),
+                     "url": url, "resultado": "duplicado_hash_ja_arquivado", "sha256": digest})
+                st["pulados"] += 1
+                continue
             path = folder / (datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + ".html")
             fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
             with os.fdopen(fd, "wb") as f:
@@ -87,8 +106,9 @@ for i in range(days):
                 f.flush()
                 os.fsync(f.fileno())
             os.chmod(path, 0o400)
-            log({"site": site, "data": d.isoformat(), "url": url, "resultado": "salvo", "bytes": len(data),
-                 "sha256": hashlib.sha256(data).hexdigest(), "arquivo": str(path)})
+            log({"site": site, "data": data_registro, "data_solicitada": d.isoformat(),
+                 "url": url, "resultado": "salvo", "bytes": len(data),
+                 "sha256": digest, "arquivo": str(path)})
             st["salvos"] += 1
         except urllib.error.HTTPError as e:
             log({"site": site, "data": d.isoformat(), "url": url, "resultado": f"HTTP {e.code}"})

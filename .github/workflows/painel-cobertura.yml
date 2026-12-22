@@ -1,0 +1,33 @@
+name: Painel e cobertura histórica
+
+on:
+  push:
+    branches:
+      - feat/orbit-painel-oficial-termunx-telegram
+  pull_request:
+    branches:
+      - validar-telegram-0050
+
+permissions:
+  contents: read
+
+jobs:
+  validar-painel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compilar componentes
+        run: |
+          python3 -m py_compile runtime/ptrio_parsers.py runtime/ptrio_coletor.py orbit/painel_inst.py orbit/dashboard.py
+      - name: Testar parser, COR e data oficial
+        run: |
+          python3 -m unittest runtime.test_ptrio_parsers -v
+      - name: Testar grade e calendário integral
+        run: |
+          python3 -m unittest orbit.test_cobertura_painel -v
+      - name: Testes de regressão existentes
+        run: |
+          python3 -m unittest orbit.test_pacote_0048 orbit.test_painel_estudo orbit.test_integracao_sistema -v

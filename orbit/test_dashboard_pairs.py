@@ -488,6 +488,38 @@ class DashboardPairAudit(unittest.TestCase):
                 engine.run(store_db, k=3, min_hist=3, start_date="2026-12-05")
             con.close()
 
+    def test_x5_verifier_detects_row_tampering_even_when_chain_is_intact(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store_db=pathlib.Path(tmp)/"store.db"
+            x5_db=pathlib.Path(tmp)/"x5.db"
+            con=sqlite3.connect(store_db)
+            con.execute("""CREATE TABLE observations(
+                id INTEGER PRIMARY KEY,draw_date TEXT,draw_time TEXT,
+                position INTEGER,milhar TEXT,grupo INTEGER
+            )""")
+            con.execute("CREATE VIEW v_clean_results AS SELECT * FROM observations")
+            for day in range(1,16):
+                for pos in range(1,6):
+                    group=((day+pos*3)%25)+1
+                    dezena=(group-1)*4+1
+                    con.execute("INSERT INTO observations(draw_date,draw_time,position,milhar,grupo) VALUES(?,?,?,?,?)",
+                                (f"2026-12-{day:02d}","09:00",pos,f"{dezena:04d}",group))
+            con.commit()
+            engine=ptrio_lab_x5.X5Replay(x5_db)
+            engine.initialize()
+            engine.run(store_db,k=3,min_hist=3)
+            self.assertTrue(engine.verify()["ok"])
+            tamper=sqlite3.connect(x5_db)
+            tamper.execute("DROP TRIGGER x5_predictions_no_update")
+            tamper.execute("UPDATE x5_predictions SET picks='[25]' WHERE id=(SELECT MIN(id) FROM x5_predictions)")
+            tamper.commit()
+            tamper.close()
+            audit=engine.verify()
+            self.assertFalse(audit["ok"])
+            self.assertTrue(any("conteúdo da linha" in x or "grupos previstos inválidos" in x
+                                for x in audit["problems"]),audit["problems"])
+            con.close()
+
     def test_x5_maps_each_prize_position_and_aggregate_separately(self):
         draw=("2026-12-22","09:00",("0001","0005","0009","0013","0017"))
         self.assertEqual(ptrio_lab_x5.target_groups(draw,"G1"),[1])

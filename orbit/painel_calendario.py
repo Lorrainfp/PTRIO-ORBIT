@@ -53,7 +53,9 @@ def render(root):
         ("Linhas relacionadas a grupo zero", group.get("total_findings", 0)),
         ("Grupo 0 informado", group.get("informed_zero_total", 0)),
         ("Grupo 0 armazenado", group.get("stored_zero_total", 0)),
-        ("Placeholder 0000-0", group.get("placeholder_0000", 0)),
+        ("Placeholder candidato 0000-0", group.get("placeholder_0000", 0)),
+        ("Divergências confirmadas", group.get("confirmed_group_mismatch", 0)),
+        ("0000 sem referência diária", group.get("ambiguous_0000_group_zero", 0)),
     ]
     out = [
         '<section id="calendario-historico"><h2>Calendário histórico · cobertura dos cinco prêmios</h2>',
@@ -97,12 +99,11 @@ def render(root):
 
     findings = report.get("group_zero_findings", [])
     out.append('<h3>Investigação das linhas com grupo zero/inválido</h3>')
-    out.append('<p class="n">0000 é classificado como placeholder inválido, não como grupo 25. '
-               'Quando a milhar é válida, o grupo derivado é calculado a partir das duas últimas casas.</p>')
+    out.append('<p class="n">A milhar 0000 é válida e pertence ao grupo 25. Um registro 0000 com grupo 0 não é chamado de placeholder automaticamente: ele é cruzado com a página diária, prêmio a prêmio. Só fica como placeholder candidato quando a página não publica resultado naquela posição; se a página confirmar 0000/grupo 25, o grupo 0 é divergência.</p>')
     if findings:
         out.append('<div class="cal-scroll"><table class="cal-table"><thead><tr>'
                    '<th>Classificação</th><th>Data/hora</th><th>Posição</th><th>Milhar</th>'
-                   '<th>Informado</th><th>Derivado</th><th>Fonte/arquivo</th><th>Motivo</th>'
+                   '<th>Informado</th><th>Derivado</th><th>Referência diária</th><th>Estado cruzado</th><th>Fonte/arquivo</th><th>Motivo</th>'
                    '</tr></thead><tbody>')
         for item in findings:
             out.append('<tr>' + ''.join([
@@ -112,6 +113,8 @@ def render(root):
                 f'<td>{_e(item.get("milhar"))}</td>',
                 f'<td>{_e(item.get("informed_group"))}</td>',
                 f'<td>{_e(item.get("derived_group"))}</td>',
+                f'<td>{_e(item.get("reference_milhar"))} / {_e(item.get("reference_group"))}</td>',
+                f'<td>{_e(item.get("reference_state"))}</td>',
                 f'<td>{_e(item.get("source"))}<small>{_e(item.get("original_file"))}</small></td>',
                 f'<td>{_e(item.get("reason", ""))}<details><summary>linha bruta</summary><code>{_e(item.get("raw_row", ""))}</code></details></td>',
             ]) + '</tr>')

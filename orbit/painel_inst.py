@@ -48,14 +48,15 @@ def tab(cab, linhas):
             (corpo or f"<tr><td colspan={len(cab)}>Sem registros</td></tr>") + "</table>")
 
 def sec(titulo, corpo, nota=""):
-    return f"<section><h2>{titulo}</h2>{corpo}" + (f"<p class=n>{nota}</p>" if nota else "") + "</section>"
+    nota_html = f"<p class=n>{nota}</p>" if nota else ""
+    return f"<section><details open><summary>{titulo}</summary>{corpo}{nota_html}</details></section>"
 
 def dobra(titulo, corpo, nota=""):
-    return sec(titulo, corpo, nota).replace(f"<section><h2>{titulo}</h2>", f"<section><details><summary>{titulo}</summary>", 1).replace("</section>", "</details></section>")
+    return sec(titulo, corpo, nota).replace("<details open>", "<details>", 1)
 
 
 def detalhe(titulo, corpo, nota=""):
-    return sec(titulo, corpo, nota).replace(f"<section><h2>{titulo}</h2>", f"<section><details><summary>{titulo}</summary>", 1).replace("</section>", "</details></section>")
+    return dobra(titulo, corpo, nota)
 
 def wilson(h, n, z=1.96):
     p, d = h / n, 1 + z * z / n
@@ -471,28 +472,26 @@ def secao_comparador(st):
 
 
 def eventos_coocorrencia(st):
-    """Sorteios completos e sem conflitos, separados por banca, data e horário."""
-    cols = {str(row[1]) for row in st.execute("PRAGMA table_info(v_clean_results)")}
-    banca_expr = "banca" if "banca" in cols else "'PT-RIO' AS banca"
+    """Sorteios completos por data e horário; conflitos não são escondidos."""
     eventos = {}
     query = (
-        f"SELECT {banca_expr},draw_date,draw_time,position,MIN(grupo) "
+        "SELECT draw_date,draw_time,position,MIN(grupo) "
         "FROM v_clean_results "
-        "GROUP BY banca,draw_date,draw_time,position "
+        "GROUP BY draw_date,draw_time,position "
         "HAVING COUNT(DISTINCT milhar)=1 AND COUNT(DISTINCT grupo)=1 "
-        "ORDER BY draw_date,draw_time,banca,position"
+        "ORDER BY draw_date,draw_time,position"
     )
-    for banca, dia, hora, posicao, grupo in st.execute(query):
-        key = (str(banca), str(dia), str(hora))
+    for dia, hora, posicao, grupo in st.execute(query):
+        key = (str(dia), str(hora))
         eventos.setdefault(key, {})[int(posicao)] = int(grupo) if grupo is not None else None
     completos = []
-    for (banca, dia, hora), posicoes in sorted(eventos.items(), key=lambda x: (x[0][1], x[0][2], x[0][0])):
+    for (dia, hora), posicoes in sorted(eventos.items()):
         if sorted(posicoes) != [1, 2, 3, 4, 5]:
             continue
         grupos = [posicoes[p] for p in range(1, 6)]
         if all(g is not None and 1 <= int(g) <= 25 for g in grupos):
             completos.append({
-                "bank": banca, "date": dia, "time": hora,
+                "date": dia, "time": hora,
                 "positions": [int(posicoes[p]) for p in range(1, 6)],
                 "groups": sorted(set(int(g) for g in grupos)),
             })
@@ -538,149 +537,120 @@ def calcular_coocorrencia(eventos, grupo_a, quantidade, fim):
 
 
 def secao_coocorrencia(st):
-    """Comparação pareada de um bicho com os outros 24 e filtros históricos combináveis."""
+    """Comparação pareada com filtros visuais e combináveis."""
     eventos = eventos_coocorrencia(st)
     if not eventos:
-        return sec(
-            "Coocorrência entre bichos · comparação pareada",
-            "<p>Não há sorteios completos e válidos suficientes para esta análise.</p>"
-        )
+        return sec("Coocorrência entre bichos · comparação pareada",
+                   "<p>Não há sorteios completos e válidos suficientes para esta análise.</p>")
     payload = json.dumps(eventos, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
-    opts = "".join(
-        f'<option value="{g}">{g:02d} · {E(B[g-1])}</option>'
-        for g in range(1, 26)
-    )
-    banks = sorted({ev["bank"] for ev in eventos})
+    opts = "".join(f'<option value="{g}">{g:02d} · {E(B[g-1])}</option>' for g in range(1, 26))
     hours = ["09:00", "11:00", "14:00", "16:00", "18:00", "21:00"]
-    bank_opts = "".join(f'<option value="{E(x)}">{E(x)}</option>' for x in banks)
-    hour_opts = "".join(f'<option value="{E(x)}">{E(x)}</option>' for x in hours)
-    prize_opts = "".join(f'<option value="{i}">{i}º prêmio</option>' for i in range(1, 6))
     weekday_names = ["domingo", "segunda-feira", "terça-feira", "quarta-feira",
                      "quinta-feira", "sexta-feira", "sábado"]
-    weekday_opts = "".join(f'<option value="{i}">{name}</option>' for i, name in enumerate(weekday_names))
-    monthday_opts = "".join(f'<option value="{i}">{i:02d}</option>' for i in range(1, 32))
-    end_opts = "".join(
-        f'<option value="{i}"{" selected" if i == len(eventos) else ""}>{E(ev["date"])} · {E(ev["time"])} · {E(ev["bank"])}</option>'
-        for i, ev in enumerate(eventos, 1)
-    )
+    prize_html = "".join(f'<label class="co-chip"><input type="checkbox" value="{i}"><span>{i}º</span></label>' for i in range(1, 6))
+    hour_html = "".join(f'<label class="co-chip"><input type="checkbox" value="{E(x)}"><span>{E(x[:2])}</span></label>' for x in hours)
+    week_html = "".join(f'<label class="co-chip"><input type="checkbox" value="{i}"><span>{name[:3].title()}</span></label>' for i, name in enumerate(weekday_names))
+    month_html = "".join(f'<label class="co-day"><input type="checkbox" value="{i}"><span>{i:02d}</span></label>' for i in range(1, 32))
     body = f"""
-      <p class=n>Escolha um bicho de referência. Cada linha compara A com apenas um dos outros 24 bichos. Os filtros podem ser combinados; listas vazias significam todos os valores. A janela percentual é aplicada depois dos filtros: 100% usa todo o histórico filtrado; 0% usa o sorteio filtrado mais recente (mínimo de um). O limite final é inclusivo.</p>
+      <p class=n>Escolha um bicho de referência. Cada linha compara esse bicho com apenas um dos outros 24. Todos os filtros podem ser combinados. Em posições, horários e dias, deixar tudo desmarcado significa considerar todos. O percentual define a fração mais recente do histórico que passou pelos filtros; 0% significa nenhuma observação e 100% significa todo o histórico filtrado.</p>
       <div class="g co-controls">
-        <label>Bicho de referência
-          <select id=co-a>{opts}</select>
-        </label>
+        <label>Bicho de referência<select id=co-a>{opts}</select></label>
         <label>Histórico utilizado · 0% a 100%
           <input id=co-pct type=range min=0 max=100 step=1 value=100>
           <output id=co-pct-value>100%</output>
         </label>
-        <label>Até o sorteio (data, horário e banca)
-          <select id=co-fim>{end_opts}</select>
-        </label>
-        <div class="co-chip-group" id="co-premios">
+        <div class="co-chip-group" id=co-premios>
           <div class="co-chip-head"><span>Posições dos prêmios</span><span><button type=button data-all>Todos</button><button type=button data-clear>Limpar</button></span></div>
-          <div class="co-chips">{''.join(f'<label class="co-chip"><input type="checkbox" value="{i}"><span>{i}º</span></label>' for i in range(1, 6))}</div>
+          <div class=co-chips>{prize_html}</div>
         </div>
-        <label>Bancas (vazio = todas)
-          <select id=co-bancas multiple size=3>{bank_opts}</select>
-        </label>
         <div class="co-chip-group" id=co-horas>
-          <div class="co-chip-head"><span>Horários do sorteio</span><span><button type=button data-all>Todos</button><button type=button data-clear>Limpar</button></span></div>
-          <div class="co-chips">{''.join(f'<label class="co-chip"><input type="checkbox" value="{E(x)}"><span>{E(x)}</span></label>' for x in hours)}</div>
+          <div class="co-chip-head"><span>Horários dos sorteios</span><span><button type=button data-all>Todos</button><button type=button data-clear>Limpar</button></span></div>
+          <div class=co-chips>{hour_html}</div>
         </div>
-        <label>Dias da semana (vazio = todos)
-          <select id=co-semana multiple size=3>{weekday_opts}</select>
-        </label>
-        <label>Dias do mês (vazio = todos)
-          <select id=co-mes multiple size=4>{monthday_opts}</select>
-        </label>
+        <div class="co-chip-group" id=co-semana>
+          <div class="co-chip-head"><span>Dias da semana</span><span><button type=button data-all>Todos</button><button type=button data-clear>Limpar</button></span></div>
+          <div class=co-chips>{week_html}</div>
+        </div>
+        <div class="co-chip-group co-month" id=co-mes>
+          <div class="co-chip-head"><span>Dias do mês</span><span><button type=button data-all>Todos</button><button type=button data-clear>Limpar</button></span></div>
+          <div class=co-calendar-grid>{month_html}</div>
+        </div>
       </div>
       <div id=co-resumo class=g aria-live=polite></div>
       <div id=co-tabela style="overflow-x:auto"></div>
       <p class=n id=co-nota>Associação histórica não é previsão de resultado.</p>
       <style>
-        .co-controls{{grid-template-columns:repeat(auto-fit,minmax(190px,1fr));align-items:end}}
-        .co-controls label{{display:flex;flex-direction:column;gap:6px;min-width:0}}
-        .co-controls select,.co-controls input{{width:100%;min-width:0}}
-        .co-controls select[multiple]{{min-height:82px}}
+        .co-controls{{grid-template-columns:repeat(auto-fit,minmax(220px,1fr));align-items:start}}
+        .co-controls>label{{display:flex;flex-direction:column;gap:7px;min-width:0;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}}
+        .co-controls>label select,.co-controls>label input{{width:100%;min-width:0}}
         .co-controls output{{font-weight:750;color:var(--accent)}}
-        .co-chip-group{{min-width:0;padding:9px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}}
-        .co-chip-head{{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:8px;font-size:12px;font-weight:700}}
+        .co-chip-group{{min-width:0;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}}
+        .co-chip-head{{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:9px;font-size:12px;font-weight:750}}
         .co-chip-head button{{padding:3px 7px;font-size:10px;border-radius:7px}}
         .co-chips{{display:flex;flex-wrap:wrap;gap:6px}}
-        .co-chip{{position:relative;display:inline-flex;cursor:pointer}}
-        .co-chip input{{position:absolute;opacity:0;pointer-events:none}}
-        .co-chip span{{display:inline-flex;align-items:center;justify-content:center;min-width:40px;padding:7px 9px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--fg);font-size:12px;font-weight:650}}
-        .co-chip input:checked+span{{background:var(--accent);border-color:var(--accent);color:white}}
-        .co-chip input:focus-visible+span{{outline:2px solid var(--accent);outline-offset:2px}}
-        #co-tabela table{{min-width:690px}}
-        #co-tabela th,#co-tabela td{{white-space:nowrap}}
+        .co-chip,.co-day{{position:relative;display:inline-flex;cursor:pointer}}
+        .co-chip input,.co-day input{{position:absolute;opacity:0;pointer-events:none}}
+        .co-chip span{{display:inline-flex;align-items:center;justify-content:center;min-width:38px;padding:7px 9px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--fg);font-size:12px;font-weight:700}}
+        .co-day span{{display:flex;align-items:center;justify-content:center;aspect-ratio:1;min-width:34px;border:1px solid var(--line);border-radius:8px;background:var(--surface);font-size:11px;font-weight:650}}
+        .co-chip input:checked+span,.co-day input:checked+span{{background:var(--accent);border-color:var(--accent);color:white}}
+        .co-chip input:focus-visible+span,.co-day input:focus-visible+span{{outline:2px solid var(--accent);outline-offset:2px}}
+        .co-calendar-grid{{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}}
+        #co-tabela table{{min-width:690px}}#co-tabela th,#co-tabela td{{white-space:nowrap}}
       </style>
       <script>
       (function(){{
         const DATA={payload}, A=document.getElementById('co-a');
         const PCT=document.getElementById('co-pct'), PCTVAL=document.getElementById('co-pct-value');
-        const END=document.getElementById('co-fim');
-        const PRIZES=document.getElementById('co-premios');
-        const BANKS=document.getElementById('co-bancas'), HOURS=document.getElementById('co-horas');
+        const PRIZES=document.getElementById('co-premios'), HOURS=document.getElementById('co-horas');
         const WEEK=document.getElementById('co-semana'), MONTH=document.getElementById('co-mes');
         const SUMMARY=document.getElementById('co-resumo'), TABLE=document.getElementById('co-tabela');
-        const NOTE=document.getElementById('co-nota');
-        const NAMES={json.dumps(B, ensure_ascii=False)};
+        const NOTE=document.getElementById('co-nota'), NAMES={json.dumps(B, ensure_ascii=False)};
         const pct=x=>x===null||x===undefined?'—':(100*x).toFixed(1)+'%';
         const pp=x=>x===null||x===undefined?'—':(100*x).toFixed(1)+' p.p.';
-        const selected=s=>s.classList.contains('co-chip-group')
-          ? Array.from(s.querySelectorAll('input[type=checkbox]:checked')).map(o=>o.value)
-          : Array.from(s.selectedOptions).map(o=>o.value);
+        const selected=s=>Array.from(s.querySelectorAll('input[type=checkbox]:checked')).map(o=>o.value);
         const weekday=e=>{{const [y,m,d]=e.date.split('-').map(Number);return new Date(y,m-1,d).getDay();}};
         function render(){{
-          const endIndex=Math.max(1,Math.min(DATA.length,Number(END.value)||DATA.length));
-          const prizes=selected(PRIZES), banks=selected(BANKS), hours=selected(HOURS);
-          const weekdays=selected(WEEK), monthdays=selected(MONTH);
+          const prizes=selected(PRIZES), hours=selected(HOURS), weekdays=selected(WEEK), monthdays=selected(MONTH);
           const groupsOf=e=>e.positions.filter((g,i)=>!prizes.length||prizes.includes(String(i+1)));
-          let filtered=DATA.filter((e,i)=>i<endIndex&&
+          const filtered=DATA.filter(e=>
             (!prizes.length||groupsOf(e).length>0)&&
-            (!banks.length||banks.includes(e.bank))&&
             (!hours.length||hours.includes(e.time))&&
             (!weekdays.length||weekdays.includes(String(weekday(e))))&&
             (!monthdays.length||monthdays.includes(String(Number(e.date.slice(8,10)))));
-          const percent=Number(PCT.value)||0;
-          const used=Math.max(1,Math.ceil(filtered.length*percent/100));
-          const sample=filtered.slice(-used), a=Number(A.value);
+          const percent=Number(PCT.value);
+          const used=Math.ceil(filtered.length*percent/100);
+          const sample=used?filtered.slice(-used):[], a=Number(A.value);
           PCTVAL.textContent=percent+'% · '+sample.length+' de '+filtered.length;
-          const aCount=sample.filter(x=>groupsOf(x).includes(a)).length;
-          const rows=[];
+          if(!sample.length){{
+            SUMMARY.innerHTML='<div class=k><span>Sorteios analisados</span><b>0</b><span>Selecione um percentual maior que zero ou ajuste os filtros.</span></div>';
+            TABLE.innerHTML='';NOTE.textContent='Nenhuma observação foi incluída nesta amostra.';return;
+          }}
+          const aCount=sample.filter(x=>groupsOf(x).includes(a)).length, rows=[];
           for(let b=1;b<=25;b++){{
             if(b===a)continue;
             const bCount=sample.filter(x=>groupsOf(x).includes(b)).length;
             const both=sample.filter(x=>groupsOf(x).includes(a)&&groupsOf(x).includes(b)).length;
-            const noA=sample.length-aCount;
-            const condA=aCount?both/aCount:null;
+            const noA=sample.length-aCount, condA=aCount?both/aCount:null;
             const condNot=noA?(bCount-both)/noA:null;
             const delta=condA===null||condNot===null?null:condA-condNot;
             const expected=sample.length?aCount*bCount/sample.length:0;
-            const lift=expected?both/expected:null;
-            rows.push({{id:b,name:NAMES[b-1],count:bCount,both,condA,condNot,delta,lift}});
+            rows.push({{id:b,name:NAMES[b-1],count:bCount,both,condA,condNot,delta,lift:expected?both/expected:null}});
           }}
           rows.sort((x,y)=>y.both-x.both||
             (y.condA===null?-1:y.condA)-(x.condA===null?-1:x.condA)||
             (y.delta===null?-2:y.delta)-(x.delta===null?-2:x.delta)||x.id-y.id);
-          if(!sample.length){{
-            SUMMARY.innerHTML='<div class=k><span>Sorteios após filtros</span><b>0</b><span>Altere os filtros ou o limite final.</span></div>';
-            TABLE.innerHTML=''; NOTE.textContent='Nenhum sorteio completo atende à combinação atual de filtros.'; return;
-          }}
-          const inicio=sample[0], final=sample[sample.length-1];
+          const first=sample[0],last=sample[sample.length-1];
           SUMMARY.innerHTML=[
             '<div class=k><span>Sorteios analisados</span><b>'+sample.length+'</b><span>'+percent+'% do histórico filtrado</span></div>',
             '<div class=k><span>'+String(a).padStart(2,'0')+' '+NAMES[a-1]+' apareceu</span><b>'+aCount+'</b><span>'+pct(aCount/sample.length)+' dos sorteios</span></div>',
-            '<div class=k><span>Filtros ativos</span><b>'+[prizes.length,banks.length,hours.length,weekdays.length,monthdays.length].filter(x=>x>0).length+'</b><span>prêmio · banca · horário · semana · dia do mês</span></div>'
+            '<div class=k><span>Filtros ativos</span><b>'+[prizes,hours,weekdays,monthdays].filter(x=>x.length).length+'</b><span>posição · horário · semana · dia do mês</span></div>'
           ].join('');
           TABLE.innerHTML='<table><thead><tr><th>Bicho comparado</th><th>B apareceu</th><th>A e B juntos</th><th>P(B | A)</th><th>P(B | não A)</th><th>Diferença</th><th>Lift</th></tr></thead><tbody>'+
-            rows.map(r=>'<tr><td>'+String(r.id).padStart(2,'0')+' '+r.name+'</td><td>'+r.count+'/'+sample.length+'</td><td><b>'+r.both+'</b></td><td>'+pct(r.condA)+'</td><td>'+pct(r.condNot)+'</td><td class="'+(r.delta===null?'':r.delta<0?'no':'ok')+'">'+pp(r.delta)+'</td><td>'+(r.lift===null?'—':r.lift.toFixed(2)+'×')+'</td></tr>').join('')+
-            '</tbody></table>';
-          NOTE.textContent='Referência: '+String(a).padStart(2,'0')+' '+NAMES[a-1]+'. Cada linha é um par independente; nunca há comparação simultânea de três bichos. Ranking por quantidade de aparições conjuntas. Diferença negativa = B apareceu menos quando A saiu; positiva = apareceu mais. Amostra: '+inicio.date+' '+inicio.time+' ('+inicio.bank+') até '+final.date+' '+final.time+' ('+final.bank+'). Associação histórica não é previsão.';
+            rows.map(r=>'<tr><td>'+String(r.id).padStart(2,'0')+' '+r.name+'</td><td>'+r.count+'/'+sample.length+'</td><td><b>'+r.both+'</b></td><td>'+pct(r.condA)+'</td><td>'+pct(r.condNot)+'</td><td class="'+(r.delta===null?'':r.delta<0?'no':'ok')+'">'+pp(r.delta)+'</td><td>'+(r.lift===null?'—':r.lift.toFixed(2)+'×')+'</td></tr>').join('')+'</tbody></table>';
+          NOTE.textContent='Referência: '+String(a).padStart(2,'0')+' '+NAMES[a-1]+'. Cada linha é um par independente. Amostra cronológica: '+first.date+' '+first.time+' até '+last.date+' '+last.time+'. Associação histórica não é previsão.';
         }}
-        [A,PCT,END,BANKS,WEEK,MONTH].forEach(el=>el.addEventListener('change',render));
-        [PRIZES,HOURS].forEach(group=>{{
+        [A,PCT].forEach(el=>el.addEventListener('input',render));
+        [PRIZES,HOURS,WEEK,MONTH].forEach(group=>{{
           group.addEventListener('change',render);
           group.querySelector('[data-all]').addEventListener('click',()=>{{
             group.querySelectorAll('input[type=checkbox]').forEach(x=>x.checked=true);render();

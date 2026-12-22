@@ -20,6 +20,11 @@ import sys
 import time
 from datetime import date, datetime
 from pathlib import Path
+
+try:
+    from feriados_nacionais import classificar_data
+except ModuleNotFoundError:
+    from orbit.feriados_nacionais import classificar_data
 from urllib.request import Request, urlopen
 
 BASE_URL = "https://www.eojogodobicho.com/resultados/rio/arquivo-{year}-{month:02d}.html"
@@ -660,6 +665,14 @@ def audit(root: Path, output_dir: Path, cache_dir: Path, refresh=False):
             "slots": sorted(slots, key=lambda x: x["time"]),
         })
 
+    # Classificação legal do dia é metadado independente da existência de apuração.
+    for day_item in days:
+        day_item["holiday"] = classificar_data(day_item["date"])
+    totals["national_holiday_days"] = sum(bool(x["holiday"]["national_holiday"]) for x in days)
+    totals["federal_point_facultative_days_2026"] = sum(
+        bool(x["holiday"]["point_facultative_federal"]) for x in days
+    )
+
     group_zero = _audit_group_zero(db_path)
     group_zero_sources, group_zero_warnings = _enrich_group_zero(group_zero, cache_dir, refresh=refresh)
     warnings.extend(group_zero_warnings)
@@ -669,6 +682,17 @@ def audit(root: Path, output_dir: Path, cache_dir: Path, refresh=False):
         "range": {"start": start_s, "end": end_s},
         "reference": SOURCE_NAME,
         "reference_url_pattern": BASE_URL,
+        "holiday_calendar": {
+            "scope": "feriados nacionais legais e pontos facultativos federais publicados para 2026",
+            "sources": [
+                "https://www.planalto.gov.br/ccivil_03/leis/l0662.htm",
+                "https://www.planalto.gov.br/ccivil_03/leis/l6802.htm",
+                "https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2023/lei/l14759.htm",
+                "https://www.planalto.gov.br/ccivil_03/leis/l9093.htm",
+                "https://www.gov.br/gestao/pt-br/assuntos/noticias/2025/dezembro/confira-o-calendario-oficial-de-feriados-nacionais-e-pontos-facultativos-em-2026/"
+            ],
+            "note": "Feriados estaduais/municipais não são inferidos. A classificação do dia não bloqueia nem cria horário de apuração."
+        },
         "source_months": sources,
         "warnings": warnings,
         "summary": totals,
@@ -705,7 +729,8 @@ def audit(root: Path, output_dir: Path, cache_dir: Path, refresh=False):
         writer = csv.DictWriter(fh, fieldnames=[
             "date", "time", "expected", "state", "present_positions",
             "missing_positions", "invalid_positions", "duplicate_positions",
-            "extra_positions", "reference_label"
+            "extra_positions", "reference_label", "national_holiday",
+            "point_facultative_federal", "holiday_labels", "holiday_classifications"
         ])
         writer.writeheader()
         for day in days:
@@ -719,6 +744,12 @@ def audit(root: Path, output_dir: Path, cache_dir: Path, refresh=False):
                     "duplicate_positions": ",".join(map(str, slot.get("duplicate_positions", []))),
                     "extra_positions": ",".join(map(str, slot.get("extra_positions", []))),
                     "reference_label": slot["reference_label"],
+                    "national_holiday": day.get("holiday", {}).get("national_holiday", False),
+                    "point_facultative_federal": day.get("holiday", {}).get("point_facultative_federal", False),
+                    "holiday_labels": " | ".join(day.get("holiday", {}).get("labels", [])),
+                    "holiday_classifications": " | ".join(
+                        x["classification"] for x in day.get("holiday", {}).get("events", [])
+                    ),
                 })
     group_zero_csv_path = output_dir / "calendario_grupo_zero.csv"
     group_zero_fields = [

@@ -37,6 +37,7 @@ class IntegracaoSistemaTests(unittest.TestCase):
             "orbit/dashboard.py", "orbit/painel_inst.py", "orbit/menu.sh",
             "orbit/orbit.sh", ".github/workflows/orbit.yml",
             ".github/workflows/documentos-ci.yml", "docs/ARQUITETURA_INTEGRADA.md",
+            "runtime/ptrio_lab_x5.py", "docs/REFERENCIA_MENSAGERIA_SUSPENSA.md",
         ):
             self.assertIn(rel, src)
         self.assertIn('manifest.get("git_commit") != commit', src)
@@ -81,6 +82,17 @@ class IntegracaoSistemaTests(unittest.TestCase):
         )
         for rel in forbidden:
             self.assertFalse((ROOT / rel).exists(), rel)
+
+
+    def test_telegram_reference_is_preserved_but_explicitly_suspended(self):
+        ref = self.read("docs/REFERENCIA_MENSAGERIA_SUSPENSA.md")
+        self.assertIn("SUSPENSA", ref)
+        for item in ("https://api.telegram.org", "TELEGRAM_BOT_TOKEN",
+                     "TELEGRAM_CHAT_ID", "TG_TOKEN", "TG_CHAT",
+                     "PTRIO_TG_API", "sendDocument", "getUpdates"):
+            self.assertIn(item, ref)
+        self.assertIn("não apagar", ref.lower())
+        self.assertNotIn("123456789:ABC", ref)
 
     def test_manifesto_nao_registra_modulo_de_mensageria(self):
         sums = self.read("runtime/SHA256SUMS")

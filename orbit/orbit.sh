@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # PT-RIO ORBIT 1.1 - rotina automatica na nuvem (GitHub Actions).
 # Uso: bash orbit/orbit.sh [auto|diagnostico|convite]
-#   auto         coleta, pontua, gera palpites "na hora" (ate JANELA min antes de cada sorteio), atualiza o painel e avisa no Telegram
+#   auto         coleta, pontua, gera antecipadamente os palpites de todos os horarios futuros validos de hoje, atualiza o painel e avisa no Telegram
 #   diagnostico  NAO altera dados: testa as fontes e o Telegram
 #   convite      responde a quem escreveu ao bot com o proprio ID de chat (para autorizar novos destinatarios)
 # PTRIO_HOJE, PTRIO_AGORA e PTRIO_JANELA_MIN existem para testes e ajuste.
@@ -55,23 +55,22 @@ main() {
   ciclo_py backtest
   ciclo_py status
   S="$(python3 "$ORB/sentinela.py" "$STORE/data.db" "$HOJE" || echo "PT-RIO ALERTA: sentinela falhou")"; [ -z "$S" ] || { echo "$S"; tg "$S"; }
-  echo "== palpites (gerados na hora: ate $JAN min antes de cada sorteio) =="
+  echo "== palpites (todos os horarios futuros validos de hoje) =="
   if SLOTS="$(python3 "$RT/ptrio_horarios.py" "$RAW/COLETA_AUTOMATICA" "$HOJE")"; then
-    echo "horarios de hoje (pagina do PixNoBicho): $SLOTS"
-  elif [ "$(date -d "$HOJE" +%u)" -le 5 ]; then
-    SLOTS="09:00 11:00 14:00 16:00 18:00 21:00"
-    echo "AVISO: sem pagina de horarios de hoje; usando os 6 padrao de segunda a sexta"
+    echo "horarios identificados na pagina do PixNoBicho: $SLOTS"
   else
     SLOTS=""
-    echo "AVISO: sem pagina de horarios e hoje nao e dia util: nenhum palpite registrado"
+    echo "AVISO: pagina de horarios/resultados nao forneceu horarios; aplicando grade conhecida quando disponivel"
+  fi
+  # A pagina de resultados so lista um horario depois que ele ocorre.
+  # Em dias uteis, unir os horarios observados a grade diaria completa.
+  if [ "$(date -d "$HOJE" +%u)" -le 5 ]; then
+    SLOTS="$(printf '%s\n' $SLOTS 09:00 11:00 14:00 16:00 18:00 21:00 | sed '/^$/d' | sort -u | tr '\n' ' ')"
   fi
   export PTRIO_SLOTS_EXTRA="$SLOTS"
-  now_s="$(date -d "$HOJE $AGORA" +%s)"
   for s in $SLOTS; do
     [[ "$s" > "$AGORA" ]] || continue
     python3 "$ORB/calendario.py" "$HOJE" "$s" || continue
-    dt=$(( $(date -d "$HOJE $s" +%s) - now_s ))
-    if [ "$dt" -gt $((JAN * 60)) ]; then continue; fi
     if cal_py prever "$HOJE" "$s" > "$T/p_$s.txt" 2>&1; then
       echo "$HOJE $s | gap_v1 G1: $(awk '/alvo G1/{g=1} g && /gap_v1/{sub(/.*-> */,""); print; exit}' "$T/p_$s.txt")"
     else

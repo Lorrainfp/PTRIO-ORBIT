@@ -366,9 +366,10 @@ def collect(raiz):
 
             hoje = D["generated"].strftime("%Y-%m-%d")
             today_rows = con.execute(
-                "SELECT draw_date, draw_slot, predictor, target, k, picks, created_at "
-                "FROM preds WHERE mode='LIVE' AND draw_date=? "
-                "ORDER BY draw_slot, predictor, CASE target WHEN 'G1' THEN 1 ELSE 2 END",
+                "SELECT p.draw_date, p.draw_slot, p.predictor, p.target, p.k, p.picks, p.created_at, o.hit "
+                "FROM preds p LEFT JOIN outcomes o ON o.pred_id=p.id "
+                "WHERE p.mode='LIVE' AND p.draw_date=? "
+                "ORDER BY p.draw_slot, p.predictor, CASE p.target WHEN 'G1' THEN 1 ELSE 2 END",
                 (hoje,)
             ).fetchall()
             bichos = ("Avestruz", "Aguia", "Burro", "Borboleta", "Cachorro", "Cabra", "Carneiro",
@@ -387,6 +388,11 @@ def collect(raiz):
                 "target": r["target"], "k": r["k"],
                 "picks": ", ".join(f"{int(g):02d} {bichos[int(g)-1]}" for g in __import__("json").loads(r["picks"])),
                 "created": r["created_at"],
+                "status": (
+                    "RESULTADO CONFIRMADO" if r["hit"] is not None else
+                    "FUTURO · NÃO SORTEADO" if datetime.strptime(r["draw_date"] + " " + r["draw_slot"], "%Y-%m-%d %H:%M").replace(tzinfo=SP) > D["generated"] else
+                    "AGUARDANDO RESULTADO"
+                ),
             } for r in today_rows]
             D["pending"] = con.execute(
                 "SELECT COUNT(*) FROM preds p LEFT JOIN outcomes o ON o.pred_id=p.id "
@@ -570,11 +576,12 @@ def render(D):
             "<tr>"
             f'<td>{esc(p["slot"])}</td><td><strong>{esc(p["strategy"])}</strong></td>'
             f'<td>{esc(p["target"])}</td><td>{p["k"]}</td><td>{esc(p["picks"])}</td>'
+            f'<td><span class="tag {"ok" if p["status"] == "RESULTADO CONFIRMADO" else "warn" if p["status"].startswith("FUTURO") else "muted"}">{esc(p["status"])}</span></td>'
             "</tr>"
         )
     today_table = (
-        "<table><thead><tr><th>Horario-alvo</th><th>Metodo</th><th>Alvo</th><th>Qtd.</th><th>Palpite</th></tr></thead><tbody>"
-        + ("".join(today_rows) or '<tr><td colspan="5" class="empty">Nenhum palpite LIVE registrado para hoje.</td></tr>')
+        "<table><thead><tr><th>Horario-alvo</th><th>Metodo</th><th>Alvo</th><th>Qtd.</th><th>Palpite</th><th>Situação</th></tr></thead><tbody>"
+        + ("".join(today_rows) or '<tr><td colspan="6" class="empty">Nenhum palpite LIVE registrado para hoje.</td></tr>')
         + "</tbody></table>"
     )
 
@@ -700,7 +707,7 @@ def render(D):
   <section class="card">
     <h2>Palpites gerados para hoje — {D["generated"].strftime("%d/%m/%Y")}</h2>
     {today_table}
-    <p class="note">Esta tabela mostra os palpites registrados antes de cada horario-alvo. G1 = somente o grupo do 1º premio; G5 = grupo de qualquer um dos cinco premios. Palpite nao e resultado nem acerto confirmado.</p>
+    <p class="note">A tabela inclui todos os horarios futuros do dia ja gerados, além dos palpites anteriores e resultados confirmados. FUTURO = horario ainda não sorteado; AGUARDANDO = horario passado sem resultado vinculado; RESULTADO CONFIRMADO = outcome consolidado. G1 = 1º premio; G5 = qualquer um dos cinco premios.</p>
   </section>
 
   <section class="card">

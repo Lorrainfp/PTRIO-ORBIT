@@ -1,6 +1,6 @@
 """Painel institucional. Recebe os dados de dashboard.collect e le os bancos em modo ro."""
 import hashlib, html, json, math, os, sqlite3
-from datetime import date
+from datetime import date, datetime
 E = html.escape
 B = ("Avestruz Aguia Burro Borboleta Cachorro Cabra Carneiro Camelo Cobra Coelho Cavalo Elefante Galo "
      "Gato Jacare Leao Macaco Porco Pavao Peru Touro Tigre Urso Veado Vaca").split()
@@ -895,7 +895,13 @@ def render(D, raiz, g_h1, g_dias, g_horas):
         FROM preds p LEFT JOIN outcomes o ON o.pred_id=p.id WHERE p.mode='LIVE' ORDER BY p.draw_date,p.draw_slot,p.predictor,p.target"""):
         esc = json.loads(picks)
         if d == hoje:
-            estado = "aguardando" if hit is None else ("<span class=ok>acertou</span>" if hit else "<span class=no>errou</span>")
+            alvo = datetime.strptime(str(d) + " " + str(s), "%Y-%m-%d %H:%M").replace(tzinfo=D["generated"].tzinfo)
+            if hit is not None:
+                estado = "<span class=ok>resultado confirmado · acertou</span>" if hit else "<span class=no>resultado confirmado · não acertou</span>"
+            elif alvo > D["generated"]:
+                estado = "<span class=tag warn>futuro · não sorteado</span>"
+            else:
+                estado = "<span class=tag muted>aguardando resultado</span>"
             dia.append((s, E(pr), tg, grupos_curto(esc), estado))
         if hit is None:
             continue
@@ -972,7 +978,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
             "Somente resultados observados e limpos do dia. Parcial significa que nem todas as cinco posições foram observadas.")
         + sec("Palpites de hoje · grupos 01–25",
             tab(["Horário-alvo", "Estratégia", "Alvo", "Grupos", "Situação"], dia),
-            "Palpites registrados antes do horário-alvo. Sem resultado confirmado, o palpite permanece aguardando; não é contado como erro.")
+            "Inclui os palpites futuros do dia, os horários já ocorridos aguardando resultado e os resultados consolidados. Horários futuros são gerados antecipadamente; nenhum palpite é criado retroativamente.")
         + detalhe("Frequência histórica recente · descritiva",
             resumo_freq50,
             "Indicador dos últimos até 50 sorteios completos; frequência passada e atraso não tornam um grupo mais provável no próximo sorteio.")

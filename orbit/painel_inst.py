@@ -140,7 +140,7 @@ def comparar_grupos(st, alvo="X5"):
 
 
 def dados_mapa_propagacao(st):
-    """Perfis de quatro estrategias; G5 legado e exposto como X5 agregado."""
+    """Perfis de quatro estrategias; G5 legado e exposto como 1º ao 5º."""
     preds = ("freq_all_v1", "freq_recent20_v1", "gap_v1", "repeat_prev_v1")
     by_target = {"G1": {}, "X5": {}}
     rows = st.execute(
@@ -228,7 +228,7 @@ def dados_mapa_propagacao(st):
 
 
 def secao_frequencia_posicional(st, janela=107):
-    """Rankings completos de 01 a 25 por premio e no agregado X5."""
+    """Rankings completos de 01 a 25 por premio e no agregado 1º ao 5º."""
     draws = {}
     for d, h, p, g in st.execute(
         "SELECT draw_date,draw_time,position,MIN(grupo) FROM v_clean_results "
@@ -247,14 +247,14 @@ def secao_frequencia_posicional(st, janela=107):
     n = len(amostra)
     if not n:
         return sec("Rankings de frequência dos bichos", "<p>Sem sorteios completos e válidos para calcular frequências.</p>")
-    contagens = {label: [0] * 26 for label in ("G1 · 1º prêmio", "G2 · 2º prêmio", "G3 · 3º prêmio", "G4 · 4º prêmio", "G5 · 5º prêmio", "X5 agregado")}
+    contagens = {label: [0] * 26 for label in ("G1 · 1º prêmio", "G2 · 2º prêmio", "G3 · 3º prêmio", "G4 · 4º prêmio", "G5 · 5º prêmio", "1º ao 5º")}
     for _, pos in amostra:
         for p in range(1, 6):
             contagens[f"G{p} · {p}º prêmio"][pos[p]] += 1
-            contagens["X5 agregado"][pos[p]] += 1
+            contagens["1º ao 5º"][pos[p]] += 1
     blocos = []
     for label, counts in contagens.items():
-        den = n if label != "X5 agregado" else n * 5
+        den = n if label != "1º ao 5º" else n * 5
         rows = []
         for rank, g in enumerate(sorted(range(1, 26), key=lambda x: (-counts[x], x)), 1):
             count = counts[g]
@@ -271,7 +271,7 @@ def secao_frequencia_posicional(st, janela=107):
         blocos.append(detalhe(f"{label} · ranking completo 01–25", body,
             f"Denominador: {den} observações. Frequência = ocorrências / denominador. Empates ordenados pelo número do grupo."))
     inicio, fim = amostra[0][0], amostra[-1][0]
-    nota = f"Janela dos últimos {janela} sorteios completos; usados {n}. Período: {inicio[0]} {inicio[1]} até {fim[0]} {fim[1]}. G1 a G5 usam n sorteios por posição; X5 agregado usa n × 5 observações."
+    nota = f"Janela dos últimos {janela} sorteios completos; usados {n}. Período: {inicio[0]} {inicio[1]} até {fim[0]} {fim[1]}. G1 a G5 usam n sorteios por posição; 1º ao 5º usa n × 5 observações."
     return sec("Rankings de frequência dos bichos", "<p class=n>Selecione uma posição para abrir o ranking completo. Barras mostram a participação percentual dentro do denominador daquela visão.</p>" + "".join(blocos), nota)
 
 
@@ -1198,7 +1198,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
             "Somente resultados observados e limpos do dia. Parcial significa que nem todas as cinco posições foram observadas.")
         + sec("Palpites de hoje · três estratégias por horário",
             render_palpites_dia(dia, lab, hoje, x5),
-            "Mostra G1 a G5 e X5 agregado. G1 e X5 mantêm os palpites LIVE legados; G2 a G5 são gerados pelo replay integrado. As três estratégias são selecionadas pela taxa histórica na própria amostra: leitura exploratória, sujeita a viés de seleção, não validação fora da amostra nem probabilidade garantida.")
+            "Mostra G1 a G5 e 1º ao 5º. G1 e X5 mantêm os palpites LIVE legados; G2 a G5 são gerados pelo replay integrado. As três estratégias são selecionadas pela taxa histórica na própria amostra: leitura exploratória, sujeita a viés de seleção, não validação fora da amostra nem probabilidade garantida.")
         + detalhe("Frequência histórica recente · descritiva",
             resumo_freq50,
             "Indicador dos últimos até 50 sorteios completos; frequência passada e atraso não tornam um grupo mais provável no próximo sorteio.")

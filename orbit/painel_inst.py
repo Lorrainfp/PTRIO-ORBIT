@@ -672,13 +672,13 @@ def secao_coocorrencia(st):
             rows.map(r=>'<tr><td>'+String(r.id).padStart(2,'0')+' '+r.name+'</td><td>'+r.count+'/'+sample.length+'</td><td><b>'+r.both+'</b></td><td>'+pct(r.condA)+'</td><td>'+pct(r.condNot)+'</td><td class="'+(r.delta===null?'':r.delta<0?'no':'ok')+'">'+pp(r.delta)+'</td><td>'+(r.lift===null?'—':r.lift.toFixed(2)+'×')+'</td></tr>').join('')+'</tbody></table>';
           NOTE.textContent='Referência: '+String(a).padStart(2,'0')+' '+NAMES[a-1]+'. Cada linha é um par independente. Amostra cronológica: '+first.date+' '+first.time+' até '+last.date+' '+last.time+'. Associação histórica não é previsão.';
         }}
-        function adjustRange(changed){
-          if(Number(START.value)>Number(END.value)){
+        function adjustRange(changed){{
+          if(Number(START.value)>Number(END.value)){{
             if(changed===START) END.value=START.value;
             else START.value=END.value;
-          }
+          }}
           render();
-        }
+        }}
         START.addEventListener('input',()=>adjustRange(START));
         END.addEventListener('input',()=>adjustRange(END));
         A.addEventListener('change',render);

@@ -339,3 +339,11 @@
 - Correção de histórico: PR #48 foi integrado à `main` em 22/12/2026; as credenciais antigas de Telegram não foram apagadas.
 
 - Verificador X5 reforçado: confere payload de cada linha contra a cadeia, sequência/snapshot, corte temporal, hash do prefixo e consistência de resultado/acerto; teste de adulteração detectada aprovado. A reexecução algorítmica de todas as escolhas históricas e a validação temporal fora da amostra permanecem como auditorias adicionais.
+
+
+## 2026-12-22 — Reconstrução semântica G1–G5/X5 e tendência
+- Adicionada seção de tendência da frequência ao renderer institucional, com filtros de alvo, horário, dia da semana, dia do mês e intervalo percentual cronológico 0–100.
+- Setas ↑/→/↓ descrevem a direção da frequência móvel; atraso não é tratado como probabilidade de evento devido.
+- Uniformidade agora é calculada separadamente para cada posição G1–G5 e para X5 agregado, com denominadores posicionais n e agregado n×5.
+- Registrado no código que o G5 do ledger V1 é legado agregado; dados antigos não são convertidos nem sobrescritos.
+- Testes de unidade e validação CI ainda precisam executar nesta branch; base Termux e planilhas locais aguardam auditoria somente leitura.

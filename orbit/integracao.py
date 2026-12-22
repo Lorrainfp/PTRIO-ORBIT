@@ -47,14 +47,13 @@ def diagnostico(root):
         add("Painel oficial", False, "site/index.html ausente")
     manifest = root / "site/manifesto_artefatos.json"
     if manifest.is_file():
-        code, out = run(root, [sys.executable, str(root / "orbit/artefatos_telegram.py"), str(root), "check"], timeout=120)
+        code, out = run(root, [sys.executable, str(root / "orbit/artefatos_documentos.py"), str(root), "check"], timeout=120)
         add("Manifesto/artefatos", code == 0, out[-200:])
     else:
-        add("Manifesto/artefatos", False, "ainda nao gerado; use /documentos")
+        add("Manifesto/artefatos", False, "ainda nao gerado; use o gerador de documentos")
     for rel in ("orbit/dashboard.py", "orbit/painel_inst.py", "orbit/painel2.py",
-                "orbit/poller_local.py", "orbit/tg_comandos.py", "orbit/menu_telegram.py",
-                "orbit/artefatos_telegram.py", "orbit/pdf_sistema.py",
-                "orbit/auditoria_dependencias.py", "orbit/catalogo_comandos.py",
+                "orbit/artefatos_documentos.py", "orbit/pdf_sistema.py",
+                "orbit/auditoria_dependencias.py",
                 "docs/ARQUITETURA_INTEGRADA.md"):
         add("Arquivo " + rel, (root / rel).is_file(), "presente" if (root / rel).is_file() else "ausente")
     code, refs = run(root, [sys.executable, str(root / "orbit/auditoria_dependencias.py"), str(root)], timeout=60)

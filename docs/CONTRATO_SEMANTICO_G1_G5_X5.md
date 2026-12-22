@@ -2,12 +2,12 @@
 
 ## Contrato de alvos
 
-- G1: primeiro prêmio.
-- G2: segundo prêmio.
-- G3: terceiro prêmio.
-- G4: quarto prêmio.
-- G5: quinto prêmio.
-- X5: agregado dos cinco prêmios, cinco observações por sorteio.
+- G1: 1º prêmio.
+- G2: 2º prêmio.
+- G3: 3º prêmio.
+- G4: 4º prêmio.
+- G5: 5º prêmio.
+- X5: 1º ao 5º, agregado dos cinco prêmios, cinco observações por sorteio.
 
 O G5 de bases legadas significa agregado dos cinco prêmios. O valor original armazenado permanece intacto. Em leituras compatíveis, o alvo legado G5 deve ser apresentado como X5; não converter esse registro para o novo G5 posicional. O G5 posicional só pode ser calculado da posição 5 da fonte original.
 

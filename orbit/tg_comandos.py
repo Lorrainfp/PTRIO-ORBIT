@@ -447,7 +447,19 @@ def _do_action(cid, act):
         send_text(cid, "Uso: /cancelar NOME\nUse /agenda para consultar os nomes cadastrados.")
         return
     if act == "owner":
-        send_text(cid, "Uso: /owner local ou /owner cloud")
+        kb = {"inline_keyboard": [[
+            {"text": "Executar local", "callback_data": "act:owner_local"},
+            {"text": "Executar na nuvem", "callback_data": "act:owner_cloud"},
+        ], [{"text": "Voltar à central", "callback_data": "act:menu"}]]}
+        send_text_kb(cid, "Onde o poller do Telegram deve operar?", kb)
+        return
+    if act in ("owner_local", "owner_cloud"):
+        if not AG:
+            send_text(cid, "agent.py ausente")
+        else:
+            ow = "local" if act == "owner_local" else "cloud"
+            AG.set_owner_file(raiz, ow)
+            send_text(cid, "tg_mode definido para " + ow)
         return
     if act == "integracao":
         import subprocess
@@ -951,54 +963,26 @@ for upd in resultado:
         cmd = str(txt.split()[0].split("@")[0].lower()).strip().split()[0].split('@')[0].lower()
 
     try:
-        if cmd == "/status":
-            send_text_kb(cid, cmd_status(), STATUS_KB)
-        elif cmd == "/hoje":
-            send_text(cid, cmd_hoje())
-        elif cmd in ("/baixar", "/download"):
-            args = txt.split()
-            alvo = args[1] if len(args) > 1 else "estado"
-            _do_baixar(cid, alvo)
-        elif cmd == "/estado":
-            _do_baixar(cid, "estado")
-        elif cmd == "/painel":
-            _run_command_text(cid, txt, force=True)
-        elif cmd == "/critica":
-            _run_command_text(cid, txt, force=True)
-        elif cmd == "/arquivo":
-            args = txt.split()
-            if len(args) < 2:
-                send_text(cid, "Uso: /arquivo <nome>. Disponiveis: " + ", ".join(sorted(ALLOWED_FILES.keys())))
-            else:
-                _do_baixar(cid, args[1])
-        elif cmd == "/fontes":
-            try:
-                import subprocess
-                out = subprocess.check_output(
-                    [sys.executable, os.path.join(raiz, "orbit", "revisao.py"), raiz, "auditoria"],
-                    text=True, stderr=subprocess.STDOUT, timeout=60, cwd=raiz)
-                send_text(cid, out[:4000])
-            except Exception as e:
-                send_text(cid, f"erro em /fontes: {type(e).__name__}")
-        elif cmd in ("/pdf", "/relatorio"):
-            _do_action(cid, "pdf")
-        elif cmd in ("/grafico", "/h1"):
-            _do_action(cid, "h1")
-        elif cmd in ("/estrategias", "/strat"):
-            _do_action(cid, "strat")
-        elif cmd in ("/heatmap",):
-            _do_action(cid, "heatmap")
-        elif cmd in ("/pacote", "/zip", "/tudo"):
-            _do_action(cid, "pacote")
-        elif cmd in ("/orbit", "/menu"):
-            send_text_kb(cid, "PT-RIO ORBIT — central única. Escolha uma categoria:", MAIN_MENU)
-        elif cmd in ("/start", "/ajuda", "/help", "/menu"):
-            _run_command_text(cid, txt, force=True)
-        else:
-            if cmd:
-                _run_command_text(cid, txt)
-    except Exception:
-        pass
+        if cmd in ("/orbit", "/menu", "/start", "/ajuda", "/help"):
+            send_text_kb(
+                cid,
+                "PT-RIO ORBIT — central única. Escolha uma categoria:",
+                MAIN_MENU,
+            )
+        elif cmd:
+            # Acesso público somente pela central. Os comandos internos continuam
+            # disponíveis para TG_CMD (GitHub Actions) e para o Termux.
+            send_text_kb(
+                cid,
+                "Para usar as ferramentas pelo Telegram, abra a central /orbit e escolha uma aba. "
+                "Comandos operacionais avançados podem ser disparados pelo menu do Termux.",
+                MAIN_MENU,
+            )
+    except Exception as exc:
+        try:
+            send_text(cid, f"Erro ao abrir a central: {type(exc).__name__}: {exc}")
+        except Exception:
+            pass
 
 if max_upd != offset:
     state["tg_offset"] = max_upd

@@ -335,5 +335,7 @@
 - Intervalo de histórico cronológico com início e fim percentuais independentes; removidos os filtros por banca e por sorteio/data final.
 - Registrada a suspensão temporária do Telegram; preservados nomes de credenciais e endpoints em documento de referência, sem valores secretos.
 - Incluída referência de mensageria suspensa no pacote documental e manifesto.
-- Branch `fix/palpites-posicionais-filtros-cronologia-20261222`; PR e CI pendentes no momento deste registro. Nenhum arquivo em `data/` foi alterado.
+- PR #49 (`fix/palpites-posicionais-filtros-cronologia-20261222`): PR Check, auditoria forense e documentos CI aprovados no commit `a03a0f15a1a4b835c824cccccaad3a965f938cd2`. Benchmark em cópia somente leitura do banco oficial: 125 sorteios, 3.390 previsões posicionais, 1,355 s, verificação OK; SHA-256 do banco original preservado (`f6ffea2fb6e7e7724eecd76c93cd047f5209a73bb8b2ad42ee21c9cff26a12d8`). PR permanece draft e não foi integrado; nenhum arquivo em `data/` foi alterado.
 - Correção de histórico: PR #48 foi integrado à `main` em 22/12/2026; as credenciais antigas de Telegram não foram apagadas.
+
+- Verificador X5 reforçado: confere payload de cada linha contra a cadeia, sequência/snapshot, corte temporal, hash do prefixo e consistência de resultado/acerto; teste de adulteração detectada aprovado. A reexecução algorítmica de todas as escolhas históricas e a validação temporal fora da amostra permanecem como auditorias adicionais.

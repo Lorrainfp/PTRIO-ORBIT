@@ -35,3 +35,12 @@ A integração Telegram foi desativada e removida do caminho de execução: não
 ## Antes de encerrar uma rodada
 
 Rodar sintaxe, testes e geração/validação do painel e documentos; conferir diff, branch, commit e checks; atualizar CHANGELOG, PENDENCIAS, DIARIO_OPERACIONAL e esta passagem. Distinguir claramente o que foi testado do que não foi.
+
+
+## Decisão vigente — Telegram suspenso temporariamente
+
+O titular suspendeu a integração Telegram após falhas recorrentes. A operação atual é exclusivamente Termux, GitHub Actions e ChatGPT. Não recriar comandos, bot, poller, dispatcher, callbacks ou envio de arquivos durante esta fase. A reimplementação dependerá de autorização expressa, branch/PR próprio e homologação ponta a ponta.
+
+Preservar as referências para a futura equipe/IA: API base `https://api.telegram.org`; variável de override `PTRIO_TG_API`; métodos/endpoints `sendMessage`, `sendDocument`, `sendPhoto`, `getUpdates`, `setMyCommands`, `answerCallbackQuery`, `editMessageMedia`; nomes históricos de segredos `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` e variáveis de ambiente `TG_TOKEN`, `TG_CHAT`, `TG_CMD`; caminhos locais históricos `~/.ptrio_tg.env` e `~/.ptrio_segredos/telegram.json`.
+
+Os valores reais de credenciais não devem aparecer na passagem, no repositório, em logs ou no chat. Mantê-los no armazenamento seguro onde já estão; não apagar nem rotacionar nesta etapa. O documento `docs/REFERENCIA_MENSAGERIA_SUSPENSA.md` concentra os endereços, nomes e parâmetros de referência sem armazenar segredos.

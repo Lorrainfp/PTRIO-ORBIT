@@ -214,24 +214,23 @@ def render(st, names=None, emojis=None):
           const comboScore=brier(comboPairs),comparison={},pvalues={};
           for(const name of names){
             const diffs=forecasts.map(x=>(x[name]-x.y)*(x[name]-x.y)-(x.combined-x.y)*(x.combined-x.y));
-            const stats=blockStats(diffs,20261222+g*97+positions.length*13+name.length);\n            comparison[name]=stats?stats.lower:null;pvalues[name]=stats?stats.p:null;
+            const stats=blockStats(diffs,20261222+g*97+positions.length*13+name.length);
+            comparison[name]=stats?stats.lower:null;pvalues[name]=stats?stats.p:null;
           }
           const positives=forecasts.reduce((s,x)=>s+x.y,0),negatives=forecasts.length-positives;
-          const enough=forecasts.length>=50&&positives>=8&&negatives>=8&&Object.values(comparison).every(x=>x!==null);
-          const validated=enough&&Object.values(comparison).every(x=>x>0);
+          const enough=forecasts.length>=50&&positives>=8&&negatives>=8&&
+            Object.values(comparison).every(x=>x!==null)&&Object.values(pvalues).every(x=>x!==null);
+          const validatedRaw=enough&&Object.values(comparison).every(x=>x>0);
           const baseline=Math.max(cumulative,p0),delta=probability-baseline;
-          let indicator='OFF',reason='evidência insuficiente';
-          if(enough&&!validated)reason='sem vantagem walk-forward demonstrada';
-          else if(validated&&delta<=.01)reason='sem aumento acima da referência';
-          else if(validated&&delta>.01){indicator='ON';reason='vantagem walk-forward demonstrada';}
-          return {indicator,reason,validated,probability,baseline,p0,delta,n:forecasts.length,
-            positives,negatives,brier:comboScore,comparison};
+          return {indicator:'OFF',reason:'aguardando correção FDR',validated:false,validatedRaw,enough,
+            probability,baseline,p0,delta,n:forecasts.length,positives,negatives,
+            brier:comboScore,comparison,pvalues};
         }
         function applyFdr(items){
           const names=['chance','cumulative','medium','recent','delay','momentum','acceleration','volatility','persistence'];
           const qmaps={};
           for(const name of names){
-            const ranked=items.map(x=>({g:x.g,p:x.occ.pvalues[name]})).filter(x=>x.p!==null&&Number.isFinite(x.p)).sort((a,b)=>a.p-b.p);
+            const ranked=items.map(x=>({g:x.g,p:Number.isFinite(x.occ.pvalues[name])?x.occ.pvalues[name]:1})).sort((a,b)=>a.p-b.p);
             const map={};let q=1;
             for(let i=ranked.length-1;i>=0;i--){
               q=Math.min(q,ranked[i].p*ranked.length/(i+1));
@@ -307,14 +306,14 @@ def render(st, names=None, emojis=None):
               const bar=maxRate?100*(x.rate||0)/maxRate:0,animal=NAMES[x.g-1]||('Grupo '+x.g),emoji=EMOJIS[x.g-1]||'';
               const dot=x.occ.indicator==='ON'?'🔴':'⚪',delta=x.trend.delta==null?'—':(x.trend.delta>0?'+':'')+x.trend.delta.toFixed(2)+' p.p.';
               const moment=x.momentum==null?'—':(x.momentum>0?'+':'')+x.momentum.toFixed(2)+' p.p.';
-              const vol=x.volatility==null?'—':x.volatility.toFixed(2)+' p.p.';
+              const vol=x.volatility==null?'—':x.volatility.toFixed(2)+' p.p.';\n              const qmax=x.occ.qvalues?Math.max(...Object.values(x.occ.qvalues)):null;
               return '<div class=trend-row><div class=trend-animal><b>'+(i+1)+'. '+String(x.g).padStart(2,'0')+' · '+esc(animal)+'</b><span>'+esc(emoji)+'</span></div>'+
                 '<div class=trend-frequency><div class=trend-bar><i style="width:'+bar.toFixed(1)+'%"></i></div><small>'+x.count+' · '+pct(x.rate)+'</small></div>'+
                 '<div><b>'+x.recent+'</b><small>'+pct(x.recentRate)+'</small></div>'+
                 '<div><b>'+x.delay+' sorteios</b><small>'+x.streak+' '+x.streakState+' seguidas</small></div>'+
                 '<div class=trend-direction><b>'+x.trend.arrow+'</b><small>'+esc(x.trend.label)+'</small><small>'+delta+'</small></div>'+
                 '<div class=trend-occ><b>'+dot+' '+x.occ.indicator+'</b><small>'+esc(x.occ.reason)+'</small><small>'+pct(x.occ.probability)+' · base '+pct(x.occ.baseline)+'</small></div>'+
-                '<div><small>Momentum '+moment+'</small><small>Aceleração '+(x.accel>0?'+':'')+x.accel.toFixed(2)+' p.p.</small><small>Volatilidade '+vol+'</small><small>OOS n='+x.occ.n+' · Brier '+(x.occ.brier==null?'—':x.occ.brier.toFixed(4))+'</small></div></div>';
+                '<div><small>Momentum '+moment+'</small><small>Aceleração '+(x.accel>0?'+':'')+x.accel.toFixed(2)+' p.p.</small><small>Volatilidade '+vol+'</small><small>OOS n='+x.occ.n+' · Brier '+(x.occ.brier==null?'—':x.occ.brier.toFixed(4))+'</small><small>FDR qmax '+(qmax==null?'—':qmax.toFixed(3))+'</small></div></div>';
             }).join('');
           const enough=items.some(x=>x.occ.validated&&x.occ.indicator==='ON');
           $('trend-note').textContent=rows.length?

@@ -45,6 +45,12 @@ main() {
   ciclo_py atualizar
   ciclo_py pontuar
   ciclo_py backtest
+  echo "== X5 | replay walk-forward G1..G5 + agregado =="
+  X5_START="$(python3 -c 'import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); r=c.execute("SELECT MIN(draw_date) FROM preds").fetchone(); c.close(); print(r[0] or "")' "$LAB/lab.db")"
+  echo "início alinhado ao primeiro registro do laboratório legado: ${X5_START:-histórico disponível}"
+  python3 "$RT/ptrio_lab_x5.py" backfill --store "$STORE/data.db" --db "$LAB/x5_replay.db" --start-date "$X5_START"
+  python3 "$RT/ptrio_lab_x5.py" score --store "$STORE/data.db" --db "$LAB/x5_replay.db"
+  python3 "$RT/ptrio_lab_x5.py" verify --db "$LAB/x5_replay.db"
   ciclo_py status
   S="$(python3 "$ORB/sentinela.py" "$STORE/data.db" "$HOJE" || echo "PT-RIO ALERTA: sentinela falhou")"; [ -z "$S" ] || echo "$S"
   echo "== palpites (todos os horarios futuros validos de hoje) =="
@@ -63,6 +69,7 @@ main() {
   for s in $SLOTS; do
     [[ "$s" > "$AGORA" ]] || continue
     python3 "$ORB/calendario.py" "$HOJE" "$s" || continue
+    python3 "$RT/ptrio_lab_x5.py" forecast --store "$STORE/data.db" --db "$LAB/x5_replay.db" --date "$HOJE" --slots "$s"
     if cal_py prever "$HOJE" "$s" > "$T/p_$s.txt" 2>&1; then
       echo "$HOJE $s | gap_v1 G1: $(awk '/alvo G1/{g=1} g && /gap_v1/{sub(/.*-> */,""); print; exit}' "$T/p_$s.txt")"
     else

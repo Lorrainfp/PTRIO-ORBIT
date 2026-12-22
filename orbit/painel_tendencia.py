@@ -167,36 +167,52 @@ def render(st, names=None, emojis=None):
           samples.sort((a,b)=>a-b);
           return samples[Math.floor(.025*(samples.length-1))];
         }
+        function clamp(x){return Math.min(1,Math.max(0,x));}
+        function blockVol(values){
+          const rates=[];for(let i=0;i+4<values.length;i+=5)rates.push(values.slice(i,i+5).reduce((s,x)=>s+x,0)/5);
+          if(rates.length<3)return 0;
+          const avg=rates.reduce((s,x)=>s+x,0)/rates.length;
+          return Math.sqrt(rates.reduce((s,x)=>s+(x-avg)*(x-avg),0)/rates.length);
+        }
+        function acceleration(values){
+          if(values.length<30)return 0;
+          const avg=a=>a.reduce((s,x)=>s+x,0)/a.length;
+          const recent=avg(values.slice(-10)),medium=avg(values.slice(-20,-10)),older=avg(values.slice(-30,-20));
+          return (recent-medium)-(medium-older);
+        }
         function occurrence(rows,g,positions,window,target){
           const p0=target==='X5'?1-Math.pow(24/25,5):1/25;
           const alpha=p0*25,beta=(1-p0)*25;
           const hits=rows.map(e=>positions.some(p=>e.groups[p]===g)?1:0);
-          const delayHistory=[[],[],[],[]],forecasts=[];
+          const delayHistory=[[],[],[],[]],transitionHistory=[[],[]],forecasts=[];
           for(let i=0;i<hits.length;i++){
-            const past=hits.slice(0,i),bucket=delayBucket(past);
+            const past=hits.slice(0,i),bucket=delayBucket(past),previous=past.length?past[past.length-1]:0;
             if(i>=40){
               const cumulative=posterior(past,alpha,beta);
               const medium=posterior(past.slice(-Math.min(50,past.length)),alpha,beta);
               const recent=posterior(past.slice(-Math.min(window,past.length)),alpha,beta);
               const delay=posterior(delayHistory[bucket],alpha,beta);
+              const persistence=posterior(transitionHistory[previous],alpha,beta);
+              const momentum=clamp(recent+(recent-medium));
+              const accel=clamp(recent+acceleration(past));
+              const vol=blockVol(past);
+              const volatility=clamp(cumulative+(recent-cumulative)/(1+10*vol));
               const combined=.50*cumulative+.30*medium+.20*recent;
-              forecasts.push({y:hits[i],chance:p0,cumulative,medium,recent,delay,combined});
+              forecasts.push({y:hits[i],chance:p0,cumulative,medium,recent,delay,
+                momentum,acceleration:accel,volatility,persistence,combined});
             }
+            if(past.length)transitionHistory[previous].push(hits[i]);
             delayHistory[bucket].push(hits[i]);
           }
           const cumulative=posterior(hits,alpha,beta);
           const medium=posterior(hits.slice(-Math.min(50,hits.length)),alpha,beta);
           const recent=posterior(hits.slice(-Math.min(window,hits.length)),alpha,beta);
           const probability=.50*cumulative+.30*medium+.20*recent;
-          const pairs=[['chance',p0],['cumulative',null],['medium',null],['recent',null],['delay',null]];
+          const names=['chance','cumulative','medium','recent','delay','momentum','acceleration','volatility','persistence'];
           const comboPairs=forecasts.map(x=>({p:x.combined,y:x.y}));
-          const comboScore=brier(comboPairs);
-          const comparison={};
-          for(const [name] of pairs){
-            const diffs=forecasts.map(x=>{
-              const base=name==='cumulative'?x.cumulative:name==='medium'?x.medium:name==='recent'?x.recent:name==='delay'?x.delay:x.chance;
-              return (base-x.y)*(base-x.y)-(x.combined-x.y)*(x.combined-x.y);
-            });
+          const comboScore=brier(comboPairs),comparison={};
+          for(const name of names){
+            const diffs=forecasts.map(x=>(x[name]-x.y)*(x[name]-x.y)-(x.combined-x.y)*(x.combined-x.y));
             comparison[name]=lower95(diffs,20261222+g*97+positions.length*13+name.length);
           }
           const positives=forecasts.reduce((s,x)=>s+x.y,0),negatives=forecasts.length-positives;
@@ -250,10 +266,11 @@ def render(st, names=None, emojis=None):
             const medium=rows.slice(-Math.min(50,rows.length)),mediumHits=medium.reduce((s,e)=>s+(positions.some(p=>e.groups[p]===g)?1:0),0);
             const recentEvents=recent.reduce((s,e)=>s+(positions.some(p=>e.groups[p]===g)?1:0),0);
             const momentum=rden&&medium.length?100*(recentEvents/recent.length-mediumHits/medium.length):null;
+            const accel=100*acceleration(groupHits);
             const occ=occurrence(rows,g,positions,window,target);
             return {g,count:counts[g],rate:den?counts[g]/den:null,recent:recentCounts[g],recentRate:rden?recentCounts[g]/rden:null,
               delay,streak,streakState:groupHits.length&&groupHits[groupHits.length-1]?'ocorrências':'ausências',
-              trend:direction(series[g]),momentum,volatility:volatility(rows,g,positions),occ};
+              trend:direction(series[g]),momentum,accel,volatility:volatility(rows,g,positions),occ};
           }).sort((x,y)=>(y.rate??-1)-(x.rate??-1)||x.g-y.g);
           const maxRate=Math.max(0,...items.map(x=>x.rate||0));
           $('trend-meta').innerHTML=[['Sorteios completos',rows.length],['Observações posicionais',den],
@@ -272,11 +289,11 @@ def render(st, names=None, emojis=None):
                 '<div><b>'+x.delay+' sorteios</b><small>'+x.streak+' '+x.streakState+' seguidas</small></div>'+
                 '<div class=trend-direction><b>'+x.trend.arrow+'</b><small>'+esc(x.trend.label)+'</small><small>'+delta+'</small></div>'+
                 '<div class=trend-occ><b>'+dot+' '+x.occ.indicator+'</b><small>'+esc(x.occ.reason)+'</small><small>'+pct(x.occ.probability)+' · base '+pct(x.occ.baseline)+'</small></div>'+
-                '<div><small>Momentum '+moment+'</small><small>Volatilidade '+vol+'</small><small>OOS n='+x.occ.n+' · Brier '+(x.occ.brier==null?'—':x.occ.brier.toFixed(4))+'</small></div></div>';
+                '<div><small>Momentum '+moment+'</small><small>Aceleração '+(x.accel>0?'+':'')+x.accel.toFixed(2)+' p.p.</small><small>Volatilidade '+vol+'</small><small>OOS n='+x.occ.n+' · Brier '+(x.occ.brier==null?'—':x.occ.brier.toFixed(4))+'</small></div></div>';
             }).join('');
           const enough=items.some(x=>x.occ.validated&&x.occ.indicator==='ON');
           $('trend-note').textContent=rows.length?
-            'Todos os indicadores usam o mesmo recorte de datas, horários, dias e prêmio. A seta compara a primeira e a última quarta parte da curva móvel completa; abaixo de 30 sorteios fica neutra por evidência insuficiente. O sinal ON exige pelo menos 50 previsões fora da amostra, 8 ocorrências e 8 ausências, e limite inferior do bootstrap em blocos de 5 sorteios acima de zero contra acaso, frequência acumulada, média de 50, frequência recente e atraso isolado. O modelo combinado usa apenas taxas cumulativa, média de 50 e recente; atraso é somente referência comparativa. '+(enough?'Há pelo menos um grupo com vantagem validada neste recorte.':'Nenhum grupo atingiu critério de sinal ON neste recorte.')+' Para 1º ao 5º, a chance teórica usa independência entre posições como referência; a taxa acumulada observada também é exibida. OFF não significa que o grupo não possa sair.':
+            'Todos os indicadores usam o mesmo recorte de datas, horários, dias e prêmio. A seta compara a primeira e a última quarta parte da curva móvel completa; abaixo de 30 sorteios fica neutra por evidência insuficiente. O sinal ON exige pelo menos 50 previsões fora da amostra, 8 ocorrências e 8 ausências, e limite inferior do bootstrap em blocos de 5 sorteios acima de zero contra acaso, frequência acumulada, média de 50, frequência recente, atraso, momentum, aceleração, volatilidade e persistência. O modelo combinado usa apenas taxas cumulativa, média de 50 e recente; atraso é somente referência comparativa. '+(enough?'Há pelo menos um grupo com vantagem validada neste recorte.':'Nenhum grupo atingiu critério de sinal ON neste recorte.')+' Para 1º ao 5º, a chance teórica usa independência entre posições como referência; a taxa acumulada observada também é exibida. OFF não significa que o grupo não possa sair.':
             'Sem dados para esta combinação de filtros; o painel não completa a amostra com outros horários ou posições.';
         }
         ['trend-target','trend-window','trend-start','trend-end'].forEach(id=>$(id).addEventListener('input',render));

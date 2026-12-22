@@ -325,4 +325,33 @@
 - Empacotador documental renomeado para `orbit/artefatos_documentos.py`; CI documental preservada com nome neutro.
 - Atualizados arquitetura, inventário, passagem, protocolo, estado e pendências.
 - Preservados bancos, previsões, resultados, raws e histórico de auditoria.
-- CI do PR #48: PR Check, documentos CI e testes forenses aprovados em 22/12/2026 no commit a3b3dbd03bb463373d73c744a9f3256995f9507a. A abertura local no Termux e a aplicação na main ainda aguardam validação; não houve merge.
+- CI do PR #48: PR Check, documentos CI e testes forenses aprovados no commit a3b3dbd03bb463373d73c744a9f3256995f9507a. PR #48 integrado à main em 22/12/2026 (merge commit 62a4570). A abertura local no Termux ainda precisa de validação.
+
+
+## 0053 — ChatGPT (GPT-6) — 2026-12-22
+- Integração dos alvos posicionais G1–G5 e agregado X5 no painel institucional, com replay walk-forward e previsões LIVE de G2–G5.
+- Palpites diários agrupados por horário/apuração, com até três estratégias não aleatórias por alvo e status de resultado.
+- Concorrência estritamente pareada, filtros por posição dos prêmios, horários com dados, dias da semana e dias do mês.
+- Intervalo de histórico cronológico com início e fim percentuais independentes; removidos os filtros por banca e por sorteio/data final.
+- Registrada a suspensão temporária do Telegram; preservados nomes de credenciais e endpoints em documento de referência, sem valores secretos.
+- Incluída referência de mensageria suspensa no pacote documental e manifesto.
+- PR #49 (`fix/palpites-posicionais-filtros-cronologia-20261222`): PR Check, auditoria forense e documentos CI aprovados no commit `a03a0f15a1a4b835c824cccccaad3a965f938cd2`. Benchmark em cópia somente leitura do banco oficial: 125 sorteios, 3.390 previsões posicionais, 1,355 s, verificação OK; SHA-256 do banco original preservado (`f6ffea2fb6e7e7724eecd76c93cd047f5209a73bb8b2ad42ee21c9cff26a12d8`). PR permanece draft e não foi integrado; nenhum arquivo em `data/` foi alterado.
+- Correção de histórico: PR #48 foi integrado à `main` em 22/12/2026; as credenciais antigas de Telegram não foram apagadas.
+
+- Verificador X5 reforçado: confere payload de cada linha contra a cadeia, sequência/snapshot, corte temporal, hash do prefixo e consistência de resultado/acerto; teste de adulteração detectada aprovado. A reexecução algorítmica de todas as escolhas históricas e a validação temporal fora da amostra permanecem como auditorias adicionais.
+
+
+## 2026-12-22 — Reconstrução semântica G1–G5/X5 e tendência
+- Adicionada seção de tendência da frequência ao renderer institucional, com filtros de alvo, horário, dia da semana, dia do mês e intervalo percentual cronológico 0–100.
+- Setas ↑/→/↓ descrevem a direção da frequência móvel; atraso não é tratado como probabilidade de evento devido.
+- Uniformidade agora é calculada separadamente para cada posição G1–G5 e para X5 agregado, com denominadores posicionais n e agregado n×5.
+- Registrado no código que o G5 do ledger V1 é legado agregado; dados antigos não são convertidos nem sobrescritos.
+- Testes de unidade e validação CI ainda precisam executar nesta branch; base Termux e planilhas locais aguardam auditoria somente leitura.
+
+
+## 0053 — Auditoria de reconstrução semântica e tendência — 2026-12-22
+- Confirmada a distinção: G1–G5 representam posições individuais; X5 representa o agregado. O alvo G5 legado do laboratório V1 permanece agregado e não pode ser reinterpretado como 5º prêmio.
+- Nomenclatura visível aprovada: 1º prêmio, 2º prêmio, 3º prêmio, 4º prêmio, 5º prêmio e 1º ao 5º.
+- Revisão estática identificou que o módulo inicial de tendência ainda é apenas descritivo: seta em tabela separada, sem integração ao gráfico azul existente e sem backtest walk-forward. Não homologar nem anunciar como previsão validada.
+- A documentação de passagem foi corrigida para não afirmar que o cabeçalho do módulo V1 contém uma nota semântica que não está presente.
+- Nenhuma alteração em data/, bancos, raws ou credenciais; sem merge, deploy ou reativação do Telegram.

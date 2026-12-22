@@ -83,3 +83,33 @@ O painel deve ser gerado sobre os bancos reais da cópia de trabalho. A geraçã
 A arquitetura mantém um único painel web oficial em `site/index.html`. A crítica técnica (`site/critica.html`) e a auditoria forense (`site/forense.html`) são relatórios complementares, não cópias concorrentes do overview. Os três usam agora o tema compartilhado de `orbit/painel_tema.py`: largura máxima, cabeçalho, cores claras/escuras, cartões, tabelas, espaçamento e comportamento móvel. O estudo 0049 e as ferramentas 0048 continuam dentro do overview institucional. O PDF do sistema incorpora o conteúdo dos três HTMLs; o ZIP integral inclui também este dossiê, a passagem IA e o changelog.
 
 A consistência visual é verificada por teste estrutural automatizado; recomenda-se ainda abrir os três HTMLs no celular após gerar para revisão visual humana, pois teste de CSS não substitui inspeção de renderização.
+
+
+## Complemento 0050 — prêmios posicionais, palpites diários e filtros de cronologia
+
+A evolução atual deve ser lida junto da passagem `PASSAGEM_IA.md` e do contrato `docs/ARQUITETURA_INTEGRADA.md`.
+
+- Alvos posicionais independentes: G1 (1º prêmio), G2 (2º), G3 (3º), G4 (4º), G5 (5º). X5 é o agregado de qualquer grupo nos cinco prêmios; não confundir G5 posicional com X5 agregado.
+- Na seção de palpites de hoje, cada horário apresenta até três estratégias não aleatórias para cada alvo disponível. G1 e X5 preservam o ledger LIVE legado; G2–G5 são produzidos pelo replay walk-forward integrado. Só exibir previsões registradas; ausência de previsão deve permanecer explícita.
+- A seção de concorrência entre bichos é estritamente pareada: um grupo A contra um único grupo B por linha/análise.
+- Filtros da concorrência: posições dos prêmios (1º a 5º), horários/apurações com dados reais, dias da semana e dias do mês.
+- “Bancas” não é dimensão válida do filtro: o que o usuário chama de bancas são os horários/apurações. Não exibir opções vazias como “PT-RIO”.
+- Remover “Até o sorteio (data, horário e banca)”. O histórico passa a ter dois limites percentuais cronológicos (início e fim), ambos de 0% a 100%; exemplo 20%–100% representa a série filtrada do ponto de 20% até o registro mais recente.
+- Limite de até três horários selecionados simultaneamente. Dias da semana devem aparecer por extenso; dias do mês em grade 01–31 com ações Todos/Limpar.
+- Os filtros são aplicados primeiro; o intervalo percentual é calculado sobre a série cronológica que sobrou. 0%–100% significa todo o histórico filtrado.
+- Nenhuma alteração em `data/` deve ocorrer neste PR; painel e replay leem dados em modo somente leitura, exceto a rotina de atualização própria do sistema.
+
+## Estado da mensageria
+
+Telegram está suspenso temporariamente. A referência de endereços, nomes de credenciais e parâmetros fica em `docs/REFERENCIA_MENSAGERIA_SUSPENSA.md`; nenhum valor secreto deve ser copiado para o dossiê. Não reativar sem nova autorização.
+
+
+## Homologação técnica — PR #49 (22/12/2026)
+
+- CI PR Check, testes forenses e documentos CI passaram no commit `a03a0f15a1a4b835c824cccccaad3a965f938cd2`.
+- Testes de painel cobrem G1–G5/X5, exatamente três estratégias por alvo/horário quando disponíveis, filtros de posição/horário/semana/dia do mês, intervalo percentual cronológico e ausência de banca/corte por data.
+- Replay X5 em snapshot somente leitura do banco oficial: 125 sorteios completos, 3.390 previsões posicionais, 1,355 s, verificação OK.
+- SHA-256 do banco original antes/depois: `f6ffea2fb6e7e7724eecd76c93cd047f5209a73bb8b2ad42ee21c9cff26a12d8`. Nenhum arquivo em `data/` foi alterado.
+- O verificador agora confere os payloads persistidos com a cadeia, o snapshot, os prefixos temporais, o corte e o resultado/acerto. Um teste altera o payload sem atualizar a cadeia e comprova que a verificação detecta.
+- Limites: o replay histórico considera sorteios completos e inequívocos, sem política retroativa de calendário por apuração; a reexecução independente de cada algoritmo de previsão e a seleção temporal fora da amostra ainda exigem avaliação.
+- PR #49 permanece aberto em draft; não houve merge. O painel só aparecerá na `main` após aprovação e integração.

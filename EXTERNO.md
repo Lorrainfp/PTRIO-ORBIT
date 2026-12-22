@@ -48,3 +48,20 @@ Atencao: quando pausar a rotina (ORBIT_ATIVO=false), pause tambem o check no hea
 - Actions > PT-RIO ORBIT: execucoes disparadas pelo cron-job.org aparecem como "workflow_dispatch".
 - healthchecks.io: o check fica "up" apos a primeira execucao auto com sucesso; teste o alerta com "Send test notification".
 - Sem os segredos/contas acima, a rotina continua igual: os passos novos sao silenciosos.
+
+
+## Telegram — suspenso temporariamente; referência preservada
+
+**Estado em 22/12/2026:** integração suspensa por decisão do titular. Não há bot, poller, dispatcher, comandos, envio de mensagens ou workflow Telegram no caminho ativo. A operação vigente é Termux + GitHub Actions + ChatGPT. Não reativar até nova autorização expressa e homologação completa.
+
+Referências técnicas para uma futura reimplementação (não são comandos ativos):
+
+- API base: `https://api.telegram.org`; variável antiga de substituição: `PTRIO_TG_API`.
+- Endpoints utilizados: `https://api.telegram.org/bot<TG_TOKEN>/sendMessage`, `sendDocument`, `sendPhoto`, `getUpdates`, `setMyCommands`, `answerCallbackQuery` e `editMessageMedia`.
+- Nomes antigos das credenciais no GitHub Actions: `TELEGRAM_BOT_TOKEN` e `TELEGRAM_CHAT_ID`.
+- Nomes antigos no ambiente local/rotinas: `TG_TOKEN`, `TG_CHAT` e, no acionamento de comandos, `TG_CMD`.
+- Configuração local histórica: `~/.ptrio_tg.env` e `~/.ptrio_segredos/telegram.json`.
+- A API espera o token no caminho `/bot<TG_TOKEN>/...`; o ID de chat é enviado no campo `chat_id`.
+- O check externo continua usando o segredo `HEALTHCHECKS_PING_URL` e o padrão `https://hc-ping.com/<uuid>`. Enquanto Telegram estiver suspenso, configurar alertas por e-mail, não por Telegram.
+
+**Preservação de acesso:** não apagar os nomes dos segredos nem os endereços de referência. Os valores reais permanecem somente no armazenamento seguro do GitHub/ambiente do titular; não copiar tokens, IDs privados ou URLs com credenciais para este documento, código, logs ou mensagens. O código atual não lê essas credenciais.

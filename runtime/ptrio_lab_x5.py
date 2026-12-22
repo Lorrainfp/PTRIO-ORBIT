@@ -97,7 +97,7 @@ def load_clean_draws(store_db):
     try:
         rows = con.execute(
             "SELECT draw_date d, draw_time t, position p, milhar m FROM v_clean_results "
-            "ORDER BY draw_date, draw_time, position, id"
+            "WHERE banca='PT-RIO' ORDER BY draw_date, draw_time, position, id"
         )
         grouped = {}
         for row in rows:

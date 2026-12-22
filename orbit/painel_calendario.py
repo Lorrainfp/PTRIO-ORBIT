@@ -52,6 +52,8 @@ def render(root):
         ("Posições fora de 1º a 5º", summary.get("extra_positions", 0)),
         ("Dias sem extração na referência", summary.get("no_draw_reference_days", 0)),
         ("Dias sem referência validada", summary.get("unverified_days", 0)),
+        ("Feriados nacionais", summary.get("national_holiday_days", 0)),
+        ("Pontos facultativos federais 2026", summary.get("federal_point_facultative_days_2026", 0)),
         ("Linhas relacionadas a grupo zero", group.get("total_findings", 0)),
         ("Grupo 0 informado", group.get("informed_zero_total", 0)),
         ("Grupo 0 armazenado", group.get("stored_zero_total", 0)),
@@ -67,7 +69,7 @@ def render(root):
         '<section id="calendario-historico"><h2>Calendário histórico · cobertura dos cinco prêmios</h2>',
         '<p class="n">Cada horário esperado é conferido separadamente. Um sorteio só é completo quando há '
         'exatamente as posições 1º, 2º, 3º, 4º e 5º com milhar/grupo coerentes. Dias sem extração na referência '
-        'não são contados como falha; isso não prova, por si só, que o motivo foi feriado.</p>',
+        'não são contados como falha. Feriados e pontos facultativos são apenas classificações legais: não bloqueiam horários nem provam ausência de apuração.</p>',
         '<div class="cal-kpis">',
     ]
     for label, value in cards:
@@ -103,8 +105,13 @@ def render(root):
             )
         if not slot_html:
             slot_html.append('<span class="n">Nenhuma apuração própria indicada pela referência.</span>')
+        holiday = day.get("holiday", {})
+        holiday_labels = " · ".join(holiday.get("labels", []))
+        date_html = _e(day.get("date"))
+        if holiday_labels:
+            date_html += f'<small>{_e(holiday_labels)}</small>'
         out.append(
-            f'<tr><td>{_e(day.get("date"))}</td><td>{_pill(day.get("state"))}</td>'
+            f'<tr><td>{date_html}</td><td>{_pill(day.get("state"))}</td>'
             f'<td>{"".join(slot_html)}</td></tr>'
         )
     out.append('</tbody></table></div>')

@@ -150,8 +150,8 @@ def render(st, names=None, emojis=None):
           if(!pairs.length)return null;
           return pairs.reduce((s,x)=>s+(x.p-x.y)*(x.p-x.y),0)/pairs.length;
         }
-        function lower95(diffs,seed){
-          const n=diffs.length,block=5,reps=400;
+        function blockStats(diffs,seed){
+          const n=diffs.length,block=5,reps=800;
           if(n<50)return null;
           let state=seed>>>0;
           const rand=()=>{state=(1664525*state+1013904223)>>>0;return state/4294967296;};
@@ -165,7 +165,8 @@ def render(st, names=None, emojis=None):
             samples.push(sum/n);
           }
           samples.sort((a,b)=>a-b);
-          return samples[Math.floor(.025*(samples.length-1))];
+          return {lower:samples[Math.floor(.025*(samples.length-1))],
+            p:(samples.filter(x=>x<=0).length+1)/(samples.length+1)};
         }
         function clamp(x){return Math.min(1,Math.max(0,x));}
         function blockVol(values){
@@ -210,10 +211,10 @@ def render(st, names=None, emojis=None):
           const probability=.50*cumulative+.30*medium+.20*recent;
           const names=['chance','cumulative','medium','recent','delay','momentum','acceleration','volatility','persistence'];
           const comboPairs=forecasts.map(x=>({p:x.combined,y:x.y}));
-          const comboScore=brier(comboPairs),comparison={};
+          const comboScore=brier(comboPairs),comparison={},pvalues={};
           for(const name of names){
             const diffs=forecasts.map(x=>(x[name]-x.y)*(x[name]-x.y)-(x.combined-x.y)*(x.combined-x.y));
-            comparison[name]=lower95(diffs,20261222+g*97+positions.length*13+name.length);
+            const stats=blockStats(diffs,20261222+g*97+positions.length*13+name.length);\n            comparison[name]=stats?stats.lower:null;pvalues[name]=stats?stats.p:null;
           }
           const positives=forecasts.reduce((s,x)=>s+x.y,0),negatives=forecasts.length-positives;
           const enough=forecasts.length>=50&&positives>=8&&negatives>=8&&Object.values(comparison).every(x=>x!==null);
@@ -225,6 +226,29 @@ def render(st, names=None, emojis=None):
           else if(validated&&delta>.01){indicator='ON';reason='vantagem walk-forward demonstrada';}
           return {indicator,reason,validated,probability,baseline,p0,delta,n:forecasts.length,
             positives,negatives,brier:comboScore,comparison};
+        }
+        function applyFdr(items){
+          const names=['chance','cumulative','medium','recent','delay','momentum','acceleration','volatility','persistence'];
+          const qmaps={};
+          for(const name of names){
+            const ranked=items.map(x=>({g:x.g,p:x.occ.pvalues[name]})).filter(x=>x.p!==null&&Number.isFinite(x.p)).sort((a,b)=>a.p-b.p);
+            const map={};let q=1;
+            for(let i=ranked.length-1;i>=0;i--){
+              q=Math.min(q,ranked[i].p*ranked.length/(i+1));
+              map[ranked[i].g]=Math.min(1,q);
+            }
+            qmaps[name]=map;
+          }
+          for(const item of items){
+            const qvalues={};for(const name of names)qvalues[name]=qmaps[name][item.g]??null;
+            const fdrOk=names.every(name=>qvalues[name]!==null&&qvalues[name]<.05);
+            const validated=item.occ.enough&&item.occ.validatedRaw&&fdrOk;
+            item.occ.qvalues=qvalues;item.occ.validated=validated;
+            if(!item.occ.enough){item.occ.indicator='OFF';item.occ.reason='evidência insuficiente';}
+            else if(!validated){item.occ.indicator='OFF';item.occ.reason='sem vantagem após correção entre 25 grupos';}
+            else if(item.occ.delta<=.01){item.occ.indicator='OFF';item.occ.reason='sem aumento acima da referência';}
+            else{item.occ.indicator='ON';item.occ.reason='vantagem walk-forward validada após correção';}
+          }
         }
         function volatility(rows,g,positions){
           const rates=[];
@@ -272,6 +296,7 @@ def render(st, names=None, emojis=None):
               delay,streak,streakState:groupHits.length&&groupHits[groupHits.length-1]?'ocorrências':'ausências',
               trend:direction(series[g]),momentum,accel,volatility:volatility(rows,g,positions),occ};
           }).sort((x,y)=>(y.rate??-1)-(x.rate??-1)||x.g-y.g);
+          applyFdr(items);
           const maxRate=Math.max(0,...items.map(x=>x.rate||0));
           $('trend-meta').innerHTML=[['Sorteios completos',rows.length],['Observações posicionais',den],
             ['Período',rows.length?rows[0].date+' a '+rows[rows.length-1].date:'sem amostra'],
@@ -293,7 +318,7 @@ def render(st, names=None, emojis=None):
             }).join('');
           const enough=items.some(x=>x.occ.validated&&x.occ.indicator==='ON');
           $('trend-note').textContent=rows.length?
-            'Todos os indicadores usam o mesmo recorte de datas, horários, dias e prêmio. A seta compara a primeira e a última quarta parte da curva móvel completa; abaixo de 30 sorteios fica neutra por evidência insuficiente. O sinal ON exige pelo menos 50 previsões fora da amostra, 8 ocorrências e 8 ausências, e limite inferior do bootstrap em blocos de 5 sorteios acima de zero contra acaso, frequência acumulada, média de 50, frequência recente, atraso, momentum, aceleração, volatilidade e persistência. O modelo combinado usa apenas taxas cumulativa, média de 50 e recente; atraso é somente referência comparativa. '+(enough?'Há pelo menos um grupo com vantagem validada neste recorte.':'Nenhum grupo atingiu critério de sinal ON neste recorte.')+' Para 1º ao 5º, a chance teórica usa independência entre posições como referência; a taxa acumulada observada também é exibida. OFF não significa que o grupo não possa sair.':
+            'Todos os indicadores usam o mesmo recorte de datas, horários, dias e prêmio. A seta compara a primeira e a última quarta parte da curva móvel completa; abaixo de 30 sorteios fica neutra por evidência insuficiente. O sinal ON exige pelo menos 50 previsões fora da amostra, 8 ocorrências e 8 ausências, e limite inferior do bootstrap em blocos de 5 sorteios acima de zero contra acaso, frequência acumulada, média de 50, frequência recente, atraso, momentum, aceleração, volatilidade e persistência, com correção FDR de 5% entre os 25 grupos. O modelo combinado usa apenas taxas cumulativa, média de 50 e recente; atraso é somente referência comparativa. '+(enough?'Há pelo menos um grupo com vantagem validada neste recorte.':'Nenhum grupo atingiu critério de sinal ON neste recorte.')+' Para 1º ao 5º, a chance teórica usa independência entre posições como referência; a taxa acumulada observada também é exibida. OFF não significa que o grupo não possa sair.':
             'Sem dados para esta combinação de filtros; o painel não completa a amostra com outros horários ou posições.';
         }
         ['trend-target','trend-window','trend-start','trend-end'].forEach(id=>$(id).addEventListener('input',render));

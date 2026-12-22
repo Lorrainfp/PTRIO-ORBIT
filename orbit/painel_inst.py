@@ -368,9 +368,9 @@ def secao_comparador(st):
         for g in range(1, 26)
     )
     body = f"""
-      <p class=n><b>Como ler:</b> A é a referência; B é o grupo comparado. X5 verifica se B aparece em qualquer dos cinco prêmios quando A aparece em algum deles, comparando com sorteios sem A. G1 verifica se B aparece do 2º ao 5º prêmio quando A saiu no 1º, comparando com sorteios em que A não saiu no 1º. Cada análise usa exatamente dois grupos. São associações históricas, não chances do próximo sorteio.</p>
+      <p class=n><b>Como ler:</b> A é a referência; B é o grupo comparado. 1º ao 5º verifica se B aparece em qualquer dos cinco prêmios quando A aparece em algum deles, comparando com sorteios sem A. 1º prêmio verifica se B aparece do 2º ao 5º prêmio quando A saiu no 1º, comparando com sorteios em que A não saiu no 1º. Cada análise usa exatamente dois grupos. São associações históricas, não chances do próximo sorteio.</p>
       <div class=g>
-        <label>Universo <select id=par-alvo><option value=X5>X5 · agregado</option><option value=G1>G1 · 1º contra 2º–5º</option></select></label>
+        <label>Universo <select id=par-alvo><option value=X5>1º ao 5º</option><option value=G1>1º prêmio · 1º contra 2º–5º</option></select></label>
         <label>Grupo A (referencia)
           <select id=par-a style="padding:8px;margin:8px 0;max-width:100%;font:inherit">{opts}</select>
         </label>

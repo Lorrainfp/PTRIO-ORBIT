@@ -234,7 +234,7 @@ def _audit_group_zero(db_path: Path):
             "r.source_name,r.original_name,x.row_number,x.reason,x.row_json "
             "FROM rejected_rows x JOIN parse_runs p ON p.id=x.run_id "
             "LEFT JOIN raw_sources r ON r.id=p.raw_id "
-            "WHERE lower(x.reason) LIKE '%grupo%' OR lower(x.row_json) LIKE '%0000%-%' "
+            "WHERE lower(x.reason) LIKE '%grupo%' OR (lower(x.row_json) LIKE '%0000%' AND lower(x.row_json) LIKE '%grupo%') "
             "ORDER BY p.run_at,x.row_number"
         )
         for row in rejected:
@@ -302,7 +302,16 @@ def audit(root: Path, output_dir: Path, cache_dir: Path, refresh=False):
         reference = months.get(day)
         if reference is None:
             totals["unverified_days"] += 1
-            days.append({"date": day, "state": "UNVERIFIED_REFERENCE", "slots": [],
+            observed = []
+            for (actual_day, slot), positions in sorted(actual.items()):
+                if actual_day == day:
+                    observed.append({
+                        "time": slot, "reference_label": "referência indisponível",
+                        "expected": None, "state": "OBSERVED_REFERENCE_UNVERIFIED",
+                        "present_positions": sorted(positions),
+                        "missing_positions": [], "invalid_positions": [],
+                    })
+            days.append({"date": day, "state": "UNVERIFIED_REFERENCE", "slots": observed,
                          "note": "A página mensal de referência não forneceu este dia."})
             continue
         expected = reference["slots"]
@@ -347,9 +356,12 @@ def audit(root: Path, output_dir: Path, cache_dir: Path, refresh=False):
                     "missing_positions": [], "invalid_positions": [],
                 })
                 totals["unexpected_observed_draws"] += 1
+        unexpected = any(s["state"] == "UNEXPECTED_OBSERVED" for s in slots)
         if not expected:
             totals["no_draw_reference_days"] += 1
-            day_state = "NO_DRAW_IN_REFERENCE"
+            day_state = "UNEXPECTED_OBSERVATION_ON_NO_DRAW_DAY" if unexpected else "NO_DRAW_IN_REFERENCE"
+        elif unexpected:
+            day_state = "HAS_UNEXPECTED_OBSERVATION"
         elif any(s["state"] in ("MISSING_DRAW", "INCOMPLETE_OR_CONFLICT") for s in slots):
             day_state = "HAS_COVERAGE_GAP"
         else:

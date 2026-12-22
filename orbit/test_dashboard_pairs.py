@@ -414,8 +414,9 @@ class DashboardPairAudit(unittest.TestCase):
                     dia.append(("14:00",predictor,legacy_target,"01 · 🦩 02 · 🦅 03 · 🫏",
                                 "<span>futuro · não sorteado</span>"))
         html = painel_inst.render_palpites_dia(dia,lab,"2026-12-22",x5)
+        labels = {"G1":"1º prêmio","G2":"2º prêmio","G3":"3º prêmio","G4":"4º prêmio","G5":"5º prêmio","X5":"1º ao 5º"}
         for target in targets:
-            self.assertIn(f"<b>{target}</b>",html)
+            self.assertIn(f"<b>{labels[target]}</b>",html)
         self.assertEqual(html.count('class="today-strategy"'),18)
         self.assertNotIn("random_v1",html)
         x5.close()

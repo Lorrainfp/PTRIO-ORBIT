@@ -274,8 +274,119 @@ def _fetch_month(year: int, month: int, cache_dir: Path, refresh=False) -> tuple
     return parsed, {"url": url, "cache_file": str(path), "sha256": digest, "fetched": fetched}
 
 
+def _fetch_day(day: str, cache_dir: Path, refresh=False) -> tuple[dict, dict]:
+    day_dir = cache_dir / "dias"
+    day_dir.mkdir(parents=True, exist_ok=True)
+    dt = date.fromisoformat(day)
+    path = day_dir / f"{day}.html"
+    url = BASE_DAY_URL.format(day=dt.strftime("%d-%m-%Y"))
+    fetched = False
+    if refresh or not path.is_file():
+        req = Request(url, headers={"User-Agent": "PT-RIO-ORBIT-calendar-audit/1.0"})
+        with urlopen(req, timeout=25) as response:
+            raw = response.read(8_000_001)
+            if len(raw) > 8_000_000:
+                raise ValueError("página diária excede limite de 8 MB")
+        path.write_bytes(raw)
+        fetched = True
+    raw = path.read_bytes()
+    digest = hashlib.sha256(raw).hexdigest()
+    parsed = parse_day_archive(raw.decode("utf-8", errors="replace"), day)
+    return parsed, {"date": day, "url": url, "cache_file": str(path),
+                    "sha256": digest, "fetched": fetched}
+
+
+def _iso_date(value):
+    text = str(value or "").strip()
+    if not text:
+        return None
+    try:
+        if re.fullmatch(r"\d{2}/\d{2}/\d{4}", text):
+            return datetime.strptime(text, "%d/%m/%Y").date().isoformat()
+        return date.fromisoformat(text[:10]).isoformat()
+    except ValueError:
+        return None
+
+
+def _normal_slot(value, day):
+    text = str(value or "").strip()
+    match = re.search(r"(\d{1,2})\s*[:hH]\s*(\d{2})", text)
+    if not match:
+        return None
+    hour = int(match.group(1))
+    if hour == 18 and date.fromisoformat(day).weekday() == 5:
+        return "19:00"
+    if hour in (9, 11, 14, 16, 18, 19, 21):
+        return f"{hour:02d}:00"
+    return None
+
+
+def _enrich_group_zero(findings, cache_dir: Path, refresh=False):
+    dates = sorted({d for item in findings if (d := _iso_date(item.get("date")))})
+    sources, warnings, daily = [], [], {}
+    for day in dates:
+        try:
+            parsed, meta = _fetch_day(day, cache_dir, refresh=refresh)
+            daily[day] = parsed["results"]
+            sources.append(meta)
+        except Exception as exc:
+            warnings.append(f"{day}: {type(exc).__name__}: {exc}")
+            daily[day] = None
+
+    for item in findings:
+        day = _iso_date(item.get("date"))
+        slot = _normal_slot(item.get("time"), day) if day else None
+        try:
+            position = int(item.get("position"))
+        except (TypeError, ValueError):
+            position = None
+        reference = daily.get(day) if day else None
+        reference_row = reference.get((slot, position)) if reference is not None and slot and position else None
+        informed = str(item.get("informed_group", "")).strip()
+        local_milhar = re.sub(r"\D", "", str(item.get("milhar", "") or "")).zfill(4)
+        if reference is None:
+            item["reference_state"] = "DAY_PAGE_UNAVAILABLE"
+            item["reference_milhar"] = None
+            item["reference_group"] = None
+            if local_milhar == "0000" and informed == "0":
+                item["classification"] = "ambiguous_0000_group_zero"
+        elif reference_row is not None:
+            item["reference_state"] = "RESULT_FOUND"
+            item["reference_milhar"] = reference_row["milhar"]
+            item["reference_group"] = reference_row["group"]
+            item["reference_section"] = reference_row["section"]
+            if local_milhar != reference_row["milhar"]:
+                item["classification"] = "source_milhar_mismatch"
+                item["reason"] = (
+                    f"Milhar local {local_milhar} difere da página diária "
+                    f"({reference_row['milhar']}, grupo {reference_row['group']})."
+                )
+            elif informed and informed != str(reference_row["group"]):
+                item["classification"] = "confirmed_group_mismatch"
+                item["reason"] = (
+                    f"Milhar confere com a página diária, mas grupo informado {informed} "
+                    f"difere do grupo publicado {reference_row['group']}."
+                )
+            else:
+                item["classification"] = "reference_matches"
+        else:
+            item["reference_state"] = "NO_RESULT_AT_POSITION"
+            item["reference_milhar"] = None
+            item["reference_group"] = None
+            if local_milhar == "0000" and informed == "0":
+                item["classification"] = "placeholder_candidate"
+                item["reason"] = "A página diária não publica resultado nessa posição; candidato a placeholder, não confirmado como resultado."
+            else:
+                item["classification"] = "no_reference_result_at_position"
+                item["reason"] = "A página diária não contém resultado para essa posição."
+        item["reference_date"] = day
+        item["reference_time"] = slot
+        item["reference_url"] = BASE_DAY_URL.format(day=date.fromisoformat(day).strftime("%d-%m-%Y")) if day else None
+    return sources, warnings
+
+
 def _group_from_milhar(milhar: str):
-    if not re.fullmatch(r"\d{4}", str(milhar or "")) or str(milhar) == "0000":
+    if not re.fullmatch(r"\d{4}", str(milhar or "")):
         return None
     dezena = int(str(milhar)[-2:])
     return 25 if dezena == 0 else (dezena - 1) // 4 + 1
@@ -286,7 +397,7 @@ def _read_actual(db_path: Path, start: str, end: str):
     try:
         rows = con.execute(
             "SELECT draw_date,draw_time,position,milhar,grupo "
-            "FROM v_clean_results WHERE banca='PT-RIO' AND draw_date BETWEEN ? AND ? "
+            "FROM observations WHERE banca='PT-RIO' AND draw_date BETWEEN ? AND ? "
             "ORDER BY draw_date,draw_time,position", (start, end)
         ).fetchall()
         actual = {}

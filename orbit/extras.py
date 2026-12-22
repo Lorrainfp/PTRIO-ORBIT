@@ -1,4 +1,4 @@
-"""PT-RIO ORBIT 1.1 - resumo para o Telegram, fragmento do painel e log de execucoes (bancos so para leitura).
+"""PT-RIO ORBIT 1.1 - resumo operacional, fragmento do painel e log de execucoes (bancos so para leitura).
 Uso: extras.py resumo LAB STORE ESTADO NOVO RUNS HOJE AGORA | runlog RUNS MODO RC SEG"""
 import html, json, math, os, sqlite3, sys, time
 sys.dont_write_bytecode = True

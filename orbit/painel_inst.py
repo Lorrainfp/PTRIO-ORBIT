@@ -1086,7 +1086,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
         lo, hi = wilson(h, n)
         sinal = n >= 30 and s["pa"] < 0.05
         acima += sinal
-        nome = E(f"{s['predictor']} {'P1' if s['target'] == 'G1' else 'X5'}")
+        nome = E(f"{s['predictor']} {'G1' if s['target'] == 'G1' else 'X5'}")
         linhas.append((nome, n, h, f"{p0 * n:.1f}", f"{100 * h / n:.1f}%", f"{100 * lo:.1f} a {100 * hi:.1f}%", f"{100 * p0:.1f}%",
                        f"{100 * (h / n - p0):+.1f}", "-" if s["bt_rate"] is None else f"{100 * s['bt_rate']:.1f}%",
                        f"{s['pv']:.3f}", f"{s['pa']:.3f}", E(s["reading"])))

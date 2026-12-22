@@ -69,7 +69,7 @@ class DashboardPairAudit(unittest.TestCase):
             "python3 orbit/tela.py",
         ):
             self.assertIn(target, html)
-        self.assertIn("não painéis web concorrentes", html)
+        self.assertIn("não painéis concorrentes", html)
 
     def test_binomial_tail_is_stable_and_matches_lab(self):
         for h, n, p in ((3, 20, .12), (200, 1000, .12), (60, 500, .472)):

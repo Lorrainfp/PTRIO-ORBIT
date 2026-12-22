@@ -1,12 +1,41 @@
-# PT-RIO ORBIT (privado)
+# PT-RIO ORBIT
 
-Rotina automatica do laboratorio PT-RIO no GitHub Actions. TESTE / NAO HOMOLOGADO.
+Sistema de coleta, análise, previsões, auditoria e painel institucional. A operação do projeto fica concentrada em **Termux + GitHub Actions**; alterações e auditorias são conduzidas com apoio do ChatGPT.
 
-- orbit/orbit.sh: a rotina (coleta, pontua, registra palpites, painel, Telegram).
-- .github/workflows/orbit.yml: agenda a cada 20 min das 07:10 as 22:50, mais 23:30 e 00:10-01:10 (horario de Sao Paulo). A variavel ORBIT_ATIVO liga/desliga.
-- runtime/: codigo do laboratorio (copias verificadas por SHA-256). data/: store e livro-razao.
-- Liga/desliga (pelo celular): bash ~/ptrio_nuvem.sh ativar | voltar | status
-- Diagnostico (nao altera dados): gh workflow run orbit.yml -f modo=diagnostico
-- Segredos (Settings > Secrets): TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID. Nunca no codigo. Repositorio PRIVADO.
-- Opcional: HEALTHCHECKS_PING_URL (vigia externo). Gatilho externo e vigia: ver EXTERNO.md.
-- Depois de ativar, NAO rode a rotina no celular: dois livros-razao diferentes.
+## Acesso pelo Termux
+
+Na pasta do repositório:
+
+```bash
+bash orbit/menu.sh
+```
+
+No menu, a opção **1** gera e abre o painel institucional oficial no navegador Android.
+
+Comando direto:
+
+```bash
+python3 orbit/dashboard.py . site && termux-open "$PWD/site/index.html"
+```
+
+## Operação pelo GitHub
+
+- `.github/workflows/orbit.yml`: agenda e executa a rotina.
+- Variável `ORBIT_ATIVO`: habilita ou pausa a agenda.
+- Diagnóstico manual: `gh workflow run orbit.yml -f modo=diagnostico`.
+- Execução manual completa: `gh workflow run orbit.yml -f modo=auto`.
+- `runtime/`: motor de coleta e laboratório, verificado por `runtime/SHA256SUMS`.
+- `data/`: store, laboratório, evidências e estado; preservar os originais.
+
+## Regras de segurança
+
+- Não editar `data/` manualmente nem corrigir resultados históricos para fazer testes passarem.
+- Não executar a rotina simultaneamente no celular e no GitHub: manter um único escritor do livro-razão.
+- Atualizar o celular somente com fast-forward limpo; não sobrescrever alterações locais.
+- Nenhuma alteração é integrada à `main` sem revisão e aprovação humana.
+- Segredos e credenciais ficam fora do repositório e das conversas.
+- A integração de mensageria foi retirada e permanece desativada; não configurar nem chamar bots ou serviços de chat.
+
+## Documentos de governança
+
+Leia `ESTADO.md`, `PROTOCOLO.md`, `PROTOCOLO_IA.md`, `PASSAGEM_IA.md`, `PENDENCIAS.md` e `CHANGELOG.md` antes de alterar a arquitetura.

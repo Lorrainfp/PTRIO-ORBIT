@@ -1204,6 +1204,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
             resumo_freq50,
             "Indicador dos últimos até 50 sorteios completos; frequência passada e atraso não tornam um grupo mais provável no próximo sorteio.")
     )
+    import painel_tendencia
     partes = [f"<header><h1>PT-RIO ORBIT</h1><p class=sub>Central de monitoramento e inteligência · posição em {D['generated'].strftime('%d/%m/%Y %H:%M')} (Brasília)</p>"
               f"<p><span class=tag>TESTE / NÃO HOMOLOGADO</span> <span class=tag>Integridade {'OK' if ok else 'REVISAR'}</span></p>"
               f"<p><b>{E(veredito)}</b></p></header>",
@@ -1216,7 +1217,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
             "p ajustado por Bonferroni. Amostras pequenas devem ser interpretadas com cautela."),
         detalhe("Intervalo de confiança versus acaso", tab(["Combinação", "n", "Acertos", "Taxa observada", "IC95% Wilson", "Taxa de acaso", "Acertos esperados", "Diferença"], ic_rows),
             "Barra azul: IC95%; ponto: taxa observada; marca vermelha: taxa de acaso."),
-        '<div id="rankings"></div>' + secao_frequencia_posicional(st, 107),
+        '<div id="rankings"></div>' + painel_tendencia.render(st, B, EMOJI),
         '<div id="coocorrencia"></div>' + secao_coocorrencia(st),
 
         '<div id="previsoes-apuracao"></div>' + secao_previsoes(lab, x5),
@@ -1236,8 +1237,6 @@ def render(D, raiz, g_h1, g_dias, g_horas):
     partes.append(pacote_0048.render(raiz, D))
     import painel_estudo
     partes.append(painel_estudo.render(raiz, D))
-    import painel_tendencia
-    partes.append(painel_tendencia.render(st))
     import painel_calendario
     partes.append(painel_calendario.render(raiz))
     return ("<!doctype html><html lang=pt-BR><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"

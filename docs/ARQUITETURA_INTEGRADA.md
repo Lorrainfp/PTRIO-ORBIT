@@ -53,3 +53,14 @@ Toda passagem deve incluir:
 ## Consistência visual e pacote documental
 
 O overview `site/index.html` é a única apresentação web institucional. `site/critica.html` e `site/forense.html` são relatórios complementares, gerados a partir da mesma execução e com tema compartilhado em `orbit/painel_tema.py`. O estudo 0049 e as ferramentas 0048 pertencem ao overview. O PDF de sistema reúne os três HTMLs; o ZIP inclui os documentos de governança, incluindo `DOSSIE_PAINEL.md`, `PASSAGEM_IA.md` e `CHANGELOG.md`.
+
+
+## Painel único no Termux e Telegram
+
+A apresentação web oficial é exclusivamente `site/index.html`, gerada por `orbit/dashboard.py` e `orbit/painel_inst.py`. O menu Termux deve executar o gerador oficial e abrir esse arquivo automaticamente com `termux-open`. O Telegram deve entregar o mesmo HTML. Não oferecer `orbit/painel2.py` ou `orbit/tela.py` como painéis alternativos no menu operacional; manter os módulos antigos somente até concluir auditoria de dependências e uso externo. Calendário e filtros fazem parte do painel oficial.
+
+## Contrato de conexão multi-IA
+
+O mapa de pastas, os caminhos locais e de CI, nomes de variáveis/Secrets, arquivos de configuração, adaptadores e portas lógicas estão em [docs/CONEXAO_IA_E_AMBIENTE.md](CONEXAO_IA_E_AMBIENTE.md). A direção do projeto está em [NORTE_DO_SISTEMA.md](../NORTE_DO_SISTEMA.md). Estes documentos não contêm valores secretos. O repositório atual é privado; não torná-lo público apenas para publicar documentação sem revisar a exposição de dados, histórico e arquivos operacionais.
+
+A migração para um SQLite único ainda não está concluída. Até sua execução auditada, os bancos `data/store/data.db` e `data/lab/lab.db` continuam separados. As “portas” documentadas são contratos lógicos de extensão, não listeners TCP/HTTP ativos.

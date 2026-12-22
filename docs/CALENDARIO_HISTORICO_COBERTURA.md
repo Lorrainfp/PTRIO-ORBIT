@@ -56,6 +56,7 @@ Classificações:
 - source_milhar_mismatch: a milhar local diverge da milhar publicada para aquela posição;
 - placeholder_candidate: a página diária foi consultada e não publica resultado naquela posição; é candidato a placeholder, não uma correção automática;
 - ambiguous_0000_group_zero: a página diária não pôde ser consultada; não presumir placeholder;
+- reference_unverified_slot: a página foi consultada, mas não confirmou a seção/horário; não presumir ausência nem placeholder;
 - informed_zero_with_valid_milhar: grupo informado 0, mas a milhar permite calcular um grupo válido;
 - invalid_or_unparsed: a linha não permite derivação segura.
 

@@ -284,19 +284,31 @@ def _fetch_month(year: int, month: int, cache_dir: Path, refresh=False) -> tuple
     cache_dir.mkdir(parents=True, exist_ok=True)
     path = cache_dir / f"{year:04d}-{month:02d}.html"
     url = BASE_URL.format(year=year, month=month)
+    today = date.today()
+    month_start = date(year, month, 1)
+    current_month = (year, month) == (today.year, today.month)
+    age_days = max(0, (today - month_start).days)
+    ttl = 3600 if current_month else (86400 if age_days <= 30 else 30 * 86400)
     fetched = False
-    if refresh or not path.is_file():
-        req = Request(url, headers={"User-Agent": "PT-RIO-ORBIT-calendar-audit/1.0"})
-        with urlopen(req, timeout=25) as response:
-            raw = response.read(8_000_001)
-            if len(raw) > 8_000_000:
-                raise ValueError("página mensal excede limite de 8 MB")
-        path.write_bytes(raw)
-        fetched = True
+    stale = False
+    if refresh or _cache_stale(path, ttl):
+        try:
+            req = Request(url, headers={"User-Agent": "PT-RIO-ORBIT-calendar-audit/1.0"})
+            with urlopen(req, timeout=25) as response:
+                downloaded = response.read(8_000_001)
+                if len(downloaded) > 8_000_000:
+                    raise ValueError("página mensal excede limite de 8 MB")
+            path.write_bytes(downloaded)
+            fetched = True
+        except Exception:
+            if not path.is_file():
+                raise
+            stale = True
     raw = path.read_bytes()
     digest = hashlib.sha256(raw).hexdigest()
     parsed = parse_month_archive(raw.decode("utf-8", errors="replace"), year, month)
-    return parsed, {"url": url, "cache_file": str(path), "sha256": digest, "fetched": fetched}
+    return parsed, {"url": url, "cache_file": str(path), "sha256": digest,
+                    "fetched": fetched, "stale": stale, "cache_age_seconds": _cache_age(path)}
 
 
 def _fetch_day(day: str, cache_dir: Path, refresh=False) -> tuple[dict, dict]:

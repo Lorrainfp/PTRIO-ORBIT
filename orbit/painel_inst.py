@@ -1227,15 +1227,19 @@ def render(D, raiz, g_h1, g_dias, g_horas):
         picks_list, actual_list = json.loads(picks), json.loads(actual)
         if tg == "G1":
             actual_pos = actual_list[:1]
-        elif tg in ("G5", "X5"):
+            target_display = "1º prêmio"
+        elif tg == "G5":
+            # Na tabela LIVE legada, G5 significa agregado de cinco prêmios.
             actual_pos = actual_list[:5]
+            target_display = "1º ao 5º"
         else:
             idx = int(tg[1:]) - 1
             actual_pos = actual_list[idx:idx + 1]
+            target_display = alvo_nome[tg]
         matched = sorted(set(picks_list) & set(actual_pos))
         if matched:
             acertos.append((d + " " + s, f"{d[8:]}/{d[5:7]}/{d[:4]} {s}",
-                            E(pr), alvo_nome[tg], grupos_curto(matched)))
+                            E(pr), target_display, grupos_curto(matched)))
     if x5 is not None:
         try:
             rows = x5.execute("""SELECT p.draw_date,p.draw_slot,p.predictor,p.target,p.picks,o.actual

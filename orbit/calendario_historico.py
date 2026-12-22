@@ -365,23 +365,33 @@ def _enrich_group_zero(findings, cache_dir: Path, refresh=False):
             if local_milhar == "0000" and informed == "0":
                 item["classification"] = "ambiguous_0000_group_zero"
         elif reference_row is not None:
-            item["reference_state"] = "RESULT_FOUND"
             item["reference_milhar"] = reference_row["milhar"]
             item["reference_group"] = reference_row["group"]
             item["reference_section"] = reference_row["section"]
-            if local_milhar != reference_row["milhar"]:
+            if reference_row.get("derived_group") != reference_row["group"]:
+                item["reference_state"] = "SOURCE_PAGE_GROUP_INCONSISTENT"
+                item["classification"] = "reference_source_inconsistent"
+                item["reason"] = (
+                    f"A página diária informa grupo {reference_row['group']} para "
+                    f"milhar {reference_row['milhar']}, cujo grupo derivado é "
+                    f"{reference_row.get('derived_group')}."
+                )
+            elif local_milhar != reference_row["milhar"]:
+                item["reference_state"] = "RESULT_FOUND"
                 item["classification"] = "source_milhar_mismatch"
                 item["reason"] = (
                     f"Milhar local {local_milhar} difere da página diária "
                     f"({reference_row['milhar']}, grupo {reference_row['group']})."
                 )
             elif informed and informed != str(reference_row["group"]):
+                item["reference_state"] = "RESULT_FOUND"
                 item["classification"] = "confirmed_group_mismatch"
                 item["reason"] = (
                     f"Milhar confere com a página diária, mas grupo informado {informed} "
                     f"difere do grupo publicado {reference_row['group']}."
                 )
             else:
+                item["reference_state"] = "RESULT_FOUND"
                 item["classification"] = "reference_matches"
         else:
             item["reference_milhar"] = None

@@ -41,7 +41,7 @@ O modelo candidato é deliberadamente simples e pré-definido:
 - 30% da taxa posterior dos últimos até 50 sorteios;
 - 20% da taxa posterior da janela recente escolhida (10, 20, 50 ou 107).
 
-Cada previsão histórica é calculada antes de revelar o sorteio seguinte. O teste usa somente o prefixo anterior ao resultado avaliado. O atraso não entra no modelo combinado.
+Cada previsão histórica é calculada antes de revelar o sorteio seguinte. O teste usa somente o prefixo anterior ao resultado avaliado. O atraso não entra no modelo combinado. Momentum, aceleração, volatilidade e persistência também são avaliados como referências alternativas, não como sinais isolados.
 
 ### Referências comparadas
 
@@ -50,12 +50,18 @@ O Brier score do modelo combinado é comparado, fora da amostra, contra:
 - frequência cumulativa;
 - média dos últimos até 50 sorteios;
 - frequência recente;
-- baseline condicional ao atraso (somente referência; não é feature do modelo).
+- baseline condicional ao atraso;
+- baseline de momentum (taxa recente extrapolada pela diferença contra a média de 50);
+- baseline de aceleração (segunda diferença entre blocos recentes de 10 sorteios);
+- baseline ajustado pela volatilidade em blocos não sobrepostos de cinco sorteios;
+- baseline de persistência (transição entre ocorrência/ausência anterior e seguinte).
+
+Atraso, momentum, aceleração, volatilidade e persistência são somente referências alternativas; nenhum deles entra isoladamente no modelo combinado.
 
 A comparação usa bootstrap em blocos contíguos de cinco sorteios (400 reamostragens). O sinal só pode ligar quando:
 - há pelo menos 50 previsões walk-forward;
 - existem pelo menos 8 ocorrências e 8 não ocorrências na amostra avaliada;
-- o limite inferior de 95% da melhora do Brier é maior que zero contra todas as referências;
+- o limite inferior de 95% da melhora do Brier é maior que zero contra todas as referências (inclusive atraso, momentum, aceleração, volatilidade e persistência);
 - a probabilidade combinada atual supera em mais de 1 ponto percentual o maior valor entre a taxa cumulativa posterior e a chance teórica.
 
 Caso qualquer condição falhe, o sinal permanece OFF, com o motivo exibido. Atraso sozinho nunca acende a bolinha.

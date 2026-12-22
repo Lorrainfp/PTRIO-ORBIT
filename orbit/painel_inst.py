@@ -596,13 +596,14 @@ def secao_filtros_calendario(lab):
         const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
         const unique=(key)=>[...new Set(DATA.map(x=>x[key]))].sort();
         const addOptions=(el,items,first)=>{el.innerHTML="";const z=document.createElement("option");z.value="";z.textContent=first;el.appendChild(z);items.forEach(v=>{const o=document.createElement("option");o.value=String(v);o.textContent=String(v);el.appendChild(o);});};
-        addOptions($("cal-estrategia"),unique("strategy"),"Todas");
+        addOptions($("cal-estrategia"),unique("strategy"),"Selecione");
+        $("cal-estrategia").remove(0);
         addOptions($("cal-horario"),unique("slot"),"Todos");
         addOptions($("cal-semana"),[0,1,2,3,4,5,6].map(i=>DAYS[i]),"Todos");
         $("cal-semana").querySelectorAll("option").forEach((o,i)=>{if(i)o.value=String(i-1);});
         addOptions($("cal-semana-mes"),["1","2","3","4","5","ultima"],"Todas");
         addOptions($("cal-dia-mes"),Array.from({length:31},(_,i)=>i+1),"Todos");
-        if(unique("strategy").includes("gap_v1"))$("cal-estrategia").value="gap_v1";
+        const strategies=unique("strategy");$("cal-estrategia").value=strategies.includes("gap_v1 G1")?"gap_v1 G1":(strategies[0]||"");
         const selected=()=>({strategy:$("cal-estrategia").value,mode:$("cal-modo").value,slot:$("cal-horario").value,
           weekday:$("cal-semana").value,week:$("cal-semana-mes").value,day:$("cal-dia-mes").value});
         const filter=(f,source=DATA)=>source.filter(x=>(!f.strategy||x.strategy===f.strategy)&&(!f.mode||x.mode===f.mode)&&

@@ -98,18 +98,37 @@ def load_clean_draws(store_db):
         columns = {row[1] for row in con.execute("PRAGMA table_info(v_clean_results)")}
         banca_filter = "WHERE banca='PT-RIO' " if "banca" in columns else ""
         rows = con.execute(
-            "SELECT draw_date d, draw_time t, position p, milhar m FROM v_clean_results "
+            "SELECT draw_date d, draw_time t, position p, milhar m, grupo g FROM v_clean_results "
             + banca_filter + "ORDER BY draw_date, draw_time, position, id"
         )
         grouped = {}
         for row in rows:
-            grouped.setdefault((row["d"], row["t"]), {}).setdefault(int(row["p"]), set()).add(str(row["m"]))
+            group = int(row["g"]) if row["g"] is not None else None
+            grouped.setdefault((row["d"], row["t"]), {}).setdefault(int(row["p"]), set()).add(
+                (str(row["m"]), group)
+            )
     finally:
         con.close()
     draws, skipped = [], 0
     for (day, slot), positions in sorted(grouped.items()):
-        if sorted(positions) == [1, 2, 3, 4, 5] and all(len(positions[p]) == 1 for p in range(1, 6)):
-            draws.append((day, slot, tuple(next(iter(positions[p])) for p in range(1, 6))))
+        valid = sorted(positions) == [1, 2, 3, 4, 5] and all(
+            len(positions[p]) == 1 for p in range(1, 6)
+        )
+        prizes = []
+        if valid:
+            for p in range(1, 6):
+                milhar, informed_group = next(iter(positions[p]))
+                try:
+                    derived_group = group_of(milhar)
+                except (TypeError, ValueError):
+                    valid = False
+                    break
+                if informed_group != derived_group:
+                    valid = False
+                    break
+                prizes.append(milhar)
+        if valid:
+            draws.append((day, slot, tuple(prizes)))
         else:
             skipped += 1
     return draws, skipped

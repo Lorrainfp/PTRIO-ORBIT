@@ -70,3 +70,29 @@ assert 'Painel no navegador' not in termux and 'termux-open' not in termux
 assert 'painel_navegador' not in termux
 print("telegram central + Termux: OK (entrada única, TG_CMD interno e sem navegador)")
 
+
+# O resumo local/Telegram usa a chave d["pend"] produzida por carregar().
+# Este caso mínimo reproduz uma base vazia e impede regressao KeyError: pending.
+import datetime
+import painel2
+dados_vazios = {
+    "perf": [], "pend": [], "conf": [], "livro": 0,
+    "npreds": 0, "sorteios": [],
+}
+resumo = painel2.blocos_texto(dados_vazios, datetime.datetime(2026, 12, 21, 12, 0))
+assert any("Palpites pendentes: 0" in bloco for bloco in resumo)
+assert any("Sorteios completos registrados: 0" in bloco for bloco in resumo)
+
+# O menu principal concentra as três apresentações em um único submenu.
+assert 'echo " 2) Consultas e painel"' in termux
+assert 'consultas_painel() {' in termux
+assert 'python3 orbit/tela.py; pausa' in termux
+assert 'python3 orbit/tela.py --vivo 5' in termux
+assert 'painel_navegador; pausa' in termux
+assert 'echo " 1) Palpites no Termux"' in termux
+assert 'echo " 2) Tela ao vivo (atualiza a cada 5 minutos)"' in termux
+assert 'echo " 3) Painel completo no navegador"' in termux
+assert 'git merge --ff-only origin/main' in termux
+assert 'branches locais e origin/main divergiram' in termux.lower() or 'divergiram' in termux.lower()
+assert 'git pull -q --ff-only origin main' not in termux
+print("consultas Termux + painel + resumo sem KeyError + atualização segura: OK")

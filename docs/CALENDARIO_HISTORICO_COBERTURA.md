@@ -77,3 +77,16 @@ O cálculo usa os dois últimos dígitos da milhar: 01–04 = grupo 1, ..., 97�
 O comando gera três artefatos derivados em site/: calendario_historico.json, calendario_historico.csv e calendario_grupo_zero.csv. O CSV de grupo zero preserva data, horário, posição, milhar, grupo informado/derivado, classificação, grupo/milhar da referência diária, URL, arquivo de origem e motivo. Os caches mensais e diários ficam em reports/calendario_referencia/ e nunca em data/.
 
 O CSV forense inclui também o SHA-256 da página diária por linha, quando disponível. A página diária só é aceita como referência de grupo se o grupo nela publicado for coerente com a milhar publicada.
+
+
+## Feriados nacionais e pontos facultativos
+
+O calendário histórico também classifica cada data com metadados legais, sem alterar a grade de apurações:
+
+- Feriados nacionais fixos: 1º de janeiro; 21 de abril; 1º de maio; 7 de setembro; 12 de outubro; 2 de novembro; 15 de novembro; 20 de novembro; 25 de dezembro.
+- 20 de novembro é feriado nacional por força da Lei 14.759/2023.
+- Paixão de Cristo é tratada separadamente como feriado religioso sujeito à declaração municipal, conforme art. 2º da Lei 9.093/1995. A Portaria MGI de 2026 também a lista no calendário federal daquele ano.
+- Pontos facultativos federais são registrados somente para 2026, conforme Portaria MGI 11.460/2025. Não são extrapolados para outros anos nem convertidos em feriados.
+- Feriados estaduais e municipais não são inferidos pelo calendário nacional; precisam de fonte legal própria e escopo territorial explícito.
+
+**Regra de segurança:** feriado, ponto facultativo, ausência de extração na referência e horário inexistente são fatos diferentes. Nenhuma classificação de feriado cancela ou cria uma apuração. A existência do sorteio continua sendo determinada pela evidência da grade PT-RIO e pelas fontes históricas.

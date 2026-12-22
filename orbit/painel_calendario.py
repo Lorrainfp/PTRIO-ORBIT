@@ -137,8 +137,11 @@ def render(root):
 
     out.append('<details><summary>Critérios e fontes da auditoria</summary><ul>')
     out.append(f'<li>Referência mensal: {_e(report.get("reference"))}</li>')
+    monthly = report.get("sources", [])
+    out.append(f'<li>Páginas mensais: {len(monthly)} · caches antigos: {sum(bool(x.get("stale")) for x in monthly)}</li>')
     for source in report.get("group_zero_reference_sources", []):
-        out.append(f'<li>Página diária {_e(source.get("date"))}: <a href="{_e(source.get("url"))}" target="_blank" rel="noopener">abrir referência</a> · SHA-256 {_e(source.get("sha256"))}</li>')
+        state = "CACHE ANTIGO" if source.get("stale") else ("ATUALIZADA" if source.get("fetched") else "CACHE VÁLIDO")
+        out.append(f'<li>Página diária {_e(source.get("date"))}: <a href="{_e(source.get("url"))}" target="_blank" rel="noopener">abrir referência</a> · {state} · SHA-256 {_e(source.get("sha256"))}</li>')
     for method in report.get("method", []):
         out.append(f'<li>{_e(method)}</li>')
     out.append('</ul></details>')

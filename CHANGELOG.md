@@ -372,3 +372,6 @@
 - Todos os filtros, inclusive o intervalo cronológico 0–100%, recalculam o mesmo recorte para frequência, direção, atraso, sequência, momentum, aceleração, volatilidade e ocorrência.
 - Implementado modelo walk-forward sem vazamento temporal; o modelo combinado é comparado contra chance, cumulativa, média, recente, atraso, momentum, aceleração, volatilidade e persistência. ON exige amostra mínima e melhora bootstrap em blocos contra todas as referências; atraso não é usado isoladamente.
 - O indicador ainda não foi validado no banco real do Termux. Até homologação, OFF significa ausência de vantagem demonstrada, não impossibilidade de ocorrência.
+
+- Endurecida a validação do indicador: inclui comparadores de momentum, aceleração, volatilidade e persistência; bootstrap em blocos de 5 com 800 reamostragens e correção Benjamini–Hochberg FDR de 5% entre os 25 grupos. Grupos sem evidência entram como p=1; não podem ser removidos da correção.
+- O ON fica bloqueado se a amostra não cumprir os mínimos, se qualquer baseline não for superado ou se a correção FDR não for aprovada. A função Python de referência também exige q-values FDR explícitos antes de devolver ON.

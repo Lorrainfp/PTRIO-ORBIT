@@ -43,9 +43,9 @@ def make_db(path):
     # Grupo zero em observação armazenada: milhar 1234 deveria ser grupo 9.
     con.execute("INSERT INTO observations(raw_id,banca,draw_date,draw_time,position,milhar,grupo) VALUES(1,'PT-RIO','2026-12-01','14:00',1,'1234',0)")
     con.execute("INSERT INTO rejected_rows VALUES(1,99,'grupo inconsistente (informado 0, derivado 9)',?)",
-                (json.dumps({"data":"01/12/2026","hora":"14:00","posicao":"2","milhar":"1234","grupo":"0"}),))
+                (json.dumps({"banca":"PT-RIO","data":"01/12/2026","hora":"14:00","posicao":"2","milhar":"1234","grupo":"0"}),))
     con.execute("INSERT INTO rejected_rows VALUES(1,100,'grupo inconsistente (informado 0, derivado 25)',?)",
-                (json.dumps({"data":"01/12/2026","hora":"14:00","posicao":"3","milhar":"0000","grupo":"0"}),))
+                (json.dumps({"banca":"PT-RIO","data":"01/12/2026","hora":"14:00","posicao":"3","milhar":"0000","grupo":"0"}),))
     con.commit()
     con.close()
 

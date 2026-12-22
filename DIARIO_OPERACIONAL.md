@@ -54,3 +54,14 @@ Este arquivo e a memoria cronologica compartilhada do projeto. Toda IA, pessoa o
 Branch `feat/integracao-sistema-v1`: correções de falha fechada do painel, manifesto de dependências e commit, PDF com os HTMLs oficiais, entrega documental mais curta no Telegram, diagnóstico `/integracao` e contrato de passagem entre IAs. Nenhuma exclusão de arquivo ou alteração dos bancos históricos. Aguardar CI e validação operacional de ponta a ponta.
 
 - Complemento: centralizado o catálogo de comandos e botões dos dois caminhos Telegram; incluído diagnóstico de referências estáticas sem remoção automática de arquivos.
+
+
+## 2026-12-22 — Retirada da integração de mensageria
+**Agente:** ChatGPT (GPT-6)  
+**Decisão:** solicitação expressa do titular após falhas recorrentes. A operação deve ficar limitada a Termux, GitHub e apoio do ChatGPT.
+
+- Remover bot, poller, dispatcher, catálogo/menu de comandos, envio de mensagens e workflows de notificação.
+- Remover do menu Termux os comandos que encaminhavam ações para mensageria; incluir abertura local do painel oficial.
+- Preservar bancos, resultados, previsões, arquivos brutos e histórico documental.
+- Manter GitHub Actions para coleta/validação e CI, sem qualquer segredo ou chamada de mensageria.
+- Homologação pendente: CI verde, busca residual no código ativo, geração local do painel e conferência do pacote documental.

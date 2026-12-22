@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 import json
+import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "runtime"))
@@ -45,6 +46,14 @@ class DashboardPairAudit(unittest.TestCase):
             (site / "plots").mkdir()
             (site / "plots/h1.png").write_bytes(b"PNG")
             self.assertTrue(artefatos_telegram.validate_navigation_links(root))
+            with zipfile.ZipFile(site / "ptrio_documentos.zip", "w") as archive:
+                archive.write(site / "critica.html", "site/critica.html")
+                archive.write(site / "plots/h1.png", "site/plots/h1.png")
+            self.assertTrue(artefatos_telegram.validate_navigation_links(root))
+            with zipfile.ZipFile(site / "ptrio_documentos.zip", "w") as archive:
+                archive.write(site / "critica.html", "site/critica.html")
+            with self.assertRaisesRegex(RuntimeError, "ausente no ZIP oficial"):
+                artefatos_telegram.validate_navigation_links(root)
             (site / "plots/h1.png").unlink()
             with self.assertRaisesRegex(RuntimeError, "plots/h1.png"):
                 artefatos_telegram.validate_navigation_links(root)

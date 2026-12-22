@@ -22,6 +22,17 @@ table{border-collapse:separate;border-spacing:0;width:100%;white-space:normal;fo
 a{color:var(--accent)}select,input,button{font:inherit;color:var(--fg);background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:9px 11px;max-width:100%}label{font-size:12px;font-weight:650;color:var(--muted)}button{cursor:pointer}
 .rank-list{display:grid;gap:7px}.rank-row{display:grid;grid-template-columns:34px minmax(105px,1fr) minmax(70px,2fr) 78px;gap:9px;align-items:center;padding:7px 9px;border-radius:10px}.rank-row:nth-child(even){background:var(--surface-2)}.rank-pos{color:var(--muted);font-size:12px}.rank-name{font-weight:650}.rank-bar{height:9px;border-radius:99px;background:var(--line);overflow:hidden}.rank-bar>i{display:block;height:100%;border-radius:99px;background:var(--accent)}.rank-value{text-align:right;font-size:12px;font-variant-numeric:tabular-nums;color:var(--muted)}
 .today-grid{display:grid;grid-template-columns:1fr;gap:12px}.today-box{border:1px solid var(--line);border-radius:13px;padding:14px;background:var(--surface-2)}.animal{font-weight:700;white-space:normal}
+.today-picks-list{display:grid;gap:10px}.today-slot{border:1px solid var(--line);border-radius:13px;padding:12px;background:var(--surface-2)}
+.today-slot-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:9px}
+.today-slot-head>b{font-size:18px;letter-spacing:-.02em}.today-slot-head>span,.today-target-head>span{font-size:10px;color:var(--muted)}
+.today-target{margin-top:8px}.today-target-head{display:flex;align-items:center;gap:8px;margin-bottom:5px}
+.today-target-head>b{font-size:11px;padding:2px 7px;border-radius:6px;background:var(--line)}
+.today-strategy{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 8px;border-top:1px solid var(--line)}
+.today-strategy-main{display:flex;flex-direction:column;gap:3px;min-width:0}.today-strategy-main>b{font-size:12px}
+.today-picks{font-size:14px;font-weight:750;letter-spacing:.02em}.today-status{font-size:10px;color:var(--muted)}
+.today-rate{flex:0 0 auto;text-align:right;display:flex;flex-direction:column;gap:1px}
+.today-rate>b{font-size:12px;color:var(--accent);font-variant-numeric:tabular-nums}.today-rate>span{font-size:9px;color:var(--muted)}
+@media(max-width:600px){.today-slot{padding:10px}.today-strategy{padding:8px 4px}.today-picks{font-size:13px}}
 nav{display:flex;gap:7px;flex-wrap:wrap;margin:14px 0}nav a{font-size:12px;text-decoration:none;font-weight:650;color:var(--fg);background:var(--surface);border:1px solid var(--line);padding:8px 12px;border-radius:999px}nav a:hover{border-color:var(--accent)}
 footer{padding:22px 6px;color:var(--muted);font-size:12px;text-align:center}
 @media(max-width:600px){main{padding:12px 10px 32px}header{padding:20px 17px;border-radius:16px}section{padding:15px;border-radius:14px}.g{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.k{padding:11px}.k span{font-size:11px}table{font-size:12px}td,th{padding:8px 7px}.rank-row{grid-template-columns:25px minmax(92px,1fr) minmax(45px,1fr) 64px;gap:6px;padding:6px 4px}.rank-name{font-size:12px}.rank-value{font-size:11px}}
@@ -565,15 +576,17 @@ def secao_coocorrencia(st):
         <label>Até o sorteio (data, horário e banca)
           <select id=co-fim>{end_opts}</select>
         </label>
-        <label>Posições dos prêmios · 1º ao 5º (vazio = todas)
-          <select id=co-premios multiple size=5>{prize_opts}</select>
-        </label>
+        <div class="co-chip-group" id="co-premios">
+          <div class="co-chip-head"><span>Posições dos prêmios</span><span><button type=button data-all>Todos</button><button type=button data-clear>Limpar</button></span></div>
+          <div class="co-chips">{''.join(f'<label class="co-chip"><input type="checkbox" value="{i}"><span>{i}º</span></label>' for i in range(1, 6))}</div>
+        </div>
         <label>Bancas (vazio = todas)
           <select id=co-bancas multiple size=3>{bank_opts}</select>
         </label>
-        <label>Horários · um, vários ou todos
-          <select id=co-horas multiple size=6>{hour_opts}</select>
-        </label>
+        <div class="co-chip-group" id="co-horas">
+          <div class="co-chip-head"><span>Horários do sorteio</span><span><button type=button data-all>Todos</button><button type=button data-clear>Limpar</button></span></div>
+          <div class="co-chips">{''.join(f'<label class="co-chip"><input type="checkbox" value="{E(x)}"><span>{E(x)}</span></label>' for x in hours)}</div>
+        </div>
         <label>Dias da semana (vazio = todos)
           <select id=co-semana multiple size=3>{weekday_opts}</select>
         </label>
@@ -590,6 +603,15 @@ def secao_coocorrencia(st):
         .co-controls select,.co-controls input{{width:100%;min-width:0}}
         .co-controls select[multiple]{{min-height:82px}}
         .co-controls output{{font-weight:750;color:var(--accent)}}
+        .co-chip-group{{min-width:0;padding:9px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}}
+        .co-chip-head{{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:8px;font-size:12px;font-weight:700}}
+        .co-chip-head button{{padding:3px 7px;font-size:10px;border-radius:7px}}
+        .co-chips{{display:flex;flex-wrap:wrap;gap:6px}}
+        .co-chip{{position:relative;display:inline-flex;cursor:pointer}}
+        .co-chip input{{position:absolute;opacity:0;pointer-events:none}}
+        .co-chip span{{display:inline-flex;align-items:center;justify-content:center;min-width:40px;padding:7px 9px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--fg);font-size:12px;font-weight:650}}
+        .co-chip input:checked+span{{background:var(--accent);border-color:var(--accent);color:white}}
+        .co-chip input:focus-visible+span{{outline:2px solid var(--accent);outline-offset:2px}}
         #co-tabela table{{min-width:690px}}
         #co-tabela th,#co-tabela td{{white-space:nowrap}}
       </style>
@@ -606,7 +628,9 @@ def secao_coocorrencia(st):
         const NAMES={json.dumps(B, ensure_ascii=False)};
         const pct=x=>x===null||x===undefined?'—':(100*x).toFixed(1)+'%';
         const pp=x=>x===null||x===undefined?'—':(100*x).toFixed(1)+' p.p.';
-        const selected=s=>Array.from(s.selectedOptions).map(o=>o.value);
+        const selected=s=>s.classList.contains('co-chip-group')
+          ? Array.from(s.querySelectorAll('input[type=checkbox]:checked')).map(o=>o.value)
+          : Array.from(s.selectedOptions).map(o=>o.value);
         const weekday=e=>{{const [y,m,d]=e.date.split('-').map(Number);return new Date(y,m-1,d).getDay();}};
         function render(){{
           const endIndex=Math.max(1,Math.min(DATA.length,Number(END.value)||DATA.length));
@@ -655,7 +679,16 @@ def secao_coocorrencia(st):
             '</tbody></table>';
           NOTE.textContent='Referência: '+String(a).padStart(2,'0')+' '+NAMES[a-1]+'. Cada linha é um par independente; nunca há comparação simultânea de três bichos. Ranking por quantidade de aparições conjuntas. Diferença negativa = B apareceu menos quando A saiu; positiva = apareceu mais. Amostra: '+inicio.date+' '+inicio.time+' ('+inicio.bank+') até '+final.date+' '+final.time+' ('+final.bank+'). Associação histórica não é previsão.';
         }}
-        [A,PCT,END,PRIZES,BANKS,HOURS,WEEK,MONTH].forEach(el=>el.addEventListener('change',render));
+        [A,PCT,END,BANKS,WEEK,MONTH].forEach(el=>el.addEventListener('change',render));
+        [PRIZES,HOURS].forEach(group=>{
+          group.addEventListener('change',render);
+          group.querySelector('[data-all]').addEventListener('click',()=>{
+            group.querySelectorAll('input[type=checkbox]').forEach(x=>x.checked=true);render();
+          });
+          group.querySelector('[data-clear]').addEventListener('click',()=>{
+            group.querySelectorAll('input[type=checkbox]').forEach(x=>x.checked=false);render();
+          });
+        });
         render();
       }})();
       </script>"""
@@ -868,6 +901,75 @@ def secao_filtros_calendario(lab):
                "Dados lidos em modo somente leitura de data/lab/lab.db. A seção integra o painel; não gera página independente.")
 
 
+
+def render_palpites_dia(dia, lab, hoje):
+    """Mostra até três estratégias não aleatórias, ranqueadas só com backtest anterior ao dia."""
+    nomes = {
+        "freq_all_v1": "Frequência geral",
+        "freq_recent20_v1": "Frequência recente · 20",
+        "gap_v1": "Maior intervalo · Gap",
+        "repeat_prev_v1": "Repetição do sorteio anterior",
+    }
+    metricas = {}
+    rows = lab.execute(
+        "SELECT p.target,p.predictor,COUNT(*) AS n,SUM(o.hit) AS hits "
+        "FROM preds p JOIN outcomes o ON o.pred_id=p.id "
+        "WHERE p.mode='BACKTEST' AND p.draw_date<? AND p.predictor<>'random_v1' "
+        "GROUP BY p.target,p.predictor", (hoje,)
+    ).fetchall()
+    for target, predictor, n, hits in rows:
+        if target in ("G1", "G5") and predictor in nomes and n:
+            metricas.setdefault(target, []).append(
+                {"predictor": predictor, "n": int(n), "hits": int(hits or 0),
+                 "rate": int(hits or 0) / int(n)}
+            )
+    ranking = {}
+    for target, values in metricas.items():
+        values.sort(key=lambda x: (-x["rate"], -x["n"], x["predictor"]))
+        ranking[target] = [x["predictor"] for x in values[:3]]
+    por_slot = {}
+    for slot, predictor, target, picks, status in dia:
+        por_slot.setdefault(slot, {}).setdefault(target, {})[predictor] = (picks, status)
+    if not por_slot:
+        return '<p class=n>Nenhum palpite LIVE foi registrado para hoje.</p>'
+    blocos = []
+    for slot in sorted(por_slot):
+        alvos = []
+        for target in ("G1", "G5"):
+            disponiveis = por_slot[slot].get(target, {})
+            if not disponiveis:
+                continue
+            selecionadas = ranking.get(target, [])
+            if not selecionadas:
+                selecionadas = [p for p in nomes if p in disponiveis][:3]
+            linhas = []
+            for predictor in selecionadas:
+                if predictor not in disponiveis:
+                    continue
+                picks, status = disponiveis[predictor]
+                metric = next((x for x in metricas.get(target, []) if x["predictor"] == predictor), None)
+                taxa = (f'{100*metric["rate"]:.1f}%' if metric else "—")
+                n = (f'n={metric["n"]}' if metric else "sem amostra")
+                linhas.append(
+                    f'<div class="today-strategy"><div class="today-strategy-main">'
+                    f'<b>{E(nomes[predictor])}</b><span class="today-picks">{picks or "—"}</span>'
+                    f'<span class="today-status">{status}</span></div>'
+                    f'<div class="today-rate"><b>{taxa}</b><span>{n}</span></div></div>'
+                )
+            if linhas:
+                alvos.append(
+                    f'<div class="today-target"><div class="today-target-head">'
+                    f'<b>{target}</b><span>{"1º prêmio" if target=="G1" else "qualquer um dos 5 prêmios"}</span>'
+                    f'</div>{"".join(linhas)}</div>'
+                )
+        if alvos:
+            blocos.append(
+                f'<article class="today-slot"><div class="today-slot-head">'
+                f'<b>{E(slot)}</b><span>próximo horário registrado</span></div>'
+                f'{"".join(alvos)}</article>'
+            )
+    return '<div class="today-picks-list">' + "".join(blocos) + '</div>' if blocos else '<p class=n>Não há três estratégias disponíveis com os registros atuais para os horários de hoje.</p>'
+
 def render(D, raiz, g_h1, g_dias, g_horas):
     hoje = D["generated"].strftime("%Y-%m-%d")
     lab = sqlite3.connect(f"file:{raiz}/data/lab/lab.db?mode=ro", uri=True)
@@ -902,7 +1004,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
                 estado = "<span class=tag warn>futuro · não sorteado</span>"
             else:
                 estado = "<span class=tag muted>aguardando resultado</span>"
-            dia.append((s, E(pr), tg, grupos_curto(esc), estado))
+            dia.append((s, pr, tg, grupos_curto(esc), estado))
         if hit is None:
             continue
         series.setdefault((pr, tg), []).append(hit)
@@ -976,9 +1078,9 @@ def render(D, raiz, g_h1, g_dias, g_horas):
     hoje_secao = (
         sec("Resultados de hoje · grupos 01–25", hoje_table,
             "Somente resultados observados e limpos do dia. Parcial significa que nem todas as cinco posições foram observadas.")
-        + sec("Palpites de hoje · grupos 01–25",
-            tab(["Horário-alvo", "Estratégia", "Alvo", "Grupos", "Situação"], dia),
-            "Inclui os palpites futuros do dia, os horários já ocorridos aguardando resultado e os resultados consolidados. Horários futuros são gerados antecipadamente; nenhum palpite é criado retroativamente.")
+        + sec("Palpites de hoje · três estratégias por horário",
+            render_palpites_dia(dia, lab, hoje),
+            "Em cada horário, são exibidas as três estratégias não aleatórias com melhor taxa histórica de acerto no backtest anterior à data de hoje, separadas por alvo G1 e G5. A porcentagem é desempenho histórico, não chance garantida para o próximo sorteio. A amostra (n) acompanha cada taxa; horários e resultados não são inventados.")
         + detalhe("Frequência histórica recente · descritiva",
             resumo_freq50,
             "Indicador dos últimos até 50 sorteios completos; frequência passada e atraso não tornam um grupo mais provável no próximo sorteio.")

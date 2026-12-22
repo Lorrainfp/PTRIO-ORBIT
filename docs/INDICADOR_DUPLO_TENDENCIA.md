@@ -58,7 +58,7 @@ O Brier score do modelo combinado é comparado, fora da amostra, contra:
 
 Atraso, momentum, aceleração, volatilidade e persistência são somente referências alternativas; nenhum deles entra isoladamente no modelo combinado.
 
-A comparação usa bootstrap em blocos contíguos de cinco sorteios (400 reamostragens). O sinal só pode ligar quando:
+A comparação usa bootstrap em blocos contíguos de cinco sorteios (800 reamostragens). Os p-values são corrigidos pelo método Benjamini–Hochberg (FDR de 5%) entre os 25 grupos, separadamente para cada referência. O sinal exige que o modelo combinado passe por todas as referências também após essa correção. O sinal só pode ligar quando:
 - há pelo menos 50 previsões walk-forward;
 - existem pelo menos 8 ocorrências e 8 não ocorrências na amostra avaliada;
 - o limite inferior de 95% da melhora do Brier é maior que zero contra todas as referências (inclusive atraso, momentum, aceleração, volatilidade e persistência);
@@ -80,3 +80,6 @@ Essas métricas são diagnósticas; não ligam o indicador por si mesmas.
 ## Limites de homologação
 
 O código e os testes cobrem a regra, mas a evidência real depende da execução no banco local do Termux. Enquanto o histórico filtrado não cumprir os critérios, o painel deve exibir OFF. Não interpretar ON como certeza, nem OFF como impossibilidade. Não há promessa de ganho ou garantia de resultado.
+
+
+A correção FDR é feita entre os 25 grupos do alvo e recorte atualmente selecionados. Ela não corrige a seleção repetida de muitos filtros/intervalos pelo usuário; por isso, resultados exploratórios de recortes diferentes não equivalem a uma validação independente pré-registrada.

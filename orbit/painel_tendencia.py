@@ -120,7 +120,7 @@ def render(st):
     body = """
       <p class=n>Indicador descritivo da direcao da frequencia movel no historico filtrado. ↑ fortalece; → sem direcao consistente; ↓ enfraquece. A seta nao significa que o grupo esta mais ou menos propenso a sair no proximo sorteio. Atraso e frequencia passada nao tornam um evento devido.</p>
       <div class="trend-controls">
-        <label>Alvo <select id=trend-target><option value=G1>G1 · 1º prêmio</option><option value=G2>G2 · 2º prêmio</option><option value=G3>G3 · 3º prêmio</option><option value=G4>G4 · 4º prêmio</option><option value=G5>G5 · 5º prêmio</option><option value=X5>X5 · agregado dos cinco</option></select></label>
+        <label>Alvo <select id=trend-target><option value=G1>1º prêmio</option><option value=G2>2º prêmio</option><option value=G3>3º prêmio</option><option value=G4>4º prêmio</option><option value=G5>5º prêmio</option><option value=X5>1º ao 5º</option></select></label>
         <label>Janela móvel <select id=trend-window><option value=10>10 sorteios</option><option value=20 selected>20 sorteios</option><option value=50>50 sorteios</option><option value=107>107 sorteios</option></select></label>
         <div class=trend-filter><b>Horários</b><div id=trend-hours class=trend-chips>__HOURS__</div><small>Sem seleção = todos os horários observados.</small></div>
         <div class=trend-filter><b>Dias da semana</b><div id=trend-week class=trend-chips></div><small>Sem seleção = todos os dias.</small></div>

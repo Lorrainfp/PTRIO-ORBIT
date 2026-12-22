@@ -355,7 +355,8 @@ def _enrich_group_zero(findings, cache_dir: Path, refresh=False):
         reference = daily.get(day) if day else None
         reference_row = reference["results"].get((slot, position)) if reference is not None and slot and position else None
         informed = str(item.get("informed_group", "")).strip()
-        local_milhar = re.sub(r"\D", "", str(item.get("milhar", "") or "")).zfill(4)
+        raw_milhar = re.sub(r"\D", "", str(item.get("milhar", "") or ""))
+        local_milhar = raw_milhar.zfill(4) if len(raw_milhar) == 4 else raw_milhar
         if reference is None:
             item["reference_state"] = "DAY_PAGE_UNAVAILABLE"
             item["reference_milhar"] = None

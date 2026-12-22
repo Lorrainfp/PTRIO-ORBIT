@@ -375,3 +375,6 @@
 
 - Endurecida a validação do indicador: inclui comparadores de momentum, aceleração, volatilidade e persistência; bootstrap em blocos de 5 com 800 reamostragens e correção Benjamini–Hochberg FDR de 5% entre os 25 grupos. Grupos sem evidência entram como p=1; não podem ser removidos da correção.
 - O ON fica bloqueado se a amostra não cumprir os mínimos, se qualquer baseline não for superado ou se a correção FDR não for aprovada. A função Python de referência também exige q-values FDR explícitos antes de devolver ON.
+
+- A auditoria do calendário passou a ler observations diretamente para não ocultar linhas inválidas e detectar duplicatas idênticas; grupo zero é cruzado com a página diária, que também tem seu próprio grupo validado contra a milhar. A milhar 0000 deriva para o grupo 25.
+- Placeholder candidato só é atribuído quando a página diária reconhece a apuração, mas não publica aquela posição. Página indisponível ou seção não reconhecida permanece não verificada.

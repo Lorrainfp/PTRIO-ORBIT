@@ -81,6 +81,7 @@ class _DayTables(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.tables = []
+        self.headings = []
         self.heading = ""
         self._heading_depth = 0
         self._heading_parts = []
@@ -114,6 +115,7 @@ class _DayTables(HTMLParser):
     def handle_endtag(self, tag):
         if tag in ("h2", "h3") and self._heading_depth:
             self.heading = " ".join("".join(self._heading_parts).split())
+            self.headings.append(self.heading)
             self._heading_depth = 0
             self._heading_parts = []
         elif self._table_depth == 1 and tag in ("td", "th") and self._cell is not None:

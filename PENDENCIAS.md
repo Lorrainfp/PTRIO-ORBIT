@@ -119,3 +119,14 @@ O titular decidiu suspender a integração Telegram por recorrência de falhas. 
 - Preservados bancos, resultados, previsões, capturas brutas e registros históricos.
 - O painel passa a ser aberto localmente pelo Termux; CI e pacote documental permanecem no GitHub.
 - Não reativar mensageria sem nova decisão expressa do titular e nova homologação ponta a ponta.
+
+
+## Decisão operacional — 22/12/2026: mensageria retirada
+
+O titular decidiu suspender a integração Telegram por recorrência de falhas. A partir desta alteração, a operação é exclusivamente pelo Termux, GitHub Actions e apoio do ChatGPT.
+
+- Removidos do caminho ativo: bot, poller local, dispatcher, catálogo/menu de comandos, envio de mensagens/arquivos, registro de comandos e workflows de notificação.
+- Removidos comandos de Telegram do menu Termux e inputs correspondentes do workflow.
+- Preservados bancos, resultados, previsões, capturas brutas e registros históricos.
+- O painel passa a ser aberto localmente pelo Termux; CI e pacote documental permanecem no GitHub.
+- Não reativar mensageria sem nova decisão expressa do titular e nova homologação ponta a ponta.

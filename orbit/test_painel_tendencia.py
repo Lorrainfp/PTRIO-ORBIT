@@ -2,6 +2,7 @@ import importlib.util
 import pathlib
 import sqlite3
 import unittest
+from datetime import date, timedelta
 
 MODULE = pathlib.Path(__file__).with_name("painel_tendencia.py")
 SPEC = importlib.util.spec_from_file_location("painel_tendencia", MODULE)
@@ -42,7 +43,7 @@ class TrendTests(unittest.TestCase):
             "grupo INTEGER,milhar TEXT,banca TEXT)"
         )
         for i in range(40):
-            day = f"2026-01-{(i % 28) + 1:02d}"
+            day = (date(2026, 1, 1) + timedelta(days=i)).isoformat()
             for pos in range(1, 6):
                 group = ((i + pos - 1) % 25) + 1
                 milhar = f"{(group - 1) * 4 + 1:04d}"

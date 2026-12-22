@@ -14,7 +14,7 @@ Na raiz do repositório:
     python3 orbit/dashboard.py . site
     termux-open site/index.html
 
-Para baixar novamente as páginas mensais, ignorando o cache:
+Para baixar novamente as páginas mensais e as páginas diárias consultadas, ignorando o cache:
 
     python3 orbit/calendario_historico.py --root . --refresh
     python3 orbit/dashboard.py . site
@@ -22,15 +22,16 @@ Para baixar novamente as páginas mensais, ignorando o cache:
 
 Arquivos gerados:
 - site/calendario_historico.json: relatório completo, incluindo a investigação de grupo zero.
-- site/calendario_historico.csv: uma linha por data e horário esperado/observado, com posições presentes, ausentes e inválidas.
+- site/calendario_historico.csv: uma linha por data e horário esperado/observado, com posições presentes, ausentes, inválidas, duplicadas e extras.
+- site/calendario_grupo_zero.csv: evidências detalhadas e cruzamento das linhas com grupo zero.
 - reports/calendario_referencia/AAAA-MM.html: cache das páginas mensais externas, fora de data/.
 - reports/calendario_referencia/dias/AAAA-MM-DD.html: cache das páginas diárias consultadas para cruzar grupo zero com os cinco prêmios.
 
 ## Estados do calendário
 
 - COMPLETE_5_PRIZES: posições 1..5 presentes e coerentes.
-- INCOMPLETE_OR_CONFLICT: sorteio identificado, mas há posição ausente, duplicidade conflitante ou grupo incompatível com a milhar.
-- MISSING_DRAW: a referência aponta a extração, mas não há observações válidas no banco.
+- INCOMPLETE_OR_CONFLICT: sorteio identificado, mas há posição ausente, inválida, duplicada, extra ou grupo incompatível com a milhar.
+- MISSING_DRAW: a referência aponta a extração, mas não há nenhuma observação local para aquele horário.
 - UNEXPECTED_OBSERVED: o banco contém horário que não aparece na matriz externa; exige investigação, não exclusão automática.
 - NO_DRAW_IN_REFERENCE: a referência não indica extração própria naquele dia. Não conta como sorteio ausente.
 - UNVERIFIED_REFERENCE: a página mensal não foi obtida ou não contém o dia; não se presume que houve ou não houve sorteio.
@@ -69,7 +70,7 @@ O cálculo usa os dois últimos dígitos da milhar: 01–04 = grupo 1, ..., 97�
 - O cache e os relatórios são derivados e ficam fora de data/.
 - O arquivo mensal externo é uma referência independente, não um comunicado oficial da banca. Divergência entre referência e banco é sinal para investigar, não autorização para preencher, apagar ou corrigir dados.
 - A ausência de uma extração na referência não prova, isoladamente, feriado.
-- O histórico externo consultado cobre o Rio desde julho de 2019; o intervalo auditado é limitado ao mínimo/máximo realmente existente no v_clean_results local.
+- O histórico externo consultado cobre o Rio desde julho de 2019; o intervalo auditado é limitado ao mínimo/máximo realmente existente em observations local.
 - A auditoria não deve ser considerada concluída se houver meses em warnings ou dias UNVERIFIED_REFERENCE.
 
 

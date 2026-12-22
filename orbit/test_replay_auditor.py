@@ -73,6 +73,31 @@ class ReplayAuditorTests(unittest.TestCase):
             self.assertTrue(any("previsão não reproduzida" in p or "payload não confere" in p
                                 for p in checked["problems"]))
 
+    def test_evento_com_grupo_incoerente_e_excluido_da_populacao(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Path(tmp) / "store.db"
+            make_store(store)
+            con = sqlite3.connect(store)
+            con.execute("UPDATE observations SET grupo=1 WHERE id=1")
+            con.commit()
+            con.close()
+            draws = auditor.load_store_draws(store)
+            self.assertEqual(len(draws), 15)
+            self.assertNotEqual(draws[0][0], "2026-01-01")
+
+    def test_view_legada_sem_coluna_banca_continua_compativel(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Path(tmp) / "store.db"
+            make_store(store)
+            con = sqlite3.connect(store)
+            con.execute("DROP VIEW v_clean_results")
+            con.execute(
+                "CREATE VIEW v_clean_results AS SELECT id,draw_date,draw_time,position,milhar,grupo FROM observations"
+            )
+            con.commit()
+            con.close()
+            self.assertEqual(len(auditor.load_store_draws(store)), 16)
+
     def test_predicao_usa_apenas_prefixo_fornecido(self):
         prefix = [
             ("2026-01-01", "14:00", ("0001", "0005", "0009", "0013", "0017")),

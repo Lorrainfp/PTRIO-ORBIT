@@ -54,6 +54,7 @@ A auditoria consulta, em modo somente leitura:
 Classificações:
 - confirmed_group_mismatch: a página diária confirma a mesma milhar, mas o grupo publicado diverge do grupo armazenado/informado;
 - source_milhar_mismatch: a milhar local diverge da milhar publicada para aquela posição;
+- reference_source_inconsistent: a própria página diária informa grupo incompatível com a milhar que publicou; não usar essa página para confirmar a divergência local;
 - placeholder_candidate: a página diária foi consultada e não publica resultado naquela posição; é candidato a placeholder, não uma correção automática;
 - ambiguous_0000_group_zero: a página diária não pôde ser consultada; não presumir placeholder;
 - reference_unverified_slot: a página foi consultada, mas não confirmou a seção/horário; não presumir ausência nem placeholder;

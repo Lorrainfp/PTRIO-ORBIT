@@ -44,3 +44,16 @@ O titular suspendeu a integração Telegram após falhas recorrentes. A operaç�
 Preservar as referências para a futura equipe/IA: API base `https://api.telegram.org`; variável de override `PTRIO_TG_API`; métodos/endpoints `sendMessage`, `sendDocument`, `sendPhoto`, `getUpdates`, `setMyCommands`, `answerCallbackQuery`, `editMessageMedia`; nomes históricos de segredos `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` e variáveis de ambiente `TG_TOKEN`, `TG_CHAT`, `TG_CMD`; caminhos locais históricos `~/.ptrio_tg.env` e `~/.ptrio_segredos/telegram.json`.
 
 Os valores reais de credenciais não devem aparecer na passagem, no repositório, em logs ou no chat. Mantê-los no armazenamento seguro onde já estão; não apagar nem rotacionar nesta etapa. O documento `docs/REFERENCIA_MENSAGERIA_SUSPENSA.md` concentra os endereços, nomes e parâmetros de referência sem armazenar segredos.
+
+
+## Estado de implementação — PR #49
+
+Branch: `fix/palpites-posicionais-filtros-cronologia-20261222`  
+PR: https://github.com/Lorrainfp/PTRIO-ORBIT/pull/49  
+Commit homologado pela CI: `a03a0f15a1a4b835c824cccccaad3a965f938cd2`.
+
+PR Check, testes forenses e documentos CI passaram. O benchmark X5 em cópia somente leitura do banco oficial processou 125 sorteios e inseriu 3.390 previsões em 1,355 s; verificação OK. SHA-256 do banco oficial preservado: `f6ffea2fb6e7e7724eecd76c93cd047f5209a73bb8b2ad42ee21c9cff26a12d8`.
+
+**Não fazer merge sem autorização do titular.** PR permanece draft. O Termux só deve atualizar para a versão nova depois da integração aprovada e da rotina automática ter gravado `data/lab/x5_replay.db` no branch principal. Depois, `git pull --ff-only origin main` e `bash orbit/menu.sh`.
+
+Limites que continuam explícitos: a taxa usada para escolher as três estratégias é exploratória e calculada na própria amostra histórica; não equivale a desempenho fora da amostra. O verificador X5 confere cadeia/payload/corte/pontuação, mas ainda não reexecuta independentemente o algoritmo de cada previsão histórica. Telegram segue suspenso temporariamente; referências e nomes de segredos estão em `docs/REFERENCIA_MENSAGERIA_SUSPENSA.md`, sem valores secretos.

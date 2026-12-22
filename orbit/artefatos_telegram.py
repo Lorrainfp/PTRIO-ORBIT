@@ -68,6 +68,8 @@ SEND = [
     ("site/forense.html", "PT-RIO — auditoria forense HTML"),
     ("site/forense.json", "PT-RIO — dados completos da auditoria forense (JSON)"),
     ("site/forense_resumo.txt", "PT-RIO — resumo da auditoria forense"),
+    ("site/manifesto_artefatos.json", "PT-RIO — manifesto de artefatos e hashes (JSON)"),
+    ("site/manifesto_artefatos.txt", "PT-RIO — manifesto de artefatos e hashes (texto)"),
     ("site/exports/previsoes_live.csv", "PT-RIO — previsões LIVE em CSV"),
     ("site/exports/resultados_limpos.csv", "PT-RIO — resultados limpos em CSV"),
     ("site/plots/h1.png", "PT-RIO — gráfico H1"),
@@ -134,10 +136,19 @@ def validate_navigation_links(root):
         raise RuntimeError("painel ausente ao validar links internos")
     html = panel.read_text(encoding="utf-8", errors="replace")
     links = re.findall(r"""\bhref\s*=\s*["']([^"']+)["']""", html, flags=re.I)
+    ids = set(re.findall(r"""\bid\s*=\s*["']?([^"' >]+)""", html, flags=re.I))
     missing = []
+    relative_targets = []
     for href in links:
         href = href.strip()
-        if not href or href.startswith(("#", "/", "//")) or "://" in href:
+        if not href or href == "#":
+            continue
+        if href.startswith("#"):
+            fragment = href[1:].split("?", 1)[0]
+            if fragment and fragment not in ids:
+                missing.append(href + " (âncora inexistente)")
+            continue
+        if href.startswith(("/", "//")) or "://" in href:
             continue
         rel = href.split("#", 1)[0].split("?", 1)[0]
         if not rel:
@@ -148,9 +159,21 @@ def validate_navigation_links(root):
             missing.append(href + " (fora de site/)")
         elif not target.is_file() or target.stat().st_size == 0:
             missing.append(href)
+        else:
+            relative_targets.append("site/" + rel)
+    zip_path = root / "site/ptrio_documentos.zip"
+    if zip_path.is_file():
+        try:
+            with zipfile.ZipFile(zip_path) as archive:
+                names = set(archive.namelist())
+                for rel in sorted(set(relative_targets)):
+                    if rel not in names:
+                        missing.append(rel + " (ausente no ZIP oficial)")
+        except zipfile.BadZipFile as exc:
+            missing.append("ptrio_documentos.zip (ZIP inválido: " + type(exc).__name__ + ")")
     if missing:
-        raise RuntimeError("links internos sem arquivo de destino: " + ", ".join(sorted(set(missing))))
-    print("LINKS_PAINEL: OK (" + str(len(links)) + " links verificados)")
+        raise RuntimeError("links internos sem destino válido: " + ", ".join(sorted(set(missing))))
+    print("LINKS_PAINEL: OK (" + str(len(links)) + " links verificados; destinos e âncoras conferidos)")
     return True
 
 

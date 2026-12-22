@@ -114,5 +114,9 @@ def render(root,D):
     def fmt(x):return "sem amostra" if x["p"] is None else "χ²=%.3f; gl=%d; p=%.4f; n=%d"%(x["chi2"],x["df"],x["p"],x["n"])
     blocks.append('<section><h2>Teste de uniformidade dos grupos</h2><p>1º prêmio G1: <b>%s</b></p><p>G5 agregado: <b>%s</b></p><p class=note>Qui-quadrado de aderência com 25 categorias equiprováveis. Compatibilidade não prova aleatoriedade nem capacidade preditiva.</p></section>'%(fmt(u["g1"]),fmt(u["g5"])))
     a,b=export_csv(root,store,lab,os.path.join(root,"site","exports"))
+    # O index.html esta dentro de site/: os links devem ser relativos a essa pasta,
+    # nao a raiz do repositorio (site/exports/... criaria site/site/exports/...).
+    a=os.path.relpath(os.path.join(root,a),os.path.join(root,"site"))
+    b=os.path.relpath(os.path.join(root,b),os.path.join(root,"site"))
     blocks.append('<section><h2>Exportar CSV</h2><p><a download href="%s">Previsões LIVE</a> · <a download href="%s">Resultados limpos</a></p><p class=note>Arquivos derivados; bancos consultados em modo somente leitura.</p></section>'%(E(a),E(b)))
     return "".join(blocks)

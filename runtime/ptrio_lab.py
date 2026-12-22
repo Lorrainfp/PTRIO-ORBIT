@@ -1,4 +1,9 @@
-"""PT-RIO laboratorio V1 - LIVRO-RAZAO append-only (backtest, previsao ao vivo, pontuacao). TESTE / NAO HOMOLOGADO."""
+"""PT-RIO laboratorio V1 - LIVRO-RAZAO append-only (backtest, previsao ao vivo, pontuacao). TESTE / NAO HOMOLOGADO.
+
+LEGADO: neste esquema, target='G5' significa agregado dos cinco premios.
+Nao migrar nem relabelar registros existentes como quinto premio. O motor
+posicional novo usa runtime/ptrio_lab_x5.py e targets G1..G5 + X5.
+"""
 from __future__ import annotations
 
 import hashlib

@@ -564,7 +564,7 @@ def secao_filtros_calendario(lab):
         ultimo_dia = (date(dia.year + (dia.month == 12), 1 if dia.month == 12 else dia.month + 1, 1)
                       - date.resolution).day
         rows.append({
-            "date": dia.isoformat(), "slot": str(slot), "strategy": str(predictor),
+            "date": dia.isoformat(), "slot": str(slot), "strategy": str(predictor) + " " + str(target),
             "target": str(target), "mode": str(mode), "hit": int(hit),
             "chance": round(chance, 8), "weekday": (dia.weekday() + 1) % 7,
             "week": (dia.day - 1) // 7 + 1,

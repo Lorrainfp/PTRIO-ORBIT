@@ -435,6 +435,47 @@ class DashboardPairAudit(unittest.TestCase):
                 engine.run(store_db, k=3, min_hist=3, start_date="2026-12-05")
             con.close()
 
+    def test_daily_picks_integrate_all_six_targets_and_rank_three_strategies(self):
+        legacy = sqlite3.connect(":memory:")
+        legacy.executescript("""
+            CREATE TABLE preds(id INTEGER PRIMARY KEY,mode TEXT,predictor TEXT,target TEXT,draw_date TEXT);
+            CREATE TABLE outcomes(pred_id INTEGER PRIMARY KEY,hit INTEGER);
+        """)
+        for predictor in ("freq_all_v1","freq_recent20_v1","gap_v1","repeat_prev_v1"):
+            for target in ("G1","G5"):
+                legacy.execute("INSERT INTO preds VALUES(NULL,'BACKTEST',?,?,?)",
+                               (predictor,target,"2026-12-01"))
+            legacy.execute("INSERT INTO preds VALUES(NULL,'LIVE',?,'G1','2026-12-22')",(predictor,))
+            legacy.execute("INSERT INTO preds VALUES(NULL,'LIVE',?,'G5','2026-12-22')",(predictor,))
+        for row in legacy.execute("SELECT id FROM preds WHERE mode='BACKTEST'"):
+            legacy.execute("INSERT INTO outcomes VALUES(?,1)", row)
+        x5 = sqlite3.connect(":memory:")
+        x5.executescript("""
+            CREATE TABLE x5_predictions(target TEXT,predictor TEXT,k INTEGER,hit INTEGER,draw_date TEXT,draw_slot TEXT);
+            CREATE TABLE x5_live_predictions(
+                id INTEGER PRIMARY KEY,draw_slot TEXT,predictor TEXT,target TEXT,picks TEXT,draw_date TEXT
+            );
+            CREATE TABLE x5_live_outcomes(prediction_id INTEGER PRIMARY KEY,hit INTEGER);
+        """)
+        for target in ("P1","P2","P3","P4","P5","X5"):
+            for predictor in ("freq_all_v1","freq_recent20_v1","gap_v1","repeat_prev_v1"):
+                x5.execute("INSERT INTO x5_predictions VALUES(?,?,3,1,'2026-12-01','09:00')",
+                           (target,predictor))
+        for target in ("P2","P3","P4","P5"):
+            for predictor in ("freq_all_v1","freq_recent20_v1","gap_v1","repeat_prev_v1"):
+                x5.execute("INSERT INTO x5_live_predictions(draw_slot,predictor,target,picks,draw_date) "
+                           "VALUES('16:00',?,?, '[1,2,3]','2026-12-22')",(predictor,target))
+        dia=[]
+        for predictor in ("freq_all_v1","freq_recent20_v1","gap_v1","repeat_prev_v1"):
+            dia.append(("16:00",predictor,"G1","01 · 🦩 02 · 🦅 03 · 🫏","<span>futuro</span>"))
+            dia.append(("16:00",predictor,"G5","01 · 🦩 02 · 🦅 03 · 🫏","<span>futuro</span>"))
+        html=painel_inst.render_palpites_dia(dia,legacy,"2026-12-22",x5)
+        for target in ("P1","P2","P3","P4","P5","X5"):
+            self.assertIn(f"<b>{target}</b>",html)
+        self.assertEqual(html.count('class="today-strategy"'),18)
+        legacy.close()
+        x5.close()
+
     def test_x5_target_mapping_is_positional_and_aggregate(self):
         draw = ("2026-12-22", "09:00", ("0001", "0005", "0009", "0013", "0017"))
         self.assertEqual(ptrio_lab_x5.target_groups(draw, "P1"), [1])
@@ -456,7 +497,13 @@ class DashboardPairAudit(unittest.TestCase):
                 id INTEGER PRIMARY KEY,draw_date TEXT,draw_slot TEXT,predictor TEXT,target TEXT,k INTEGER,picks TEXT
             );
             CREATE TABLE x5_live_outcomes(prediction_id INTEGER PRIMARY KEY,hit INTEGER);
+            CREATE TABLE x5_predictions(
+                draw_date TEXT,draw_slot TEXT,target TEXT,predictor TEXT,picks TEXT,
+                actual TEXT,hit INTEGER,n_hist INTEGER,cutoff TEXT,k INTEGER
+            );
         """)
+        x5.execute("INSERT INTO x5_predictions VALUES(?,?,?,?,?,?,?,?,?,?)",
+                   ("2026-12-20","09:00","P2","freq_all_v1","[1,2,3]","[2]",1,20,"2026-12-19 21:00",3))
         for i, target in enumerate(("P2", "P3", "P4", "P5"), 1):
             x5.execute("INSERT INTO x5_live_predictions VALUES(?,?,?,?,?,?,?)",
                        (i, "2026-12-22", "16:00", "freq_all_v1", target, 3, "[4,5,6]"))
@@ -465,6 +512,9 @@ class DashboardPairAudit(unittest.TestCase):
             self.assertIn(target, html)
         self.assertIn('"target":"P2"', html)
         self.assertIn('"target":"P5"', html)
+        self.assertIn('class="x5-history"', html)
+        self.assertIn("Backtest retroativo", html)
+        self.assertIn("2026-12-20", html)
         legacy.close()
         x5.close()
 

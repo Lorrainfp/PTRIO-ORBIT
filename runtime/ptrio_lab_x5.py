@@ -95,9 +95,11 @@ def load_clean_draws(store_db):
     con = sqlite3.connect(f"file:{store_db}?mode=ro", uri=True)
     con.row_factory = sqlite3.Row
     try:
+        columns = {row[1] for row in con.execute("PRAGMA table_info(v_clean_results)")}
+        banca_filter = "WHERE banca='PT-RIO' " if "banca" in columns else ""
         rows = con.execute(
             "SELECT draw_date d, draw_time t, position p, milhar m FROM v_clean_results "
-            "WHERE banca='PT-RIO' ORDER BY draw_date, draw_time, position, id"
+            + banca_filter + "ORDER BY draw_date, draw_time, position, id"
         )
         grouped = {}
         for row in rows:

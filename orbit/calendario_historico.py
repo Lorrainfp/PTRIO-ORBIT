@@ -649,12 +649,12 @@ def audit(root: Path, output_dir: Path, cache_dir: Path, refresh=False):
         ],
     }
     json_path = output_dir / "calendario_historico.json"
-    json_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     csv_path = output_dir / "calendario_historico.csv"
     with csv_path.open("w", newline="", encoding="utf-8-sig") as fh:
         writer = csv.DictWriter(fh, fieldnames=[
             "date", "time", "expected", "state", "present_positions",
-            "missing_positions", "invalid_positions", "reference_label"
+            "missing_positions", "invalid_positions", "duplicate_positions",
+            "extra_positions", "reference_label"
         ])
         writer.writeheader()
         for day in days:
@@ -665,8 +665,24 @@ def audit(root: Path, output_dir: Path, cache_dir: Path, refresh=False):
                     "present_positions": ",".join(map(str, slot["present_positions"])),
                     "missing_positions": ",".join(map(str, slot["missing_positions"])),
                     "invalid_positions": ",".join(map(str, slot["invalid_positions"])),
+                    "duplicate_positions": ",".join(map(str, slot.get("duplicate_positions", []))),
+                    "extra_positions": ",".join(map(str, slot.get("extra_positions", []))),
                     "reference_label": slot["reference_label"],
                 })
+    group_zero_csv_path = output_dir / "calendario_grupo_zero.csv"
+    group_zero_fields = [
+        "kind", "observation_id", "banca", "date", "time", "position", "milhar",
+        "informed_group", "derived_group", "classification", "reference_state",
+        "reference_date", "reference_time", "reference_milhar", "reference_group",
+        "reference_section", "reference_url", "source", "original_file", "parser",
+        "parser_version", "parse_run", "row_number", "reason", "raw_row",
+    ]
+    with group_zero_csv_path.open("w", newline="", encoding="utf-8-sig") as fh:
+        writer = csv.DictWriter(fh, fieldnames=group_zero_fields, extrasaction="ignore")
+        writer.writeheader()
+        writer.writerows(group_zero)
+    report["group_zero_csv"] = str(group_zero_csv_path)
+    json_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return report, json_path, csv_path
 
 
@@ -674,8 +690,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--root", default=".", help="raiz do repositório PT-RIO ORBIT")
     ap.add_argument("--output", default="site", help="pasta dos relatórios derivados")
-    ap.add_argument("--cache", default="reports/calendario_referencia", help="cache das páginas mensais; fora de data/")
-    ap.add_argument("--refresh", action="store_true", help="baixa novamente todas as páginas mensais")
+    ap.add_argument("--cache", default="reports/calendario_referencia", help="cache das páginas mensais e diárias; fora de data/")
+    ap.add_argument("--refresh", action="store_true", help="baixa novamente todas as páginas mensais e diárias consultadas")
     args = ap.parse_args(argv)
     root = Path(args.root).resolve()
     output = (root / args.output).resolve()
@@ -688,6 +704,7 @@ def main(argv=None):
         "avisos": report["warnings"],
         "json": str(json_path),
         "csv": str(csv_path),
+        "grupo_zero_csv": str(report["group_zero_csv"]),
     }, ensure_ascii=False, indent=2))
     return 0
 

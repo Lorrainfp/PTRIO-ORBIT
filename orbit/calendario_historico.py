@@ -268,6 +268,18 @@ def _month_iter(start: date, end: date):
             m += 1
 
 
+def _cache_age(path: Path):
+    try:
+        return max(0, int(time.time() - path.stat().st_mtime))
+    except OSError:
+        return None
+
+
+def _cache_stale(path: Path, ttl_seconds: int):
+    age = _cache_age(path)
+    return age is None or age > ttl_seconds
+
+
 def _fetch_month(year: int, month: int, cache_dir: Path, refresh=False) -> tuple[dict, dict]:
     cache_dir.mkdir(parents=True, exist_ok=True)
     path = cache_dir / f"{year:04d}-{month:02d}.html"

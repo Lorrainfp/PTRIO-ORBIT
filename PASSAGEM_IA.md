@@ -27,7 +27,7 @@ A integração Telegram foi desativada e removida do caminho de execução: não
 - Não substituir silenciosamente o renderer oficial por um legado.
 - Não declarar um painel atualizado sem conferir commit, manifesto, hash e conteúdo.
 - Comparações entre grupos são estritamente pareadas: exatamente dois grupos.
-- G1 considera o primeiro prêmio; G5 considera qualquer um dos cinco, conforme a análise.
+- Contrato semântico: G1–G5 são posições individuais; X5 é o agregado dos cinco prêmios. No ledger V1 legado, target=G5 significa agregado e deve ser apresentado como X5; nunca reinterpretar como quinto prêmio.
 - Não confundir frequência observada, probabilidade teórica, associação e previsão.
 - Não expor tokens, senhas, IDs privados ou URLs secretas.
 - Nenhum merge automático; aguardar aprovação humana.
@@ -57,3 +57,10 @@ PR Check, testes forenses e documentos CI passaram. O benchmark X5 em cópia som
 **Não fazer merge sem autorização do titular.** PR permanece draft. O Termux só deve atualizar para a versão nova depois da integração aprovada e da rotina automática ter gravado `data/lab/x5_replay.db` no branch principal. Depois, `git pull --ff-only origin main` e `bash orbit/menu.sh`.
 
 Limites que continuam explícitos: a taxa usada para escolher as três estratégias é exploratória e calculada na própria amostra histórica; não equivale a desempenho fora da amostra. O verificador X5 confere cadeia/payload/corte/pontuação, mas ainda não reexecuta independentemente o algoritmo de cada previsão histórica. Telegram segue suspenso temporariamente; referências e nomes de segredos estão em `docs/REFERENCIA_MENSAGERIA_SUSPENSA.md`, sem valores secretos.
+
+
+## Reconstrução semântica e painel de tendência — branch de revisão
+
+Branch: `feat/reconstrucao-semantica-g1-g5-x5-tendencia-20261222`. O painel institucional integra `orbit/painel_tendencia.py`, com alvo G1–G5/X5, filtros por horário, dia da semana, dia do mês e percentil cronológico ajustável 0–100. A seta descreve a direção da frequência móvel histórica; não representa probabilidade futura nem “atraso devido”.
+
+O pacote 0048 passa a calcular uniformidade separadamente para G1–G5 e X5. O banco V1 continua intacto e seu significado legado G5 agregado está explicitado no cabeçalho do módulo. A homologação com a base real e as planilhas locais depende de execução somente leitura no Termux; não foi presumida nesta branch.

@@ -41,7 +41,7 @@ Manter uma unica memoria operacional verificavel entre todas as IAs, pessoas e a
 ## Registro minimo por rodada
 ID/rodada; data/hora (Brasilia); agente/IA; branch/commit base; pendencia(s); arquivos alterados; causa; correcao; testes e saidas; nao testado/risco; PR/commit; estado final.
 
-## Telegram e PDF de passagem
-- Conferir que comandos presentes em orbit/poller_local.py, orbit/tg_comandos.py e orbit/menu_telegram.py estao alinhados.
-- O comando /sistema deve constar no menu Telegram, ser tratado no caminho local e no caminho da nuvem, gerar o PDF com os documentos operacionais atuais e confirmar envio.
-- Nao considerar o PDF atualizado apenas porque o script existe: verificar timestamp/hash e conteudo do arquivo gerado em execucao real.
+## Painel e PDF de passagem
+- O painel oficial deve ser gerado por `orbit/dashboard.py` com `orbit/painel_inst.py`.
+- O PDF consolidado deve ser gerado pelo processo documental e validado por hashes e commit.
+- A operação atual usa somente Termux e GitHub Actions; não reintroduzir integrações de mensageria nesta fase.

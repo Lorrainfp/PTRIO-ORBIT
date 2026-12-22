@@ -317,20 +317,29 @@ def _fetch_day(day: str, cache_dir: Path, refresh=False) -> tuple[dict, dict]:
     dt = date.fromisoformat(day)
     path = day_dir / f"{day}.html"
     url = BASE_DAY_URL.format(day=dt.strftime("%d-%m-%Y"))
+    age_days = max(0, (date.today() - dt).days)
+    ttl = 3600 if age_days <= 7 else 30 * 86400
     fetched = False
-    if refresh or not path.is_file():
-        req = Request(url, headers={"User-Agent": "PT-RIO-ORBIT-calendar-audit/1.0"})
-        with urlopen(req, timeout=25) as response:
-            raw = response.read(8_000_001)
-            if len(raw) > 8_000_000:
-                raise ValueError("página diária excede limite de 8 MB")
-        path.write_bytes(raw)
-        fetched = True
+    stale = False
+    if refresh or _cache_stale(path, ttl):
+        try:
+            req = Request(url, headers={"User-Agent": "PT-RIO-ORBIT-calendar-audit/1.0"})
+            with urlopen(req, timeout=25) as response:
+                downloaded = response.read(8_000_001)
+                if len(downloaded) > 8_000_000:
+                    raise ValueError("página diária excede limite de 8 MB")
+            path.write_bytes(downloaded)
+            fetched = True
+        except Exception:
+            if not path.is_file():
+                raise
+            stale = True
     raw = path.read_bytes()
     digest = hashlib.sha256(raw).hexdigest()
     parsed = parse_day_archive(raw.decode("utf-8", errors="replace"), day)
     return parsed, {"date": day, "url": url, "cache_file": str(path),
-                    "sha256": digest, "fetched": fetched}
+                    "sha256": digest, "fetched": fetched, "stale": stale,
+                    "cache_age_seconds": _cache_age(path)}
 
 
 def _iso_date(value):

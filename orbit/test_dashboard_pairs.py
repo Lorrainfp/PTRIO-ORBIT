@@ -219,9 +219,11 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertAlmostEqual(pair["delta"], -0.5)
         self.assertEqual(len(data["rows"]), 24)
         html = painel_inst.secao_coocorrencia(con)
-        for control in ("co-a", "co-n", "co-fim", "co-resumo", "co-tabela"):
+        for control in ("co-a", "co-pct", "co-fim", "co-bancas", "co-horas",
+                        "co-semana", "co-mes", "co-resumo", "co-tabela"):
             self.assertIn(f"id={control}", html)
-        self.assertIn("banco atual não guarda o número oficial do concurso", html)
+        self.assertIn("máximo 3", html)
+        self.assertIn("100% usa todo o histórico filtrado", html)
         with self.assertRaises(ValueError):
             painel_inst.calcular_coocorrencia(events, 26, 3, 4)
         with self.assertRaises(ValueError):

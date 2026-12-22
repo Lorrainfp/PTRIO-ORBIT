@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # PT-RIO ORBIT 1.1 - rotina automatica na nuvem (GitHub Actions).
 # Uso: bash orbit/orbit.sh [auto|diagnostico|convite]
-#   auto         coleta, pontua, gera palpites "na hora" (ate JANELA min antes de cada sorteio), atualiza o painel e avisa no Telegram
+#   auto         coleta, pontua, gera antecipadamente os palpites de todos os horarios futuros validos de hoje, atualiza o painel e avisa no Telegram
 #   diagnostico  NAO altera dados: testa as fontes e o Telegram
 #   convite      responde a quem escreveu ao bot com o proprio ID de chat (para autorizar novos destinatarios)
 # PTRIO_HOJE, PTRIO_AGORA e PTRIO_JANELA_MIN existem para testes e ajuste.
@@ -55,7 +55,7 @@ main() {
   ciclo_py backtest
   ciclo_py status
   S="$(python3 "$ORB/sentinela.py" "$STORE/data.db" "$HOJE" || echo "PT-RIO ALERTA: sentinela falhou")"; [ -z "$S" ] || { echo "$S"; tg "$S"; }
-  echo "== palpites (gerados para todos os horarios futuros validos de hoje) =="
+  echo "== palpites (todos os horarios futuros validos de hoje) =="
   if SLOTS="$(python3 "$RT/ptrio_horarios.py" "$RAW/COLETA_AUTOMATICA" "$HOJE")"; then
     echo "horarios identificados na pagina do PixNoBicho: $SLOTS"
   else

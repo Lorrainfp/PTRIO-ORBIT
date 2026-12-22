@@ -168,3 +168,5 @@ A lista consolidada de frentes, PRs antigas, itens portados, itens pendentes e r
 - Vista explodida: docs/ENGENHARIA_RASTREABILIDADE.md e orbit/mapa_engenharia.py; inventário, conexões e simulação lógica integrados ao painel único.
 - Permanecem pendentes: recontar/reconciliar cada registro da quarentena no snapshot oficial; replay oficial no Termux; reprodução dos estudos históricos e OOS; calendário por ano/dia/horário com fontes independentes; testes 0000 por parser/fonte; publicação pública sanitizada e verificação HTTP.
 - Nenhum arquivo em data/, raw, banco, resultado ou previsão foi alterado; sem merge/deploy.
+
+- Auditoria somente leitura da quarentena disponível em orbit/auditoria_quarentena.py; executar no Termux sobre o snapshot oficial e anexar JSON/CSV/hash para concluir a reconciliação linha a linha. O script não altera data/.

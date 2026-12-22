@@ -59,3 +59,8 @@ Cada registro precisa de ID, raw/observação de origem, data/hora, posição, m
 9. Homologar publicação sanitizada e verificar HTTP ponta a ponta.
 
 Nenhum banco, resultado, previsão ou arquivo bruto foi alterado por este relatório.
+
+
+## 8. Auditoria reproduzível da base oficial
+
+Foi acrescentado orbit/auditoria_quarentena.py. Execução local: python3 orbit/auditoria_quarentena.py --root . --db data/store/data.db. O script abre SQLite em mode=ro, registra SHA-256 antes/depois, integrity_check, foreign_key_check, observações isoladas, pares totalmente isolados/ativos, duplicatas da mesma fonte com raw_id distinto, conflitos por evento/posição, cobertura por fonte, dias/horários observados, registros 0000, raws ausentes, triggers append-only e presença do campo de horário original. JSON/CSV são gravados em reports/auditoria_quarentena/, fora de data/. O teste sintético não substitui a execução sobre o banco oficial do Termux; até essa execução, contagens reais permanecem não comprovadas.

@@ -35,7 +35,7 @@ jobs:
       - name: Python syntax
         run: python -m compileall -q orbit runtime
       - name: Regression tests
-        run: python -m unittest orbit/test_dashboard_pairs.py orbit/test_integracao_sistema.py orbit/test_mapa_engenharia.py -v
+        run: python -m unittest orbit/test_dashboard_pairs.py orbit/test_integracao_sistema.py orbit/test_mapa_engenharia.py orbit/test_auditoria_quarentena.py -v
       - name: Build and verify the official document package
         run: |
           set -euo pipefail

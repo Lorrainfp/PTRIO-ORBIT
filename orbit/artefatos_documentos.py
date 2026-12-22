@@ -56,6 +56,7 @@ SOURCES = [
     "orbit/artefatos_documentos.py", "orbit/menu.sh",
     "orbit/integracao.py", "orbit/auditoria_dependencias.py",
     "orbit/mapa_engenharia.py", "orbit/test_mapa_engenharia.py",
+    "orbit/auditoria_quarentena.py", "orbit/test_auditoria_quarentena.py",
     "docs/ENGENHARIA_RASTREABILIDADE.md", "docs/RELATORIO_IMPACTO_QUARENTENA_E_OPERACAO.md",
     "orbit/test_integracao_sistema.py",
     "orbit/test_dashboard_pairs.py", "orbit/test_painel_estudo.py", "orbit/painel_tema.py",

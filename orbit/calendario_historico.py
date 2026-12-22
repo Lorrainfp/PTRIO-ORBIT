@@ -605,7 +605,7 @@ def audit(root: Path, output_dir: Path, cache_dir: Path, refresh=False):
         "days": days,
         "method": [
             "O primeiro prêmio na matriz mensal externa identifica a existência do sorteio.",
-            "Cada sorteio esperado deve conter exatamente as posições 1, 2, 3, 4 e 5 no v_clean_results.",
+            "Cada sorteio esperado deve conter exatamente as posições 1, 2, 3, 4 e 5 em observations, sem duplicidade e com grupo coerente com a milhar.",
             "FEDERAL é referência de calendário e não é incluída como apuração própria PT-RIO.",
             "Datas sem extração na referência não são contadas como sorteios ausentes; o motivo (feriado, suspensão ou ausência de publicação) não é inferido.",
             "Diferenças entre minutos de publicação são normalizadas pelo slot operacional HH:00; PTN de sábado usa 19:00.",

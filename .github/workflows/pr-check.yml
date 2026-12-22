@@ -48,3 +48,4 @@ jobs:
           python3 -m unittest orbit.test_painel_estudo -v
           python3 -m unittest orbit.test_integracao_sistema -v
           python3 -m unittest orbit.test_dashboard_pairs -v
+          python3 orbit/teste_pares_horarios.py .

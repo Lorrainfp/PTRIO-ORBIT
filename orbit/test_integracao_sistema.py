@@ -77,7 +77,7 @@ class IntegracaoSistemaTests(unittest.TestCase):
             "orbit/poller_local.py", "orbit/tg_comandos.py", "orbit/tg.py",
             "orbit/menu_telegram.py", "orbit/catalogo_comandos.py",
             "runtime/ptrio_telegram.py", ".github/workflows/aviso-alteracoes.yml",
-            ".github/workflows/telegram-artifacts.yml",
+            ".github/workflows/telegram-artifacts.yml", "orbit/agent.py",
         )
         for rel in forbidden:
             self.assertFalse((ROOT / rel).exists(), rel)
@@ -89,9 +89,6 @@ class IntegracaoSistemaTests(unittest.TestCase):
             self.assertNotIn(key, state)
         sums = self.read("runtime/SHA256SUMS")
         self.assertNotIn("ptrio_telegram.py", sums)
-        agent = self.read("orbit/agent.py")
-        self.assertNotIn("set_owner_file", agent)
-        self.assertNotIn('"chat":', agent)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

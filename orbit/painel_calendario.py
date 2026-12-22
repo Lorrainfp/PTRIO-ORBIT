@@ -111,6 +111,7 @@ def render(root):
 
     findings = report.get("group_zero_findings", [])
     out.append('<h3>Investigação das linhas com grupo zero/inválido</h3>')
+    out.append('<p><a href="calendario_historico.csv" download>Baixar calendário CSV</a> · <a href="calendario_grupo_zero.csv" download>Baixar CSV forense de grupo zero</a></p>')
     out.append('<p class="n">A milhar 0000 é válida e pertence ao grupo 25. Um registro 0000 com grupo 0 não é chamado de placeholder automaticamente: ele é cruzado com a página diária, prêmio a prêmio. Só fica como placeholder candidato quando a página não publica resultado naquela posição; se a página confirmar 0000/grupo 25, o grupo 0 é divergência.</p>')
     if findings:
         out.append('<div class="cal-scroll"><table class="cal-table"><thead><tr>'

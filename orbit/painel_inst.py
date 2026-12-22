@@ -605,6 +605,8 @@ def secao_coocorrencia(st):
         .co-chip-head{{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:9px;font-size:12px;font-weight:750}}
         .co-chip-head button{{padding:3px 7px;font-size:10px;border-radius:7px}}
         .co-chips{{display:flex;flex-wrap:wrap;gap:6px}}
+        #co-semana .co-chips{{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr))}}
+        .co-chip span{{white-space:normal;text-align:center}}
         .co-chip,.co-day{{position:relative;display:inline-flex;cursor:pointer}}
         .co-chip input,.co-day input{{position:absolute;opacity:0;pointer-events:none}}
         .co-chip span{{display:inline-flex;align-items:center;justify-content:center;min-width:38px;padding:7px 9px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--fg);font-size:12px;font-weight:700}}
@@ -680,10 +682,24 @@ def secao_coocorrencia(st):
         START.addEventListener('input',()=>adjustRange(START));
         END.addEventListener('input',()=>adjustRange(END));
         A.addEventListener('change',render);
+        PRIZES.addEventListener('change',render);
+        WEEK.addEventListener('change',render);
+        MONTH.addEventListener('change',render);
+        HOURS.addEventListener('change',()=>{{
+          const chosen=selected(HOURS);
+          if(chosen.length>3){{
+            const keep=new Set(chosen.slice(0,3));
+            HOURS.querySelectorAll('input[type=checkbox]').forEach(x=>x.checked=keep.has(x.value));
+            NOTE.textContent='Limite de três horários por análise: foram mantidos os três primeiros selecionados.';
+          }}
+          render();
+        }});
         [PRIZES,HOURS,WEEK,MONTH].forEach(group=>{{
-          group.addEventListener('change',render);
           group.querySelector('[data-all]').addEventListener('click',()=>{{
-            group.querySelectorAll('input[type=checkbox]').forEach(x=>x.checked=true);render();
+            const boxes=Array.from(group.querySelectorAll('input[type=checkbox]'));
+            boxes.forEach((x,i)=>x.checked=group===HOURS?i<3:true);
+            render();
+            if(group===HOURS) NOTE.textContent='Foram selecionados os três primeiros horários disponíveis. O limite é de três por análise.';
           }});
           group.querySelector('[data-clear]').addEventListener('click',()=>{{
             group.querySelectorAll('input[type=checkbox]').forEach(x=>x.checked=false);render();

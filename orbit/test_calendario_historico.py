@@ -95,6 +95,22 @@ class CalendarArchiveTests(unittest.TestCase):
         self.assertEqual(finding["classification"], "ambiguous_0000_group_zero")
         self.assertEqual(finding["reference_state"], "DAY_PAGE_UNAVAILABLE")
 
+    def test_daily_reference_group_is_itself_checked_against_milhar(self):
+        bad_html = DAY.replace("<td>0000</td><td>25</td>", "<td>0000</td><td>00</td>")
+        parsed = mod.parse_day_archive(bad_html, "2026-12-01")
+        self.assertEqual(parsed["results"][("14:00", 3)]["group"], 0)
+        self.assertEqual(parsed["results"][("14:00", 3)]["derived_group"], 25)
+        finding = {
+            "kind": "rejected_group_row", "date": "2026-12-01", "time": "14:00",
+            "position": "3", "milhar": "0000", "informed_group": "0",
+            "derived_group": 25, "classification": "informed_zero_with_valid_milhar",
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.object(mod, "_fetch_day", return_value=(parsed, {"date": "2026-12-01", "url": "fixture", "sha256": "x", "fetched": False})):
+                mod._enrich_group_zero([finding], Path(tmp))
+        self.assertEqual(finding["classification"], "reference_source_inconsistent")
+        self.assertEqual(finding["reference_state"], "SOURCE_PAGE_GROUP_INCONSISTENT")
+
     def test_full_audit_five_prize_coverage_and_group_zero_classification(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

@@ -583,7 +583,7 @@ def secao_coocorrencia(st):
         <label>Bancas (vazio = todas)
           <select id=co-bancas multiple size=3>{bank_opts}</select>
         </label>
-        <div class="co-chip-group" id="co-horas">
+        <div class="co-chip-group" id=co-horas>
           <div class="co-chip-head"><span>Horários do sorteio</span><span><button type=button data-all>Todos</button><button type=button data-clear>Limpar</button></span></div>
           <div class="co-chips">{''.join(f'<label class="co-chip"><input type="checkbox" value="{E(x)}"><span>{E(x)}</span></label>' for x in hours)}</div>
         </div>
@@ -1083,7 +1083,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
             "Somente resultados observados e limpos do dia. Parcial significa que nem todas as cinco posições foram observadas.")
         + sec("Palpites de hoje · três estratégias por horário",
             render_palpites_dia(dia, lab, hoje),
-            "Em cada horário, são exibidas as três estratégias não aleatórias com melhor taxa histórica de acerto no backtest anterior à data de hoje, separadas por alvo G1 e G5. A porcentagem é desempenho histórico, não chance garantida para o próximo sorteio. A amostra (n) acompanha cada taxa; horários e resultados não são inventados.")
+            "Em cada horário, são exibidas as três estratégias não aleatórias com melhor taxa histórica de acerto no backtest anterior à data de hoje, separadas por alvo G1 e G5. Inclui horários futuros, pendentes e resultados consolidados. A porcentagem é desempenho histórico, não chance garantida para o próximo sorteio. A amostra (n) acompanha cada taxa; horários e resultados não são inventados.")
         + detalhe("Frequência histórica recente · descritiva",
             resumo_freq50,
             "Indicador dos últimos até 50 sorteios completos; frequência passada e atraso não tornam um grupo mais provável no próximo sorteio.")

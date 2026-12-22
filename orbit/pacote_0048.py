@@ -52,11 +52,15 @@ def draws(store):
     complete=[(k,v) for k,v in sorted(d.items()) if set(v)=={1,2,3,4,5}]
     return d,complete
 def uniformity(store):
-    _,complete=draws(store); a=[0]*25;b=[0]*25
+    _,complete=draws(store)
+    counts={f"G{p}":[0]*25 for p in range(1,6)}
+    counts["X5"]=[0]*25
     for _,pos in complete:
-        a[pos[1]-1]+=1
-        for p in range(1,6):b[pos[p]-1]+=1
-    return {"draws":len(complete),"g1":chisquare_uniform(a),"g5":chisquare_uniform(b)}
+        for p in range(1,6):
+            group=int(pos[p])
+            counts[f"G{p}"][group-1]+=1
+            counts["X5"][group-1]+=1
+    return {"draws":len(complete),**{target:chisquare_uniform(values) for target,values in counts.items()}}
 def export_csv(root,store,lab,outdir):
     os.makedirs(outdir,exist_ok=True); p=os.path.join(outdir,"previsoes_live.csv"); r=os.path.join(outdir,"resultados_limpos.csv")
     c=ro(lab)
@@ -112,7 +116,11 @@ def render(root,D):
     blocks.append('<section><h2>Lacunas candidatas de coleta</h2><p>Dias sem sorteio completo no intervalo observado: <b>%s</b></p><p class=note>Ausência de registro completo não prova que havia sorteio esperado; validar calendário oficial antes de classificar falha.</p></section>'%E(", ".join(missing) if missing else "Nenhum dia ausente no intervalo."))
     u=uniformity(store)
     def fmt(x):return "sem amostra" if x["p"] is None else "χ²=%.3f; gl=%d; p=%.4f; n=%d"%(x["chi2"],x["df"],x["p"],x["n"])
-    blocks.append('<section><h2>Teste de uniformidade dos grupos</h2><p>1º prêmio G1: <b>%s</b></p><p>G5 agregado: <b>%s</b></p><p class=note>Qui-quadrado de aderência com 25 categorias equiprováveis. Compatibilidade não prova aleatoriedade nem capacidade preditiva.</p></section>'%(fmt(u["g1"]),fmt(u["g5"])))
+    rows_uniformity="".join(
+        "<tr><td>%s</td><td>%s</td></tr>"%(E(target),fmt(u[target]))
+        for target in ("G1","G2","G3","G4","G5","X5")
+    )
+    blocks.append('<section><h2>Uniformidade por posição e agregado</h2><table><tr><th>Alvo</th><th>Qui-quadrado · 25 grupos</th></tr>'+rows_uniformity+'</table><p class=note>G1–G5 são posições individuais; X5 agrega as cinco posições (denominador n × 5). O G5 do laboratório legado é agregado e não é interpretado como quinto prêmio. Compatibilidade com uniformidade não prova aleatoriedade nem capacidade preditiva.</p></section>')
     a,b=export_csv(root,store,lab,os.path.join(root,"site","exports"))
     # O index.html esta dentro de site/: os links devem ser relativos a essa pasta,
     # nao a raiz do repositorio (site/exports/... criaria site/site/exports/...).

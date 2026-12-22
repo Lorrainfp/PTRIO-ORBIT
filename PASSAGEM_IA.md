@@ -98,3 +98,8 @@ Os dois sinais estão implementados na interface e na lógica de validação, ma
 O walk-forward compara o modelo combinado (50% taxa cumulativa, 30% média de 50, 20% janela recente) contra nove referências: chance uniforme, cumulativa, média de 50, recente, atraso, momentum, aceleração, volatilidade e persistência. Usa bootstrap em blocos contíguos de cinco sorteios (800 reamostragens) e correção Benjamini–Hochberg FDR de 5% entre todos os 25 grupos do alvo/recorte selecionado. Grupos sem amostra suficiente entram como p=1 na correção, não são retirados do conjunto. O ON exige também 50 previsões OOS, 8 hits, 8 misses e aumento estimado acima da base em mais de 1 p.p. O código do painel executa a correção conjunta; a função Python de referência não devolve ON sem receber q-values FDR.
 
 A correção FDR é por alvo e recorte atualmente selecionados. Ela não corrige a exploração repetida de muitos intervalos/filtros; resultados de recortes escolhidos após inspeção continuam exploratórios. O painel exibe q máximo por grupo para transparência. O teste de CI também verifica sintaxe JavaScript do gráfico quando Node está disponível.
+
+
+## Continuidade de todas as frentes
+
+Consultar `docs/CONTINUIDADE_ORBIT.md` antes de alterar qualquer módulo: ele consolida o estado das PRs #23, #27, #28, #32, #35, #36 e #49–#51, separa o que foi portado do que permanece pendente e registra a suspensão do Telegram. A issue #46 é o backlog canônico P0/P1.

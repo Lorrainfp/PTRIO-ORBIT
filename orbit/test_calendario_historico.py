@@ -54,6 +54,8 @@ def make_db(path):
                         (slot, p, milhar, group))
     # Grupo zero em observação armazenada: milhar 1234 deveria ser grupo 9.
     con.execute("INSERT INTO observations(raw_id,banca,draw_date,draw_time,position,milhar,grupo) VALUES(1,'PT-RIO','2026-12-01','14:00',1,'1234',0)")
+    con.execute("INSERT INTO observations(raw_id,banca,draw_date,draw_time,position,milhar,grupo) VALUES(1,'PT-RIO','2026-12-01','16:00',1,'1234',9)")
+    con.execute("INSERT INTO observations(raw_id,banca,draw_date,draw_time,position,milhar,grupo) VALUES(1,'PT-RIO','2026-12-01','16:00',1,'1234',9)")
     con.execute("INSERT INTO rejected_rows VALUES(1,99,'grupo inconsistente (informado 0, derivado 9)',?)",
                 (json.dumps({"banca":"PT-RIO","data":"01/12/2026","hora":"14:00","posicao":"2","milhar":"1234","grupo":"0"}),))
     con.execute("INSERT INTO rejected_rows VALUES(1,100,'grupo inconsistente (informado 0, derivado 25)',?)",
@@ -98,6 +100,9 @@ class CalendarArchiveTests(unittest.TestCase):
             self.assertEqual(by_slot["11:00"]["missing_positions"], [5])
             self.assertEqual(by_slot["14:00"]["state"], "INCOMPLETE_OR_CONFLICT")
             self.assertEqual(by_slot["14:00"]["invalid_positions"], [1])
+            self.assertEqual(by_slot["16:00"]["state"], "INCOMPLETE_OR_CONFLICT")
+            self.assertEqual(by_slot["16:00"]["duplicate_positions"], [1])
+            self.assertEqual(report["summary"]["duplicate_positions"], 1)
             self.assertEqual(report["group_zero_summary"]["placeholder_0000"], 0)
             self.assertEqual(report["group_zero_summary"]["informed_zero_total"], 3)
             self.assertEqual(report["group_zero_summary"]["stored_zero_total"], 1)

@@ -35,8 +35,10 @@ class OccurrenceWalkForwardTests(unittest.TestCase):
             "0.50*cumulativa + 0.30*media_50 + 0.20*recente"
         )
         self.assertTrue(result["delay_is_comparator_only"])
-        self.assertIn("delay", result["brier"])
-        self.assertIn("delay", result["comparison_lower95"])
+        for baseline in ("delay", "momentum", "acceleration", "volatility", "persistence"):
+            self.assertIn(baseline, result["brier"])
+            self.assertIn(baseline, result["comparison_lower95"])
+        self.assertTrue(result["momentum_acceleration_volatility_persistence_are_comparators"])
 
     def test_invalid_target_and_group_are_rejected(self):
         with self.assertRaises(ValueError):

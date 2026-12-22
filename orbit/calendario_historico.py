@@ -403,7 +403,7 @@ def _read_actual(db_path: Path, start: str, end: str):
         actual = {}
         for day, slot, pos, milhar, group in rows:
             key = (str(day), str(slot))
-            actual.setdefault(key, {}).setdefault(int(pos), set()).add(
+            actual.setdefault(key, {}).setdefault(int(pos), []).append(
                 (str(milhar), int(group) if group is not None else None)
             )
         return actual
@@ -522,20 +522,21 @@ def audit(root: Path, output_dir: Path, cache_dir: Path, refresh=False):
         for slot, label in sorted(expected.items()):
             totals["expected_draws"] += 1
             positions = actual.get((day, slot), {})
-            present, missing, invalid = [], [], []
+            present, missing, invalid, duplicates = [], [], [], []
             for p in range(1, 6):
-                vals = positions.get(p, set())
-                if len(vals) == 1:
-                    milhar, group = next(iter(vals))
+                vals = positions.get(p, [])
+                if not vals:
+                    missing.append(p)
+                elif len(vals) > 1:
+                    invalid.append(p)
+                    duplicates.append(p)
+                else:
+                    milhar, group = vals[0]
                     derived = _group_from_milhar(milhar)
                     if derived is None or group != derived:
                         invalid.append(p)
                     else:
                         present.append(p)
-                else:
-                    missing.append(p)
-                    if len(vals) > 1:
-                        invalid.append(p)
             if not positions:
                 state = "MISSING_DRAW"
                 totals["missing_draws"] += 1
@@ -549,6 +550,7 @@ def audit(root: Path, output_dir: Path, cache_dir: Path, refresh=False):
                 "time": slot, "reference_label": label, "expected": True,
                 "state": state, "present_positions": present,
                 "missing_positions": missing, "invalid_positions": invalid,
+                "duplicate_positions": duplicates,
             })
         for (actual_day, slot), positions in sorted(actual.items()):
             if actual_day == day and slot not in expected:

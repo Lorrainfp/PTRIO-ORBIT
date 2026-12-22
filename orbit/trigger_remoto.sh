@@ -7,7 +7,7 @@ REPO="${PTRIO_REPO:-Lorrainfp/PTRIO-ORBIT}"
 MODO="${1:-auto}"
 case "$MODO" in
   auto|diagnostico) ;;
-  *) echo "ERRO: modo invalido: $MODO (use auto, diagnostico ou convite)"; exit 2 ;;
+  *) echo "ERRO: modo invalido: $MODO (use auto ou diagnostico)"; exit 2 ;;
 esac
 : "${PTRIO_PAT:?defina PTRIO_PAT (token fine-grained com Actions: read/write no repositorio)}"
 curl -fsS -X POST \

@@ -47,6 +47,7 @@ SOURCES = [
     "orbit/test_feriados_nacionais.py", "orbit/test_replay_auditor.py",
     "docs/REPLAY_AUDITOR_INDEPENDENTE.md",
     "orbit/replay_cego.py", "orbit/test_replay_cego.py", "docs/REPLAY_CEGO.md",
+    "orbit/painel_replay_cego.py", "orbit/test_painel_replay_cego.py",
     "orbit/painel_tendencia.py", "orbit/grupos.py",
     "orbit/test_calendario_historico.py", "orbit/test_painel_tendencia.py",
     "orbit/test_grupos_catalog.py", "orbit/test_provenance_catalog.py",

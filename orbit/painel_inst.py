@@ -721,6 +721,42 @@ def secao_previsoes(lab, x5=None):
         "random_v1": "Aleatório · controle",
         "repeat_prev_v1": "Repetição + frequência",
     }
+    historico_html = '<p class=n>O replay retroativo ainda não foi executado nesta instalação.</p>'
+    if x5 is not None:
+        try:
+            resumo = x5.execute(
+                "SELECT target,predictor,COUNT(*) n,SUM(hit) h,MIN(draw_date),MAX(draw_date) "
+                "FROM x5_predictions WHERE k=3 GROUP BY target,predictor ORDER BY target,predictor"
+            ).fetchall()
+            historico = x5.execute(
+                "SELECT draw_date,draw_slot,target,predictor,picks,actual,hit,n_hist,cutoff "
+                "FROM x5_predictions WHERE k=3 ORDER BY draw_date DESC,draw_slot DESC,target,predictor LIMIT 120"
+            ).fetchall()
+            total = x5.execute("SELECT COUNT(*) FROM x5_predictions WHERE k=3").fetchone()[0]
+            inicio = x5.execute("SELECT MIN(draw_date) FROM x5_predictions WHERE k=3").fetchone()[0]
+            fim = x5.execute("SELECT MAX(draw_date) FROM x5_predictions WHERE k=3").fetchone()[0]
+            resumo_rows = [
+                (E(t), E(str(p)), int(n), int(h), f"{100*int(h)/int(n):.1f}%", E(str(di)), E(str(df)))
+                for t,p,n,h,di,df in resumo if n
+            ]
+            hist_rows = []
+            for d,slot,target,predictor,picks,actual,hit,n_hist,cutoff in historico:
+                estado = '<span class=ok>acertou</span>' if hit else '<span class=no>errou</span>'
+                hist_rows.append((E(str(d)), E(str(slot)), E(str(target)),
+                                  E(strategies.get(predictor,predictor)),
+                                  E(grupos_curto(json.loads(picks))),
+                                  E(grupos_curto(json.loads(actual))), estado,
+                                  int(n_hist), E(str(cutoff))))
+            historico_html = (
+                f'<p class=n>Replay walk-forward: {total} previsões pontuadas, de {E(str(inicio))} até {E(str(fim))}. '
+                f'Exibindo as 120 mais recentes; cada previsão usou somente os { "sorteios anteriores" } ao alvo.</p>'
+                + '<h3>Desempenho histórico por alvo e estratégia</h3>'
+                + tab(["Alvo","Estratégia","n","Acertos","Taxa","Início","Fim"], resumo_rows)
+                + '<h3>Detalhamento retroativo · dias já sorteados</h3>'
+                + tab(["Data","Hora","Alvo","Estratégia","Previsto","Resultado","Status","Histórico n","Corte"], hist_rows)
+            )
+        except sqlite3.Error:
+            historico_html = '<p class=n>Banco X5 encontrado, mas a estrutura do replay ainda não está disponível.</p>'
     body = """
       <p class=n>Previsões LIVE registradas antes do horário-alvo. Os filtros aceitam várias seleções simultâneas.
       A data completa aparece na previsão, mas não é um filtro. Nenhum resultado observado é apresentado como previsão.</p>
@@ -780,6 +816,7 @@ def secao_previsoes(lab, x5=None):
         render();
       })();
       </script>""".replace("__DATA__", payload).replace("__DAYS__", json.dumps(weekdays, ensure_ascii=False)).replace("__NAMES__", json.dumps(strategies, ensure_ascii=False))
+    body += '<details class="x5-history"><summary>Backtest retroativo · dias já sorteados (abrir para revisar)</summary>' + historico_html + '</details>'
     return sec("Previsões por apuração · filtros múltiplos", body,
                "P1 a P5 são alvos posicionais independentes. X5 é o agregado de qualquer grupo nos cinco prêmios. P1 e X5 preservam o LIVE legado; P2 a P5 são alimentados pelo replay integrado.")
 

@@ -661,6 +661,20 @@ def secao_coocorrencia(st):
       </script>"""
     return sec("Coocorrência entre bichos · comparação pareada", body)
 
+def integridade(raiz):
+    try:
+        rt = os.path.join(raiz, "runtime")
+        with open(os.path.join(rt, "SHA256SUMS"), encoding="utf-8") as arquivo:
+            for linha in arquivo:
+                h, nome = linha.split()
+                with open(os.path.join(rt, nome.lstrip("*")), "rb") as fonte:
+                    if hashlib.sha256(fonte.read()).hexdigest() != h:
+                        return False
+        return True
+    except Exception:
+        return False
+
+
 def secao_previsoes(lab):
     """Previsoes LIVE com filtros multisselecao; nao mistura resultados observados."""
     rows = []

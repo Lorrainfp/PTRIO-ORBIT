@@ -58,6 +58,7 @@ def render(root):
         ("Grupo 0 com milhar válida", group.get("informed_zero_with_valid_milhar", 0)),
         ("Divergências confirmadas", group.get("confirmed_group_mismatch", 0)),
         ("Milhar divergente da referência", group.get("source_milhar_mismatch", 0)),
+        ("Referência com grupo incoerente", group.get("reference_source_inconsistent", 0)),
         ("Referência diária não verificada", group.get("reference_unverified", 0)),
         ("0000 sem referência diária", group.get("ambiguous_0000_group_zero", 0)),
     ]

@@ -193,7 +193,7 @@ def _read_actual(db_path: Path, start: str, end: str):
     try:
         rows = con.execute(
             "SELECT draw_date,draw_time,position,milhar,grupo "
-            "FROM v_clean_results WHERE draw_date BETWEEN ? AND ? "
+            "FROM v_clean_results WHERE banca='PT-RIO' AND draw_date BETWEEN ? AND ? "
             "ORDER BY draw_date,draw_time,position", (start, end)
         ).fetchall()
         actual = {}
@@ -216,7 +216,7 @@ def _audit_group_zero(db_path: Path):
             "SELECT o.id,o.banca,o.draw_date,o.draw_time,o.position,o.milhar,o.grupo,"
             "r.source_name,r.original_name FROM observations o "
             "LEFT JOIN raw_sources r ON r.id=o.raw_id "
-            "WHERE o.grupo=0 OR o.grupo NOT BETWEEN 1 AND 25 ORDER BY o.draw_date,o.draw_time,o.position"
+            "WHERE o.banca='PT-RIO' AND (o.grupo=0 OR o.grupo NOT BETWEEN 1 AND 25) ORDER BY o.draw_date,o.draw_time,o.position"
         ):
             expected = _group_from_milhar(row["milhar"])
             findings.append({
@@ -234,7 +234,7 @@ def _audit_group_zero(db_path: Path):
             "r.source_name,r.original_name,x.row_number,x.reason,x.row_json "
             "FROM rejected_rows x JOIN parse_runs p ON p.id=x.run_id "
             "LEFT JOIN raw_sources r ON r.id=p.raw_id "
-            "WHERE lower(x.reason) LIKE '%grupo%' OR (lower(x.row_json) LIKE '%0000%' AND lower(x.row_json) LIKE '%grupo%') "
+            "WHERE (lower(x.reason) LIKE '%grupo%' OR (lower(x.row_json) LIKE '%0000%' AND lower(x.row_json) LIKE '%grupo%')) AND lower(x.row_json) LIKE '%pt-rio%' "
             "ORDER BY p.run_at,x.row_number"
         )
         for row in rejected:
@@ -275,7 +275,7 @@ def audit(root: Path, output_dir: Path, cache_dir: Path, refresh=False):
     con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     try:
         start_s, end_s = con.execute(
-            "SELECT MIN(draw_date),MAX(draw_date) FROM observations"
+            "SELECT MIN(draw_date),MAX(draw_date) FROM observations WHERE banca='PT-RIO'"
         ).fetchone()
     finally:
         con.close()

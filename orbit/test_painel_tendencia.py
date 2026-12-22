@@ -28,10 +28,10 @@ class TrendTests(unittest.TestCase):
         self.assertEqual(mod.summarize([ev("2026-01-01", [7, 7, 8, 9, 10])], "G5")["denominator"], 1)
 
     def test_direction(self):
-        self.assertEqual(mod._direction([1.0] * 20)["arrow"], "→")
-        self.assertEqual(mod._direction([float(i) for i in range(20)])["arrow"], "↑")
-        self.assertEqual(mod._direction([float(20-i) for i in range(20)])["arrow"], "↓")
-        self.assertEqual(mod._direction([1.0] * 4)["label"], "amostra insuficiente")
+        self.assertEqual(mod._direction([1.0] * 40)["arrow"], "→")
+        self.assertEqual(mod._direction([float(i) for i in range(40)])["arrow"], "↑")
+        self.assertEqual(mod._direction([float(40-i) for i in range(40)])["arrow"], "↓")
+        self.assertEqual(mod._direction([1.0] * 4)["label"], "evidência insuficiente")
 
     def test_invalid_target(self):
         with self.assertRaises(ValueError):

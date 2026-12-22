@@ -51,6 +51,9 @@ def render(root):
         ("Dias sem extração na referência", summary.get("no_draw_reference_days", 0)),
         ("Dias sem referência validada", summary.get("unverified_days", 0)),
         ("Linhas relacionadas a grupo zero", group.get("total_findings", 0)),
+        ("Grupo 0 informado", group.get("informed_zero_total", 0)),
+        ("Grupo 0 armazenado", group.get("stored_zero_total", 0)),
+        ("Placeholder 0000-0", group.get("placeholder_0000", 0)),
     ]
     out = [
         '<section id="calendario-historico"><h2>Calendário histórico · cobertura dos cinco prêmios</h2>',

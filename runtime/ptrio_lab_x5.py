@@ -193,10 +193,12 @@ class X5Replay:
                     (seq, prev_hash, _canonical(payload), record_hash))
         return record_hash
 
-    def run(self, store_db, k=DEFAULT_K, min_hist=MIN_HIST):
+    def run(self, store_db, k=DEFAULT_K, min_hist=MIN_HIST, start_date=None):
         """Backfill walk-forward; só aceita crescimento que preserve todo o prefixo já auditado."""
         if not 1 <= k <= 24 or min_hist < 1:
             raise ValueError("parametros invalidos")
+        if start_date:
+            datetime.strptime(start_date, "%Y-%m-%d")
         draws, skipped = load_clean_draws(store_db)
         if len(draws) <= min_hist:
             raise ValueError(f"historico insuficiente: {len(draws)} sorteios completos")
@@ -208,6 +210,10 @@ class X5Replay:
             _schema(con)
             con.execute("BEGIN IMMEDIATE")
             prior = con.execute("SELECT value FROM x5_meta WHERE key='source_hash'").fetchone()
+            prior_start = con.execute("SELECT value FROM x5_meta WHERE key='start_date'").fetchone()
+            chosen_start = start_date or (prior_start[0] if prior_start else "")
+            if prior_start and prior_start[0] != chosen_start:
+                raise RuntimeError("data inicial do replay mudou; requer revisão explícita")
             old_source = [json.loads(r[0]) for r in con.execute(
                 "SELECT draw_json FROM x5_source_events ORDER BY idx"
             )]
@@ -231,6 +237,8 @@ class X5Replay:
             )}
             for i in range(min_hist, len(draws)):
                 draw = draws[i]
+                if chosen_start and draw[0] < chosen_start:
+                    continue
                 hist = draws[:i]
                 cutoff = f"{hist[-1][0]} {hist[-1][1]}"
                 input_hash = _history_hash(hist)
@@ -263,6 +271,8 @@ class X5Replay:
                         "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (source_hash,))
             con.execute("INSERT INTO x5_meta(key,value) VALUES('source_count',?) "
                         "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (str(len(draws)),))
+            con.execute("INSERT INTO x5_meta(key,value) VALUES('start_date',?) "
+                        "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (chosen_start,))
             con.commit()
         except Exception:
             con.rollback()
@@ -270,6 +280,7 @@ class X5Replay:
         finally:
             con.close()
         return {"inserted": inserted, "draws": len(draws), "skipped": skipped,
+                "start_date": chosen_start or (draws[min_hist][0] if len(draws) > min_hist else None),
                 "targets": list(TARGETS), "predictors": len(PREDICTORS), "k": k}
 
     def forecast_live(self, store_db, draw_date, slots, k=DEFAULT_K, min_hist=MIN_HIST):
@@ -456,6 +467,8 @@ def main():
         if name == "backfill":
             p.add_argument("--k", type=int, default=DEFAULT_K)
             p.add_argument("--min-hist", type=int, default=MIN_HIST)
+            if name == "backfill":
+                p.add_argument("--start-date", default="")
         if name == "summary":
             p.add_argument("--k", type=int, default=DEFAULT_K)
     p = sub.add_parser("forecast")
@@ -469,7 +482,7 @@ def main():
     engine = X5Replay(args.db)
     engine.initialize()
     if args.cmd == "backfill":
-        result = engine.run(args.store, args.k, args.min_hist)
+        result = engine.run(args.store, args.k, args.min_hist, args.start_date or None)
     elif args.cmd == "score":
         result = engine.score_live(args.store)
     elif args.cmd == "forecast":

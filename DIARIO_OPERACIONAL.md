@@ -64,4 +64,4 @@ Branch `feat/integracao-sistema-v1`: correções de falha fechada do painel, man
 - Remover do menu Termux os comandos que encaminhavam ações para mensageria; incluir abertura local do painel oficial.
 - Preservar bancos, resultados, previsões, arquivos brutos e histórico documental.
 - Manter GitHub Actions para coleta/validação e CI, sem qualquer segredo ou chamada de mensageria.
-- Homologação pendente: CI verde, busca residual no código ativo, geração local do painel e conferência do pacote documental.
+- CI concluída com sucesso: PR Check, testes documentais e testes forenses aprovados no commit a3b3dbd. Permanecem pendentes a abertura local no Termux, a remoção manual de segredos/configurações locais antigos e a aplicação na main.

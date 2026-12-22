@@ -223,7 +223,7 @@ class DashboardPairAudit(unittest.TestCase):
                         "co-semana", "co-mes", "co-resumo", "co-tabela"):
             self.assertIn(f"id={control}", html)
         self.assertIn('id="co-premios"', html)
-        self.assertIn('id="co-horas"', html)
+        self.assertIn('id=co-horas', html)
         self.assertIn('value="4"', html)
         self.assertIn('value="5"', html)
         self.assertIn('value="21:00"', html)

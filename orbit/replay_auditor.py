@@ -106,9 +106,11 @@ def independent_predict(history, target, k, seed):
 def load_store_draws(store_path):
     con = sqlite3.connect(f"file:{Path(store_path).resolve()}?mode=ro", uri=True)
     try:
+        columns = {row[1] for row in con.execute("PRAGMA table_info(v_clean_results)")}
+        banca_filter = "WHERE banca='PT-RIO' " if "banca" in columns else ""
         rows = con.execute(
             "SELECT draw_date,draw_time,position,milhar FROM v_clean_results "
-            "WHERE banca='PT-RIO' ORDER BY draw_date,draw_time,position,id"
+            + banca_filter + "ORDER BY draw_date,draw_time,position,id"
         ).fetchall()
     finally:
         con.close()

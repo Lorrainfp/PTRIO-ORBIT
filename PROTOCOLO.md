@@ -20,4 +20,4 @@ Regras inviolaveis
 - Um Claude por vez: avise as outras pessoas antes de pedir uma rodada; confira o numero da ultima rodada no CHANGELOG.
 
 ## Complemento multi-IA
-Ler tambem DIARIO_OPERACIONAL.md e PROTOCOLO_IA.md antes de cada rodada. Toda investigacao deve deixar evidencia no diario; toda alteracao deve atualizar CHANGELOG.md e PENDENCIAS.md. O comando Telegram /sistema e seu PDF devem ser conferidos ponta a ponta, nao apenas por existencia do codigo.
+Ler tambem DIARIO_OPERACIONAL.md e PROTOCOLO_IA.md antes de cada rodada. Toda investigacao deve deixar evidencia no diario; toda alteracao deve atualizar CHANGELOG.md e PENDENCIAS.md. O PDF de sistema deve ser conferido ponta a ponta, não apenas pela existência do código.

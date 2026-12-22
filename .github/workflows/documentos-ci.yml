@@ -1,4 +1,4 @@
-name: PT-RIO Telegram artifacts CI
+name: PT-RIO documentos CI
 
 on:
   push:
@@ -6,14 +6,14 @@ on:
     paths:
       - "orbit/**"
       - "runtime/**"
-      - ".github/workflows/telegram-artifacts.yml"
+      - ".github/workflows/documentos-ci.yml"
       - "data/**"
       - "*.md"
   pull_request:
     paths:
       - "orbit/**"
       - "runtime/**"
-      - ".github/workflows/telegram-artifacts.yml"
+      - ".github/workflows/documentos-ci.yml"
       - "data/**"
       - "*.md"
   workflow_dispatch:
@@ -22,7 +22,7 @@ permissions:
   contents: read
 
 jobs:
-  telegram-artifacts:
+  documentos:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -35,12 +35,12 @@ jobs:
       - name: Python syntax
         run: python -m compileall -q orbit runtime
       - name: Regression tests
-        run: python -m unittest orbit/test_dashboard_pairs.py orbit/test_integracao_sistema.py orbit/test_telegram_catalog.py -v
-      - name: Build and verify all Telegram artifacts
+        run: python -m unittest orbit/test_dashboard_pairs.py orbit/test_integracao_sistema.py -v
+      - name: Build and verify the official document package
         run: |
           set -euo pipefail
-          python orbit/artefatos_telegram.py . build
-          python orbit/artefatos_telegram.py . check
+          python orbit/artefatos_documentos.py . build
+          python orbit/artefatos_documentos.py . check
       - name: Upload generated documents for review
         uses: actions/upload-artifact@v4
         with:

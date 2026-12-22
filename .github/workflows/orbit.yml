@@ -16,14 +16,10 @@ on:
     - cron: "0 5 * * 0"
   workflow_dispatch:
     inputs:
-      tg_cmd:
-        description: "Comando do Telegram via poller local"
-        required: false
-        default: ""
       modo:
-        description: "auto = rotina completa; diagnostico = somente leitura; convite = descobrir chat; telegram = somente comando"
+        description: "auto = rotina completa; diagnostico = somente leitura"
         type: choice
-        options: [auto, diagnostico, convite, telegram]
+        options: [auto, diagnostico]
         default: auto
       backup:
         description: "forcar backup semanal agora (true/false); nao afeta a rotina"
@@ -41,9 +37,6 @@ jobs:
       TZ: America/Sao_Paulo
       MODO: ${{ github.event.inputs.modo || 'auto' }}
       PTRIO_JANELA_MIN: ${{ vars.PTRIO_JANELA_MIN || '60' }}
-      TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-      TG_CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
-      TG_CMD: ${{ github.event.inputs.tg_cmd || '' }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
@@ -55,7 +48,6 @@ jobs:
           submodules: false
           persist-credentials: true
       - name: Rotina
-        if: ${{ env.MODO != 'telegram' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -136,23 +128,6 @@ jobs:
           test -s site/plots/heatmap.png
           test -s site/plots/draws.png
           ls -lh site/plots/ site/relatorio.pdf
-      - name: Comandos do Telegram (poller local / nuvem)
-        if: ${{ always() && (env.MODO == 'auto' || env.MODO == 'telegram') }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 orbit/tg_comandos.py .
-          git add data/agenda.json data/state.json data/deploy_log.json 2>/dev/null || true
-      - name: Menu do Telegram (botoes e perguntas)
-        if: ${{ always() && env.MODO == 'auto' }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ -f orbit/menu_telegram.py ]; then
-            python3 orbit/menu_telegram.py .
-          else
-            echo 'menu_telegram.py ausente; pulando'
-          fi
       - name: Salvar estado no repositorio
         if: ${{ always() && env.MODO == 'auto' }}
         shell: bash
@@ -212,8 +187,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 orbit/artefatos_telegram.py . build
-          python3 orbit/artefatos_telegram.py . check
+          python3 orbit/artefatos_documentos.py . build
+          python3 orbit/artefatos_documentos.py . check
           test -s site/ptrio_documentos.zip
           test -s site/manifesto_artefatos.json
       - name: Publicar copia dos documentos no GitHub Actions

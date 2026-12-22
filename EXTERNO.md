@@ -39,7 +39,7 @@ healthchecks.io e um "dead man's switch": a rotina manda um sinal; se os sinais 
 2. Periodo/carencia iniciais: 1h / 30min. Depois que o gatilho externo estiver ativo, aperte (ex.: 30min / 20min).
 3. Copie a Ping URL (https://hc-ping.com/<uuid>).
 4. No GitHub: Settings > Secrets and variables > Actions > New repository secret: HEALTHCHECKS_PING_URL = <ping url>.
-5. No healthchecks.io, configure a integracao (Telegram ou e-mail) e teste.
+5. No healthchecks.io, configure notificacoes por e-mail e teste.
 6. Como funciona: orbit.yml pinga a URL no fim de uma execucao auto com sucesso; em falha pinga <url>/fail; sem ping no prazo, o healthchecks avisa.
 
 Atencao: quando pausar a rotina (ORBIT_ATIVO=false), pause tambem o check no healthchecks.io; senao ele avisa "parou". Ao reativar, retome o check.

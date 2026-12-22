@@ -797,10 +797,9 @@ def integrated_navigation():
         '<p>Uma entrada oficial; cada módulo mantém sua função, seus dados e sua evidência.</p></div>'
         '<span class="orbit-hub-status">MESMA EXECUÇÃO / MESMO COMMIT</span></div>'
         + "".join(sections) +
-        '<section class="orbit-module-group"><h3>Operação e interfaces</h3>'
-        '<div class="orbit-ops"><div><b>Telegram</b><span>Comandos operacionais, consultas e entrega de documentos pelo catálogo oficial.</span>'
-        '<span class="orbit-code">/menu · /painel · /documentos · /sistema · /integracao</span></div>'
-        '<div><b>Termux · painel local</b><span>Interface de terminal separada para leitura dos mesmos bancos; não é um segundo painel web.</span>'
+        '<section class="orbit-module-group"><h3>Acesso e operação</h3>'
+        '<div class="orbit-ops"><div><b>Termux</b><span>Menu local para abrir este painel, consultar o estado e executar tarefas autorizadas no GitHub Actions.</span></div>'
+        '<div><b>Painel institucional</b><span>Esta é a interface web oficial; as telas de terminal são ferramentas auxiliares, não painéis concorrentes.</span>'
         '<span class="orbit-code">python3 orbit/tela.py</span></div>'
         '<div><b>Coleta, dados e laboratório</b><span>Camada operacional e bases SQLite consumidas em modo somente leitura pelo painel.</span>'
         '<span class="orbit-code">runtime/ · data/store/ · data/lab/</span></div></div></section>'

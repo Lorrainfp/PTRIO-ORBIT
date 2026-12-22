@@ -42,7 +42,6 @@ except Exception as e:
 L += ["", "## Operacao",
       "- Agenda (Sao Paulo): a cada 20 min das 07:10 as 22:50, mais 23:30 e 00:10-01:10. A variavel ORBIT_ATIVO liga/desliga.",
       "- Dono do livro-razao: a nuvem (o celular fica somente leitura enquanto ela estiver ativa).",
-      "- Segredos: TELEGRAM_BOT_TOKEN e TELEGRAM_CHAT_ID (nunca no codigo).", "",
       "## Para quem continuar", "- Leia PROTOCOLO.md, CHANGELOG.md e PENDENCIAS.md antes de evoluir.", ""]
 open(os.path.join(raiz, "ESTADO.md"), "w").write("\n".join(L) + "\n")
 print("ESTADO.md atualizado")

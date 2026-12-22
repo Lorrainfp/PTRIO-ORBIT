@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Gera, valida e empacota os artefatos oficiais para entrega no Telegram.
+"""Gera, valida e empacota os documentos oficiais do PT-RIO ORBIT.
 
 Uso:
-  python3 orbit/artefatos_telegram.py . build
-  python3 orbit/artefatos_telegram.py . check
+  python3 orbit/artefatos_documentos.py . build
+  python3 orbit/artefatos_documentos.py . check
 
 Os geradores existentes são executados sem alterar os bancos históricos.
 """
@@ -34,17 +34,15 @@ REQUIRED = [
     "site/plots/draws.png",
 ]
 # Entrypoints, motores, adaptadores e workflows que determinam o que chega
-# ao painel, Termux, Telegram, GitHub e aos documentos. Qualquer mudanca
+# ao painel, Termux, GitHub e aos documentos. Qualquer mudanca
 # invalida o manifesto anterior e exige nova geracao.
 SOURCES = [
     "orbit/revisao.py", "orbit/forense.py", "orbit/dashboard.py",
     "orbit/painel_inst.py", "orbit/painel2.py", "orbit/tela.py",
     "orbit/plots.py", "orbit/relatorio.py", "orbit/pdf_sistema.py",
-    "orbit/artefatos_telegram.py", "orbit/poller_local.py",
-    "orbit/tg_comandos.py", "orbit/tg.py", "orbit/menu_telegram.py",
-    "orbit/catalogo_comandos.py", "orbit/menu.sh", "orbit/teste_telegram_routing.py",
-    "orbit/agent.py", "orbit/integracao.py", "orbit/auditoria_dependencias.py",
-    "orbit/catalogo_comandos.py", "orbit/test_integracao_sistema.py",
+    "orbit/artefatos_documentos.py", "orbit/menu.sh",
+    "orbit/integracao.py", "orbit/auditoria_dependencias.py",
+    "orbit/test_integracao_sistema.py",
     "orbit/test_dashboard_pairs.py", "orbit/test_painel_estudo.py", "orbit/painel_tema.py", "orbit/orbit.sh", "docs/ARQUITETURA_INTEGRADA.md",
     "runtime/ptrio_ciclo.py", "runtime/ptrio_data.py",
     "runtime/ptrio_coletor.py", "runtime/ptrio_parsers.py",
@@ -52,14 +50,14 @@ SOURCES = [
     "runtime/ptrio_lab_read.py", "runtime/ptrio_lab_report.py",
     "runtime/SHA256SUMS",
     ".github/workflows/orbit.yml",
-    ".github/workflows/telegram-artifacts.yml",
+    ".github/workflows/documentos-ci.yml",
     ".github/workflows/pr-check.yml",
     "ESTADO.md", "LEIAME.md", "CHANGELOG.md", "PENDENCIAS.md",
     "DIARIO_OPERACIONAL.md", "PROTOCOLO.md", "PROTOCOLO_IA.md",
     "PASSAGEM_IA.md", "DOSSIE_PAINEL.md", "EXTERNO.md", "DESVIOS.md",
     "RELATORIO_H1_N250.md", "data/lab/lab.db", "data/store/data.db",
 ]
-SEND = [
+PACKAGE_LINKS = [
     ("site/ptrio_documentos.zip", "Pacote completo: todos os documentos, HTMLs, JSON, resumo e PNGs"),
     ("site/ptrio_sistema.pdf", "PT-RIO — PDF completo do sistema"),
     ("site/relatorio.pdf", "PT-RIO — relatório estatístico PDF"),
@@ -245,16 +243,16 @@ def build(root):
             if os.path.isfile(p):
                 z.write(p, rel)
     validate_navigation_links(root)
-    print("ARTEFATOS_TELEGRAM: OK")
+    print("PACOTE_DOCUMENTAL: OK")
     print("ZIP:", zip_path)
-    print("ARQUIVOS_ENVIAVEIS:", len(SEND))
+    print("ARQUIVOS_NO_PACOTE:", len(PACKAGE_LINKS))
     return 0
 
 def check(root):
     root = Path(root)
     mp = root / "site/manifesto_artefatos.json"
     if not mp.is_file():
-        raise RuntimeError("manifesto ausente; execute /documentos para gerar")
+        raise RuntimeError("manifesto ausente; execute o gerador de documentos para gerar")
     manifest = json.loads(mp.read_text(encoding="utf-8"))
     problems = []
     for rel, old in manifest.get("artifacts", {}).items():

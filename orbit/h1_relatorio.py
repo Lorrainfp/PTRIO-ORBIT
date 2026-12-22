@@ -1,4 +1,4 @@
-"""Gera relatorio final automatico e alerta no Telegram quando H1 alcancar n=250."""
+"""Gera relatorio final automatico quando H1 alcancar n=250."""
 import math, os, sqlite3, subprocess, sys
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -66,9 +66,5 @@ with open(rel_path, "w", encoding="utf-8") as fh:
 with open(flag_path, "w", encoding="utf-8") as fh:
     fh.write(f"emitido em {agora_str}: n={n} acertos={hits} p={p_val:.4f}\n")
 
-tg_script = os.path.join(raiz, "orbit", "tg.py")
-if os.path.exists(tg_script):
-    resumo = f"PT-RIO H1 CONCLUIDA (n={n}): acertos={hits} ({taxa*100:.1f}%), p={p_val:.4f} -> {decisao}"
-    subprocess.run(["python3", tg_script, "msg", resumo], check=False)
 
 print("Relatorio H1 n=250 gerado:", rel_path)

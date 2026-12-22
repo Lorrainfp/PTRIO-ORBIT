@@ -15,13 +15,13 @@ sys.path.insert(0, str(ROOT / "orbit"))
 
 import dashboard
 import painel_inst
-import artefatos_telegram
+import artefatos_documentos
 from ptrio_lab_core import binom_sf
 from ptrio_data import DataStore
 
 
 class DashboardPairAudit(unittest.TestCase):
-    def test_csv_link_targets_are_packaged_and_sent(self):
+    def test_csv_link_targets_are_in_official_package(self):
         csv_expected = {
             "site/exports/previsoes_live.csv",
             "site/exports/resultados_limpos.csv",
@@ -30,8 +30,8 @@ class DashboardPairAudit(unittest.TestCase):
             "site/manifesto_artefatos.json",
             "site/manifesto_artefatos.txt",
         }
-        self.assertTrue(csv_expected.issubset(set(artefatos_telegram.REQUIRED)))
-        self.assertTrue(csv_expected | manifest_expected <= {item[0] for item in artefatos_telegram.SEND})
+        self.assertTrue(csv_expected.issubset(set(artefatos_documentos.REQUIRED)))
+        self.assertTrue(csv_expected | manifest_expected <= {item[0] for item in artefatos_documentos.PACKAGE_LINKS})
 
     def test_navigation_link_validator_detects_missing_targets(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -45,18 +45,18 @@ class DashboardPairAudit(unittest.TestCase):
             (site / "critica.html").write_text("<html>ok</html>", encoding="utf-8")
             (site / "plots").mkdir()
             (site / "plots/h1.png").write_bytes(b"PNG")
-            self.assertTrue(artefatos_telegram.validate_navigation_links(root))
+            self.assertTrue(artefatos_documentos.validate_navigation_links(root))
             with zipfile.ZipFile(site / "ptrio_documentos.zip", "w") as archive:
                 archive.write(site / "critica.html", "site/critica.html")
                 archive.write(site / "plots/h1.png", "site/plots/h1.png")
-            self.assertTrue(artefatos_telegram.validate_navigation_links(root))
+            self.assertTrue(artefatos_documentos.validate_navigation_links(root))
             with zipfile.ZipFile(site / "ptrio_documentos.zip", "w") as archive:
                 archive.write(site / "critica.html", "site/critica.html")
             with self.assertRaisesRegex(RuntimeError, "ausente no ZIP oficial"):
-                artefatos_telegram.validate_navigation_links(root)
+                artefatos_documentos.validate_navigation_links(root)
             (site / "plots/h1.png").unlink()
             with self.assertRaisesRegex(RuntimeError, "plots/h1.png"):
-                artefatos_telegram.validate_navigation_links(root)
+                artefatos_documentos.validate_navigation_links(root)
 
     def test_institutional_hub_exposes_integrated_modules(self):
         html = dashboard.integrated_navigation()
@@ -66,10 +66,10 @@ class DashboardPairAudit(unittest.TestCase):
             "ptrio_sistema.pdf", "relatorio.pdf", "ptrio_documentos.zip",
             "manifesto_artefatos.json", "plots/h1.png",
             "plots/strategies.png", "plots/heatmap.png", "plots/draws.png",
-            "python3 orbit/tela.py", "/integracao",
+            "python3 orbit/tela.py",
         ):
             self.assertIn(target, html)
-        self.assertIn("não é um segundo painel web", html)
+        self.assertIn("não painéis concorrentes", html)
 
     def test_binomial_tail_is_stable_and_matches_lab(self):
         for h, n, p in ((3, 20, .12), (200, 1000, .12), (60, 500, .472)):

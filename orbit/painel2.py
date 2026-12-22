@@ -381,7 +381,7 @@ def montar_html(d, agora):
 
 
 def blocos_texto(d, agora):
-    """Resumo Telegram em blocos curtos, hierarquia visual e leitura mobile."""
+    """Resumo textual em blocos curtos, hierarquia visual e leitura mobile."""
     hoje = agora.strftime("%Y-%m-%d")
     n1, h1, k1 = h1_dados(d)
     p0 = chance("G1", k1)

@@ -45,7 +45,7 @@ class TestCorujinha(unittest.TestCase):
         self.assertEqual([r["milhar"] for r in sorted(cor, key=lambda x:x["posicao"])],
                          ["4167", "4813", "7559", "3005", "7186"])
         self.assertEqual([r["grupo"] for r in sorted(cor, key=lambda x:x["posicao"])],
-                         ["17", "4", "15", "25", "22"])
+                         ["17", "4", "15", "2", "22"])
 
     def test_coluna_cor_diaria_so_gera_resultado_se_nao_for_zero(self):
         result = parse_ojogodobicho(pagina(

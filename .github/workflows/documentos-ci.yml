@@ -1,0 +1,62 @@
+name: PT-RIO documentos CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "orbit/**"
+      - "runtime/**"
+      - ".github/workflows/documentos-ci.yml"
+      - "data/**"
+      - "*.md"
+  pull_request:
+    paths:
+      - "orbit/**"
+      - "runtime/**"
+      - ".github/workflows/documentos-ci.yml"
+      - "data/**"
+      - "*.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  documentos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install report and chart dependencies
+        run: python -m pip install --disable-pip-version-check matplotlib fpdf2
+      - name: Python syntax
+        run: python -m compileall -q orbit runtime
+      - name: Regression tests
+        run: python -m unittest orbit/test_dashboard_pairs.py orbit/test_integracao_sistema.py -v
+      - name: Build and verify the official document package
+        run: |
+          set -euo pipefail
+          python orbit/artefatos_documentos.py . build
+          python orbit/artefatos_documentos.py . check
+      - name: Upload generated documents for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: ptrio-documentos-ci-${{ github.run_number }}
+          path: |
+            site/ptrio_documentos.zip
+            site/ptrio_sistema.pdf
+            site/relatorio.pdf
+            site/index.html
+            site/critica.html
+            site/forense.html
+            site/forense.json
+            site/forense_resumo.txt
+            site/manifesto_artefatos.json
+            site/manifesto_artefatos.txt
+            site/plots/*.png
+            site/exports/*.csv
+          if-no-files-found: error
+          retention-days: 90

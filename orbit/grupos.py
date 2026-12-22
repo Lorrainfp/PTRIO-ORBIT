@@ -14,6 +14,9 @@ EMOJIS = (
     "🐂", "🐅", "🐻", "🦌", "🐄",
 )
 
+NAMES = BICHOS
+EMOJI = EMOJIS
+
 assert len(BICHOS) == len(EMOJIS) == 25
 
 

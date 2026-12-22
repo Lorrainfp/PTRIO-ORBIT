@@ -173,7 +173,7 @@ def prepare(store_path, vault_path, ledger_path, reveals_path, start_date=None, 
             "first_seq": first_idx + 1, "targets": canonical(list(TARGETS)),
             "predictors": canonical(list(PREDICTORS)),
             "target_definition": "G1-G5=posicao individual; X5=uniao dos grupos presentes em qualquer premio 1-5",
-            "population_definition": "v_clean_results filtrada para PT-RIO; evento completo com uma milhar unica em cada posicao 1-5",
+            "population_definition": "v_clean_results filtrada para PT-RIO; evento PT-RIO completo com uma milhar unica e grupo derivado coerente em cada posicao 1-5",
             "format_version": "blind_replay_v1",
         })
         vault.commit()

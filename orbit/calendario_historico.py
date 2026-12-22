@@ -528,7 +528,7 @@ def audit(root: Path, output_dir: Path, cache_dir: Path, refresh=False):
     days = []
     totals = {"expected_draws": 0, "complete_draws": 0, "incomplete_draws": 0,
               "missing_draws": 0, "unexpected_observed_draws": 0, "unverified_days": 0,
-              "no_draw_reference_days": 0, "duplicate_positions": 0}
+              "no_draw_reference_days": 0, "duplicate_positions": 0, "extra_positions": 0}
     for offset in range((end - start).days + 1):
         day = (start.fromordinal(start.toordinal() + offset)).isoformat()
         reference = months.get(day)
@@ -566,11 +566,13 @@ def audit(root: Path, output_dir: Path, cache_dir: Path, refresh=False):
                         invalid.append(p)
                     else:
                         present.append(p)
+            extra_positions = sorted(p for p in positions if p not in (1, 2, 3, 4, 5))
             totals["duplicate_positions"] += len(duplicates)
+            totals["extra_positions"] += len(extra_positions)
             if not positions:
                 state = "MISSING_DRAW"
                 totals["missing_draws"] += 1
-            elif missing or invalid:
+            elif missing or invalid or extra_positions:
                 state = "INCOMPLETE_OR_CONFLICT"
                 totals["incomplete_draws"] += 1
             else:
@@ -580,7 +582,7 @@ def audit(root: Path, output_dir: Path, cache_dir: Path, refresh=False):
                 "time": slot, "reference_label": label, "expected": True,
                 "state": state, "present_positions": present,
                 "missing_positions": missing, "invalid_positions": invalid,
-                "duplicate_positions": duplicates,
+                "duplicate_positions": duplicates, "extra_positions": extra_positions,
             })
         for (actual_day, slot), positions in sorted(actual.items()):
             if actual_day == day and slot not in expected:

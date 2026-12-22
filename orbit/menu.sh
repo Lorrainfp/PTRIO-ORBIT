@@ -24,18 +24,25 @@ alteracoes() {
   git log origin/main -12 --format='%ad %an: %s' --date=format:'%d/%m %H:%M' -- . ':!data' ':!ESTADO.md' | cut -c1-100
 }
 painel_navegador() {
-  atualizar
-  local d="$HOME/p2_painel" f
-  rm -rf "$d"
-  python3 orbit/painel2.py data/lab/lab.db data/store/data.db "$d/painel.html" "$d/pal" || { echo "Nao consegui gerar o painel."; return; }
+  local d="$HOME/ptrio_painel_oficial" f
+  mkdir -p "$d"
+  echo "Gerando o unico painel oficial PT-RIO ORBIT..."
+  python3 orbit/dashboard.py "$PWD" "$d" || { echo "ERRO: geracao do painel oficial falhou; nenhum painel antigo sera aberto."; return 1; }
+  test -s "$d/index.html" || { echo "ERRO: site/index.html nao foi gerado."; return 1; }
+  grep -qi 'name="ptrio-panel-engine" content="painel_inst"' "$d/index.html" || { echo "ERRO: HTML nao identifica o renderer oficial."; return 1; }
   if [ -d "$HOME/storage/downloads" ]; then
     f="$HOME/storage/downloads/ptrio_painel.html"
-    cp "$d/painel.html" "$f" && echo "Painel salvo em Downloads: ptrio_painel.html"
-    if command -v termux-open >/dev/null 2>&1; then termux-open "$f" || echo "Abra o arquivo pelo app Arquivos (Downloads)."; fi
+    cp "$d/index.html" "$f" || { echo "ERRO: nao consegui copiar o painel."; return 1; }
+    echo "Painel oficial salvo em Downloads: ptrio_painel.html"
   else
-    echo "Para abrir no navegador, libere o acesso ao armazenamento uma vez:"
-    echo "  termux-setup-storage"
-    echo "e escolha esta opcao de novo. O painel esta em $d/painel.html"
+    f="$d/index.html"
+    echo "Armazenamento compartilhado indisponivel; abrindo o arquivo local."
+    echo "Se necessario, execute termux-setup-storage uma vez."
+  fi
+  if command -v termux-open >/dev/null 2>&1; then
+    termux-open "$f" || echo "Abra o arquivo pelo app Arquivos: $f"
+  else
+    echo "Arquivo oficial: $f"
   fi
 }
 horarios() {

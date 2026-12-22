@@ -24,6 +24,7 @@ Arquivos gerados:
 - site/calendario_historico.json: relatório completo, incluindo a investigação de grupo zero.
 - site/calendario_historico.csv: uma linha por data e horário esperado/observado, com posições presentes, ausentes e inválidas.
 - reports/calendario_referencia/AAAA-MM.html: cache das páginas mensais externas, fora de data/.
+- reports/calendario_referencia/dias/AAAA-MM-DD.html: cache das páginas diárias consultadas para cruzar grupo zero com os cinco prêmios.
 
 ## Estados do calendário
 
@@ -38,24 +39,27 @@ Uma data NO_DRAW_IN_REFERENCE pode corresponder a feriado, suspensão excepciona
 
 ## Horários e Federal
 
-O arquivo mensal apresenta a grade realmente publicada em cada data, permitindo refletir mudanças históricas sem aplicar a grade atual retroativamente. A Federal é lida como referência de calendário, mas não entra como apuração própria PT-RIO, porque o parser ORBIT a exclui do histórico operacional.
+O arquivo mensal apresenta a grade realmente publicada em cada data e o 1º prêmio de cada horário. Para investigar grupo zero, a auditoria também consulta a página diária, que contém as posições 1º a 5º; as posições 6º e 7º são ignoradas. A Federal é lida como referência de calendário, mas não entra como apuração própria PT-RIO, porque o parser ORBIT a exclui do histórico operacional.
 
 Os horários externos variam alguns minutos entre fontes. O ORBIT compara o slot operacional HH:00, preservando a regra existente de PTN aos sábados em 19:00. Não cria uma segunda extração por divergência de minutos.
 
 ## Grupo zero
 
 A auditoria consulta, em modo somente leitura:
-- observações armazenadas com grupo fora de 01–25;
+- observações armazenadas com grupo 0 ou fora de 01–25;
 - linhas rejeitadas cujo motivo envolve grupo;
+- cruzamento de cada ocorrência encontrada com a página diária do mesmo dia, horário e posição (1º a 5º), usando a milhar e o grupo publicados.
 - milhar, grupo informado, grupo derivado, fonte, arquivo, posição e motivo.
 
 Classificações:
-- placeholder_0000: 0000-0 é placeholder/ausência de resultado, não grupo 25;
+- confirmed_group_mismatch: a página diária confirma a mesma milhar, mas o grupo publicado diverge do grupo armazenado/informado;
+- source_milhar_mismatch: a milhar local diverge da milhar publicada para aquela posição;
+- placeholder_candidate: a página diária foi consultada e não publica resultado naquela posição; é candidato a placeholder, não uma correção automática;
+- ambiguous_0000_group_zero: a página diária não pôde ser consultada; não presumir placeholder;
 - informed_zero_with_valid_milhar: grupo informado 0, mas a milhar permite calcular um grupo válido;
-- group_mismatch: grupo informado diverge do grupo derivado;
 - invalid_or_unparsed: a linha não permite derivação segura.
 
-O cálculo usa os dois últimos dígitos da milhar: 01–04 = grupo 1, ..., 97–99 e 00 = grupo 25. 0000 é excluído antes dessa regra.
+O cálculo usa os dois últimos dígitos da milhar: 01–04 = grupo 1, ..., 97–99 e 00 = grupo 25. Portanto, 0000 é uma milhar válida e deriva para o grupo 25 (Vaca). Só a comparação da página diária pode sustentar a classificação de placeholder candidato.
 
 ## Integridade e limites
 

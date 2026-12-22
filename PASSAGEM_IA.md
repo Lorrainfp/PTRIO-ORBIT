@@ -61,6 +61,6 @@ Limites que continuam explícitos: a taxa usada para escolher as três estratég
 
 ## Reconstrução semântica e painel de tendência — branch de revisão
 
-Branch: `feat/reconstrucao-semantica-g1-g5-x5-tendencia-20261222`. O painel institucional integra `orbit/painel_tendencia.py`, com alvo G1–G5/X5, filtros por horário, dia da semana, dia do mês e percentil cronológico ajustável 0–100. A seta descreve a direção da frequência móvel histórica; não representa probabilidade futura nem “atraso devido”.
+Branch: `feat/reconstrucao-semantica-g1-g5-x5-tendencia-20261222`. O módulo `orbit/painel_tendencia.py` está em revisão, não homologado. A implementação atual apresenta uma tabela descritiva separada; ainda não insere a seta no gráfico azul existente, não executa backtest walk-forward da seta e não demonstra desempenho preditivo. Seus filtros previstos são horário, dia da semana, dia do mês e intervalo cronológico percentual 0–100. Não apresentar como concluído.
 
-O pacote 0048 passa a calcular uniformidade separadamente para G1–G5 e X5. O banco V1 continua intacto e seu significado legado G5 agregado está explicitado no cabeçalho do módulo. A homologação com a base real e as planilhas locais depende de execução somente leitura no Termux; não foi presumida nesta branch.
+O pacote 0048 passa a calcular uniformidade separadamente para G1–G5 e X5. O banco V1 continua intacto. Seu significado legado (target=G5 representa o agregado dos cinco prêmios) é documentado em docs/CONTRATO_SEMANTICO_G1_G5_X5.md; não se altera o código nem o conteúdo histórico do ledger V1. A homologação com a base real e as planilhas locais depende de execução somente leitura no Termux; não foi presumida nesta branch.

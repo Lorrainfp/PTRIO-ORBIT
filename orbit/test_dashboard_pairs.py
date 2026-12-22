@@ -14,11 +14,29 @@ sys.path.insert(0, str(ROOT / "orbit"))
 
 import dashboard
 import painel_inst
+import artefatos_telegram
 from ptrio_lab_core import binom_sf
 from ptrio_data import DataStore
 
 
 class DashboardPairAudit(unittest.TestCase):
+    def test_navigation_link_validator_detects_missing_targets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            site = root / "site"
+            site.mkdir()
+            (site / "index.html").write_text(
+                '<a href="critica.html">Crítica</a><a href="plots/h1.png">H1</a><a href="#hoje">Hoje</a>',
+                encoding="utf-8",
+            )
+            (site / "critica.html").write_text("<html>ok</html>", encoding="utf-8")
+            (site / "plots").mkdir()
+            (site / "plots/h1.png").write_bytes(b"PNG")
+            self.assertTrue(artefatos_telegram.validate_navigation_links(root))
+            (site / "plots/h1.png").unlink()
+            with self.assertRaisesRegex(RuntimeError, "plots/h1.png"):
+                artefatos_telegram.validate_navigation_links(root)
+
     def test_institutional_hub_exposes_integrated_modules(self):
         html = dashboard.integrated_navigation()
         self.assertIn('id="modulos-integrados"', html)

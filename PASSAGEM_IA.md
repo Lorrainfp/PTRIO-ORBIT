@@ -76,3 +76,14 @@ Estados: `COMPLETE_5_PRIZES`, `INCOMPLETE_OR_CONFLICT`, `MISSING_DRAW`, `UNEXPEC
 O relatório de grupo zero consulta observações inválidas e `rejected_rows`, derivando o grupo a partir da milhar. `0000-0` é placeholder inválido, não grupo 25. Não preencher, corrigir ou apagar dados automaticamente. A fonte externa é referência independente, não confirmação oficial da banca.
 
 Ainda pendente: executar no banco real do Termux, revisar warnings/meses sem referência, validar as 30 linhas antigas e fechar causa de cada zero; não declarar homologado antes disso. Nenhum arquivo em `data/` foi alterado nesta branch.
+
+
+## Revisão adicional de rótulos e indicadores — 22/12/2026
+
+A auditoria visual estática identificou rótulos remanescentes com IDs internos G1–G5/X5 em algumas tabelas/seletores da PR #50. Foram corrigidos em `orbit/painel_inst.py` e `orbit/pacote_0048.py`: os nomes visíveis agora seguem exclusivamente a convenção ordinal aprovada (1º prêmio, 2º prêmio, 3º prêmio, 4º prêmio, 5º prêmio, 1º ao 5º). Os IDs continuam apenas internos.
+
+Especificação do titular para a análise dupla:
+1. Seta da curva: ↑, → ou ↓; descreve a direção da curva de frequência no histórico selecionado.
+2. Indicador de ocorrência separado: ligado/desligado, visualizado por bolinha vermelha quando a evidência temporal demonstrar vantagem contra referências. Não usar atraso isolado como sinal. Uma curva pode ficar estável e o indicador de ocorrência ser ligado, se os testes sustentarem essa conclusão.
+
+O segundo indicador ainda não foi implementado nem validado. A seta também ainda não foi integrada ao gráfico azul existente e não tem backtest walk-forward. Não declarar qualquer um deles como preditivo até concluir os testes temporais e a comparação com referências.

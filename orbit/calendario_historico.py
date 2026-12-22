@@ -1,0 +1,437 @@
+#!/usr/bin/env python3
+"""Reconstrói o calendário histórico PT-RIO e audita a cobertura dos cinco prêmios.
+
+A referência mensal externa determina se houve extração naquele dia/horário.
+O banco ORBIT determina se as posições 1..5 foram efetivamente ingeridas.
+Nenhum arquivo em data/ é escrito ou alterado.
+"""
+from __future__ import annotations
+
+import argparse
+import calendar
+import csv
+import hashlib
+import html
+from html.parser import HTMLParser
+import json
+import re
+import sqlite3
+import sys
+import time
+from datetime import date, datetime
+from pathlib import Path
+from urllib.request import Request, urlopen
+
+BASE_URL = "https://www.eojogodobicho.com/resultados/rio/arquivo-{year}-{month:02d}.html"
+SOURCE_NAME = "Arquivo mensal de resultados PT-RIO (referência independente)"
+SLOT_MAP = {
+    "PPT": "09:00",
+    "PTM": "11:00",
+    "PT": "14:00",
+    "PTV": "16:00",
+    "PTN": "18:00",
+    "COR": "21:00",
+    "CORUJA": "21:00",
+    "CORUJINHA": "21:00",
+}
+DASHES = {"", "-", "—", "–", "−", "N/A", "NA"}
+
+
+class _Tables(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.tables = []
+        self._depth = 0
+        self._rows = None
+        self._row = None
+        self._cell = None
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "table":
+            self._depth += 1
+            if self._depth == 1:
+                self._rows = []
+        elif self._depth == 1:
+            if tag == "tr":
+                self._row = []
+            elif tag in ("td", "th") and self._row is not None:
+                self._cell = []
+
+    def handle_data(self, data):
+        if self._depth == 1 and self._cell is not None:
+            self._cell.append(data)
+
+    def handle_endtag(self, tag):
+        if self._depth == 1 and tag in ("td", "th") and self._cell is not None:
+            self._row.append(" ".join("".join(self._cell).split()))
+            self._cell = None
+        elif self._depth == 1 and tag == "tr" and self._row is not None:
+            self._rows.append(self._row)
+            self._row = None
+        elif tag == "table" and self._depth:
+            self._depth -= 1
+            if self._depth == 0:
+                self.tables.append(self._rows or [])
+                self._rows = None
+
+
+def _norm_header(value: str) -> str:
+    s = re.sub(r"[^A-Z]", "", (value or "").upper())
+    if s.startswith("CORUJA"):
+        return "CORUJA"
+    if s.startswith("COR"):
+        return "COR"
+    for key in ("PPT", "PTM", "PTV", "PTN", "PT"):
+        if s.startswith(key):
+            return key
+    if s.startswith("FED"):
+        return "FEDERAL"
+    return ""
+
+
+def _has_result(value: str) -> bool:
+    s = " ".join((value or "").replace("\xa0", " ").split()).strip()
+    return s.upper() not in DASHES and bool(re.search(r"\d", s))
+
+
+def parse_month_archive(source: str, year: int, month: int) -> dict:
+    """Lê a tabela mensal: presença do 1º prêmio identifica a extração publicada."""
+    parser = _Tables()
+    parser.feed(source)
+    parser.close()
+    chosen = None
+    headers = None
+    for table in parser.tables:
+        for idx, row in enumerate(table):
+            normalized = [_norm_header(c) for c in row]
+            if "PPT" in normalized and "PT" in normalized and ("PTV" in normalized or "PTN" in normalized):
+                chosen, headers = table, (idx, normalized)
+                break
+        if chosen is not None:
+            break
+    if chosen is None:
+        raise ValueError(f"tabela mensal de extrações não identificada em {year:04d}-{month:02d}")
+
+    header_idx, normalized = headers
+    col_map = {}
+    for col, name in enumerate(normalized):
+        if name in SLOT_MAP or name == "FEDERAL":
+            col_map[col] = name
+
+    days = {}
+    for row in chosen[header_idx + 1:]:
+        if not row:
+            continue
+        first = row[0].strip()
+        match = re.match(r"^(\d{1,2})\s+", first)
+        if not match:
+            continue
+        day = int(match.group(1))
+        if not 1 <= day <= calendar.monthrange(year, month)[1]:
+            continue
+        dt = date(year, month, day)
+        slots = {}
+        federal = False
+        for col, name in col_map.items():
+            cell = row[col] if col < len(row) else ""
+            if name == "FEDERAL":
+                federal = _has_result(cell)
+                continue
+            if _has_result(cell):
+                slot = SLOT_MAP[name]
+                if name == "PTN" and dt.weekday() == 5:
+                    slot = "19:00"
+                slots[slot] = name
+        days[dt.isoformat()] = {
+            "slots": slots,
+            "federal_reference": federal,
+            "weekday": dt.weekday(),
+        }
+    if not days:
+        raise ValueError(f"tabela mensal sem linhas de calendário em {year:04d}-{month:02d}")
+    return {"year": year, "month": month, "days": days}
+
+
+def _month_iter(start: date, end: date):
+    y, m = start.year, start.month
+    while (y, m) <= (end.year, end.month):
+        yield y, m
+        if m == 12:
+            y, m = y + 1, 1
+        else:
+            m += 1
+
+
+def _fetch_month(year: int, month: int, cache_dir: Path, refresh=False) -> tuple[dict, dict]:
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    path = cache_dir / f"{year:04d}-{month:02d}.html"
+    url = BASE_URL.format(year=year, month=month)
+    fetched = False
+    if refresh or not path.is_file():
+        req = Request(url, headers={"User-Agent": "PT-RIO-ORBIT-calendar-audit/1.0"})
+        with urlopen(req, timeout=25) as response:
+            raw = response.read(8_000_001)
+            if len(raw) > 8_000_000:
+                raise ValueError("página mensal excede limite de 8 MB")
+        path.write_bytes(raw)
+        fetched = True
+    raw = path.read_bytes()
+    digest = hashlib.sha256(raw).hexdigest()
+    parsed = parse_month_archive(raw.decode("utf-8", errors="replace"), year, month)
+    return parsed, {"url": url, "cache_file": str(path), "sha256": digest, "fetched": fetched}
+
+
+def _group_from_milhar(milhar: str):
+    if not re.fullmatch(r"\d{4}", str(milhar or "")) or str(milhar) == "0000":
+        return None
+    dezena = int(str(milhar)[-2:])
+    return 25 if dezena == 0 else (dezena - 1) // 4 + 1
+
+
+def _read_actual(db_path: Path, start: str, end: str):
+    con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    try:
+        rows = con.execute(
+            "SELECT draw_date,draw_time,position,milhar,grupo "
+            "FROM v_clean_results WHERE draw_date BETWEEN ? AND ? "
+            "ORDER BY draw_date,draw_time,position", (start, end)
+        ).fetchall()
+        actual = {}
+        for day, slot, pos, milhar, group in rows:
+            key = (str(day), str(slot))
+            actual.setdefault(key, {}).setdefault(int(pos), set()).add(
+                (str(milhar), int(group) if group is not None else None)
+            )
+        return actual
+    finally:
+        con.close()
+
+
+def _audit_group_zero(db_path: Path):
+    con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    con.row_factory = sqlite3.Row
+    findings = []
+    try:
+        for row in con.execute(
+            "SELECT o.id,o.banca,o.draw_date,o.draw_time,o.position,o.milhar,o.grupo,"
+            "r.source_name,r.original_name FROM observations o "
+            "LEFT JOIN raw_sources r ON r.id=o.raw_id "
+            "WHERE o.grupo=0 OR o.grupo NOT BETWEEN 1 AND 25 ORDER BY o.draw_date,o.draw_time,o.position"
+        ):
+            expected = _group_from_milhar(row["milhar"])
+            findings.append({
+                "kind": "stored_group_zero_or_out_of_range",
+                "observation_id": row["id"], "banca": row["banca"],
+                "date": row["draw_date"], "time": row["draw_time"],
+                "position": row["position"], "milhar": row["milhar"],
+                "informed_group": row["grupo"], "derived_group": expected,
+                "classification": "placeholder_0000" if str(row["milhar"]) == "0000"
+                    else ("invalid_milhar" if expected is None else "group_mismatch"),
+                "source": row["source_name"], "original_file": row["original_name"],
+            })
+        rejected = con.execute(
+            "SELECT p.raw_id,p.parser_name,p.parser_version,p.run_at,"
+            "r.source_name,r.original_name,x.row_number,x.reason,x.row_json "
+            "FROM rejected_rows x JOIN parse_runs p ON p.id=x.run_id "
+            "LEFT JOIN raw_sources r ON r.id=p.raw_id "
+            "WHERE lower(x.reason) LIKE '%grupo%' OR lower(x.row_json) LIKE '%0000%-%' "
+            "ORDER BY p.run_at,x.row_number"
+        )
+        for row in rejected:
+            try:
+                payload = json.loads(row["row_json"])
+            except (TypeError, ValueError):
+                payload = {}
+            milhar = str(payload.get("milhar", payload.get("milhar_resultado", "")) or "").strip()
+            informed = payload.get("grupo", "")
+            derived = _group_from_milhar(milhar)
+            zero = str(informed).strip() == "0"
+            placeholder = milhar == "0000"
+            findings.append({
+                "kind": "rejected_group_row",
+                "observation_id": None, "banca": payload.get("banca", ""),
+                "date": payload.get("data", payload.get("draw_date", "")),
+                "time": payload.get("hora", payload.get("draw_time", "")),
+                "position": payload.get("posicao", payload.get("position", "")),
+                "milhar": milhar, "informed_group": informed,
+                "derived_group": derived,
+                "classification": "placeholder_0000" if placeholder
+                    else ("informed_zero_with_valid_milhar" if zero and derived is not None
+                          else ("group_mismatch" if derived is not None else "invalid_or_unparsed")),
+                "source": row["source_name"], "original_file": row["original_name"],
+                "parser": row["parser_name"], "parser_version": row["parser_version"],
+                "parse_run": row["run_at"], "row_number": row["row_number"],
+                "reason": row["reason"], "raw_row": row["row_json"],
+            })
+    finally:
+        con.close()
+    return findings
+
+
+def audit(root: Path, output_dir: Path, cache_dir: Path, refresh=False):
+    db_path = root / "data" / "store" / "data.db"
+    if not db_path.is_file():
+        raise FileNotFoundError(f"banco não encontrado: {db_path}")
+    con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    try:
+        start_s, end_s = con.execute(
+            "SELECT MIN(draw_date),MAX(draw_date) FROM v_clean_results"
+        ).fetchone()
+    finally:
+        con.close()
+    if not start_s or not end_s:
+        raise ValueError("v_clean_results não contém datas para reconstruir o calendário")
+    start, end = date.fromisoformat(start_s), date.fromisoformat(end_s)
+
+    months, sources, warnings = {}, [], []
+    for year, month in _month_iter(start, end):
+        try:
+            parsed, meta = _fetch_month(year, month, cache_dir, refresh=refresh)
+            months.update(parsed["days"])
+            sources.append(meta)
+        except Exception as exc:
+            warnings.append(f"{year:04d}-{month:02d}: {type(exc).__name__}: {exc}")
+
+    actual = _read_actual(db_path, start_s, end_s)
+    days = []
+    totals = {"expected_draws": 0, "complete_draws": 0, "incomplete_draws": 0,
+              "missing_draws": 0, "unexpected_observed_draws": 0, "unverified_days": 0,
+              "no_draw_reference_days": 0}
+    for offset in range((end - start).days + 1):
+        day = (start.fromordinal(start.toordinal() + offset)).isoformat()
+        reference = months.get(day)
+        if reference is None:
+            totals["unverified_days"] += 1
+            days.append({"date": day, "state": "UNVERIFIED_REFERENCE", "slots": [],
+                         "note": "A página mensal de referência não forneceu este dia."})
+            continue
+        expected = reference["slots"]
+        slots = []
+        for slot, label in sorted(expected.items()):
+            totals["expected_draws"] += 1
+            positions = actual.get((day, slot), {})
+            present, missing, invalid = [], [], []
+            for p in range(1, 6):
+                vals = positions.get(p, set())
+                if len(vals) == 1:
+                    milhar, group = next(iter(vals))
+                    derived = _group_from_milhar(milhar)
+                    if derived is None or group != derived:
+                        invalid.append(p)
+                    else:
+                        present.append(p)
+                else:
+                    missing.append(p)
+                    if len(vals) > 1:
+                        invalid.append(p)
+            if not positions:
+                state = "MISSING_DRAW"
+                totals["missing_draws"] += 1
+            elif missing or invalid:
+                state = "INCOMPLETE_OR_CONFLICT"
+                totals["incomplete_draws"] += 1
+            else:
+                state = "COMPLETE_5_PRIZES"
+                totals["complete_draws"] += 1
+            slots.append({
+                "time": slot, "reference_label": label, "expected": True,
+                "state": state, "present_positions": present,
+                "missing_positions": missing, "invalid_positions": invalid,
+            })
+        for (actual_day, slot), positions in sorted(actual.items()):
+            if actual_day == day and slot not in expected:
+                slots.append({
+                    "time": slot, "reference_label": "observado_no_ORBIT",
+                    "expected": False, "state": "UNEXPECTED_OBSERVED",
+                    "present_positions": sorted(positions),
+                    "missing_positions": [], "invalid_positions": [],
+                })
+                totals["unexpected_observed_draws"] += 1
+        if not expected:
+            totals["no_draw_reference_days"] += 1
+            day_state = "NO_DRAW_IN_REFERENCE"
+        elif any(s["state"] in ("MISSING_DRAW", "INCOMPLETE_OR_CONFLICT") for s in slots):
+            day_state = "HAS_COVERAGE_GAP"
+        else:
+            day_state = "COVERED"
+        days.append({
+            "date": day, "state": day_state,
+            "federal_reference": bool(reference.get("federal_reference")),
+            "slots": sorted(slots, key=lambda x: x["time"]),
+        })
+
+    group_zero = _audit_group_zero(db_path)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    report = {
+        "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "range": {"start": start_s, "end": end_s},
+        "reference": SOURCE_NAME,
+        "reference_url_pattern": BASE_URL,
+        "source_months": sources,
+        "warnings": warnings,
+        "summary": totals,
+        "group_zero_summary": {
+            "total_findings": len(group_zero),
+            "placeholder_0000": sum(x["classification"] == "placeholder_0000" for x in group_zero),
+            "informed_zero_with_valid_milhar": sum(x["classification"] == "informed_zero_with_valid_milhar" for x in group_zero),
+            "group_mismatch": sum(x["classification"] == "group_mismatch" for x in group_zero),
+            "stored_invalid": sum(x["kind"] == "stored_group_zero_or_out_of_range" for x in group_zero),
+        },
+        "group_zero_findings": group_zero,
+        "days": days,
+        "method": [
+            "O primeiro prêmio na matriz mensal externa identifica a existência do sorteio.",
+            "Cada sorteio esperado deve conter exatamente as posições 1, 2, 3, 4 e 5 no v_clean_results.",
+            "FEDERAL é referência de calendário e não é incluída como apuração própria PT-RIO.",
+            "Datas sem extração na referência não são contadas como sorteios ausentes; o motivo (feriado, suspensão ou ausência de publicação) não é inferido.",
+            "Diferenças entre minutos de publicação são normalizadas pelo slot operacional HH:00; PTN de sábado usa 19:00.",
+            "O grupo é recalculado a partir da milhar; 0000 é placeholder inválido, não grupo 25.",
+            "A consulta ao banco é somente leitura; nenhum arquivo em data/ é escrito."
+        ],
+    }
+    json_path = output_dir / "calendario_historico.json"
+    json_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    csv_path = output_dir / "calendario_historico.csv"
+    with csv_path.open("w", newline="", encoding="utf-8-sig") as fh:
+        writer = csv.DictWriter(fh, fieldnames=[
+            "date", "time", "expected", "state", "present_positions",
+            "missing_positions", "invalid_positions", "reference_label"
+        ])
+        writer.writeheader()
+        for day in days:
+            for slot in day["slots"]:
+                writer.writerow({
+                    "date": day["date"], "time": slot["time"],
+                    "expected": slot["expected"], "state": slot["state"],
+                    "present_positions": ",".join(map(str, slot["present_positions"])),
+                    "missing_positions": ",".join(map(str, slot["missing_positions"])),
+                    "invalid_positions": ",".join(map(str, slot["invalid_positions"])),
+                    "reference_label": slot["reference_label"],
+                })
+    return report, json_path, csv_path
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--root", default=".", help="raiz do repositório PT-RIO ORBIT")
+    ap.add_argument("--output", default="site", help="pasta dos relatórios derivados")
+    ap.add_argument("--cache", default="reports/calendario_referencia", help="cache das páginas mensais; fora de data/")
+    ap.add_argument("--refresh", action="store_true", help="baixa novamente todas as páginas mensais")
+    args = ap.parse_args(argv)
+    root = Path(args.root).resolve()
+    output = (root / args.output).resolve()
+    cache = (root / args.cache).resolve()
+    report, json_path, csv_path = audit(root, output, cache, refresh=args.refresh)
+    print(json.dumps({
+        "periodo": report["range"],
+        "resumo": report["summary"],
+        "grupo_zero": report["group_zero_summary"],
+        "avisos": report["warnings"],
+        "json": str(json_path),
+        "csv": str(csv_path),
+    }, ensure_ascii=False, indent=2))
+    return 0 if not report["warnings"] else 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

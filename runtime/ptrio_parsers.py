@@ -211,9 +211,12 @@ def parse_pixnobicho(html: str) -> dict:
 
 
 # ---------------- OJOGODOBICHO ----------------
-# PPT=09:00  PTM=11:00  PT=14:00  PTV=16:00  PTN=18:00
-# FED (Loteria Federal) ignorada; Coruja (21:00) em outra tabela.
-OJOGO_COLS = {"PPT": "09:00", "PTM": "11:00", "PT": "14:00", "PTV": "16:00", "PTN": "18:00"}
+# PPT=09:00  PTM=11:00  PT=14:00  PTV=16:00  PTN=18:00 (19:00 sabado)
+# COR=21:00. No HTML original do OJOGODOBICHO, COR e uma coluna da MESMA
+# tabela diaria (nao uma tabela separada). Aos domingos e em datas especiais
+# a coluna pode nao existir ou permanecer 0000; esses placeholders sao ignorados.
+# FED (Loteria Federal) continua fora do conjunto de apuracoes do bicho.
+OJOGO_COLS = {"PPT": "09:00", "PTM": "11:00", "PT": "14:00", "PTV": "16:00", "PTN": "18:00", "COR": "21:00"}
 OJOGO_CELL = re.compile(r"^\s*(\d{4})\s*-\s*(\d{1,2})\s*$")
 OJOGO_DATE = re.compile(r"\b(\d{2}/\d{2}/\d{4})\b")
 

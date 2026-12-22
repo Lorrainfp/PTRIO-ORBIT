@@ -74,3 +74,5 @@ O cálculo usa os dois últimos dígitos da milhar: 01–04 = grupo 1, ..., 97�
 
 
 O comando gera três artefatos derivados em site/: calendario_historico.json, calendario_historico.csv e calendario_grupo_zero.csv. O CSV de grupo zero preserva data, horário, posição, milhar, grupo informado/derivado, classificação, grupo/milhar da referência diária, URL, arquivo de origem e motivo. Os caches mensais e diários ficam em reports/calendario_referencia/ e nunca em data/.
+
+O CSV forense inclui também o SHA-256 da página diária por linha, quando disponível. A página diária só é aceita como referência de grupo se o grupo nela publicado for coerente com a milhar publicada.

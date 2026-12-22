@@ -939,9 +939,12 @@ def render_palpites_dia(dia, lab, hoje):
             disponiveis = por_slot[slot].get(target, {})
             if not disponiveis:
                 continue
-            selecionadas = ranking.get(target, [])
-            if not selecionadas:
-                selecionadas = [p for p in nomes if p in disponiveis][:3]
+            selecionadas = [p for p in ranking.get(target, []) if p in disponiveis]
+            for predictor in nomes:
+                if len(selecionadas) >= 3:
+                    break
+                if predictor in disponiveis and predictor not in selecionadas:
+                    selecionadas.append(predictor)
             linhas = []
             for predictor in selecionadas:
                 if predictor not in disponiveis:

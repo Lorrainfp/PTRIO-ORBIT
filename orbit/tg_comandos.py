@@ -441,10 +441,10 @@ def _do_action(cid, act):
         send_text_kb(cid, "Escolha o arquivo autorizado para receber:", inline_keyboard("arquivos"))
         return
     if act == "agendar":
-        send_text(cid, "Uso: /agendar NOME FREQUENCIA ACAO\nExemplo: /agendar coleta diaria diagnostico")
+        send_text(cid, "Para cadastrar uma rotina, abra o menu do Termux e escolha 8 (Enviar comando ao sistema). Exemplo: /agendar coleta diaria diagnostico. A resposta chega aqui no Telegram.")
         return
     if act == "cancelar":
-        send_text(cid, "Uso: /cancelar NOME\nUse /agenda para consultar os nomes cadastrados.")
+        send_text(cid, "Para cancelar uma rotina, use o menu do Termux, opção 8, com /cancelar NOME. Consulte as rotinas pela aba Operação e dados > Listar agenda.")
         return
     if act == "owner":
         kb = {"inline_keyboard": [[

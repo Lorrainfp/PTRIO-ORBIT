@@ -48,3 +48,14 @@ jobs:
           python3 -m unittest orbit.test_painel_estudo -v
           python3 -m unittest orbit.test_integracao_sistema -v
           python3 -m unittest orbit.test_dashboard_pairs -v
+          python3 -m unittest orbit.test_painel_tendencia -v
+          python3 -m unittest orbit.test_calendario_historico -v
+          python3 -m unittest orbit.test_feriados_nacionais -v
+          python3 -m unittest orbit.test_replay_auditor -v
+          python3 -m unittest orbit.test_replay_cego -v
+          python3 -m unittest orbit.test_painel_replay_cego -v
+          python3 -m unittest orbit.test_grupos_catalog -v
+          python3 -m unittest orbit.test_provenance_catalog -v
+          python3 -m unittest orbit.test_painel_unico -v
+          python3 -m unittest orbit.test_ocorrencia_walkforward -v
+          python3 orbit/teste_pares_horarios.py .

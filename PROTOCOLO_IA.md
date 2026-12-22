@@ -45,3 +45,18 @@ ID/rodada; data/hora (Brasilia); agente/IA; branch/commit base; pendencia(s); ar
 - O painel oficial deve ser gerado por `orbit/dashboard.py` com `orbit/painel_inst.py`.
 - O PDF consolidado deve ser gerado pelo processo documental e validado por hashes e commit.
 - A operação atual usa somente Termux e GitHub Actions; não reintroduzir integrações de mensageria nesta fase.
+
+
+## Decisão de mensageria e continuidade
+
+Telegram está **suspenso temporariamente** por decisão do titular. Não reintroduzir código, comandos, bot, poller, dispatcher ou workflows nesta fase. A operação ativa é Termux + GitHub Actions + ChatGPT. Preservar nomes de segredos, variáveis, caminhos e endpoints apenas como referência futura em `docs/REFERENCIA_MENSAGERIA_SUSPENSA.md` e `EXTERNO.md`; não armazenar valores secretos no repositório e não apagar os segredos já existentes sem autorização.
+
+## Contrato funcional do painel
+
+- G1 = 1º prêmio; G2 = 2º; G3 = 3º; G4 = 4º; G5 = 5º; X5 = agregado de presença em qualquer dos cinco.
+- Palpites de hoje: até três estratégias não aleatórias por alvo e horário, usando previsões LIVE registradas antes do sorteio. Se faltarem registros, mostrar a ausência; nunca inventar.
+- Concorrência/coocorrência: exatamente dois bichos por comparação. Filtros de posição 1º–5º, horário/apuração, dia da semana e dia do mês.
+- Horários são as apurações; não usar nomes de bancas. Exibir somente horários com observações históricas válidas, até três horários simultâneos.
+- Remover filtro de corte por data/hora/banca. O histórico usa intervalo cronológico independente de início e fim percentuais, por exemplo 20%–100%.
+- Dias da semana com nomes completos e dias do mês em grade 01–31.
+- Consultas do painel permanecem somente leitura sobre os bancos históricos.

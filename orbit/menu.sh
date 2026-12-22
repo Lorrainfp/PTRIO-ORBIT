@@ -72,31 +72,27 @@ PY
 
 while true; do
   clear
-  echo "=== PT-RIO ORBIT | TERMUX + GITHUB ==="
+  echo "=== PT-RIO ORBIT | PAINEL ÚNICO ==="
   echo " 1) Abrir painel institucional no navegador"
-  echo " 2) Tela de palpites (Termux)"
-  echo " 3) Tela ao vivo (atualiza sozinha)"
-  echo " 4) Rodar coleta agora (GitHub Actions)"
-  echo " 5) Diagnostico (GitHub Actions)"
-  echo " 6) Ver horarios da agenda"
-  echo " 7) Ver ultimas alteracoes no codigo"
-  echo " 8) Ver estado e execucoes"
-  echo " 9) Pausar a rotina automatica no GitHub"
-  echo " a) Religar a rotina automatica no GitHub"
+  echo " 2) Rodar coleta agora (GitHub Actions)"
+  echo " 3) Diagnóstico (GitHub Actions)"
+  echo " 4) Ver horários da agenda"
+  echo " 5) Ver últimas alterações no código"
+  echo " 6) Ver estado e execuções"
+  echo " 7) Pausar a rotina automática no GitHub"
+  echo " a) Religar a rotina automática no GitHub"
   echo " b) Atualizar este celular (fast-forward)"
   echo " 0) Sair"
   read -r -p "Escolha: " op
   echo
   case "$op" in
     1) abrir_painel; pausa ;;
-    2) python3 orbit/tela.py; pausa ;;
-    3) python3 orbit/tela.py --vivo 5 ;;
-    4) disparar auto; pausa ;;
-    5) disparar diagnostico; pausa ;;
-    6) horarios; pausa ;;
-    7) alteracoes; pausa ;;
-    8) estado; pausa ;;
-    9) if confirma "Pausar a rotina automatica do GitHub?"; then gh variable set ORBIT_ATIVO --body false && echo "Rotina pausada."; fi; pausa ;;
+    2) disparar auto; pausa ;;
+    3) disparar diagnostico; pausa ;;
+    4) horarios; pausa ;;
+    5) alteracoes; pausa ;;
+    6) estado; pausa ;;
+    7) if confirma "Pausar a rotina automatica do GitHub?"; then gh variable set ORBIT_ATIVO --body false && echo "Rotina pausada."; fi; pausa ;;
     a|A) if confirma "Religar a rotina automatica do GitHub?"; then gh variable set ORBIT_ATIVO --body true && echo "Rotina ligada."; fi; pausa ;;
     b|B) atualizar; pausa ;;
     0) exit 0 ;;

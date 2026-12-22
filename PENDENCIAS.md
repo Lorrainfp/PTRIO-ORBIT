@@ -65,9 +65,9 @@ VERIFICADA significa que a evidencia foi conferida; ANALISADA significa que a ca
 ## Novas pendencias identificadas — auditoria multi-IA de 21/12/2026
 
 12. **Rastreabilidade multi-IA ainda nao automatizada.** Estado: DOCUMENTACAO INICIAL CRIADA. DIARIO_OPERACIONAL.md e PROTOCOLO_IA.md foram adicionados; falta exigir/validar registro em PR/CI e definir autoria verificavel. Criterio de encerramento: PR/CI valida o registro e o fluxo e testado em uma alteracao real.
-13. **Menu Telegram nao lista /sistema.** Estado: CORRIGIDA NO CODIGO; VALIDACAO DE PRODUCAO PENDENTE. Commit ccbc90399de1a21b325d515fe671f92af5f47b73 incluiu sistema em COMANDOS de orbit/menu_telegram.py. Criterio de encerramento: execucao autenticada de setMyCommands e confirmacao de que /sistema aparece no menu do bot.
-14. **PDF /sistema nao validado ponta a ponta.** Estado: ABERTA. O codigo e documentado em PASSAGEM_IA.md e orbit/pdf_sistema.py existe, mas ainda nao foi comprovado que o PDF gerado usa HEAD atual, inclui DIARIO_OPERACIONAL.md/PROTOCOLO_IA.md/PENDENCIAS.md atualizados e chega ao chat. Criterio: gerar PDF, verificar conteudo/hash/data e confirmar envio real sem expor segredos.
-15. **Etapas essenciais podem falhar sem falhar o workflow.** Estado: ABERTA. Em .github/workflows/orbit.yml, geracao de critica/painel, graficos/PDF e comandos Telegram usam continue-on-error e/ou capturam erros. Na run 50832866961 o ping Healthchecks falhou sem derrubar a rotina. Criterio: status explicito por artefato e falha visivel para etapas obrigatorias, com teste de falha controlada.
+13. [CANCELADA — Telegram suspenso] Menu Telegram e publicação de /sistema não fazem parte da operação atual; manter apenas a referência histórica. Commit ccbc90399de1a21b325d515fe671f92af5f47b73 incluiu sistema em COMANDOS de orbit/menu_telegram.py. Criterio de encerramento: execucao autenticada de setMyCommands e confirmacao de que /sistema aparece no menu do bot.
+14. **PDF consolidado não validado visualmente no Android.** Estado: ABERTA. Validar geração, conteúdo, hash e abertura local do PDF; qualquer entrega por mensageria está cancelada.
+15. **Etapas essenciais podem falhar sem falhar o workflow.** Estado: ABERTA. Revisar geração de crítica/painel, gráficos/PDF e ping Healthchecks; referências antigas a comandos Telegram foram removidas do escopo ativo. Critério: status explícito por artefato e falha visível para etapas obrigatórias, com teste de falha controlada.
 16. **Auditoria de dados/horarios da run 50832866961.** Estado: ANALISADA, nao resolvida. Log: 4 arquivos salvos, 2 bloqueados, 0 erros; 118 sorteios completos; ultimo resultado 11:00; pagina listou 09:00, 11:00, 14:00, 16:00, 18:00, 21:00. A coleta ocorreu as 12:22 BRT, portanto slots posteriores ainda eram futuros. Criterio: conferir execucoes posteriores e resultados coletados; nao confundir agenda com resultado publicado.
 
 ## Registro histórico — reconciliação Termux e mensageria (2026-12-22; supersedido pela decisão abaixo)
@@ -119,3 +119,44 @@ O titular decidiu suspender a integração Telegram por recorrência de falhas. 
 - Preservados bancos, resultados, previsões, capturas brutas e registros históricos.
 - O painel passa a ser aberto localmente pelo Termux; CI e pacote documental permanecem no GitHub.
 - Não reativar mensageria sem nova decisão expressa do titular e nova homologação ponta a ponta.
+
+
+## Atualização de escopo — painel e mensageria (22/12/2026)
+
+### Painel: implementação em andamento
+- Restaurar e homologar os alvos posicionais G1, G2, G3, G4 e G5, mantendo X5 como agregado dos cinco prêmios.
+- Palpites de hoje: três estratégias não aleatórias por alvo e horário, apenas com previsões LIVE existentes. G2–G5 dependem do replay posicional e do banco `data/lab/x5_replay.db`, atualizado pelo ciclo automático.
+- Concorrência entre bichos: exatamente dois grupos por comparação; filtros de posição, horário/apuração, dia da semana e dia do mês.
+- Remover “bancas” e “até o sorteio”; o intervalo histórico deve ter início e fim percentuais cronológicos independentes (ex.: 20%–100%).
+- Horários são apurações; mostrar apenas horários com observações válidas, no máximo três simultâneos. Dias da semana por extenso; dias do mês em grade 01–31.
+- Não alterar `data/` neste PR. Homologar em base de teste e deixar o ciclo automático persistir os dados conforme seu contrato.
+
+### Mensageria: decisão vigente
+- Telegram suspenso temporariamente. Não implementar nem ativar bot, comandos, poller, dispatcher, callbacks ou envio de arquivos.
+- Não apagar os nomes dos segredos nem os endpoints de referência; manter os valores existentes no armazenamento seguro. Nenhum valor secreto deve ser copiado para arquivos ou chat.
+- Referências: `docs/REFERENCIA_MENSAGERIA_SUSPENSA.md` e `EXTERNO.md`.
+
+
+## Resultado de homologação do PR #49 — 22/12/2026
+
+- PR Check: aprovado.
+- Testes forenses: aprovados, incluindo teste de horários, HTMLs/bancos versionados em somente leitura, recuperação isolada de raws e atualização de gráficos/PDF.
+- Documentos CI: aprovado; pacote oficial gerado, validado e publicado como artefato de CI.
+- Benchmark X5 em cópia isolada do banco oficial: 125 sorteios completos, 3.390 previsões posicionais, 1,355 s, verificação OK.
+- SHA-256 do banco original antes/depois: `f6ffea2fb6e7e7724eecd76c93cd047f5209a73bb8b2ad42ee21c9cff26a12d8`; nenhuma alteração em `data/` no PR.
+- PR #49 permanece aberto em draft; nenhuma integração à main foi feita.
+- Pendências antes do merge: revisão humana; reexecução independente do algoritmo de previsão para cada linha histórica; validação temporal fora da amostra para a escolha das três estratégias; homologação local no Termux depois do merge.
+
+
+## Nova auditoria — calendário histórico e grupo zero (22/12/2026)
+
+18. **Reconstrução integral do calendário e cobertura 1º–5º.** Estado: IMPLEMENTAÇÃO EM REVISÃO; auditoria real pendente no Termux. O módulo `orbit/calendario_historico.py` usa o arquivo mensal externo por data, compara cada horário esperado com as cinco posições válidas do banco e separa dias sem extração de sorteios ausentes. Não presume feriado quando a referência apenas não mostra resultado. A Federal é referência de grade e não entra como apuração própria PT-RIO. Relatórios em `site/calendario_historico.json/.csv`; cache em `reports/calendario_referencia/`; nenhum arquivo em `data/` é alterado. Critério: executar no banco real, revisar todos os meses/avisos, dias sem referência, slots ausentes/incompletos/inesperados e confirmar cobertura das cinco posições.
+
+19. **Origem das linhas de grupo zero.** Estado: IMPLEMENTAÇÃO EM REVISÃO; causa raiz local ainda depende do relatório Termux. O grupo de cada milhar é derivado (0000 = grupo 25) e cada linha zero é cruzada com a página diária, horário e posição. A própria referência é validada contra a milhar. Se a página confirmar 0000/25 ou a mesma milhar com outro grupo, registra divergência confirmada; só classifica 0000-0 como placeholder candidato quando a seção/horário existe e a página não publica resultado naquela posição. Página indisponível ou seção não reconhecida mantém o caso ambíguo. A cobertura também detecta duplicatas idênticas e posições extras fora do 1º ao 5º. Não corrigir, apagar ou preencher dados automaticamente.
+
+20. **Indicador duplo de tendência/ocorrência.** Estado: IMPLEMENTADO EM REVISÃO; validação real pendente. O gráfico azul filtrável agora mostra, para cada grupo, seta ↑/→/↓ da curva completa e indicador separado 🔴 ON / ⚪ OFF. O modelo candidato usa 50% taxa cumulativa, 30% média de 50 e 20% janela recente. O walk-forward compara Brier contra chance, cumulativa, média, recente, atraso, momentum, aceleração, volatilidade e persistência, com bootstrap em blocos de cinco e correção FDR de 5% entre os 25 grupos. O atraso e as demais métricas alternativas não entram isoladamente no modelo combinado. Todos os filtros e o intervalo cronológico 0–100% recalculam barras, seta, diagnóstico e indicador sobre o mesmo recorte. O ON só aparece se todas as comparações forem superadas, houver pelo menos 50 previsões fora da amostra, 8 ocorrências e 8 ausências e a estimativa superar a base em mais de 1 p.p. Ainda depende da execução e revisão no banco real do Termux; não declarar ganho preditivo homologado antes disso.
+
+
+## Inventário de continuidade
+
+A lista consolidada de frentes, PRs antigas, itens portados, itens pendentes e regras de segurança está em `docs/CONTINUIDADE_ORBIT.md`. Antes de reabrir uma implementação antiga, conferir o estado atual das PRs e a decisão de suspensão do Telegram. Backlog canônico: issue #46.

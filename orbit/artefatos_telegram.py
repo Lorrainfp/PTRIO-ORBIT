@@ -129,7 +129,7 @@ def validate_navigation_links(root):
     if not panel.is_file():
         raise RuntimeError("painel ausente ao validar links internos")
     html = panel.read_text(encoding="utf-8", errors="replace")
-    links = re.findall(r"""\\bhref\\s*=\\s*["']([^"']+)["']""", html, flags=re.I)
+    links = re.findall(r"""\bhref\s*=\s*["']([^"']+)["']""", html, flags=re.I)
     missing = []
     for href in links:
         href = href.strip()

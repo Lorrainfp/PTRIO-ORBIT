@@ -1234,5 +1234,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
     partes.append(pacote_0048.render(raiz, D))
     import painel_estudo
     partes.append(painel_estudo.render(raiz, D))
+    import painel_tendencia
+    partes.append(painel_tendencia.render(st))
     return ("<!doctype html><html lang=pt-BR><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
             f"<title>PT-RIO ORBIT - Painel</title><style>{CSS}</style></head><body><main>{''.join(partes)}</main></body></html>")

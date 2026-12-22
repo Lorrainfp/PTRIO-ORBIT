@@ -339,7 +339,7 @@ class X5Replay:
         return {"inserted": inserted, "slots": sorted(set(slots)), "skipped": skipped}
 
     def score_live(self, store_db):
-        """Pontua previsões P2..P5 quando o sorteio completo chega; não altera a previsão."""
+        """Pontua previsões G2..G5 quando o sorteio completo chega; não altera a previsão."""
         draws, _ = load_clean_draws(store_db)
         actual_by_slot = {(d[0], d[1]): d for d in draws}
         con = sqlite3.connect(self.db, timeout=30)

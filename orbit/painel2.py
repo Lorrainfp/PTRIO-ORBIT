@@ -465,13 +465,13 @@ def blocos_texto(d, agora):
 
     # 5. Saúde operacional e avisos
     alertas = []
-    if d["pending"]:
-        alertas.append(f"{d['pending']} palpites LIVE sem resultado")
+    if pendentes:
+        alertas.append(f"{pendentes} palpites LIVE sem resultado")
     if d.get("alerts"):
         alertas.extend(d["alerts"][:8])
     saude = ["🛠️ OPERAÇÃO E QUALIDADE DOS DADOS"]
     saude.append(f"• Sorteios completos registrados: {len(d['sorteios'])}")
-    saude.append(f"• Palpites pendentes: {d['pending']}")
+    saude.append(f"• Palpites pendentes: {pendentes}")
     if alertas:
         saude.extend(["", "⚠️ PONTOS DE ATENÇÃO"] + [f"• {a}" for a in alertas])
     else:

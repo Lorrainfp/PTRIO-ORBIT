@@ -307,3 +307,6 @@
 - Os três HTMLs passam a compartilhar largura, cabeçalho, paleta, cartões, tabelas e ajustes móveis; conteúdo e função de cada relatório permanecem distintos.
 - `DOSSIE_PAINEL.md` e `orbit/painel_tema.py` adicionados às fontes rastreadas pelo manifesto; o dossiê passa a integrar o ZIP.
 - Teste de integração cobre os três renderers e a inclusão do dossiê.
+
+## 0045 - Claude - 2026-12-21
+- orbit/calendario_filtros.py: pagina de filtros por horario, dia da semana e semana do mes, com ajuste de multiplicidade.

@@ -1,14 +1,14 @@
 """Indicador binário de ocorrência com validação temporal walk-forward.
 
-O atraso entra somente como baseline comparativo; não entra no modelo combinado.
-O indicador ON exige melhora fora da amostra contra todas as referências.
+O atraso, momentum, aceleração, volatilidade e persistência são avaliados como
+referências alternativas. Nenhum deles, isoladamente, pode ligar o indicador.
 """
 from __future__ import annotations
 
 import random
-from statistics import mean
+from statistics import mean, pstdev
 
-VERSION = "wf-beta-blend-v1"
+VERSION = "wf-beta-blend-v2"
 MIN_TRAIN = 40
 MIN_OOS = 50
 MIN_POSITIVES = 8
@@ -56,6 +56,28 @@ def _delay_bucket(values):
     return 3
 
 
+def _clamp(value):
+    return min(1.0, max(0.0, value))
+
+
+def _block_rates(values, width=5):
+    return [mean(values[i:i + width]) for i in range(0, len(values) - width + 1, width)]
+
+
+def _volatility(values):
+    rates = _block_rates(values)
+    return pstdev(rates) if len(rates) >= 3 else 0.0
+
+
+def _acceleration(values):
+    if len(values) < 30:
+        return 0.0
+    recent = mean(values[-10:])
+    medium = mean(values[-20:-10])
+    older = mean(values[-30:-20])
+    return (recent - medium) - (medium - older)
+
+
 def _brier(predictions):
     if not predictions:
         return None
@@ -63,7 +85,7 @@ def _brier(predictions):
 
 
 def _block_bootstrap_lower(differences, seed):
-    """Limite inferior unilateral conservador da melhora média por blocos contíguos."""
+    """Limite inferior do intervalo de 95% da melhora média por blocos contíguos."""
     n = len(differences)
     if n < MIN_OOS:
         return None
@@ -89,31 +111,42 @@ def evaluate(events, target, group, recent_window=20):
     hits = [_hit(event, int(group), positions) for event in events]
     p0, alpha, beta = _prior(target)
     delay_history = [[], [], [], []]
+    transition_history = [[], []]
     forecasts = []
 
     for index, outcome in enumerate(hits):
         past = hits[:index]
         bucket = _delay_bucket(past)
+        previous_state = past[-1] if past else 0
         if index >= MIN_TRAIN:
             cumulative = _posterior(past, alpha, beta)
             medium = _posterior(past[-min(50, len(past)):], alpha, beta)
             recent = _posterior(past[-min(int(recent_window), len(past)):], alpha, beta)
             delay_only = _posterior(delay_history[bucket], alpha, beta)
+            persistence = _posterior(transition_history[previous_state], alpha, beta)
+            momentum = _clamp(recent + (recent - medium))
+            acceleration = _clamp(recent + _acceleration(past))
+            volatility = _volatility(past)
+            volatility_adjusted = cumulative + (recent - cumulative) / (1.0 + 10.0 * volatility)
             combined = 0.50 * cumulative + 0.30 * medium + 0.20 * recent
             forecasts.append({
                 "outcome": outcome, "chance": p0, "cumulative": cumulative,
                 "medium": medium, "recent": recent, "delay": delay_only,
-                "combined": combined, "delay_bucket": bucket,
+                "momentum": momentum, "acceleration": acceleration,
+                "volatility": _clamp(volatility_adjusted),
+                "persistence": persistence, "combined": combined,
             })
+        if past:
+            transition_history[previous_state].append(outcome)
         delay_history[bucket].append(outcome)
 
-    all_hits = hits
-    cumulative_now = _posterior(all_hits, alpha, beta)
-    medium_now = _posterior(all_hits[-min(50, len(all_hits)):], alpha, beta)
-    recent_now = _posterior(all_hits[-min(int(recent_window), len(all_hits)):], alpha, beta)
+    cumulative_now = _posterior(hits, alpha, beta)
+    medium_now = _posterior(hits[-min(50, len(hits)):], alpha, beta)
+    recent_now = _posterior(hits[-min(int(recent_window), len(hits)):], alpha, beta)
     combined_now = 0.50 * cumulative_now + 0.30 * medium_now + 0.20 * recent_now
 
-    names = ("chance", "cumulative", "medium", "recent", "delay")
+    names = ("chance", "cumulative", "medium", "recent", "delay",
+             "momentum", "acceleration", "volatility", "persistence")
     scores = {}
     comparisons = {}
     combo_pairs = [(x["combined"], x["outcome"]) for x in forecasts]
@@ -122,8 +155,8 @@ def evaluate(events, target, group, recent_window=20):
         pairs = [(x[name], x["outcome"]) for x in forecasts]
         scores[name] = _brier(pairs)
         differences = [
-            (baseline - y) ** 2 - (combo - y) ** 2
-            for baseline, (combo, y) in zip((x[name] for x in forecasts), combo_pairs)
+            (x[name] - x["outcome"]) ** 2 - (x["combined"] - x["outcome"]) ** 2
+            for x in forecasts
         ]
         comparisons[name] = _block_bootstrap_lower(
             differences, seed=20261222 + int(group) * 97 + len(positions) * 13 + len(name)
@@ -138,7 +171,7 @@ def evaluate(events, target, group, recent_window=20):
         and all(value is not None for value in comparisons.values())
     )
     validated = enough and all(value > 0 for value in comparisons.values())
-    delta = combined_now - cumulative_now
+    delta = combined_now - max(cumulative_now, p0)
     if not enough:
         indicator, reason = "OFF", "evidência insuficiente"
     elif not validated:
@@ -153,10 +186,12 @@ def evaluate(events, target, group, recent_window=20):
         "indicator": indicator, "reason": reason, "validated": validated,
         "n_history": len(events), "n_oos": len(forecasts),
         "oos_hits": positives, "oos_misses": negatives,
-        "probability": combined_now, "baseline": cumulative_now,
-        "theoretical_chance": p0, "delta_pp": 100.0 * delta,
+        "probability": combined_now, "baseline": max(cumulative_now, p0),
+        "cumulative": cumulative_now, "theoretical_chance": p0,
+        "delta_pp": 100.0 * delta,
         "brier": {"combined": combo_brier, **scores},
         "comparison_lower95": comparisons,
         "model": "0.50*cumulativa + 0.30*media_50 + 0.20*recente",
         "delay_is_comparator_only": True,
+        "momentum_acceleration_volatility_persistence_are_comparators": True,
     }

@@ -67,10 +67,11 @@ class DashboardPairAudit(unittest.TestCase):
             "ptrio_sistema.pdf", "relatorio.pdf", "ptrio_documentos.zip",
             "manifesto_artefatos.json", "plots/h1.png",
             "plots/strategies.png", "plots/heatmap.png", "plots/draws.png",
-            "python3 orbit/tela.py",
+            "Painel institucional único",
+            "python3 orbit/dashboard.py . site",
         ):
             self.assertIn(target, html)
-        self.assertIn("não painéis concorrentes", html)
+        self.assertNotIn("python3 orbit/tela.py", html)
 
     def test_binomial_tail_is_stable_and_matches_lab(self):
         for h, n, p in ((3, 20, .12), (200, 1000, .12), (60, 500, .472)):

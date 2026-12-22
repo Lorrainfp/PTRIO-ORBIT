@@ -13,6 +13,13 @@ sys.path.insert(0, str(ROOT / 'orbit'))
 from revisao import divergencias_ativas
 
 def html(caption):
+    if "Domingo" in caption:
+        # A página preservada de domingo contém somente PT e PTV; PPT/PTM
+        # aparecem como 0000 (não apurados) e PTN não integra a grade.
+        return f"""<table><caption>{caption}</caption>
+        <tr><th>Posicao</th><th>PPT</th><th>PTM</th><th>PT</th><th>PTV</th></tr>
+        <tr><td>1º</td><td>0000-0</td><td>0000-0</td><td>3333-3</td><td>4444-4</td></tr>
+        </table>"""
     return f"""<table><caption>{caption}</caption>
     <tr><th>Posicao</th><th>PPT</th><th>PTM</th><th>PT</th><th>PTV</th><th>PTN</th></tr>
     <tr><td>1º</td><td>1111-1</td><td>2222-2</td><td>3333-3</td><td>4444-4</td><td>5555-5</td></tr>
@@ -21,7 +28,25 @@ def html(caption):
 sab = parse_ojogodobicho(html("Sabado, 19 de Dezembro de 2026"))["rows"]
 dom = parse_ojogodobicho(html("Domingo, 20 de Dezembro de 2026"))["rows"]
 assert any(r["hora"] == "19:00" and r["milhar"] == "5555" for r in sab), "PTN sabado nao virou 19:00"
-assert any(r["hora"] == "18:00" and r["milhar"] == "5555" for r in dom), "PTN domingo deixou de ser 18:00"
+assert {r["hora"] for r in dom} == {"14:00", "16:00"}, "domingo deve conter somente PT e PTV"
+assert not any(r["hora"] in ("09:00", "11:00", "18:00", "21:00") for r in dom), "slot sem apuração entrou no domingo"
+
+sys.path.insert(0, str(ROOT / "orbit"))
+import calendario
+# Matriz semanal baseada na página preservada e na normalização HH:00.
+for slot, expected in {
+    ("2026-12-20", "09:00"): False, ("2026-12-20", "11:00"): False,
+    ("2026-12-20", "14:00"): True, ("2026-12-20", "16:00"): True,
+    ("2026-12-20", "18:00"): False, ("2026-12-20", "21:00"): False,
+    ("2026-12-23", "18:00"): False, ("2026-12-23", "14:00"): True,
+    ("2026-12-19", "18:00"): False, ("2026-12-19", "19:00"): True,
+    ("2026-12-19", "21:00"): True, ("2026-12-21", "09:00"): True,
+    ("2026-12-21", "19:00"): False, ("2026-12-25", "14:00"): False,
+    ("2026-12-24", "21:00"): False, ("2026-12-26", "21:00"): False,
+}.items():
+    assert calendario.existe(*slot) is expected, f"calendario divergente: {slot}"
+assert not calendario.existe("data-invalida", "14:00"), "data inválida foi aceita"
+assert not calendario.existe("2026-12-21", "20:00"), "horário fora da grade foi aceito"
 
 with tempfile.TemporaryDirectory() as tmp:
     p = pathlib.Path(tmp) / "PIXNOBICHO" / "2026-12-19"

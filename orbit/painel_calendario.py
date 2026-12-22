@@ -123,7 +123,9 @@ def render(root):
         out.append('<p class="n">Nenhuma linha armazenada/rejeitada com grupo zero ou fora de 01–25 foi encontrada.</p>')
 
     out.append('<details><summary>Critérios e fontes da auditoria</summary><ul>')
-    out.append(f'<li>Referência: {_e(report.get("reference"))}</li>')
+    out.append(f'<li>Referência mensal: {_e(report.get("reference"))}</li>')
+    for source in report.get("group_zero_reference_sources", []):
+        out.append(f'<li>Página diária { _e(source.get("date")) }: {_e(source.get("url"))} · SHA-256 {_e(source.get("sha256"))}</li>')
     for method in report.get("method", []):
         out.append(f'<li>{_e(method)}</li>')
     out.append('</ul></details>')

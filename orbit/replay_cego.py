@@ -171,7 +171,10 @@ def prepare(store_path, vault_path, ledger_path, reveals_path, start_date=None, 
             "source_count": len(draws), "source_hash": snapshot_hash,
             "start_date": start_date or "", "min_hist": min_hist, "k": k,
             "first_seq": first_idx + 1, "targets": canonical(list(TARGETS)),
-            "predictors": canonical(list(PREDICTORS)), "format_version": "blind_replay_v1",
+            "predictors": canonical(list(PREDICTORS)),
+            "target_definition": "G1-G5=posicao individual; X5=uniao dos grupos presentes em qualquer premio 1-5",
+            "population_definition": "v_clean_results filtrada para PT-RIO; evento completo com uma milhar unica em cada posicao 1-5",
+            "format_version": "blind_replay_v1",
         })
         vault.commit()
     finally:
@@ -188,7 +191,10 @@ def prepare(store_path, vault_path, ledger_path, reveals_path, start_date=None, 
         _put_meta(ledger, {
             "start_date": start_date or "", "min_hist": min_hist, "k": k,
             "first_seq": first_idx + 1, "targets": canonical(list(TARGETS)),
-            "predictors": canonical(list(PREDICTORS)), "format_version": "blind_replay_v1",
+            "predictors": canonical(list(PREDICTORS)),
+            "target_definition": "G1-G5=posicao individual; X5=uniao dos grupos presentes em qualquer premio 1-5",
+            "population_definition": "v_clean_results filtrada para PT-RIO; evento completo com uma milhar unica em cada posicao 1-5",
+            "format_version": "blind_replay_v1",
         })
         ledger.commit()
     finally:
@@ -205,7 +211,10 @@ def prepare(store_path, vault_path, ledger_path, reveals_path, start_date=None, 
         _put_meta(reveals, {
             "start_date": start_date or "", "min_hist": min_hist, "k": k,
             "first_seq": first_idx + 1, "targets": canonical(list(TARGETS)),
-            "predictors": canonical(list(PREDICTORS)), "format_version": "blind_replay_v1",
+            "predictors": canonical(list(PREDICTORS)),
+            "target_definition": "G1-G5=posicao individual; X5=uniao dos grupos presentes em qualquer premio 1-5",
+            "population_definition": "v_clean_results filtrada para PT-RIO; evento completo com uma milhar unica em cada posicao 1-5",
+            "format_version": "blind_replay_v1",
         })
         reveals.commit()
     finally:
@@ -379,7 +388,7 @@ def reveal_next(vault_path, ledger_path, reveals_path):
         reveals.close()
 
 
-def verify(vault_path, ledger_path, reveals_path):
+def verify(vault_path, ledger_path, reveals_path, store_path=None):
     """Audita reexecução, separação, cadeia, ordem de revelação e resultados."""
     vault, ledger, reveals = _ro(vault_path), _ro(ledger_path), _ro(reveals_path)
     problems = []
@@ -399,6 +408,11 @@ def verify(vault_path, ledger_path, reveals_path):
             event = (str(item[0]), str(item[1]), tuple(str(x) for x in item[2]))
             source.append(event)
             source_by_seq[int(seq)] = (event, raw_hash)
+
+        if store_path:
+            current = load_store_draws(store_path)
+            if len(current) < len(source) or current[:len(source)] != source:
+                problems.append("vault não é prefixo idêntico do banco PT-RIO atual")
 
         chain = {}
         prev, expected_seq = GENESIS, 1
@@ -549,6 +563,8 @@ def main(argv=None):
         p.add_argument("--vault", required=True)
         p.add_argument("--ledger", required=True)
         p.add_argument("--reveals", required=True)
+        if name == "verify":
+            p.add_argument("--store", help="banco oficial PT-RIO para conferir prefixo; somente leitura")
     args = parser.parse_args(argv)
     if args.cmd == "prepare":
         result = prepare(args.store, args.vault, args.ledger, args.reveals,
@@ -558,7 +574,7 @@ def main(argv=None):
     elif args.cmd == "reveal-next":
         result = reveal_next(args.vault, args.ledger, args.reveals)
     else:
-        result = verify(args.vault, args.ledger, args.reveals)
+        result = verify(args.vault, args.ledger, args.reveals, args.store)
     print(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2))
     return 0 if args.cmd != "verify" or result["ok"] else 2
 

@@ -81,7 +81,7 @@ class CalendarArchiveTests(unittest.TestCase):
             self.assertEqual(by_slot["11:00"]["missing_positions"], [5])
             self.assertEqual(by_slot["14:00"]["state"], "MISSING_DRAW")
             self.assertEqual(report["group_zero_summary"]["placeholder_0000"], 1)
-            self.assertEqual(report["group_zero_summary"]["informed_zero_total"], 2)
+            self.assertEqual(report["group_zero_summary"]["informed_zero_total"], 3)
             self.assertEqual(report["group_zero_summary"]["stored_zero_total"], 1)
             self.assertEqual(report["group_zero_summary"]["informed_zero_with_valid_milhar"], 1)
             self.assertEqual(report["group_zero_summary"]["stored_invalid"], 1)

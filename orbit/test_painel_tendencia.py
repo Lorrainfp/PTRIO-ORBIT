@@ -60,6 +60,7 @@ class TrendTests(unittest.TestCase):
             self.assertIn(f"id={control}", html)
         self.assertIn("trend-direction", html)
         self.assertIn("trend-occ", html)
+        self.assertIn("Comparações OOS", html)
         self.assertIn("walk-forward", html)
         self.assertIn("atraso é somente referência comparativa", html)
         node = shutil.which("node")

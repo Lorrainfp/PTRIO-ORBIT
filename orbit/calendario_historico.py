@@ -576,6 +576,8 @@ def audit(root: Path, output_dir: Path, cache_dir: Path, refresh=False):
         })
 
     group_zero = _audit_group_zero(db_path)
+    group_zero_sources, group_zero_warnings = _enrich_group_zero(group_zero, cache_dir, refresh=refresh)
+    warnings.extend(group_zero_warnings)
     output_dir.mkdir(parents=True, exist_ok=True)
     report = {
         "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
@@ -585,13 +587,18 @@ def audit(root: Path, output_dir: Path, cache_dir: Path, refresh=False):
         "source_months": sources,
         "warnings": warnings,
         "summary": totals,
+        "group_zero_reference_sources": group_zero_sources,
         "group_zero_summary": {
             "total_findings": len(group_zero),
             "informed_zero_total": sum(str(x.get("informed_group", "")).strip() == "0" for x in group_zero),
             "stored_zero_total": sum(x["kind"] == "stored_group_zero_or_out_of_range" and str(x.get("informed_group", "")).strip() == "0" for x in group_zero),
-            "placeholder_0000": sum(x["classification"] == "placeholder_0000" for x in group_zero),
-            "informed_zero_with_valid_milhar": sum(x["classification"] == "informed_zero_with_valid_milhar" for x in group_zero),
-            "group_mismatch": sum(x["classification"] == "group_mismatch" for x in group_zero),
+            "placeholder_0000": sum(x["classification"] == "placeholder_candidate" for x in group_zero),
+            "ambiguous_0000_group_zero": sum(x["classification"] == "ambiguous_0000_group_zero" for x in group_zero),
+            "informed_zero_with_valid_milhar": sum(str(x.get("informed_group", "")).strip() == "0" and x.get("derived_group") is not None for x in group_zero),
+            "confirmed_group_mismatch": sum(x["classification"] == "confirmed_group_mismatch" for x in group_zero),
+            "source_milhar_mismatch": sum(x["classification"] == "source_milhar_mismatch" for x in group_zero),
+            "reference_unverified": sum(x["classification"] == "ambiguous_0000_group_zero" or x.get("reference_state") == "DAY_PAGE_UNAVAILABLE" for x in group_zero),
+            "group_mismatch": sum(x["classification"] in ("group_mismatch", "confirmed_group_mismatch", "source_milhar_mismatch") for x in group_zero),
             "stored_invalid": sum(x["kind"] == "stored_group_zero_or_out_of_range" for x in group_zero),
         },
         "group_zero_findings": group_zero,
@@ -602,7 +609,7 @@ def audit(root: Path, output_dir: Path, cache_dir: Path, refresh=False):
             "FEDERAL é referência de calendário e não é incluída como apuração própria PT-RIO.",
             "Datas sem extração na referência não são contadas como sorteios ausentes; o motivo (feriado, suspensão ou ausência de publicação) não é inferido.",
             "Diferenças entre minutos de publicação são normalizadas pelo slot operacional HH:00; PTN de sábado usa 19:00.",
-            "O grupo é recalculado a partir da milhar; 0000 é placeholder inválido, não grupo 25.",
+            "O grupo é recalculado a partir da milhar; milhar 0000 é válida e deriva para o grupo 25; grupo 0 informado é cruzado com a página diária antes de ser classificado como placeholder candidato ou divergência.",
             "A consulta ao banco é somente leitura; nenhum arquivo em data/ é escrito."
         ],
     }

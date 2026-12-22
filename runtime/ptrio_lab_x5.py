@@ -218,7 +218,7 @@ class X5Replay:
                 "SELECT draw_json FROM x5_source_events ORDER BY idx"
             )]
             if old_source:
-                if len(old_source) > len(draws) or old_source != [list(x) for x in draws[:len(old_source)]]:
+                if len(old_source) > len(draws) or old_source != [[x[0], x[1], list(x[2])] for x in draws[:len(old_source)]]:
                     raise RuntimeError("historico anterior foi alterado; backfill interrompido para proteger o ledger")
             elif prior and prior[0] != source_hash:
                 raise RuntimeError("banco X5 sem snapshot de origem e histórico divergente; requer revisão manual")

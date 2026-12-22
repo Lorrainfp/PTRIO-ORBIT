@@ -97,5 +97,26 @@ class IntegracaoSistemaTests(unittest.TestCase):
         self.assertNotIn("os.remove(", src)
         self.assertNotIn("unlink(", src)
 
+
+    def test_termux_abre_apenas_o_painel_institucional(self):
+        menu = self.read("orbit/menu.sh")
+        self.assertIn('python3 "$raiz/orbit/dashboard.py" "$raiz" "$raiz/site"', menu)
+        self.assertIn('termux-open "$arquivo"', menu)
+        self.assertIn('site/index.html', menu)
+        self.assertNotIn('python3 orbit/tela.py', menu)
+        self.assertNotIn('python3 orbit/painel2.py', menu)
+        self.assertIn('Falha ao gerar o painel oficial', menu)
+
+    def test_documentacao_ia_informa_caminhos_sem_segredos(self):
+        doc = self.read("docs/CONEXAO_IA_E_AMBIENTE.md")
+        for item in ("~/PTRIO-ORBIT", "$GITHUB_WORKSPACE", "orbit/menu.sh",
+                     "data/store/data.db", "data/lab/lab.db",
+                     "$HOME/.ptrio_tg.env", "TG_TOKEN", "TG_CHAT",
+                     "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID",
+                     "docs/CONEXAO_IA_E_AMBIENTE.md"):
+            self.assertIn(item, doc)
+        self.assertIn("Nunca", doc)
+        self.assertIn("portas TCP", doc)
+
 if __name__ == "__main__":
     unittest.main()

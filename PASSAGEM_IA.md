@@ -82,3 +82,19 @@ Ler `ESTADO.md`, `PENDENCIAS.md`, `CHANGELOG.md` e `docs/ARQUITETURA_INTEGRADA.m
 - Tema compartilhado: `orbit/painel_tema.py`, usado pelos três renderers.
 - `DOSSIE_PAINEL.md` é incluído no manifesto e no ZIP integral, junto de `PASSAGEM_IA.md` e `CHANGELOG.md`.
 - Teste de integração: `python3 -m unittest orbit.test_integracao_sistema -v`.
+
+
+## Contrato de conexão para novas IAs e ferramentas
+
+A referência técnica de entrada é [docs/CONEXAO_IA_E_AMBIENTE.md](docs/CONEXAO_IA_E_AMBIENTE.md). Ela contém os caminhos de diretórios, arquivos de configuração, nomes das variáveis, portas lógicas de integração e regras de segurança. Leia também [NORTE_DO_SISTEMA.md](NORTE_DO_SISTEMA.md) para entender a origem, os objetivos e o destino do projeto.
+
+- Raiz Termux convencional: `~/PTRIO-ORBIT`; confirme sempre com `git rev-parse --show-toplevel`.
+- Raiz GitHub Actions: `$GITHUB_WORKSPACE`.
+- Configuração local Telegram: `$HOME/.ptrio_tg.env`, com `TG_TOKEN` e `TG_CHAT`; alternativa legada documentada em `docs/CONEXAO_IA_E_AMBIENTE.md`.
+- GitHub Actions: Secrets `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `HEALTHCHECKS_PING_URL`; o workflow injeta as variáveis de ambiente correspondentes.
+- Nunca publicar os valores das credenciais. Publicar somente nomes, caminhos e instruções.
+- Portas de integração são contratos lógicos; não abrir portas TCP/HTTP sem projeto, autenticação e aprovação.
+- Painel único: `orbit/dashboard.py` + `orbit/painel_inst.py` geram `site/index.html`. O Termux deve abrir esse HTML; o Telegram deve entregar o mesmo artefato. Calendário e filtros permanecem dentro do painel.
+- Não presumir que o SQLite único já existe: a migração de `data/store/data.db` e `data/lab/lab.db` para `data/orbit.db` continua sendo etapa futura e auditada.
+
+O repositório está privado no momento. Para tornar somente a documentação pública, publicar uma cópia em um repositório público dedicado ou decidir conscientemente sobre a visibilidade do repositório inteiro. Não alterar a visibilidade do projeto completo sem avaliar os dados e o histórico que seriam expostos.

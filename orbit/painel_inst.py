@@ -1318,7 +1318,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
             "Somente resultados observados e limpos do dia. Parcial significa que nem todas as cinco posições foram observadas.")
         + sec("Palpites de hoje · três estratégias por horário",
             render_palpites_dia(dia, lab, hoje, x5),
-            "Mostra 1º prêmio, 2º prêmio, 3º prêmio, 4º prêmio, 5º prêmio e 1º ao 5º. G1 e o G5 legado são exibidos com seus significados corretos; G2 a G5 posicionais vêm do replay.")
+            "Mostra 1º prêmio, 2º prêmio, 3º prêmio, 4º prêmio, 5º prêmio e 1º ao 5º. G1 e o G5 legado são exibidos com seus significados corretos; G2 a G5 posicionais vêm do replay. A seleção por taxa histórica é exploratória e sujeita a viés de seleção; não é probabilidade garantida.")
         + sec("Acertos recentes · previsões LIVE confirmadas", acertos_html,
             "Somente previsões com resultado confirmado e acerto. Cada alvo usa sua posição correta; o G5 legado é apresentado como agregado 1º ao 5º.")
         + detalhe("Frequência histórica recente · descritiva",

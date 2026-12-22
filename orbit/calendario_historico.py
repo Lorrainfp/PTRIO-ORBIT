@@ -252,6 +252,7 @@ def parse_day_archive(source: str, day: str) -> dict:
                 continue
             results[(slot, int(pos_match.group(1)))] = {
                 "milhar": milhar, "group": int(group_text),
+                "derived_group": _group_from_milhar(milhar),
                 "section": heading,
             }
     return {"date": day, "results": results, "slots": sorted(recognized_slots)}

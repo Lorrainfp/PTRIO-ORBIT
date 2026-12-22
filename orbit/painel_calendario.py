@@ -49,6 +49,7 @@ def render(root):
         ("Sorteios ausentes", summary.get("missing_draws", 0)),
         ("Incompletos/conflitantes", summary.get("incomplete_draws", 0)),
         ("Posições duplicadas", summary.get("duplicate_positions", 0)),
+        ("Posições fora de 1º a 5º", summary.get("extra_positions", 0)),
         ("Dias sem extração na referência", summary.get("no_draw_reference_days", 0)),
         ("Dias sem referência validada", summary.get("unverified_days", 0)),
         ("Linhas relacionadas a grupo zero", group.get("total_findings", 0)),
@@ -93,6 +94,9 @@ def render(root):
             duplicates = slot.get("duplicate_positions", [])
             if duplicates:
                 detail += f' · duplicadas {",".join(map(str, duplicates))}'
+            extras = slot.get("extra_positions", [])
+            if extras:
+                detail += f' · fora de 1º a 5º {",".join(map(str, extras))}'
             slot_html.append(
                 f'<div class="cal-slot"><b>{_e(slot.get("time"))}</b> '
                 f'{_pill(slot.get("state"))}<small>{_e(detail)}</small></div>'

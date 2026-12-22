@@ -469,78 +469,93 @@ def integridade(raiz):
         return False
 
 
-def secao_resultados_bancas(st, hoje):
-    """Resultados por banca e sorteio, com filtros client-side; somente observacoes limpas."""
-    draws = {}
-    for banca, d, h, p, grupo in st.execute(
-        "SELECT banca,draw_date,draw_time,position,MIN(grupo) FROM v_clean_results "
-        "GROUP BY banca,draw_date,draw_time,position "
-        "HAVING COUNT(DISTINCT milhar)=1 AND COUNT(DISTINCT grupo)=1 "
-        "ORDER BY draw_date DESC,draw_time DESC,banca,position"
-    ):
-        key = (str(banca), str(d), str(h))
-        draws.setdefault(key, {})[int(p)] = int(grupo)
+def secao_previsoes(lab):
+    """Previsoes LIVE com filtros multisselecao; nao mistura resultados observados."""
     rows = []
-    for (banca, d, h), pos in sorted(draws.items(), key=lambda x: (x[0][1], x[0][2], x[0][0]), reverse=True):
-        if not any(1 <= g <= 25 for g in pos.values()):
+    query = ("SELECT draw_date,draw_slot,predictor,target,k,picks FROM preds "
+             "WHERE mode='LIVE' ORDER BY draw_date DESC,draw_slot DESC,predictor,target")
+    for d, slot, predictor, target, k, picks in lab.execute(query):
+        try:
+            dia = date.fromisoformat(str(d))
+            groups = sorted({int(x) for x in json.loads(picks) if 1 <= int(x) <= 25})
+        except (TypeError, ValueError, json.JSONDecodeError):
             continue
-        rows.append({
-            "banca": banca, "date": d, "time": h,
-            "weekday": date.fromisoformat(d).weekday(),
-            "day": int(d[8:10]),
-            "groups": [pos.get(i) for i in range(1, 6)]
-        })
+        if target not in ("G1", "G5") or not groups:
+            continue
+        rows.append({"date": str(d), "slot": str(slot), "day": dia.day,
+                     "weekday": (dia.weekday() + 1) % 7, "strategy": str(predictor),
+                     "target": str(target), "k": int(k), "picks": groups})
     payload = json.dumps(rows, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
-    weekdays = ["Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira",
-                "Sexta-feira", "Sábado", "Domingo"]
+    weekdays = ["Domingo", "Segunda-feira", "Terça-feira", "Quarta-feira",
+                "Quinta-feira", "Sexta-feira", "Sábado"]
+    strategies = {
+        "freq_all_v1": "Frequência geral",
+        "freq_recent20_v1": "Frequência · últimos 20",
+        "gap_v1": "Maior intervalo (Gap)",
+        "random_v1": "Aleatório · controle",
+        "repeat_prev_v1": "Repetição + frequência",
+    }
     body = """
-      <p class=n>Resultados observados por banca. Cada linha reúne os cinco prêmios do mesmo sorteio.
-      Registros em quarentena ou com posição ambígua não entram nesta tabela.</p>
-      <div class=g>
-        <label>Banca <select id=rb-banca><option value="">Todas as bancas</option></select></label>
-        <label>Data <select id=rb-data><option value="">Data mais recente disponível</option></select></label>
-        <label>Dia da semana <select id=rb-semana><option value="">Todos</option></select></label>
-        <label>Dia do mês <select id=rb-dia><option value="">Todos</option></select></label>
-        <label>Prêmio <select id=rb-premio><option value="0">Todos · 1º ao 5º</option><option value="1">1º prêmio</option><option value="2">2º prêmio</option><option value="3">3º prêmio</option><option value="4">4º prêmio</option><option value="5">5º prêmio</option></select></label>
+      <p class=n>Previsões LIVE registradas antes do horário-alvo. Os filtros aceitam várias seleções simultâneas.
+      A data completa aparece na previsão, mas não é um filtro. Nenhum resultado observado é apresentado como previsão.</p>
+      <div class="prediction-filters">
+        <fieldset><legend>Apuração / horário</legend><div id=pf-apuracao class=prediction-options></div></fieldset>
+        <fieldset><legend>Dia do mês</legend><div id=pf-dia class=prediction-options></div></fieldset>
+        <fieldset><legend>Dia da semana</legend><div id=pf-semana class=prediction-options></div></fieldset>
+        <fieldset><legend>Prêmio / alvo disponível</legend><div id=pf-premio class=prediction-options></div></fieldset>
+        <fieldset><legend>Estratégias</legend><div id=pf-estrategia class=prediction-options></div></fieldset>
       </div>
-      <div id=rb-status class=n></div>
-      <div id=rb-tabela style="overflow-x:auto"></div>
+      <div class=g><button type=button id=pf-todos>Marcar todos</button><button type=button id=pf-limpar>Limpar seleções</button></div>
+      <div id=pf-status class=n aria-live=polite></div>
+      <div id=pf-tabela style="overflow-x:auto"></div>
+      <style>
+        .prediction-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin:14px 0}
+        .prediction-filters fieldset{min-width:0;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--surface-2)}
+        .prediction-filters legend{font-size:12px;font-weight:750;color:var(--fg);padding:0 5px}
+        .prediction-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:5px;max-height:190px;overflow:auto}
+        .prediction-options label{display:flex;align-items:center;gap:6px;padding:5px;border-radius:7px;background:var(--surface);font-size:11px;cursor:pointer}
+        .prediction-options input{width:16px;height:16px;flex:0 0 auto;padding:0}
+      </style>
       <script>
       (function(){
-        const DATA=__DATA__, DAYS=__DAYS__, TODAY="__TODAY__";
+        const DATA=__DATA__, DAYS=__DAYS__, NAMES=__NAMES__;
         const $=id=>document.getElementById(id);
         const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-        const dates=[...new Set(DATA.map(x=>x.date))].sort().reverse();
-        const banks=[...new Set(DATA.map(x=>x.banca))].sort();
-        banks.forEach(x=>$("rb-banca").insertAdjacentHTML("beforeend",'<option value="'+esc(x)+'">'+esc(x)+'</option>'));
-        dates.forEach(x=>$("rb-data").insertAdjacentHTML("beforeend",'<option value="'+x+'">'+x.split("-").reverse().join("/")+'</option>'));
-        DAYS.forEach((x,i)=>$("rb-semana").insertAdjacentHTML("beforeend",'<option value="'+i+'">'+x+'</option>'));
-        for(let i=1;i<=31;i++)$("rb-dia").insertAdjacentHTML("beforeend",'<option value="'+i+'">'+String(i).padStart(2,"0")+'</option>');
-        function render(){
-          const bank=$("rb-banca").value, day=$("rb-data").value, week=$("rb-semana").value,
-                monthDay=$("rb-dia").value, prize=Number($("rb-premio").value);
-          let rows=DATA.filter(r=>(!bank||r.banca===bank)&&(!day||r.date===day)&&
-            (week===""||String(r.weekday)===week)&&(!monthDay||String(r.day)===monthDay));
-          if(!day){
-            const latest={};
-            rows.forEach(r=>{const stamp=r.date+" "+r.time;if(!latest[r.banca]||stamp>latest[r.banca])latest[r.banca]=stamp;});
-            rows=rows.filter(r=>r.date+" "+r.time===latest[r.banca]);
-          }
-          rows.sort((a,b)=>(b.date+b.time+b.banca).localeCompare(a.date+a.time+a.banca));
-          $("rb-status").textContent=rows.length+" sorteio(s) encontrados · "+(day||"último resultado disponível de cada banca")+
-            ". Posições sem resultado aparecem como —; isso não significa prêmio zero.";
-          if(!rows.length){$("rb-tabela").innerHTML='<p class=n>Nenhum resultado observado para esses filtros. Confira a data de atualização e a cobertura da coleta.</p>';return;}
-          const heads=prize?[String(prize)+"º prêmio"]:["1º prêmio","2º prêmio","3º prêmio","4º prêmio","5º prêmio"];
-          $("rb-tabela").innerHTML='<table><thead><tr><th>Banca</th><th>Data</th><th>Hora</th>'+
-            heads.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+
-            rows.map(r=>'<tr><td>'+esc(r.banca)+'</td><td>'+r.date.split("-").reverse().join("/")+'</td><td>'+esc(r.time)+'</td>'+
-              (prize?[r.groups[prize-1]]:r.groups).map(g=>'<td><b>'+(g?String(g).padStart(2,"0")+' '+['🦩','🦅','🫏','🦋','🐕','🐐','🐏','🐪','🐍','🐇','🐎','🐘','🐓','🐈','🐊','🦁','🐒','🐖','🦚','🦃','🐂','🐅','🐻','🦌','🐄'][g-1]:'—')+'</b></td>').join('')+'</tr>').join('')+'</tbody></table>';
+        const specs=[
+          ["pf-apuracao","slot",x=>x],
+          ["pf-dia","day",x=>String(x).padStart(2,"0")],
+          ["pf-semana","weekday",x=>DAYS[Number(x)]],
+          ["pf-premio","target",x=>x==="G1"?"1º prêmio · G1":"Qualquer dos 5 prêmios · G5"],
+          ["pf-estrategia","strategy",x=>NAMES[x]||x]
+        ];
+        function values(key){
+          if(key==="day")return Array.from({length:31},(_,i)=>i+1);
+          if(key==="weekday")return [0,1,2,3,4,5,6];
+          if(key==="target")return ["G1","G5"];
+          return [...new Set(DATA.map(x=>x[key]))].sort();
         }
-        ["rb-banca","rb-data","rb-semana","rb-dia","rb-premio"].forEach(id=>$(id).addEventListener("change",render));
+        specs.forEach(([id,key,label])=>{
+          const box=$(id), vals=values(key);
+          box.innerHTML=vals.map(v=>'<label><input type=checkbox value="'+esc(String(v))+'" checked><span>'+esc(label(v))+'</span></label>').join("");
+          box.addEventListener("change",render);
+        });
+        const selected=id=>new Set([...$(id).querySelectorAll("input:checked")].map(x=>x.value));
+        function render(){
+          const chosen=specs.map(([id,key])=>[key,selected(id)]);
+          const rows=DATA.filter(r=>chosen.every(([key,set])=>set.has(String(r[key]))));
+          $("pf-status").textContent=rows.length+" previsão(ões) LIVE encontradas de "+DATA.length+" registrada(s).";
+          if(!rows.length){$("pf-tabela").innerHTML='<p class=n>Nenhuma previsão LIVE registrada corresponde à combinação. Isso não autoriza criar previsão retroativa.</p>';return;}
+          $("pf-tabela").innerHTML='<table><thead><tr><th>Data-alvo</th><th>Apuração</th><th>Dia da semana</th><th>Estratégia</th><th>Prêmio / alvo</th><th>Grupos previstos</th></tr></thead><tbody>'+
+            rows.map(r=>'<tr><td>'+r.date.split("-").reverse().join("/")+'</td><td>'+esc(r.slot)+'</td><td>'+DAYS[r.weekday]+'</td><td>'+esc(NAMES[r.strategy]||r.strategy)+'</td><td>'+(r.target==="G1"?"1º prêmio · G1":"Qualquer dos cinco · G5")+'</td><td><b>'+r.picks.map(g=>String(g).padStart(2,"0")).join(" · ")+'</b></td></tr>').join("")+
+            '</tbody></table>';
+        }
+        $("pf-todos").addEventListener("click",()=>{specs.forEach(([id])=>$(id).querySelectorAll("input").forEach(x=>x.checked=true));render();});
+        $("pf-limpar").addEventListener("click",()=>{specs.forEach(([id])=>$(id).querySelectorAll("input").forEach(x=>x.checked=false));render();});
         render();
       })();
-      </script>""".replace("__DATA__", payload).replace("__DAYS__", json.dumps(weekdays, ensure_ascii=False)).replace("__TODAY__", hoje)
-    return sec("Resultados mais recentes por banca · cinco prêmios", body)
+      </script>""".replace("__DATA__", payload).replace("__DAYS__", json.dumps(weekdays, ensure_ascii=False)).replace("__NAMES__", json.dumps(strategies, ensure_ascii=False))
+    return sec("Previsões por apuração · filtros múltiplos", body,
+               "G1 representa o grupo do 1º prêmio. G5 representa presença em qualquer um dos cinco prêmios; o banco atual não separa previsões específicas para 2º, 3º, 4º e 5º prêmio.")
 
 
 def secao_filtros_calendario(lab):
@@ -769,8 +784,8 @@ def render(D, raiz, g_h1, g_dias, g_horas):
         detalhe("Intervalo de confiança versus acaso", tab(["Combinação", "n", "Acertos", "Taxa observada", "IC95% Wilson", "Taxa de acaso", "Acertos esperados", "Diferença"], ic_rows),
             "Barra azul: IC95%; ponto: taxa observada; marca vermelha: taxa de acaso."),
         '<div id="rankings"></div>' + secao_frequencia_posicional(st, 107),
-        '<div id="calendario-filtros"></div>' + secao_filtros_calendario(lab),
-        '<div id="resultados-bancas"></div>' + secao_resultados_bancas(st, hoje),
+
+        '<div id="previsoes-apuracao"></div>' + secao_previsoes(lab),
         '<div id="propagacao"></div>' + secao_mapa_propagacao(lab),
         detalhe("Evolução acumulada por combinação", f"<div class=m>{''.join(curvas)}</div>", "Cada curva é uma combinação estratégia/alvo; abrir para consultar."),
         '<div id="operacao"></div>' + dobra("Últimos resultados · grupos 01–25", tab(["Sorteio", "1º", "2º", "3º", "4º", "5º"], res)),

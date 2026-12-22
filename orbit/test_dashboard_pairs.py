@@ -208,6 +208,7 @@ class DashboardPairAudit(unittest.TestCase):
                 )
         events = painel_inst.eventos_coocorrencia(con)
         self.assertEqual(len(events), 5)
+        self.assertEqual(events[0]["positions"], draws[0])
         data = painel_inst.calcular_coocorrencia(events, 8, 3, 4)
         self.assertEqual(data["n"], 3)
         self.assertEqual(data["a_count"], 2)
@@ -219,11 +220,19 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertAlmostEqual(pair["delta"], -0.5)
         self.assertEqual(len(data["rows"]), 24)
         html = painel_inst.secao_coocorrencia(con)
-        for control in ("co-a", "co-pct", "co-fim", "co-bancas", "co-horas",
-                        "co-semana", "co-mes", "co-resumo", "co-tabela"):
+        for control in ("co-a", "co-pct-inicio", "co-pct-fim", "co-premios",
+                        "co-horas", "co-semana", "co-mes", "co-resumo", "co-tabela"):
             self.assertIn(f"id={control}", html)
-        self.assertIn("máximo 3", html)
-        self.assertIn("100% usa todo o histórico filtrado", html)
+        self.assertNotIn("co-bancas", html)
+        self.assertNotIn("co-fim", html)
+        self.assertNotIn("Até o sorteio", html)
+        self.assertNotIn("Bancas", html)
+        self.assertIn("Math.floor(filtered.length*startPercent/100)", html)
+        self.assertIn("Math.ceil(filtered.length*endPercent/100)", html)
+        self.assertIn("filtered.slice(startIndex,endIndex)", html)
+        self.assertIn("20%–100%", html)
+        self.assertIn("Dias da semana", html)
+        self.assertIn("Dias do mês", html)
         with self.assertRaises(ValueError):
             painel_inst.calcular_coocorrencia(events, 26, 3, 4)
         with self.assertRaises(ValueError):
@@ -322,7 +331,8 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertIn("set.has(String(r[key]))", html)
         self.assertNotIn("id=pf-data", html)
         self.assertNotIn("Data mais recente", html)
-        self.assertIn("banco atual não separa previsões específicas", html)
+        self.assertIn("G1 a G5 são alvos posicionais independentes", html)
+        self.assertIn("X5 é o agregado", html)
         # O backtest nao pode ser exibido como previsao LIVE.
         self.assertIn('"date":"2026-12-21"', html)
         self.assertIn('"date":"2026-12-22"', html)
@@ -358,8 +368,70 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertIn("Melhores cortes", html)
         self.assertIn("Sorteios incluídos no filtro", html)
         self.assertIn("gap_v1 G1", html)
-        self.assertIn("freq_all_v1 G5", html)
+        self.assertIn("freq_all_v1 X5", html)
         self.assertIn("somente leitura", html.lower())
+        con.close()
+
+
+    def test_daily_panel_renders_three_strategies_for_all_six_targets(self):
+        lab = sqlite3.connect(":memory:")
+        lab.executescript("""
+            CREATE TABLE preds(mode TEXT,predictor TEXT,target TEXT);
+            CREATE TABLE outcomes(pred_id INTEGER,hit INTEGER);
+        """)
+        x5 = sqlite3.connect(":memory:")
+        x5.executescript("""
+            CREATE TABLE x5_predictions(
+                target TEXT,predictor TEXT,k INTEGER,hit INTEGER
+            );
+            CREATE TABLE x5_live_predictions(
+                id INTEGER PRIMARY KEY,predictor TEXT,target TEXT,k INTEGER,
+                draw_date TEXT,draw_slot TEXT,picks TEXT
+            );
+            CREATE TABLE x5_live_outcomes(prediction_id INTEGER,hit INTEGER);
+        """)
+        predictors = ("freq_all_v1","freq_recent20_v1","gap_v1","repeat_prev_v1")
+        targets = ("G1","G2","G3","G4","G5","X5")
+        pid = 1
+        dia = []
+        for target in targets:
+            for index, predictor in enumerate(predictors):
+                x5.execute("INSERT INTO x5_predictions VALUES(?,?,3,?)",
+                           (target,predictor,(index + 1) % 2))
+                if target in ("G2","G3","G4","G5"):
+                    x5.execute(
+                        "INSERT INTO x5_live_predictions VALUES(?,?,?,?,?,?,?)",
+                        (pid,predictor,target,3,"2026-12-22","14:00","[1,2,3]")
+                    )
+                    pid += 1
+                else:
+                    legacy_target = "G1" if target == "G1" else "G5"
+                    dia.append(("14:00",predictor,legacy_target,"01 · 🦩 02 · 🦅 03 · 🫏",
+                                "<span>futuro · não sorteado</span>"))
+        html = painel_inst.render_palpites_dia(dia,lab,"2026-12-22",x5)
+        for target in targets:
+            self.assertIn(f"<b>{target}</b>",html)
+        self.assertEqual(html.count('class="today-strategy"'),18)
+        self.assertNotIn("random_v1",html)
+        self.assertIn("três estratégias por horário", painel_inst.sec("x","y"))
+        x5.close()
+        lab.close()
+
+    def test_cooccurrence_filters_have_no_empty_bank_or_cutoff_controls(self):
+        con=sqlite3.connect(":memory:")
+        con.execute("CREATE TABLE observations(draw_date TEXT,draw_time TEXT,position INTEGER,milhar TEXT,grupo INTEGER)")
+        con.execute("CREATE VIEW v_clean_results AS SELECT * FROM observations")
+        for pos,group in enumerate((1,2,3,4,5),1):
+            con.execute("INSERT INTO observations VALUES(?,?,?,?,?)",
+                        ("2026-12-20","19:00",pos,f"{group:02d}00",group))
+        html=painel_inst.secao_coocorrencia(con)
+        self.assertIn("PTN · 19h30 (sábado)",html)
+        self.assertIn("Dias da semana",html)
+        self.assertIn("Dias do mês",html)
+        self.assertNotIn("co-bancas",html)
+        self.assertNotIn("co-fim",html)
+        self.assertNotIn("Até o sorteio",html)
+        self.assertNotIn("PT-RIO",html)
         con.close()
 
 

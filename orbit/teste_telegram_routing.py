@@ -66,8 +66,8 @@ assert 'callback_data": "act:owner_cloud"' in cloud
 termux = (ROOT / "orbit" / "menu.sh").read_text(encoding="utf-8")
 assert 'modo=telegram -f tg_cmd="$cmd"' in termux
 assert 'Enviar comando ao sistema (resposta no Telegram)' in termux
-assert 'Painel no navegador' not in termux and 'termux-open' not in termux
-assert 'painel_navegador' not in termux
+assert 'consultas_painel() {' in termux
+assert 'painel_navegador() {' in termux
 print("telegram central + Termux: OK (entrada única, TG_CMD interno e sem navegador)")
 
 

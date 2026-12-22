@@ -54,7 +54,9 @@ main() {
   ciclo_py pontuar
   ciclo_py backtest
   echo "== X5 | backfill walk-forward P1..P5 + agregado =="
-  python3 "$RT/ptrio_lab_x5.py" backfill --store "$STORE/data.db" --db "$LAB/x5_replay.db"
+  X5_START="$(python3 -c 'import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); r=c.execute("SELECT MIN(draw_date) FROM preds").fetchone(); c.close(); print(r[0] or "")' "$LAB/lab.db")"
+  echo "início alinhado ao primeiro registro do laboratório legado: ${X5_START:-histórico disponível}"
+  python3 "$RT/ptrio_lab_x5.py" backfill --store "$STORE/data.db" --db "$LAB/x5_replay.db" --start-date "$X5_START"
   python3 "$RT/ptrio_lab_x5.py" score --store "$STORE/data.db" --db "$LAB/x5_replay.db"
   python3 "$RT/ptrio_lab_x5.py" verify --db "$LAB/x5_replay.db"
   ciclo_py status

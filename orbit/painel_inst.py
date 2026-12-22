@@ -543,6 +543,7 @@ def secao_coocorrencia(st):
     hours = ["09:00", "11:00", "14:00", "16:00", "18:00", "21:00"]
     bank_opts = "".join(f'<option value="{E(x)}">{E(x)}</option>' for x in banks)
     hour_opts = "".join(f'<option value="{E(x)}">{E(x)}</option>' for x in hours)
+    prize_opts = "".join(f'<option value="{i}">{i}º prêmio</option>' for i in range(1, 6))
     weekday_names = ["domingo", "segunda-feira", "terça-feira", "quarta-feira",
                      "quinta-feira", "sexta-feira", "sábado"]
     weekday_opts = "".join(f'<option value="{i}">{name}</option>' for i, name in enumerate(weekday_names))
@@ -565,7 +566,7 @@ def secao_coocorrencia(st):
           <select id=co-fim>{end_opts}</select>
         </label>
         <label>Posições dos prêmios · 1º ao 5º (vazio = todas)
-          <select id=co-premios multiple size=5>{''.join(f'<option value="{i}">{i}º prêmio</option>' for i in range(1, 6))}</select>
+          <select id=co-premios multiple size=5>{prize_opts}</select>
         </label>
         <label>Bancas (vazio = todas)
           <select id=co-bancas multiple size=3>{bank_opts}</select>

@@ -102,3 +102,14 @@ A evolução atual deve ser lida junto da passagem `PASSAGEM_IA.md` e do contrat
 ## Estado da mensageria
 
 Telegram está suspenso temporariamente. A referência de endereços, nomes de credenciais e parâmetros fica em `docs/REFERENCIA_MENSAGERIA_SUSPENSA.md`; nenhum valor secreto deve ser copiado para o dossiê. Não reativar sem nova autorização.
+
+
+## Homologação técnica — PR #49 (22/12/2026)
+
+- CI PR Check, testes forenses e documentos CI passaram no commit `a03a0f15a1a4b835c824cccccaad3a965f938cd2`.
+- Testes de painel cobrem G1–G5/X5, exatamente três estratégias por alvo/horário quando disponíveis, filtros de posição/horário/semana/dia do mês, intervalo percentual cronológico e ausência de banca/corte por data.
+- Replay X5 em snapshot somente leitura do banco oficial: 125 sorteios completos, 3.390 previsões posicionais, 1,355 s, verificação OK.
+- SHA-256 do banco original antes/depois: `f6ffea2fb6e7e7724eecd76c93cd047f5209a73bb8b2ad42ee21c9cff26a12d8`. Nenhum arquivo em `data/` foi alterado.
+- O verificador agora confere os payloads persistidos com a cadeia, o snapshot, os prefixos temporais, o corte e o resultado/acerto. Um teste altera o payload sem atualizar a cadeia e comprova que a verificação detecta.
+- Limites: o replay histórico considera sorteios completos e inequívocos, sem política retroativa de calendário por apuração; a reexecução independente de cada algoritmo de previsão e a seleção temporal fora da amostra ainda exigem avaliação.
+- PR #49 permanece aberto em draft; não houve merge. O painel só aparecerá na `main` após aprovação e integração.

@@ -41,7 +41,7 @@ SOURCES = [
     "orbit/painel_inst.py", "orbit/painel2.py", "orbit/tela.py",
     "orbit/plots.py", "orbit/relatorio.py", "orbit/pdf_sistema.py",
     "orbit/artefatos_documentos.py", "orbit/menu.sh",
-    "orbit/agent.py", "orbit/integracao.py", "orbit/auditoria_dependencias.py",
+    "orbit/integracao.py", "orbit/auditoria_dependencias.py",
     "orbit/test_integracao_sistema.py",
     "orbit/test_dashboard_pairs.py", "orbit/test_painel_estudo.py", "orbit/painel_tema.py", "orbit/orbit.sh", "docs/ARQUITETURA_INTEGRADA.md",
     "runtime/ptrio_ciclo.py", "runtime/ptrio_data.py",

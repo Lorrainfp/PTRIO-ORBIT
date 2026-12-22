@@ -6,9 +6,9 @@ real so e usado depois para pontuar. Execucao idempotente e cadeia SHA-256.
 """
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
-import math
 import random
 import sqlite3
 from datetime import datetime
@@ -129,6 +129,22 @@ def _schema(con):
       n_hist INTEGER NOT NULL, cutoff TEXT NOT NULL, input_hash TEXT NOT NULL,
       row_hash TEXT NOT NULL, UNIQUE(predictor,target,k,draw_date,draw_slot)
     );
+    CREATE TABLE IF NOT EXISTS x5_source_events(
+      idx INTEGER PRIMARY KEY, draw_json TEXT NOT NULL, draw_hash TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS x5_live_predictions(
+      id INTEGER PRIMARY KEY, predictor TEXT NOT NULL, target TEXT NOT NULL
+        CHECK(target IN('P2','P3','P4','P5')),
+      k INTEGER NOT NULL, draw_date TEXT NOT NULL, draw_slot TEXT NOT NULL,
+      picks TEXT NOT NULL, n_hist INTEGER NOT NULL, cutoff TEXT NOT NULL,
+      input_hash TEXT NOT NULL, created_at TEXT NOT NULL, row_hash TEXT NOT NULL,
+      UNIQUE(predictor,target,k,draw_date,draw_slot)
+    );
+    CREATE TABLE IF NOT EXISTS x5_live_outcomes(
+      prediction_id INTEGER PRIMARY KEY REFERENCES x5_live_predictions(id),
+      actual TEXT NOT NULL, hit INTEGER NOT NULL CHECK(hit IN(0,1)),
+      scored_at TEXT NOT NULL, score_hash TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS x5_chain(
       seq INTEGER PRIMARY KEY, previous_hash TEXT NOT NULL, payload TEXT NOT NULL, record_hash TEXT NOT NULL
     );
@@ -136,6 +152,18 @@ def _schema(con):
       BEGIN SELECT RAISE(ABORT,'X5 append-only'); END;
     CREATE TRIGGER IF NOT EXISTS x5_predictions_no_delete BEFORE DELETE ON x5_predictions
       BEGIN SELECT RAISE(ABORT,'X5 append-only'); END;
+    CREATE TRIGGER IF NOT EXISTS x5_source_no_update BEFORE UPDATE ON x5_source_events
+      BEGIN SELECT RAISE(ABORT,'X5 source append-only'); END;
+    CREATE TRIGGER IF NOT EXISTS x5_source_no_delete BEFORE DELETE ON x5_source_events
+      BEGIN SELECT RAISE(ABORT,'X5 source append-only'); END;
+    CREATE TRIGGER IF NOT EXISTS x5_live_predictions_no_update BEFORE UPDATE ON x5_live_predictions
+      BEGIN SELECT RAISE(ABORT,'X5 live predictions append-only'); END;
+    CREATE TRIGGER IF NOT EXISTS x5_live_predictions_no_delete BEFORE DELETE ON x5_live_predictions
+      BEGIN SELECT RAISE(ABORT,'X5 live predictions append-only'); END;
+    CREATE TRIGGER IF NOT EXISTS x5_live_outcomes_no_update BEFORE UPDATE ON x5_live_outcomes
+      BEGIN SELECT RAISE(ABORT,'X5 live outcomes append-only'); END;
+    CREATE TRIGGER IF NOT EXISTS x5_live_outcomes_no_delete BEFORE DELETE ON x5_live_outcomes
+      BEGIN SELECT RAISE(ABORT,'X5 live outcomes append-only'); END;
     CREATE TRIGGER IF NOT EXISTS x5_chain_no_update BEFORE UPDATE ON x5_chain
       BEGIN SELECT RAISE(ABORT,'X5 chain append-only'); END;
     CREATE TRIGGER IF NOT EXISTS x5_chain_no_delete BEFORE DELETE ON x5_chain
@@ -156,35 +184,51 @@ class X5Replay:
         finally:
             con.close()
 
+    def _append_chain(self, con, payload):
+        previous = con.execute("SELECT record_hash FROM x5_chain ORDER BY seq DESC LIMIT 1").fetchone()
+        prev_hash = previous[0] if previous else GENESIS
+        seq = con.execute("SELECT COALESCE(MAX(seq),0)+1 FROM x5_chain").fetchone()[0]
+        record_hash = _chain(prev_hash, payload)
+        con.execute("INSERT INTO x5_chain(seq,previous_hash,payload,record_hash) VALUES(?,?,?,?)",
+                    (seq, prev_hash, _canonical(payload), record_hash))
+        return record_hash
+
     def run(self, store_db, k=DEFAULT_K, min_hist=MIN_HIST):
+        """Backfill walk-forward; só aceita crescimento que preserve todo o prefixo já auditado."""
         if not 1 <= k <= 24 or min_hist < 1:
             raise ValueError("parametros invalidos")
         draws, skipped = load_clean_draws(store_db)
         if len(draws) <= min_hist:
             raise ValueError(f"historico insuficiente: {len(draws)} sorteios completos")
         source_hash = _history_hash(draws)
-        con = sqlite3.connect(self.db, timeout=30)
+        con = sqlite3.connect(self.db, timeout=60)
         inserted = 0
         try:
             con.execute("PRAGMA foreign_keys=ON")
             _schema(con)
             con.execute("BEGIN IMMEDIATE")
             prior = con.execute("SELECT value FROM x5_meta WHERE key='source_hash'").fetchone()
-            if prior and prior[0] != source_hash:
-                # Historico mudou: nao sobrescrever silenciosamente resultados antigos.
-                # A nova versao deve ser explicitamente versionada em outro banco.
-                raise RuntimeError("historico-fonte mudou; preserve este banco e inicie nova versao X5")
+            old_source = [json.loads(r[0]) for r in con.execute(
+                "SELECT draw_json FROM x5_source_events ORDER BY idx"
+            )]
+            if old_source:
+                if len(old_source) > len(draws) or old_source != [list(x) for x in draws[:len(old_source)]]:
+                    raise RuntimeError("historico anterior foi alterado; backfill interrompido para proteger o ledger")
+            elif prior and prior[0] != source_hash:
+                raise RuntimeError("banco X5 sem snapshot de origem e histórico divergente; requer revisão manual")
+            old_count = len(old_source)
             run_id = con.execute(
                 "INSERT INTO x5_runs(started_at,source_hash,draw_count,skipped_count,k,min_hist,inserted) "
                 "VALUES(?,?,?,?,?,?,0)",
                 (datetime.now().astimezone().isoformat(timespec="seconds"), source_hash, len(draws), skipped, k, min_hist)
             ).lastrowid
+            for idx in range(old_count, len(draws)):
+                draw_json = _canonical(list(draws[idx]))
+                con.execute("INSERT INTO x5_source_events(idx,draw_json,draw_hash) VALUES(?,?,?)",
+                            (idx + 1, draw_json, hashlib.sha256(draw_json.encode()).hexdigest()))
             existing = {(r[0], r[1], r[2], r[3], r[4]) for r in con.execute(
                 "SELECT predictor,target,k,draw_date,draw_slot FROM x5_predictions"
             )}
-            previous = con.execute("SELECT record_hash FROM x5_chain ORDER BY seq DESC LIMIT 1").fetchone()
-            prev_hash = previous[0] if previous else GENESIS
-            seq = con.execute("SELECT COALESCE(MAX(seq),0)+1 FROM x5_chain").fetchone()[0]
             for i in range(min_hist, len(draws)):
                 draw = draws[i]
                 hist = draws[:i]
@@ -200,28 +244,25 @@ class X5Replay:
                         actual = target_groups(draw, target)
                         hit = int(bool(set(picks) & set(actual)))
                         payload = {
-                            "predictor": predictor, "target": target, "k": k,
+                            "kind": "BACKTEST", "predictor": predictor, "target": target, "k": k,
                             "date": draw[0], "slot": draw[1], "picks": picks,
                             "actual": actual, "hit": hit, "n_hist": i,
                             "cutoff": cutoff, "input_hash": input_hash,
                         }
-                        row_hash = _chain(prev_hash, payload)
+                        row_hash = self._append_chain(con, payload)
                         con.execute(
                             "INSERT INTO x5_predictions(run_id,predictor,target,k,draw_date,draw_slot,picks,actual,hit,"
                             "n_hist,cutoff,input_hash,row_hash) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
                             (run_id, predictor, target, k, draw[0], draw[1], _canonical(picks),
                              _canonical(actual), hit, i, cutoff, input_hash, row_hash)
                         )
-                        con.execute(
-                            "INSERT INTO x5_chain(seq,previous_hash,payload,record_hash) VALUES(?,?,?,?)",
-                            (seq, prev_hash, _canonical(payload), row_hash)
-                        )
-                        prev_hash, seq = row_hash, seq + 1
                         existing.add(key)
                         inserted += 1
             con.execute("UPDATE x5_runs SET inserted=? WHERE id=?", (inserted, run_id))
             con.execute("INSERT INTO x5_meta(key,value) VALUES('source_hash',?) "
                         "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (source_hash,))
+            con.execute("INSERT INTO x5_meta(key,value) VALUES('source_count',?) "
+                        "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (str(len(draws)),))
             con.commit()
         except Exception:
             con.rollback()
@@ -230,6 +271,98 @@ class X5Replay:
             con.close()
         return {"inserted": inserted, "draws": len(draws), "skipped": skipped,
                 "targets": list(TARGETS), "predictors": len(PREDICTORS), "k": k}
+
+    def forecast_live(self, store_db, draw_date, slots, k=DEFAULT_K, min_hist=MIN_HIST):
+        """Registra previsões ao vivo somente para P2..P5; P1 e X5 continuam no ledger LIVE V1."""
+        if not 1 <= k <= 24 or min_hist < 1:
+            raise ValueError("parametros invalidos")
+        draws, _ = load_clean_draws(store_db)
+        existing_draws = {(d[0], d[1]) for d in draws}
+        con = sqlite3.connect(self.db, timeout=30)
+        inserted = 0
+        skipped = []
+        try:
+            con.execute("PRAGMA foreign_keys=ON")
+            _schema(con)
+            con.execute("BEGIN IMMEDIATE")
+            existing = {(r[0], r[1], r[2], r[3], r[4]) for r in con.execute(
+                "SELECT predictor,target,k,draw_date,draw_slot FROM x5_live_predictions"
+            )}
+            for slot in sorted(set(str(x) for x in slots)):
+                if (draw_date, slot) in existing_draws:
+                    skipped.append(f"{draw_date} {slot}: resultado já observado")
+                    continue
+                hist = [d for d in draws if (d[0], d[1]) < (draw_date, slot)]
+                if len(hist) < min_hist:
+                    skipped.append(f"{draw_date} {slot}: histórico insuficiente")
+                    continue
+                cutoff = f"{hist[-1][0]} {hist[-1][1]}"
+                input_hash = _history_hash(hist)
+                for target in ("P2", "P3", "P4", "P5"):
+                    for predictor in PREDICTORS:
+                        key = (predictor, target, k, draw_date, slot)
+                        if key in existing:
+                            continue
+                        seed = f"{predictor}|{target}|{k}|{draw_date}|{slot}"
+                        picks = predict(hist, target, k, seed)
+                        payload = {
+                            "kind": "LIVE_PREDICTION", "predictor": predictor, "target": target,
+                            "k": k, "date": draw_date, "slot": slot, "picks": picks,
+                            "n_hist": len(hist), "cutoff": cutoff, "input_hash": input_hash,
+                        }
+                        row_hash = self._append_chain(con, payload)
+                        con.execute(
+                            "INSERT INTO x5_live_predictions(predictor,target,k,draw_date,draw_slot,picks,n_hist,"
+                            "cutoff,input_hash,created_at,row_hash) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                            (predictor, target, k, draw_date, slot, _canonical(picks), len(hist),
+                             cutoff, input_hash, datetime.now().astimezone().isoformat(timespec="seconds"), row_hash)
+                        )
+                        existing.add(key)
+                        inserted += 1
+            con.commit()
+        except Exception:
+            con.rollback()
+            raise
+        finally:
+            con.close()
+        return {"inserted": inserted, "slots": sorted(set(slots)), "skipped": skipped}
+
+    def score_live(self, store_db):
+        """Pontua previsões P2..P5 quando o sorteio completo chega; não altera a previsão."""
+        draws, _ = load_clean_draws(store_db)
+        actual_by_slot = {(d[0], d[1]): d for d in draws}
+        con = sqlite3.connect(self.db, timeout=30)
+        scored = 0
+        try:
+            con.execute("PRAGMA foreign_keys=ON")
+            con.execute("BEGIN IMMEDIATE")
+            rows = con.execute(
+                "SELECT p.id,p.predictor,p.target,p.draw_date,p.draw_slot,p.picks "
+                "FROM x5_live_predictions p LEFT JOIN x5_live_outcomes o ON o.prediction_id=p.id "
+                "WHERE o.prediction_id IS NULL ORDER BY p.draw_date,p.draw_slot,p.id"
+            ).fetchall()
+            for pid, predictor, target, day, slot, picks_json in rows:
+                draw = actual_by_slot.get((day, slot))
+                if draw is None:
+                    continue
+                actual = target_groups(draw, target)
+                hit = int(bool(set(json.loads(picks_json)) & set(actual)))
+                payload = {"kind": "LIVE_OUTCOME", "prediction_id": pid, "target": target,
+                           "date": day, "slot": slot, "actual": actual, "hit": hit}
+                score_hash = self._append_chain(con, payload)
+                con.execute(
+                    "INSERT INTO x5_live_outcomes(prediction_id,actual,hit,scored_at,score_hash) VALUES(?,?,?,?,?)",
+                    (pid, _canonical(actual), hit, datetime.now().astimezone().isoformat(timespec="seconds"), score_hash)
+                )
+                scored += 1
+            con.commit()
+        except Exception:
+            con.rollback()
+            raise
+        finally:
+            con.close()
+        return {"scored": scored}
+
 
     def verify(self):
         con = sqlite3.connect(f"file:{self.db}?mode=ro", uri=True)

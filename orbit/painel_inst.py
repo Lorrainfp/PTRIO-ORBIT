@@ -542,6 +542,110 @@ def secao_resultados_bancas(st, hoje):
       </script>""".replace("__DATA__", payload).replace("__DAYS__", json.dumps(weekdays, ensure_ascii=False)).replace("__TODAY__", hoje)
     return sec("Resultados mais recentes por banca · cinco prêmios", body)
 
+
+def secao_filtros_calendario(lab):
+    """Filtros de calendario e analise descritiva integrados ao painel institucional."""
+    rows = []
+    query = (
+        "SELECT p.draw_date,p.draw_slot,p.predictor,p.target,p.mode,p.picks,o.hit "
+        "FROM preds p JOIN outcomes o ON o.pred_id=p.id "
+        "ORDER BY p.draw_date,p.draw_slot,p.predictor,p.target,p.mode"
+    )
+    for d, slot, predictor, target, mode, picks, hit in lab.execute(query):
+        try:
+            numeros = sorted({int(x) for x in json.loads(picks) if 1 <= int(x) <= 25})
+            dia = date.fromisoformat(str(d))
+        except (TypeError, ValueError, json.JSONDecodeError):
+            continue
+        if not numeros or target not in ("G1", "G5") or hit not in (0, 1):
+            continue
+        k = len(numeros)
+        chance = k / 25 if target == "G1" else 1 - (1 - k / 25) ** 5
+        ultimo_dia = (date(dia.year + (dia.month == 12), 1 if dia.month == 12 else dia.month + 1, 1)
+                      - date.resolution).day
+        rows.append({
+            "date": dia.isoformat(), "slot": str(slot), "strategy": str(predictor),
+            "target": str(target), "mode": str(mode), "hit": int(hit),
+            "chance": round(chance, 8), "weekday": (dia.weekday() + 1) % 7,
+            "week": (dia.day - 1) // 7 + 1,
+            "last_week": dia.day + 7 > ultimo_dia, "day": dia.day,
+        })
+    payload = json.dumps(rows, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    body = r"""
+      <p class=n>Analise dos palpites pontuados, com filtros combinaveis de calendario. Os resultados sao historicos e descritivos; nao representam previsao.</p>
+      <div class=g>
+        <label>Estratégia<select id=cal-estrategia></select></label>
+        <label>Modo<select id=cal-modo><option value="">LIVE + BACKTEST</option><option value="LIVE">LIVE</option><option value="BACKTEST">BACKTEST</option></select></label>
+        <label>Horário<select id=cal-horario></select></label>
+        <label>Dia da semana<select id=cal-semana></select></label>
+        <label>Semana do mês<select id=cal-semana-mes></select></label>
+        <label>Dia do mês<select id=cal-dia-mes></select></label>
+      </div>
+      <div class=g id=cal-kpis></div>
+      <div class=insight-panel id=cal-alerta></div>
+      <h3>Melhores cortes · dia da semana × horário</h3>
+      <p class=n id=cal-ranking-nota></p>
+      <div id=cal-ranking style="overflow-x:auto"></div>
+      <h3>Sorteios incluídos no filtro</h3>
+      <div id=cal-lista style="overflow-x:auto"></div>
+      <script>
+      (function(){
+        const DATA=__DATA__;
+        const DAYS=["domingo","segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado"];
+        const $=id=>document.getElementById(id);
+        const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+        const unique=(key)=>[...new Set(DATA.map(x=>x[key]))].sort();
+        const addOptions=(el,items,first)=>{el.innerHTML="";const z=document.createElement("option");z.value="";z.textContent=first;el.appendChild(z);items.forEach(v=>{const o=document.createElement("option");o.value=String(v);o.textContent=String(v);el.appendChild(o);});};
+        addOptions($("cal-estrategia"),unique("strategy"),"Todas");
+        addOptions($("cal-horario"),unique("slot"),"Todos");
+        addOptions($("cal-semana"),[0,1,2,3,4,5,6].map(i=>DAYS[i]),"Todos");
+        $("cal-semana").querySelectorAll("option").forEach((o,i)=>{if(i)o.value=String(i-1);});
+        addOptions($("cal-semana-mes"),["1","2","3","4","5","ultima"],"Todas");
+        addOptions($("cal-dia-mes"),Array.from({length:31},(_,i)=>i+1),"Todos");
+        if(unique("strategy").includes("gap_v1"))$("cal-estrategia").value="gap_v1";
+        const selected=()=>({strategy:$("cal-estrategia").value,mode:$("cal-modo").value,slot:$("cal-horario").value,
+          weekday:$("cal-semana").value,week:$("cal-semana-mes").value,day:$("cal-dia-mes").value});
+        const filter=(f,source=DATA)=>source.filter(x=>(!f.strategy||x.strategy===f.strategy)&&(!f.mode||x.mode===f.mode)&&
+          (!f.slot||x.slot===f.slot)&&(f.weekday===""||String(x.weekday)===f.weekday)&&
+          (!f.week|| (f.week==="ultima"?x.last_week:String(x.week)===f.week))&&(!f.day||String(x.day)===f.day));
+        const logFact=[0];function lf(n){for(let i=logFact.length;i<=n;i++)logFact[i]=logFact[i-1]+Math.log(i);return logFact[n];}
+        function tail(h,n,p){if(!n||h<=0)return 1;if(p<=0)return 0;if(p>=1)return 1;
+          const terms=[];for(let k=h;k<=n;k++)terms.push(lf(n)-lf(k)-lf(n-k)+k*Math.log(p)+(n-k)*Math.log1p(-p));
+          const mx=Math.max(...terms);return Math.min(1,Math.exp(mx)*terms.reduce((a,v)=>a+Math.exp(v-mx),0));}
+        function wilson(h,n){if(!n)return[0,0];const z=1.96,p=h/n,d=1+z*z/n,c=p+z*z/(2*n),a=z*Math.sqrt(p*(1-p)/n+z*z/(4*n));return[(c-a)/d,(c+a)/d];}
+        const pct=x=>(100*x).toFixed(1)+"%";
+        function stats(L){const n=L.length,h=L.reduce((a,x)=>a+x.hit,0),p=L.length?L[0].chance:0,ic=wilson(h,n);
+          return {n,h,p,rate:n?h/n:0,expected:n*p,pv:n?tail(h,n,p):1,lo:ic[0],hi:ic[1]};}
+        function render(){
+          const f=selected(),L=filter(f),r=stats(L);
+          $("cal-kpis").innerHTML=[["Sorteios",r.n,"no filtro"],["Acertos",r.h,"esperado "+r.expected.toFixed(1)],
+            ["Taxa",r.n?pct(r.rate):"-","referência "+pct(r.p)],["IC 95%",r.n?pct(r.lo)+" a "+pct(r.hi):"-","Wilson"],
+            ["p-valor",r.n?r.pv.toFixed(4):"-","teste unilateral"]]
+            .map(a=>'<div class=k><span>'+a[0]+'</span><b>'+a[1]+'</b><span>'+a[2]+'</span></div>').join("");
+          const mde=r.n?(2.487*Math.sqrt(r.p*(1-r.p)/r.n)*100).toFixed(1):"-";
+          $("cal-alerta").innerHTML=r.n<30?'<b>Amostra pequena (n='+r.n+').</b> Efeito detectável aproximado: '+mde+' pontos percentuais.':
+            'Efeito detectável aproximado: '+mde+' p.p. Os filtros são exploratórios e escolhidos após observar os dados; confirme qualquer hipótese em dados futuros.';
+          const base=DATA.filter(x=>(!f.strategy||x.strategy===f.strategy)&&(!f.mode||x.mode===f.mode));
+          const cells={};base.forEach(x=>{const k=x.weekday+"|"+x.slot;(cells[k]||(cells[k]=[])).push(x);});
+          const ranked=Object.entries(cells).filter(([,v])=>v.length>=8).map(([k,v])=>{const s=stats(v),z=k.split("|");return {weekday:+z[0],slot:z[1],...s};});
+          ranked.forEach(x=>x.adjusted=Math.min(1,x.pv*Math.max(1,ranked.length)));
+          ranked.sort((a,b)=>a.adjusted-b.adjusted||b.n-a.n);
+          $("cal-ranking-nota").textContent=ranked.length+" cortes com n ≥ 8. Correção de Bonferroni aplicada aos p-valores; ranking exploratório, não evidência preditiva.";
+          $("cal-ranking").innerHTML=ranked.length?'<table><thead><tr><th>Dia</th><th>Horário</th><th>n</th><th>Acertos</th><th>Taxa</th><th>p</th><th>p ajustado</th></tr></thead><tbody>'+
+            ranked.slice(0,20).map(x=>'<tr><td>'+DAYS[x.weekday]+'</td><td>'+esc(x.slot)+'</td><td>'+x.n+'</td><td>'+x.h+'</td><td>'+pct(x.rate)+'</td><td>'+x.pv.toFixed(4)+'</td><td>'+x.adjusted.toFixed(4)+'</td></tr>').join("")+'</tbody></table>':'<p class=n>Nenhum corte com amostra mínima de 8 sorteios.</p>';
+          const latest=L.slice().sort((a,b)=>(b.date+b.slot).localeCompare(a.date+a.slot)).slice(0,40);
+          $("cal-lista").innerHTML=latest.length?'<table><thead><tr><th>Data</th><th>Dia</th><th>Horário</th><th>Estratégia</th><th>Alvo</th><th>Modo</th><th>Resultado</th></tr></thead><tbody>'+
+            latest.map(x=>'<tr><td>'+x.date.split("-").reverse().join("/")+'</td><td>'+DAYS[x.weekday]+'</td><td>'+esc(x.slot)+'</td><td>'+esc(x.strategy)+'</td><td>'+esc(x.target)+'</td><td>'+esc(x.mode)+'</td><td class="'+(x.hit?"ok":"no")+'">'+(x.hit?"acertou":"errou")+'</td></tr>').join("")+'</tbody></table>'+
+            (L.length>40?'<p class=n>Mostrando os 40 mais recentes de '+L.length+'.</p>':''):'<p class=n>Nenhum sorteio corresponde aos filtros selecionados.</p>';
+        }
+        ["cal-estrategia","cal-modo","cal-horario","cal-semana","cal-semana-mes","cal-dia-mes"].forEach(id=>$(id).addEventListener("change",render));
+        render();
+      })();
+      </script>""".replace("__DATA__", payload)
+    return sec("Filtros por calendário · análise integrada", body,
+               "Dados lidos em modo somente leitura de data/lab/lab.db. A seção integra o painel; não gera página independente.")
+
+
 def render(D, raiz, g_h1, g_dias, g_horas):
     hoje = D["generated"].strftime("%Y-%m-%d")
     lab = sqlite3.connect(f"file:{raiz}/data/lab/lab.db?mode=ro", uri=True)
@@ -664,6 +768,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
         detalhe("Intervalo de confiança versus acaso", tab(["Combinação", "n", "Acertos", "Taxa observada", "IC95% Wilson", "Taxa de acaso", "Acertos esperados", "Diferença"], ic_rows),
             "Barra azul: IC95%; ponto: taxa observada; marca vermelha: taxa de acaso."),
         '<div id="rankings"></div>' + secao_frequencia_posicional(st, 107),
+        '<div id="calendario-filtros"></div>' + secao_filtros_calendario(lab),
         '<div id="resultados-bancas"></div>' + secao_resultados_bancas(st, hoje),
         '<div id="propagacao"></div>' + secao_mapa_propagacao(lab),
         detalhe("Evolução acumulada por combinação", f"<div class=m>{''.join(curvas)}</div>", "Cada curva é uma combinação estratégia/alvo; abrir para consultar."),

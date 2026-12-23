@@ -64,7 +64,10 @@ def import_federal_caixa_jsonl(con: sqlite3.Connection, path: Path) -> dict:
         try:
             from datetime import datetime
             datetime.strptime(str(x.get("data","")), "%Y-%m-%d")
-            dezena=int(str(x.get("milhar") or ticket)[-2:])
+            milhar=str(x.get("milhar") or ticket[-4:]).zfill(4)
+            if milhar != ticket[-4:].zfill(4):
+                raise ValueError("milhar não corresponde aos quatro últimos dígitos do bilhete")
+            dezena=int(milhar[-2:])
             grupo=25 if dezena==0 else (dezena-1)//4+1
             if int(x.get("grupo_derivado",0)) != grupo:
                 raise ValueError("grupo derivado incompatível")

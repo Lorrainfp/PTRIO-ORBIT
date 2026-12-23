@@ -1,0 +1,88 @@
+name: Sincronizar histórico Federal CAIXA
+
+on:
+  workflow_dispatch:
+    inputs:
+      start:
+        description: Primeiro concurso a coletar (5728 = 04/01/2023)
+        required: true
+        default: "5728"
+      end:
+        description: Último concurso (vazio = último publicado pela CAIXA)
+        required: false
+        default: ""
+  schedule:
+    - cron: "30 23 * * 3"
+    - cron: "30 14 * * 0"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: federal-caixa-history
+  cancel-in-progress: false
+
+jobs:
+  coletar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Baixar concursos diretamente do portal CAIXA
+        shell: bash
+        run: |
+          set -euo pipefail
+          START="${{ github.event.inputs.start || '5728' }}"
+          END="${{ github.event.inputs.end || '' }}"
+          ARGS=(--start "$START" --out nova_orbit/data/federal_caixa_dataset.jsonl --raw-dir nova_orbit/data/raw_federal_caixa --pause 0.18)
+          if [ -n "$END" ]; then ARGS+=(--end "$END"); fi
+          python3 -m nova_orbit.federal "${ARGS[@]}"
+          test -s nova_orbit/data/federal_caixa_dataset.jsonl
+          python3 - <<'PY'
+          import json
+          from collections import defaultdict
+          p="nova_orbit/data/federal_caixa_dataset.jsonl"
+          groups=defaultdict(list)
+          with open(p,encoding="utf-8") as f:
+              for line in f:
+                  x=json.loads(line)
+                  assert x["fonte_primaria"]=="CAIXA_PORTAL_LOTERIAS"
+                  assert len(x["raw_sha256"])==64
+                  assert x["milhar"]==x["bilhete"][-4:].zfill(4)
+                  groups[(x["concurso"],x["serie"])].append(x["posicao"])
+          assert groups and all(sorted(v)==[1,2,3,4,5] for v in groups.values())
+          print(f"OK: {len(groups)} concurso/série; {sum(map(len,groups.values()))} prêmios")
+          PY
+      - name: Testar regras de importação e isolamento
+        run: python3 -m unittest nova_orbit.test_universes nova_orbit.test_strategies -v
+      - name: Salvar dados no branch solicitado ou abrir PR automático
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add nova_orbit/data/federal_caixa_dataset.jsonl nova_orbit/data/raw_federal_caixa
+          if git diff --cached --quiet; then
+            echo "Federal CAIXA já está atualizado."
+            exit 0
+          fi
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            git commit -m "data: atualizar histórico Federal CAIXA"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          else
+            git commit -m "data: sincronizar histórico Federal CAIXA"
+            git push origin "HEAD:refs/heads/automation/federal-caixa-history" --force
+            gh pr create --base main --head automation/federal-caixa-history \
+              --title "Dados: atualizar histórico Federal CAIXA" \
+              --body "Atualização automatizada, obtida concurso a concurso do portal público da CAIXA. Cada resposta bruta está arquivada e hashada. Não altera os bancos legados em data/." \
+              || gh pr view automation/federal-caixa-history --json url
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}

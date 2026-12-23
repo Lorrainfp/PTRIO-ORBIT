@@ -51,7 +51,7 @@ jobs:
           python3 -m unittest orbit.test_painel_ux -v
           python3 -m unittest orbit.test_painel_previsoes -v
           python3 -m unittest orbit.test_estudo_desvios -v
-          python3 -m unittest nova_orbit.test_core -v
+          python3 -m unittest nova_orbit.test_core nova_orbit.test_universes -v
       - name: Gerar painel com bancos reais e conferir comparativo
         shell: bash
         run: |

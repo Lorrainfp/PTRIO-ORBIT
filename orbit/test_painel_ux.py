@@ -56,7 +56,7 @@ class WorkspaceUXTests(unittest.TestCase):
     def test_walk_forward_exit_stay_model_is_scoped_and_no_future_leakage(self):
         source = inspect.getsource(painel_inst.secao_frequencia_posicional)
         self.assertIn("Walk-forward", source)
-        self.assertIn("origin+w<=currentStart", source)
+        self.assertIn("origin+horizon<=currentStart", source)
         self.assertIn("x.origin+horizon<=origin", source)
         self.assertIn("wilson", source)
         self.assertIn('"EXIT"', source)

@@ -13,7 +13,8 @@ def render(con: sqlite3.Connection, db_path: Path) -> str:
     strategy_runs=con.execute("SELECT * FROM universe_strategy_runs ORDER BY id").fetchall()
     latest_strategy={r["universe_id"]:r for r in strategy_runs}
     strategy_cards=[]
-    for universe,label in ((u,u.replace("_"," ")) for u in STRATEGY_UNIVERSES):
+    universe_labels={"PT_RIO_REGULAR":"Jogo do Bicho · PT-RIO regular","FEDERAL_OFICIAL":"Jogo do Bicho · origem Federal","DESCONHECIDA":"Extração desconhecida"}
+    for universe,label in ((u,universe_labels.get(u,u.replace("_"," "))) for u in STRATEGY_UNIVERSES):
         run=latest_strategy.get(universe)
         if not run:
             strategy_cards.append(f'<article class="comparison"><h3>{esc(label)}</h3><p class="pending">Aguardando histórico elegível deste universo. Nenhuma estratégia será alimentada por outro mundo.</p></article>')

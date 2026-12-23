@@ -82,7 +82,7 @@ def p_acaso(target, k=3):
     if target in ("G1", "G2", "G3", "G4", "G5"):
         return p
     if target == "TODOS":
-        return 1 - math.comb(25 - int(k), 5) / math.comb(25, 5)
+        return 1 - (1 - p) ** 5
     raise ValueError("alvo invalido")
 
 

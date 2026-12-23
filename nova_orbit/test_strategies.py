@@ -116,7 +116,7 @@ class UniverseStrategyTests(unittest.TestCase):
                 group=25 if dezena==0 else (dezena-1)//4+1
                 lines.append(f"6128,2026-12-23,quarta-feira,{series},{pos},{milhar},{dezena:02d},{group},Animal")
         with self.assertRaisesRegex(ValueError,"séries publicam prêmios divergentes"):
-            parse_secondary_csv(("\\n".join(lines)+"\\n").encode())
+            parse_secondary_csv(("\n".join(lines)+"\n").encode())
 
     def test_append_only_calendar_revision_supersedes_old_schedule_without_false_conflict(self):
         lines=["concurso,data,dia_semana,posicao,premio,dezena,grupo,animal"]

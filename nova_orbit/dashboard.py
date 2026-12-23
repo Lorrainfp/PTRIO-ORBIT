@@ -52,6 +52,11 @@ def render(con: sqlite3.Connection, db_path: Path) -> str:
     if not ({"xlsx","csv"} & kinds): pending_inputs.append("Planilha histórica atual (XLSX/CSV) ainda não foi fornecida.")
     if not data["evidence"]: pending_inputs.append("Prints da tela do motor ainda não foram fornecidos.")
     if not data["snapshots"]: pending_inputs.append("Snapshots JSON de painéis que tenham cálculos fora dos bancos ainda não foram fornecidos.")
+    forensic_card=next((x for x in data["comparisons"] if x["comparison_key"]=="forensic_audit" and x["runs"]),None)
+    if forensic_card:
+        forensic_summary=json.loads(forensic_card["runs"][-1]["result_json"]).get("summary",{})
+        if forensic_summary.get("raw_missing_files",0):
+            pending_inputs.append(f"{forensic_summary['raw_missing_files']} arquivos brutos referenciados no banco não foram encontrados. Disponibilize a pasta raw/ ou use --raw-dir.")
     pending_html=("""<section id="pendencias"><h2>Entradas ainda aguardando transferência</h2><ul>"""+"".join(f"<li>{esc(x)}</li>" for x in pending_inputs)+"</ul><p>Os bancos do sistema e do motor são transferidos separadamente. Não completar lacunas com valores presumidos.</p></section>") if pending_inputs else ""
     evidence=con.execute("SELECT label,evidence_type,captured_at,sha256,transcription,original_path FROM evidence ORDER BY id").fetchall()
     evcards=[]

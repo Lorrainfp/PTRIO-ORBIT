@@ -40,7 +40,7 @@ O painel apresenta:
 3. a data civil de Brasília (`America/Sao_Paulo`), o dia da semana, o horário, a origem e G1–G5 na tabela operacional;
 4. os eventos sem horário homologado como pendentes e fora do treinamento temporal.
 
-O calendário não pinta automaticamente todas as quartas, sábados ou domingos. Marca somente datas reais existentes no histórico, para não sugerir sorteios que não ocorreram.
+O calendário não pinta automaticamente todas as quartas, sábados ou domingos. Marca somente datas reais existentes no histórico, para não sugerir sorteios que não ocorreram. O evento de 19/12/2026 permanece visível, mas sem horário homologado: a página PT-RIO capturada mostra 20h, enquanto a referência previamente informada pelo operador é 21h. Até resolver essa divergência, o evento fica fora do treinamento temporal.
 
 ## 4. Estratégias e integridade
 

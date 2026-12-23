@@ -220,6 +220,9 @@ def build_recent_web_supplement(start: int = DEFAULT_START, end: int | None = No
 from html.parser import HTMLParser
 
 PTRIO_FEDERAL_URL = "https://ptrio.inf.br/loteria-federal-jogo-do-bicho/"
+# O operador havia informado 21h para 19/12/2026; a página PT-RIO capturada mostra 20h.
+# Mantemos o resultado visível, mas sem horário homologado até resolver a divergência.
+PTRIO_TIME_CONFLICTS = {"2026-12-19": {"pagina":"20:00","referencia_operador":"21:00"}}
 _MONTHS_PT = {
     "janeiro":1,"fevereiro":2,"março":3,"marco":3,"abril":4,"maio":5,"junho":6,
     "julho":7,"agosto":8,"setembro":9,"outubro":10,"novembro":11,"dezembro":12,
@@ -307,8 +310,11 @@ def parse_ptrio_federal_page(raw: bytes, source_url: str = PTRIO_FEDERAL_URL) ->
                 "bilhete":None,"milhar":milhar,"centena":milhar[-3:],
                 "dezena":f"{dezena:02d}","grupo_derivado":group,
                 "raw_sha256":digest,
-                "horario_oficial":event["hora"],"horario_jogo_bicho":event["hora"],
-                "agenda_status":"HORARIO_OBSERVADO_NA_PAGINA_PT_RIO",
+                "horario_oficial":None if event["data"] in PTRIO_TIME_CONFLICTS else event["hora"],
+                "horario_jogo_bicho":None if event["data"] in PTRIO_TIME_CONFLICTS else event["hora"],
+                "horario_observado_pt_rio":event["hora"] if event["data"] in PTRIO_TIME_CONFLICTS else None,
+                "horario_referencia_operador":PTRIO_TIME_CONFLICTS.get(event["data"],{}).get("referencia_operador"),
+                "agenda_status":"CONFLITO_HORARIO_PT_RIO_VS_REFERENCIA_OPERADOR" if event["data"] in PTRIO_TIME_CONFLICTS else "HORARIO_OBSERVADO_NA_PAGINA_PT_RIO",
                 "horario_source_url":source_url,
                 "horario_pt_rio":"FEDERAL",
                 "horario_tipo":"OBSERVACAO_DIRETA_PT_RIO",

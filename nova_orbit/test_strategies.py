@@ -165,6 +165,21 @@ class UniverseStrategyTests(unittest.TestCase):
         self.assertTrue(all(r["concurso_tipo"]=="ID_INTERNO_DATA_HORA_NAO_NUMERO_DE_CONCURSO" for r in rows))
         self.assertTrue(all(len(r["raw_sha256"])==64 for r in rows))
 
+
+    def test_ptrio_19_december_time_conflict_stays_visible_but_unmapped(self):
+        html="""<html><body>
+        <h2>Resultado da Loteria Federal do jogo do bicho de sábado 19 de Dezembro de 2026, sorteio das Federal 20 horas.</h2>
+        <p>1º 8019 Cachorro (5)</p><p>2º 3506 Águia (2)</p><p>3º 6462 Leão (16)</p>
+        <p>4º 1478 Peru (20)</p><p>5º 6823 Cabra (6)</p>
+        </body></html>""".encode("utf-8")
+        rows=parse_ptrio_federal_page(html)
+        self.assertEqual(len(rows),5)
+        self.assertTrue(all(r["horario_oficial"] is None for r in rows))
+        self.assertTrue(all(r["horario_jogo_bicho"] is None for r in rows))
+        self.assertTrue(all(r["horario_observado_pt_rio"]=="20:00" for r in rows))
+        self.assertTrue(all(r["horario_referencia_operador"]=="21:00" for r in rows))
+        self.assertTrue(all(r["agenda_status"]=="CONFLITO_HORARIO_PT_RIO_VS_REFERENCIA_OPERADOR" for r in rows))
+
     def test_csv_weekday_is_checked_against_actual_date(self):
         lines=["concurso,data,dia_semana,posicao,premio,dezena,grupo,animal"]
         for pos in range(1,6):

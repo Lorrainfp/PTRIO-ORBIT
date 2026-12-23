@@ -365,15 +365,15 @@ def secao_frequencia_posicional(st, janela=107):
           const empty=sample.filter(e=>e.original_banks.includes("[VAZIA]")).length;
           // Tendência de posição calculada em recortes cronológicos do intervalo filtrado.
           const trendN=Math.min(10,sample.length), trendRanks=[];
-          for(let k=0;k<trendN;k++){
+          for(let k=0;k<trendN;k++){{
             const a=Math.floor(k*sample.length/trendN),b=Math.floor((k+1)*sample.length/trendN),sub=sample.slice(a,b),f=Array(26).fill(0);
-            sub.forEach(e=>{if(target==='TODOS')e.positions.forEach(g=>f[g]++);else f[e.positions[Number(target.slice(1))-1]]++;});
-            const order=Array.from({length:25},(_,i)=>i+1).sort((x,y)=>f[y]-f[x]||x-y),r=Array(26).fill(0);
+            sub.forEach(e=>{{if(target==='TODOS')e.positions.forEach(g=>f[g]++);else f[e.positions[Number(target.slice(1))-1]]++;}});
+            const order=Array.from({{length:25}},(_,i)=>i+1).sort((x,y)=>f[y]-f[x]||x-y),r=Array(26).fill(0);
             order.forEach((g,i)=>r[g]=i+1);trendRanks.push(r);
-          }
-          const trendSlope=vals=>{if(vals.length<2)return null;const mx=(vals.length-1)/2,my=vals.reduce((a,b)=>a+b,0)/vals.length;let n=0,d=0;vals.forEach((v,i)=>{n+=(i-mx)*(v-my);d+=(i-mx)*(i-mx);});return d?n/d:null;};
+          }}
+          const trendSlope=vals=>{{if(vals.length<2)return null;const mx=(vals.length-1)/2,my=vals.reduce((a,b)=>a+b,0)/vals.length;let n=0,d=0;vals.forEach((v,i)=>{{n+=(i-mx)*(v-my);d+=(i-mx)*(i-mx);}});return d?n/d:null;}};
           const trendLabel=v=>v===null?'SEM BASE':v<-.12?'SUBINDO':v>.12?'CAINDO':'ESTÁVEL';
-          const trendData=Array.from({length:25},(_,i)=>{const all=trendRanks.map(r=>r[i+1]);return {id:i+1,all,general:trendLabel(trendSlope(all)),recent:trendLabel(trendSlope(all.slice(-Math.min(4,all.length))))};});
+          const trendData=Array.from({{length:25}},(_,i)=>{{const all=trendRanks.map(r=>r[i+1]);return {{id:i+1,all,general:trendLabel(trendSlope(all)),recent:trendLabel(trendSlope(all.slice(-Math.min(4,all.length))))}};}});
           const trendMap=Object.fromEntries(trendData.map(t=>[t.id,t]));
           const trendIcon=v=>v==='SUBINDO'?'⬆️':v==='CAINDO'?'⬇️':v==='ESTÁVEL'?'⏹️':'·';
           const first=sample[0],last=sample[sample.length-1];

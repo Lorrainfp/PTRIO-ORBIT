@@ -76,3 +76,65 @@ Rodar sintaxe, testes, geração/validação do painel e documentos; conferir di
 - Branch: fix/painel-apuracoes-atualizacao-20261223.
 - Não mesclado; a página pública ainda é a versão de main anterior às correções.
 - Não sincronizar a cópia local Termux sem primeiro comparar branches e alterações.
+
+
+---
+
+## Atualização de prioridade — 23/12/2026: publicação, Termux e tempo perdido
+
+O titular autorizou explicitamente criar um endereço novo de prévia ou publicação quando o endereço público atual não servir para validar a nova interface. Não tratar o endereço antigo como impedimento técnico. A prioridade é entregar um link funcional, comprovado e fácil de abrir no Android.
+
+### Principal gargalo operacional
+
+O maior desperdício de tempo atual é o ciclo de atualização do painel:
+1. alterar código;
+2. disparar workflows e aguardar;
+3. interpretar falhas de GitHub Actions e Cloudflare;
+4. corrigir erros em cascata;
+5. gerar novamente o HTML;
+6. publicar;
+7. descobrir se o link realmente contém a versão nova;
+8. repetir o processo quando a atualização não aparece.
+
+O titular está frustrado com a complexidade do GitHub pelo aplicativo móvel. Não transferir para ele a tarefa de navegar em telas de commits, checks e logs. Sempre que possível, fazer a operação técnica diretamente e entregar um único link testado.
+
+### Nova abordagem preferencial: Termux local
+
+Priorizar uma rotina reproduzível no Termux Android, sem VPS, Docker ou nuvem para gerar e validar o painel:
+- clonar/atualizar o repositório em `$HOME/PTRIO-ORBIT`;
+- preservar os bancos e arquivos históricos; dados originais em somente leitura;
+- executar o diagnóstico e a suíte de testes antes da geração;
+- gerar o HTML pelo renderer oficial: `python3 orbit/dashboard.py . site`;
+- conferir o arquivo gerado, tamanho, timestamp, hash SHA256 e presença dos elementos requeridos;
+- iniciar servidor local e fornecer URL local para inspeção no telefone;
+- somente depois de aprovado, fazer commit/push e acionar publicação;
+- após publicação, verificar o workflow de Pages, commit implantado, resposta HTTP e conteúdo servido no endereço público.
+
+Não editar manualmente `site/index.html`; é artefato gerado. Não fazer alterações nos bancos `data/lab/lab.db` e `data/store/data.db`.
+
+### Regra para links
+
+Entregar separadamente:
+- **prévia local:** endereço local do servidor Termux, acessível no próprio telefone;
+- **prévia hospedada:** usar URL de preview real fornecida por Cloudflare/GitHub ou outro serviço, nunca inventar;
+- **produção:** URL pública cujo deploy e conteúdo tenham sido verificados.
+
+Se o deploy de preview falhar, não declarar a prévia publicada. Se o Pages de produção tiver sucesso, verificar se o commit implantado é o commit esperado. Se o conteúdo servido não puder ser inspecionado, declarar essa limitação claramente.
+
+### Entrega mínima por ciclo
+
+Uma resposta de conclusão deve trazer:
+1. o que foi alterado;
+2. testes executados e resultado real;
+3. SHA do commit;
+4. status do deploy e commit implantado;
+5. link clicável e verificado;
+6. pendências restantes, sem esconder falhas.
+
+### Possibilidade de recomeçar
+
+O titular autorizou recomeçar a interface do zero se isso reduzir erros e retrabalho. Antes de reescrever, auditar o renderer oficial e os contratos existentes. Preservar motor, regras estatísticas, comparações pareadas, dados históricos e rastreabilidade. Não acumular remendos de CSS/DOM sem testar o HTML final. A reconstrução deve ser incremental, começando pela tabela fixa "Palpites de hoje", depois janela de frequência, filtros, navegação e responsividade.
+
+### Instrução de comunicação
+
+O titular quer que a IA assuma a execução técnica, não que lhe peça para interpretar erros do GitHub. Evitar longas instruções para ele clicar em telas. Preferir um único procedimento Termux completo, com backup, verificações, progresso, logs e hash. Nunca afirmar que o link foi atualizado sem confirmar a publicação e o conteúdo servido.

@@ -37,6 +37,12 @@ def render(con: sqlite3.Connection, db_path: Path) -> str:
 <div class="cardhead"><div><small>{esc(comp['source_panel'])}</small><h2>{esc(comp['title'])}</h2></div><span class="status">{status}</span></div>
 <p>{esc(comp['description'])}</p><p class="meta">Versões: {len(runs)} · Última execução: {esc(latest['started_at'] if latest else 'ainda não executada')} · Amostra recente: {latest['sample_n'] if latest else 0}</p>
 {''.join(blocks) if blocks else '<p class="pending">Sem cálculo transferido. Nenhum número será estimado ou inventado.</p>'}</article>""")
+    kinds={x["kind"] for x in data["sources"]}
+    pending_inputs=[]
+    if not ({"xlsx","csv"} & kinds): pending_inputs.append("Planilha histórica atual (XLSX/CSV) ainda não foi fornecida.")
+    if not data["evidence"]: pending_inputs.append("Prints da tela do motor ainda não foram fornecidos.")
+    if not data["snapshots"]: pending_inputs.append("Snapshots JSON de painéis que tenham cálculos fora dos bancos ainda não foram fornecidos.")
+    pending_html=("""<section id="pendencias"><h2>Entradas ainda aguardando transferência</h2><ul>"""+"".join(f"<li>{esc(x)}</li>" for x in pending_inputs)+"</ul><p>Os bancos do sistema e do motor são transferidos separadamente. Não completar lacunas com valores presumidos.</p></section>") if pending_inputs else ""
     evidence=con.execute("SELECT label,evidence_type,captured_at,sha256,transcription,original_path FROM evidence ORDER BY id").fetchall()
     evcards=[]
     for e in evidence:
@@ -59,7 +65,7 @@ def render(con: sqlite3.Connection, db_path: Path) -> str:
 </style></head><body><main><header><small>NOVA ARQUITETURA · TRANSFERÊNCIA SEM DESTRUIR O LEGADO</small><h1>PT-RIO ORBIT · Nova Central</h1><p>Visão gerada em {esc(now_utc())}. Fontes legadas em somente leitura. LIVE e BACKTEST separados.</p></header>
 <nav><a href="#fontes">Fontes</a><a href="#quadros">Quadros e históricos</a><a href="#evidencias">Prints e evidências</a><a href="#regras">Regras</a></nav>
 <div class="kpis"><div class="kpi"><small>Fontes</small><b>{len(data['sources'])}</b></div><div class="kpi"><small>Registros</small><b>{data['records']}</b></div><div class="kpi"><small>Quadros independentes</small><b>{len(data['comparisons'])}</b></div><div class="kpi"><small>Evidências visuais</small><b>{data['evidence']}</b></div><div class="kpi"><small>Snapshots de painéis</small><b>{data['snapshots']}</b></div></div>
-<section id="fontes"><h2>Fontes e injeções</h2><p>Cada arquivo tem SHA-256, tipo, quantidade e referência. Os originais não são modificados.</p><div class="scroll"><table><thead><tr><th>Fonte</th><th>Tipo</th><th>Registros</th><th>Conteúdo</th><th>SHA-256</th><th>Situação</th></tr></thead><tbody>{''.join(source_rows) or '<tr><td colspan="6">Nenhuma fonte injetada.</td></tr>'}</tbody></table></div></section>
+{pending_html}<section id="fontes"><h2>Fontes e injeções</h2><p>Cada arquivo tem SHA-256, tipo, quantidade e referência. Os originais não são modificados.</p><div class="scroll"><table><thead><tr><th>Fonte</th><th>Tipo</th><th>Registros</th><th>Conteúdo</th><th>SHA-256</th><th>Situação</th></tr></thead><tbody>{''.join(source_rows) or '<tr><td colspan="6">Nenhuma fonte injetada.</td></tr>'}</tbody></table></div></section>
 <section id="quadros"><h2>Quadros comparativos e seus históricos</h2><p>Cada comparativo possui versões e recortes temporais próprios. Ausência de dados é pendência, não zero.</p>{''.join(cards)}</section>
 <section id="evidencias"><h2>Prints e evidências do que o motor calculou</h2><p>O original visual fica vinculado a hash e data. Transcrição é complementar e não substitui o print.</p>{''.join(evcards) or '<p class="pending">Nenhum print transferido.</p>'}</section>
 <section id="snapshots"><h2>Snapshots dos painéis legados</h2><p>Exportações JSON preservadas por painel, data e hash.</p>{''.join(snapshot_cards) or '<p class="pending">Nenhum snapshot JSON importado.</p>'}</section>

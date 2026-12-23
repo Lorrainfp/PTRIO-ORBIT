@@ -27,22 +27,44 @@ class LabRead:
     def summary(self):
         con = sqlite3.connect(f"file:{self.db}?mode=ro", uri=True)
         con.row_factory = sqlite3.Row
+        grouped = {}
+        records = con.execute(
+            "SELECT p.mode,p.predictor,p.target,p.k,o.hit,o.actual "
+            "FROM preds p JOIN outcomes o ON o.pred_id=p.id "
+            "ORDER BY p.mode,p.target,p.predictor,p.draw_date,p.draw_slot,p.id"
+        ).fetchall()
+        for r in records:
+            target, k = r["target"], int(r["k"])
+            try:
+                actual = json.loads(r["actual"])
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"resultado inválido na previsão {r['predictor']}/{target}") from exc
+            if not isinstance(actual, list):
+                raise ValueError(f"resultado sem lista de posições em {r['predictor']}/{target}")
+            exposure = len(actual) if target == "TODOS" else 5
+            if target == "TODOS" and not 1 <= exposure <= 5:
+                raise ValueError(f"exposição inválida em TODOS: {exposure} posições")
+            p0 = chance(target, k, exposure)
+            key = (r["mode"], r["predictor"], target, k)
+            grouped.setdefault(key, []).append((int(r["hit"]), p0))
         rows = []
-        for r in con.execute("SELECT p.mode, p.predictor, p.target, p.k, COUNT(*) n, SUM(o.hit) h FROM preds p "
-                             "JOIN outcomes o ON o.pred_id=p.id GROUP BY 1,2,3,4 ORDER BY 1,3,2"):
-            n, h, p0 = r["n"], r["h"], chance(r["target"], r["k"])
+        for (mode, predictor, target, k), observations in sorted(grouped.items()):
+            n = len(observations)
+            h = sum(hit for hit, _ in observations)
+            probabilities = [p for _, p in observations]
+            p0 = sum(probabilities) / n
             lo, hi = wilson(h, n)
-            pv = binom_sf(h, n, p0)
+            pv = poisson_binomial_sf(h, probabilities)
             verdict = "indistinguivel do acaso"
-            if pv < 0.05 / NTESTS and r["mode"] == "LIVE" and n >= 100:
+            if pv < 0.05 / NTESTS and mode == "LIVE" and n >= 100:
                 verdict = "ACIMA DO ACASO (fora da amostra, corrigido)"
-            elif pv < 0.05 / NTESTS and r["mode"] == "BACKTEST":
+            elif pv < 0.05 / NTESTS and mode == "BACKTEST":
                 verdict = "candidato (so backtest; confirmar ao vivo)"
-            elif pv < 0.05 and r["mode"] == "BACKTEST":
+            elif pv < 0.05 and mode == "BACKTEST":
                 verdict = "sinal fraco (sem correcao; provavel acaso)"
-            rows.append({"mode": r["mode"], "predictor": r["predictor"], "target": r["target"], "k": r["k"], "n": n,
-                         "hits": h, "rate": h / n, "chance": p0, "lo": lo, "hi": hi, "p": pv, "mde": mde(n, p0),
-                         "verdict": verdict})
+            rows.append({"mode": mode, "predictor": predictor, "target": target, "k": k, "n": n,
+                         "hits": h, "rate": h / n, "chance": p0, "lo": lo, "hi": hi, "p": pv,
+                         "mde": mde(n, p0), "verdict": verdict})
         con.close()
         return rows
 

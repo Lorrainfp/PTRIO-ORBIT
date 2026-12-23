@@ -403,7 +403,7 @@ def secao_frequencia_posicional(st, janela=107):
             if(changed==="start")endPct=startPct;
             else startPct=endPct;
           }}
-          START.value=String(startPct);END.value=String(endPct);const fill=document.getElementById("freq-window-fill");if(fill){fill.style.left=startPct+"%";fill.style.width=(endPct-startPct)+"%";}
+          START.value=String(startPct);END.value=String(endPct);const fill=document.getElementById("freq-window-fill");if(fill){{fill.style.left=startPct+"%";fill.style.width=(endPct-startPct)+"%";}}
           START.disabled=END.disabled=total===0;
           START.dataset.ready=END.dataset.ready="1";
           const start=total?Math.floor(startPct/100*(total-1)):0;
@@ -473,11 +473,11 @@ def secao_frequencia_posicional(st, janela=107):
             '</tbody></table>':'<p class=n>Sem eventos completos para os filtros e o corte temporal escolhidos.</p>';
         }}
         [TARGET,APURACOES,MODS,SOURCES,WEEK,MONTH,document.getElementById("freq-top-n")].forEach(el=>el.addEventListener("change",()=>render(true)));
-        document.querySelectorAll("[data-search-for]").forEach(inp=>inp.addEventListener("input",()=>{const sel=document.getElementById(inp.dataset.searchFor),q=inp.value.toLocaleLowerCase();Array.from(sel.options).forEach(o=>o.hidden=!o.text.toLocaleLowerCase().includes(q));}));
-        document.querySelectorAll("[data-clear-filter]").forEach(btn=>btn.addEventListener("click",()=>{const sel=document.getElementById(btn.dataset.clearFilter);Array.from(sel.options).forEach(o=>o.selected=false);render(true);}));
+        document.querySelectorAll("[data-search-for]").forEach(inp=>inp.addEventListener("input",()=>{{const sel=document.getElementById(inp.dataset.searchFor),q=inp.value.toLocaleLowerCase();Array.from(sel.options).forEach(o=>o.hidden=!o.text.toLocaleLowerCase().includes(q));}}));
+        document.querySelectorAll("[data-clear-filter]").forEach(btn=>btn.addEventListener("click",()=>{{const sel=document.getElementById(btn.dataset.clearFilter);Array.from(sel.options).forEach(o=>o.selected=false);render(true);}}));
 
         START.addEventListener("input",()=>render(false,"start"));
-        END.addEventListener("input",()=>render(false,"end"));document.querySelectorAll(".freq-window-presets button").forEach(btn=>btn.addEventListener("click",()=>{const pair=btn.dataset.range.split(",").map(Number);START.value=pair[0];END.value=pair[1];render(false,"end");}));
+        END.addEventListener("input",()=>render(false,"end"));document.querySelectorAll(".freq-window-presets button").forEach(btn=>btn.addEventListener("click",()=>{{const pair=btn.dataset.range.split(",").map(Number);START.value=pair[0];END.value=pair[1];render(false,"end");}}));
         document.querySelectorAll(".orbit-menu a[href^='#premio-']").forEach(a=>a.addEventListener("click",()=>{{
           const id=a.getAttribute("href").slice(8);TARGET.value=id==="todos"?"TODOS":"G"+id;render(true);
         }}));

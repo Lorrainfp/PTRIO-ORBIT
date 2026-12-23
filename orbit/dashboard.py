@@ -375,30 +375,37 @@ def collect(raiz):
                 p0 = p_acaso(target, k, exposure)
                 grouped.setdefault((mode, pred, target, k), []).append((int(hit), p0, exposure))
             live = {key[1:]: values for key, values in grouped.items() if key[0] == "LIVE"}
-            bt = {key[1:]: (len(values), sum(x[0] for x in values))
-                  for key, values in grouped.items() if key[0] == "BACKTEST"}
-            # Família de testes permanece fixa: 5 métodos x 6 alvos por k.
-            ks = {key[2] for key in live}
+            bt = {key[1:]: values for key, values in grouped.items() if key[0] == "BACKTEST"}
+            # Família fixa: 5 métodos x 6 alvos por k, incluindo alvos só com backtest.
+            ks = {key[2] for key in grouped}
             m = max(len(live), 30 * max(len(ks), 1))
 
-            for (pred, target, k), observations in sorted(live.items()):
+            for pred, target, k in sorted(set(live) | set(bt)):
+                observations = live.get((pred, target, k), [])
+                bt_observations = bt.get((pred, target, k), [])
                 nn = len(observations)
                 hh = sum(x[0] for x in observations)
-                probabilities = [x[1] for x in observations]
-                p0 = sum(probabilities) / nn
-                pv = poisson_binomial_sf(hh, probabilities)
-                pa = min(1.0, pv * m)
-                bt_data = bt.get((pred, target, k))
-                bt_rate = (bt_data[1] / bt_data[0]) if (bt_data and bt_data[0]) else None
-                if nn < 30:
-                    reading, tag = "amostra pequena", "muted"
+                reference = observations or bt_observations
+                probabilities = [x[1] for x in reference]
+                p0 = sum(probabilities) / len(probabilities) if probabilities else p_acaso(target, k)
+                pv = poisson_binomial_sf(hh, probabilities) if observations else 1.0
+                pa = min(1.0, pv * m) if observations else 1.0
+                bt_rate = (sum(x[0] for x in bt_observations) / len(bt_observations)
+                           if bt_observations else None)
+                if nn == 0:
+                    reading, tag = "sem previsões LIVE", "muted"
+                elif nn < 30:
+                    reading, tag = "amostra LIVE pequena", "muted"
                 elif pa < 0.05:
                     reading, tag = "acima do acaso (aj.)", "ok"
                 else:
-                    reading, tag = "indistinguivel do acaso", "muted"
-                exposures = [x[2] for x in observations]
-                exposure_label = (f"{min(exposures)}–{max(exposures)} posições"
-                                  if target == "TODOS" else "1 posição")
+                    reading, tag = "indistinguível do acaso", "muted"
+                exposures = [x[2] for x in reference]
+                if target == "TODOS" and exposures:
+                    exposure_label = (f"{min(exposures)} posições" if min(exposures) == max(exposures)
+                                      else f"{min(exposures)}–{max(exposures)} posições")
+                else:
+                    exposure_label = "1 posição"
                 D["strategies"].append({
                     "predictor": pred, "target": target, "k": k,
                     "n": nn, "hits": hh, "rate": (hh / nn) if nn else 0,

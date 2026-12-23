@@ -70,6 +70,15 @@ jobs:
           PY
       - name: Testar regras de importação e isolamento
         run: python3 -m unittest nova_orbit.test_universes nova_orbit.test_strategies -v
+      - name: Disponibilizar pacote Federal para auditoria
+        uses: actions/upload-artifact@v4
+        with:
+          name: federal-caixa-historico-provisorio
+          path: |
+            nova_orbit/data/federal_caixa_dataset.jsonl
+            nova_orbit/data/raw_federal_caixa/
+          if-no-files-found: error
+          retention-days: 30
       - name: Salvar dados no branch solicitado ou abrir PR automático
         shell: bash
         run: |
@@ -83,6 +92,8 @@ jobs:
           fi
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "${{ github.event_name }}" = "push" ]; then
             git commit -m "data: atualizar histórico Federal CAIXA"
+            git fetch origin "${GITHUB_REF_NAME}"
+            git rebase "origin/${GITHUB_REF_NAME}"
             git push origin "HEAD:${GITHUB_REF_NAME}"
           else
             git commit -m "data: sincronizar histórico Federal CAIXA"

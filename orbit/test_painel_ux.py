@@ -42,13 +42,33 @@ class WorkspaceUXTests(unittest.TestCase):
 
     def test_frequency_window_is_one_double_handle_percentage_window(self):
         source = inspect.getsource(painel_inst.secao_frequencia_posicional)
-        self.assertIn('min=0 max=100 step=1 value=0', source)
+        self.assertIn('min=0 max=100 step=1 value=20', source)
         self.assertIn('min=0 max=100 step=1 value=100', source)
         self.assertIn("startPct/100", source)
+        self.assertIn("freq-window-fill", source)
+        self.assertIn("32,71", source)
         self.assertIn("endPct/100", source)
         self.assertIn("freq-window-periodo", source)
         self.assertNotIn('id=freq-de', source)
         self.assertNotIn('id=freq-ate', source)
+
+
+    def test_walk_forward_exit_stay_model_is_scoped_and_no_future_leakage(self):
+        source = inspect.getsource(painel_inst.secao_frequencia_posicional)
+        self.assertIn("Walk-forward", source)
+        self.assertIn("origin+w<=currentStart", source)
+        self.assertIn("x.origin+w<=origin", source)
+        self.assertIn("wilson", source)
+        self.assertIn('state:"EXIT"', source)
+        self.assertIn('state:"STAY"', source)
+        self.assertIn("freq-top-n", source)
+        self.assertIn("SAIR / NÃO SAIR", source)
+
+    def test_filters_have_search_and_clear_controls(self):
+        source = inspect.getsource(painel_inst.secao_frequencia_posicional)
+        self.assertIn("data-search-for=freq-apuracoes", source)
+        self.assertIn("data-clear-filter=freq-apuracoes", source)
+        self.assertIn("data-search-for=freq-fontes", source)
 
     def test_enhance_is_idempotent(self):
         source = "<html><head></head><body><main></main></body></html>"

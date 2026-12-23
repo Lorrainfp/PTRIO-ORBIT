@@ -452,7 +452,7 @@ def calculate_store_history(con: sqlite3.Connection) -> dict:
         "complete":sum(x==5 for v in by_month.values() for x in v),
         "partial":sum(0<x<5 for v in by_month.values() for x in v),
         "valid_positions":len(valid),
-        "scope_note":"A view limpa não contém a trilha completa de conflitos; auditoria forense exige importar tabelas brutas de origem."},
+        "scope_note":"As tabelas brutas do banco do sistema são transferidas; o mapeamento semântico das divergências forenses permanece em validação separada."},
         quality_periods,nslots,"QUALIDADE PARCIAL · divergências exigem fonte forense bruta",fingerprint)
     runs+=1
     # Coocorrência: exatamente dois grupos por par dentro do mesmo horário.
@@ -751,8 +751,11 @@ def calculate_lab_auxiliary(con: sqlite3.Connection) -> dict:
         n=len(items); hits=sum(x["hit"] for x in items); expected=sum(x["chance"] for x in items)
         cuts={}
         for x in items:
-            key=f"{x['mode']}|{x['strategy']}|{x['weekday']}|{x['slot']}"
-            cuts.setdefault(key,[]).append(x)
+            dimensions={"weekday":x["weekday"],"slot":x["slot"],"week_of_month":x["week"],
+                        "last_week":x["last_week"],"day_of_month":x["day"]}
+            for dimension,value in dimensions.items():
+                key=f"{x['mode']}|{x['strategy']}|{dimension}={value}"
+                cuts.setdefault(key,[]).append(x)
         ranked=[]
         for key,vals in cuts.items():
             if len(vals)<8: continue

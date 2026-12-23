@@ -8,7 +8,7 @@ A ordem é: filtros categóricos -> ordenação cronológica -> janela percentua
 
 ## Duas saídas independentes
 
-- **Seta:** movimento descritivo da posição no ranking ao longo dos recortes cronológicos.
+- **Seta:** projeção de subida, estabilidade ou queda da posição, baseada na mediana das variações históricas observadas no walk-forward para a mesma faixa de ranking e direção recente.
 - **Semáforo:** para grupos atualmente dentro do Top N, classifica SAIR ou NÃO SAIR. O Top N é configurável (3, 5, 6 ou 10; padrão 6).
 
 Grupos atualmente fora do Top N não recebem uma classificação de permanência. A interface informa que estão fora do grupo.
@@ -24,9 +24,9 @@ Grupos atualmente fora do Top N não recebem uma classificação de permanência
 
 ## Validação
 
-A avaliação walk-forward percorre origens históricas em ordem temporal. Em cada origem, o treino só pode conter casos cujo horizonte futuro já tenha terminado antes daquela origem. São contabilizadas apenas decisões cujo intervalo de Wilson ficou inteiramente de um lado de 50%.
+A avaliação walk-forward percorre origens históricas em ordem temporal. Em cada origem, o treino só pode conter casos cujo horizonte futuro já tenha terminado antes daquela origem. A seta é pontuada pela direção observada da mudança de posição; o semáforo é pontuado somente quando o intervalo de Wilson ficou inteiramente de um lado de 50%. As duas taxas de acerto são mostradas separadamente.
 
-A taxa de acerto exibida é descritiva e depende do tamanho e da composição do recorte. Ela não é promessa de desempenho futuro nem prova de vantagem estatística. A janela de referência usa os últimos w eventos do recorte selecionado (w entre 5 e 30). O horizonte de previsão e validação é fixo em 10 eventos. Os blocos de resultado são não sobrepostos para reduzir dependência entre rótulos.
+A taxa de acerto exibida é descritiva e depende do tamanho e da composição do recorte. Ela não é promessa de desempenho futuro nem prova de vantagem estatística. A janela de referência usa os últimos w eventos do recorte selecionado (w entre 5 e 30). A seta estima a direção da mudança de posição nesse horizonte. O semáforo estima a saída do Top N. O horizonte de previsão e validação é fixo em 10 eventos. Os blocos de resultado são não sobrepostos para reduzir dependência entre rótulos.
 
 ## Limitações explícitas
 

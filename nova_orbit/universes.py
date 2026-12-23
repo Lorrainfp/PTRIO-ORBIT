@@ -52,9 +52,11 @@ def import_federal_caixa_jsonl(con: sqlite3.Connection, path: Path) -> dict:
         except ValueError:
             rejected.append({"line":line_no,"reason":"JSON inválido"}); continue
         ticket=str(x.get("bilhete") or x.get("milhar") or "")
+        direct=x.get("fonte_primaria")=="CAIXA_PORTAL_LOTERIAS"
+        secondary=x.get("fonte_secundaria")=="JOGOBICHOSORTE_CSV" and x.get("fonte_primaria")=="NAO_ACESSADA_DIRETAMENTE"
         try:
             valid=(x.get("modalidade")=="LOTERIA_FEDERAL_OFICIAL"
-              and x.get("fonte_primaria")=="CAIXA_PORTAL_LOTERIAS"
+              and (direct or secondary)
               and int(x.get("concurso",0))>0 and int(x.get("posicao",0)) in range(1,6)
               and len(ticket) in (4,5,6) and ticket.isdigit()
               and str(x.get("raw_sha256","")) and len(str(x.get("raw_sha256"))) == 64)
@@ -65,7 +67,7 @@ def import_federal_caixa_jsonl(con: sqlite3.Connection, path: Path) -> dict:
             from datetime import datetime
             datetime.strptime(str(x.get("data","")), "%Y-%m-%d")
             milhar=str(x.get("milhar") or ticket[-4:]).zfill(4)
-            if milhar != ticket[-4:].zfill(4):
+            if x.get("bilhete") and milhar != ticket[-4:].zfill(4):
                 raise ValueError("milhar não corresponde aos quatro últimos dígitos do bilhete")
             dezena=int(milhar[-2:])
             grupo=25 if dezena==0 else (dezena-1)//4+1
@@ -75,17 +77,19 @@ def import_federal_caixa_jsonl(con: sqlite3.Connection, path: Path) -> dict:
             rejected.append({"line":line_no,"reason":"data ou grupo derivado inválido"}); continue
         rows.append(x)
     grouped={}
-    for x in rows: grouped.setdefault((int(x["concurso"]),str(x.get("serie","SERIE_1"))),[]).append(x)
+    for x in rows:
+        source_kind="CAIXA_DIRETO" if x.get("fonte_primaria")=="CAIXA_PORTAL_LOTERIAS" else str(x.get("fonte_secundaria"))
+        grouped.setdefault((int(x["concurso"]),str(x.get("serie","SERIE_1")),source_kind),[]).append(x)
     incomplete={key for key,items in grouped.items() if {int(v["posicao"]) for v in items}!={1,2,3,4,5} or len(items)!=5}
     if incomplete:
-        rejected.extend({"contest":key[0],"serie":key[1],"reason":"série não contém exatamente cinco posições únicas"} for key in sorted(incomplete))
-        rows=[x for x in rows if (int(x["concurso"]),str(x.get("serie","SERIE_1"))) not in incomplete]
+        rejected.extend({"contest":key[0],"serie":key[1],"source":key[2],"reason":"série não contém exatamente cinco posições únicas"} for key in sorted(incomplete))
+        rows=[x for x in rows if (int(x["concurso"]),str(x.get("serie","SERIE_1")),"CAIXA_DIRETO" if x.get("fonte_primaria")=="CAIXA_PORTAL_LOTERIAS" else str(x.get("fonte_secundaria"))) not in incomplete]
     source_id=None
     if rows:
         con.execute(
           "INSERT OR IGNORE INTO sources(kind,label,source_path,sha256,imported_at,status,row_count,details_json) VALUES(?,?,?,?,?,?,?,?)",
-          ("jsonl","Resultados Federal CAIXA",str(p.resolve()),digest,now_utc(),"IMPORTADO_PROVISORIO",len(rows),
-           canonical({"authority":"CAIXA_PORTAL_LOTERIAS","contract":"API interna não documentada","rejected":len(rejected)})))
+          ("jsonl","Resultados Federal CAIXA / fonte secundária",str(p.resolve()),digest,now_utc(),"IMPORTADO_PROVISORIO",len(rows),
+           canonical({"authority":"Loteria Federal","primary_direct":any(x.get("fonte_primaria")=="CAIXA_PORTAL_LOTERIAS" for x in rows),"secondary_sources":sorted({x.get("fonte_secundaria") for x in rows if x.get("fonte_secundaria")}),"contract":"endpoint público CAIXA não documentado; espelho secundário permanece provisório","rejected":len(rejected)})))
         source_id=con.execute("SELECT id FROM sources WHERE kind='jsonl' AND source_path=? AND sha256=?",
                               (str(p.resolve()),digest)).fetchone()[0]
         inserted=0

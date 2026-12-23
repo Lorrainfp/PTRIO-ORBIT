@@ -12,6 +12,7 @@ BASE = "https://servicebus2.caixa.gov.br/portaldeloterias/api/federal"
 REFERER = "https://loterias.caixa.gov.br/Paginas/Federal.aspx"
 USER_AGENT = "Mozilla/5.0 (compatible; PTRIO-ORBIT-audit/1.0)"
 DEFAULT_START = 5728
+SECONDARY_CSV_URL = "https://jogobichosorte.com/dados-abertos/serie-premios-loteria-federal.csv"
 
 def _get_json(url: str, timeout: int = 25, retries: int = 4):
     last = None
@@ -121,11 +122,92 @@ def parse_caixa_response(data: dict, raw: bytes, expected_contest: int, source_u
             })
     return rows
 
+
+def parse_secondary_csv(raw: bytes, source_url: str = SECONDARY_CSV_URL) -> list[dict]:
+    """Lê espelho público de prêmios Federal; mantém explícito que não é resposta direta CAIXA."""
+    import io
+    digest=hashlib.sha256(raw).hexdigest()
+    reader=csv.DictReader(io.StringIO(raw.decode("utf-8-sig")))
+    required={"concurso","data","posicao","premio","grupo"}
+    if not reader.fieldnames or not required.issubset(set(reader.fieldnames)):
+        raise ValueError(f"CSV secundário sem colunas obrigatórias: {reader.fieldnames}")
+    rows=[]
+    for line_no,item in enumerate(reader,2):
+        try:
+            contest=int(item["concurso"]); pos=int(item["posicao"])
+            day=_date_iso(item["data"])
+            milhar=str(item["premio"]).strip().zfill(4)
+            if contest<=0 or pos not in range(1,6) or len(milhar)!=4 or not milhar.isdigit():
+                raise ValueError("concurso, posição ou milhar inválido")
+            dezena=int(milhar[-2:])
+            group=25 if dezena==0 else (dezena-1)//4+1
+            if int(item["grupo"])!=group:
+                raise ValueError("grupo publicado diverge do grupo recalculado")
+            schedule=_official_schedule(day)
+            rows.append({
+                "modalidade":"LOTERIA_FEDERAL_OFICIAL",
+                "fonte_primaria":"NAO_ACESSADA_DIRETAMENTE",
+                "fonte_secundaria":"JOGOBICHOSORTE_CSV",
+                "fonte_url":source_url,
+                "fonte_status":"ESPELHO_SECUNDARIO_DECLARA_DERIVACAO_DA_API_CAIXA; NAO_CONFERIDO_DIRETAMENTE_NESTA_EXECUCAO",
+                "concurso":contest,"data":day,"serie":"SERIE_1","posicao":pos,
+                "bilhete":None,"milhar":milhar,"centena":milhar[-3:],
+                "dezena":f"{dezena:02d}","grupo_derivado":group,
+                "raw_sha256":digest,"horario_oficial":schedule["horario_oficial"],
+                "agenda_status":schedule["agenda_status"],
+                "horario_pt_rio":"FEDERAL" if schedule["horario_oficial"] else None,
+                "horario_tipo":"SORTEIO_CAIXA",
+            })
+        except Exception as exc:
+            raise ValueError(f"CSV secundário linha {line_no}: {exc}") from exc
+    grouped={}
+    for row in rows:
+        grouped.setdefault(row["concurso"],[]).append(row["posicao"])
+    incomplete=[contest for contest,positions in grouped.items()
+                if sorted(positions)!=[1,2,3,4,5] or len(positions)!=5]
+    if incomplete:
+        raise ValueError(f"CSV secundário tem concursos incompletos/conflitantes: {incomplete[:20]}")
+    return rows
+
+def fetch_secondary_federal_csv(out: Path, raw_dir: Path) -> dict:
+    req=urllib.request.Request(SECONDARY_CSV_URL,headers={
+        "User-Agent":USER_AGENT,"Accept":"text/csv,text/plain,*/*",
+        "Referer":"https://jogobichosorte.com/dados-abertos/",
+    })
+    with urllib.request.urlopen(req,timeout=40) as response:
+        raw=response.read()
+        if response.status!=200: raise RuntimeError(f"HTTP {response.status} no CSV secundário")
+    rows=parse_secondary_csv(raw)
+    digest=hashlib.sha256(raw).hexdigest()
+    raw_dir.mkdir(parents=True,exist_ok=True)
+    raw_path=raw_dir/f"serie-premios-loteria-federal-{digest[:12]}.csv"
+    if not raw_path.exists(): raw_path.write_bytes(raw)
+    out.parent.mkdir(parents=True,exist_ok=True)
+    temp=out.with_suffix(out.suffix+".tmp")
+    with temp.open("w",encoding="utf-8",newline="\n") as f:
+        for row in rows: f.write(json.dumps(row,ensure_ascii=False,sort_keys=True)+"\n")
+    temp.replace(out)
+    contests=sorted({r["concurso"] for r in rows})
+    return {"source":"ESPELHO_SECUNDARIO","status":"PROVISORIO_AGUARDANDO_CAIXA",
+        "start":contests[0],"end":contests[-1],"contests":len(contests),
+        "rows":len(rows),"raw_files":1,
+        "schedule_unmapped":sum(r["horario_oficial"] is None for r in rows),
+        "jsonl":str(out),"raw_dir":str(raw_dir),"raw_sha256":digest,
+        "direct_caixa_access":"HTTP_403"}
+
 def fetch_federal_history(start: int, end: int | None, out: Path, raw_dir: Path,
                           pause: float = 0.18, limit: int = 5000) -> dict:
     out = Path(out); raw_dir = Path(raw_dir)
     out.parent.mkdir(parents=True, exist_ok=True); raw_dir.mkdir(parents=True, exist_ok=True)
-    latest_raw, latest = _get_json(BASE)
+    try:
+        latest_raw, latest = _get_json(BASE)
+    except RuntimeError as exc:
+        if "403" not in str(exc):
+            raise
+        # O espelho é importado como provisório, nunca como resposta direta da CAIXA.
+        secondary=fetch_secondary_federal_csv(out,raw_dir)
+        secondary["fallback_reason"]=str(exc)
+        return secondary
     latest_n = int(latest.get("numero") or latest.get("concurso") or 0)
     if latest_n <= 0:
         raise RuntimeError("CAIXA não informou número do concurso atual")

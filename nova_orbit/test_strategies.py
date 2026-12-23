@@ -1,0 +1,105 @@
+import json, tempfile, unittest
+from datetime import date, timedelta
+from pathlib import Path
+from nova_orbit.core import connect
+from nova_orbit.universes import classify_records
+from nova_orbit.federal import parse_caixa_response
+from nova_orbit.strategies import calculate_universe_strategies, import_legacy_predictions
+
+class UniverseStrategyTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory()
+        self.root=Path(self.tmp.name)
+        self.con=connect(self.root/"nova.db")
+        self.sid=self.con.execute("INSERT INTO sources(kind,label,source_path,sha256,imported_at,status,row_count,details_json) VALUES('fixture','worlds','worlds','abc','now','OK',0,'{}')").lastrowid
+
+    def tearDown(self):
+        self.con.close()
+        self.tmp.cleanup()
+
+    def add(self,domain,key,payload):
+        self.con.execute("INSERT INTO records(source_id,domain,record_key,event_at,payload_json) VALUES(?,?,?,?,?)",
+          (self.sid,domain,key,str(payload.get("data") or payload.get("draw_date") or ""),json.dumps(payload)))
+
+    @staticmethod
+    def group_milhar(group, suffix=1):
+        dezena=(group-1)*4+suffix
+        return f"12{dezena:02d}"
+
+    def seed_worlds(self):
+        base=date(2026,1,1)
+        for i in range(25):
+            day=(base+timedelta(days=i)).isoformat()
+            for pos in range(1,6):
+                group=((i*3+pos*2)%25)+1
+                milhar=self.group_milhar(group)
+                self.add("v_clean_results",f"pt-{i}-{pos}",{
+                    "banca":"PT-RIO","draw_date":day,"draw_time":"14:20",
+                    "position":pos,"milhar":milhar,"grupo":group})
+                ticket=f"9{milhar}"
+                self.add("federal_caixa",f"fed-{i}-{pos}",{
+                    "modalidade":"LOTERIA_FEDERAL_OFICIAL","fonte_primaria":"CAIXA_PORTAL_LOTERIAS",
+                    "concurso":6100+i,"data":day,"serie":"SERIE_1","horario_oficial":"20:00",
+                    "posicao":pos,"bilhete":ticket,"milhar":milhar,"grupo_derivado":group,
+                    "raw_sha256":"a"*64})
+                self.add("unknown_extraction",f"unk-{i}-{pos}",{
+                    "source_name":"TERCEIRO_X","raw_id":100+i,"data":(base+timedelta(days=i)).strftime("%d/%m/%Y"),
+                    "hora":"19:00","posicao":pos,"milhar":milhar,"grupo":group})
+        # Uma duplicata conflitante no mesmo evento PT-RIO invalida o evento inteiro.
+        self.add("v_clean_results","pt-conflict",{
+            "banca":"PT-RIO","draw_date":base.isoformat(),"draw_time":"14:20",
+            "position":1,"milhar":"1299","grupo":25})
+        self.con.commit()
+        classify_records(self.con)
+
+    def test_caixa_parser_preserves_prize_order_hash_and_schedule(self):
+        raw=b'{"fixture":"caixa"}'
+        data={"numero":6128,"dataApuracao":"23/12/2026",
+              "listaDezenas":["12345","23456","34567","45678","56789"]}
+        rows=parse_caixa_response(data,raw,6128,"https://servicebus2.caixa.gov.br/portaldeloterias/api/federal/6128")
+        self.assertEqual(len(rows),5)
+        self.assertEqual([x["posicao"] for x in rows],[1,2,3,4,5])
+        self.assertEqual(rows[0]["milhar"],"2345")
+        self.assertEqual(rows[0]["horario_oficial"],"20:00")
+        self.assertEqual(rows[0]["fonte_primaria"],"CAIXA_PORTAL_LOTERIAS")
+        self.assertEqual(len(rows[0]["raw_sha256"]),64)
+
+    def test_exceptional_weekday_is_not_assigned_a_guessed_time(self):
+        rows=parse_caixa_response({"numero":6127,"dataApuracao":"19/12/2026",
+          "listaDezenas":["12345","23456","34567","45678","56789"]},b"raw",6127,"https://caixa")
+        self.assertIsNone(rows[0]["horario_oficial"])
+        self.assertEqual(rows[0]["agenda_status"],"EXCECAO_OU_CALENDARIO_NAO_HOMOLOGADO")
+
+    def test_each_world_has_independent_walk_forward_strategies_and_conflict_filter(self):
+        self.seed_worlds()
+        result=calculate_universe_strategies(self.con,min_history=20,k=3)
+        self.assertEqual(set(result["universes"]),{"PT_RIO_REGULAR","FEDERAL_OFICIAL","DESCONHECIDA"})
+        pt=result["universes"]["PT_RIO_REGULAR"]
+        fed=result["universes"]["FEDERAL_OFICIAL"]
+        unk=result["universes"]["DESCONHECIDA"]
+        self.assertEqual(pt["events"],24)
+        self.assertEqual(pt["quality"]["conflict_events"],1)
+        self.assertEqual(fed["events"],25)
+        self.assertEqual(unk["events"],25)
+        self.assertEqual(fed["evaluated_events"],5)
+        self.assertEqual(unk["evaluated_events"],5)
+        self.assertNotEqual(pt["source_fingerprint"],fed["source_fingerprint"])
+        self.assertNotEqual(fed["source_fingerprint"],unk["source_fingerprint"])
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM universe_strategy_runs").fetchone()[0],3)
+        self.assertGreater(self.con.execute("SELECT COUNT(*) FROM universe_strategy_predictions").fetchone()[0],0)
+        # O resultado Federal não pode conter eventos nem previsões de PT-RIO.
+        row=self.con.execute("SELECT summary_json FROM universe_strategy_runs WHERE universe_id='FEDERAL_OFICIAL'").fetchone()
+        self.assertIn("FEDERAL_OFICIAL",json.dumps(result["universes"]["FEDERAL_OFICIAL"]))
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM universe_strategy_predictions WHERE universe_id='FEDERAL_OFICIAL' AND event_key LIKE '2026-%'").fetchone()[0],0)
+
+    def test_legacy_capture_is_evidence_only_and_not_training(self):
+        p=self.root/"legacy.jsonl"
+        p.write_text(json.dumps({"capture_at":"2026-12-23T17:21:00-03:00","row_number":1,
+          "universe_id":"PT_RIO_REGULAR","strategy":"gap_v1","target":"G1","picks":[1,7,17],
+          "status_excerpt":"resultado confirmado · acerto..."})+"\n",encoding="utf-8")
+        result=import_legacy_predictions(self.con,p)
+        self.assertEqual(result["inserted"],1)
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM legacy_prediction_evidence").fetchone()[0],1)
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM universe_strategy_predictions").fetchone()[0],0)
+
+if __name__=="__main__": unittest.main()

@@ -269,7 +269,7 @@ def secao_frequencia_posicional(st, janela=107):
       <p class=n>Frequência observada em sorteios completos, sem misturar LIVE com BACKTEST. O fim da janela é móvel: arraste o controle da direita para a esquerda para recuar no histórico. A janela usa os últimos N eventos até o ponto escolhido. G1–G5 contam a posição correspondente; TODOS conta as cinco posições.</p>
       <span id=premio-1></span><span id=premio-2></span><span id=premio-3></span>
       <span id=premio-4></span><span id=premio-5></span><span id=premio-todos></span>
-      <div class="g freq-controls">
+      <div class="g freq-controls"><div class=orbit-filter-set><h3>Janela e período</h3><div class=orbit-filter-grid>
         <label>Alvo <select id=freq-alvo>{alvos}</select></label>
         <label>Janela <select id=freq-janela>
           <option value=10>10 sorteios</option><option value=20>20 sorteios</option>
@@ -283,7 +283,8 @@ def secao_frequencia_posicional(st, janela=107):
         </label>
         <label>De <input id=freq-de type=date></label>
         <label>Até <input id=freq-ate type=date></label>
-        <label>Apuração / horário (vazio = todas)
+        </div></div><div class=orbit-filter-set><h3>Recorte do universo</h3><div class=orbit-filter-grid>
+        <label>Apuração / horário (vazio = todas>
           <select id=freq-apuracoes multiple size=4>{options(apuracoes)}</select></label>
         <label>Modalidade PT/PTN (vazio = todas)
           <select id=freq-modalidades multiple size=3>{options(modalidades)}</select></label>
@@ -293,12 +294,13 @@ def secao_frequencia_posicional(st, janela=107):
           <select id=freq-semana multiple size=3>{options(dias)}</select></label>
         <label>Dia do mês (vazio = todos)
           <select id=freq-mes multiple size=4>{''.join(f'<option value="{i}">{i:02d}</option>' for i in range(1, 32))}</select></label>
+        </div></div>
       </div>
       <div id=freq-resumo class=g aria-live=polite></div>
       <div id=freq-ranking style="overflow-x:auto"></div>
       <style>
-        .freq-controls{{grid-template-columns:repeat(auto-fit,minmax(185px,1fr));align-items:end}}
-        .freq-controls label{{display:flex;flex-direction:column;gap:6px;min-width:0}}
+        .freq-controls{{grid-template-columns:1fr;gap:10px}}
+        .freq-controls label{{display:flex;flex-direction:column;gap:6px;min-width:0}}\n        .freq-controls .orbit-filter-set,.co-controls .orbit-filter-set{{border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--surface-2);min-width:0}}\n        .orbit-filter-set h3{{font-size:11px;margin:0 0 9px;color:var(--muted);letter-spacing:.04em}}\n        .orbit-filter-grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;align-items:end}}
         .freq-controls select,.freq-controls input{{width:100%;min-width:0}}
         .freq-controls select[multiple]{{min-height:76px}}
         .freq-controls output{{font-size:11px;color:var(--accent);font-weight:700}}
@@ -747,7 +749,7 @@ def secao_coocorrencia(st):
         return "".join(f'<option value="{E(x)}">{E(x)}</option>' for x in values)
     body = f"""
       <p class=n>Escolha um grupo A; cada linha compara A com somente um grupo B. PT-RIO é a identificação de origem/sistema do registro quando informada; o campo observations.banca pode estar vazio. Apuração é a extração identificada pelo nome e horário; modalidade PT/PTN e site coletor são dimensões independentes. A banca original vazia é preservada. O fim da janela é móvel, da direita para a esquerda. Fontes concordantes são deduplicadas; divergências são retiradas da associação consolidada.</p>
-      <div class="g co-controls">
+      <div class="g co-controls"><div class=orbit-filter-set><h3>Referência e período</h3><div class=orbit-filter-grid>
         <label>Grupo A (referência)<select id=co-a>{opts}</select></label>
         <label>Histórico utilizado · 0% a 100%
           <input id=co-pct type=range min=0 max=100 step=1 value=100>
@@ -757,7 +759,8 @@ def secao_coocorrencia(st):
           <output id=co-fim-value>Último evento · {E(eventos[-1]["date"])} {E(eventos[-1]["time"])}</output></label>
         <label>De <input id=co-de type=date></label>
         <label>Até <input id=co-ate type=date></label>
-        <label>Apuração / horário (vazio = todas)
+        </div></div><div class=orbit-filter-set><h3>Apuração e universo</h3><div class=orbit-filter-grid>
+        <label>Apuração / horário (vazio = todas>
           <select id=co-apuracoes multiple size=4>{options(apuracoes)}</select></label>
         <label>Modalidade PT/PTN (vazio = todas)
           <select id=co-modalidades multiple size=3>{options(modalidades)}</select></label>
@@ -767,12 +770,13 @@ def secao_coocorrencia(st):
           <select id=co-semana multiple size=3>{options(weekday_names)}</select></label>
         <label>Dias do mês (vazio = todos)
           <select id=co-mes multiple size=4>{monthday_opts}</select></label>
+        </div></div>
       </div>
       <div id=co-resumo class=g aria-live=polite></div>
       <div id=co-tabela style="overflow-x:auto;margin-top:10px"></div>
       <p class=n id=co-nota>Associação histórica não é previsão de resultado.</p>
       <style>
-        .co-controls{{grid-template-columns:repeat(auto-fit,minmax(190px,1fr));align-items:end}}
+        .co-controls{{grid-template-columns:1fr;gap:10px}}
         .co-controls label{{display:flex;flex-direction:column;gap:6px;min-width:0}}
         .co-controls select,.co-controls input{{width:100%;min-width:0}}
         .co-controls select[multiple]{{min-height:78px}}

@@ -852,14 +852,17 @@ def eventos_coocorrencia(st):
         horario_original = str(hora or "").strip()
         horario = normalizar_horario(horario_original)
         key = (str(dia or ""), horario, modality, source)
-        item = buckets.setdefault(key, {"positions": {}, "original_banks": set(), "times_original": set()})
+        item = buckets.setdefault(key, {"positions": {}, "original_banks": set(), "times_original": set(), "original_names": set()})
         item["times_original"].add(horario_original or "[VAZIO]")
+        if str(original or "").strip():
+            item["original_names"].add(str(original).strip())
         item["positions"].setdefault(int(posicao), set()).add((str(milhar), int(grupo)))
         item["original_banks"].add(str(banca_original or "").strip() or "[VAZIA]")
 
     completos = []
     for (dia, hora, modality, source), item in buckets.items():
         pos = item["positions"]
+        original = " | ".join(sorted(item["original_names"]))
         if sorted(pos) != [1, 2, 3, 4, 5]:
             continue
         if any(len(pos[p]) != 1 for p in range(1, 6)):

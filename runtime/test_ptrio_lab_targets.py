@@ -1,5 +1,5 @@
 import unittest
-from ptrio_lab_core import TARGETS, grupo, groups_of, chance
+from ptrio_lab_core import TARGETS, grupo, groups_of, chance, poisson_binomial_sf
 from ptrio_lab_read import LabRead
 
 class TargetSemanticsTests(unittest.TestCase):
@@ -26,6 +26,18 @@ class TargetSemanticsTests(unittest.TestCase):
         self.assertAlmostEqual(chance("G5",3), .12)
         self.assertAlmostEqual(chance("TODOS",3), 1 - (1 - 3/25) ** 5)
         self.assertLess(chance("TODOS",3), .5)
+
+    def test_todos_chance_tracks_valid_position_exposure(self):
+        self.assertAlmostEqual(chance("TODOS", 3, positions=1), .12)
+        self.assertAlmostEqual(chance("TODOS", 3, positions=2), 1 - .88 ** 2)
+        self.assertAlmostEqual(chance("TODOS", 3, positions=5), 1 - .88 ** 5)
+        self.assertAlmostEqual(chance("G5", 3, positions=1), .12)
+
+    def test_poisson_binomial_tail_handles_mixed_exposure(self):
+        probs = [.12, 1 - .88 ** 2, 1 - .88 ** 5]
+        expected = 1 - (1 - probs[0]) * (1 - probs[1]) * (1 - probs[2])
+        self.assertAlmostEqual(poisson_binomial_sf(1, probs), expected, places=12)
+        self.assertAlmostEqual(poisson_binomial_sf(1, [.12] * 3), 1 - .88 ** 3, places=12)
 
     def test_legacy_migration_preserves_and_relabels_old_aggregate(self):
         import os, sqlite3, tempfile

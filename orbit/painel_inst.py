@@ -1154,6 +1154,13 @@ def secao_previsoes(lab):
             "target": str(target), "k": int(k), "picks": groups,
             "actual": actual_groups, "hit": evaluated_hit, "partial": partial,
         })
+    # Mantém k=3 no banco como legado, mas não exibe dois palpites TODOS para o mesmo evento.
+    doubles = {(r["mode"], r["date"], r["slot"], r["strategy"])
+               for r in rows if r["target"] == "TODOS" and r["k"] == 2}
+    rows = [r for r in rows if not (
+        r["target"] == "TODOS" and r["k"] == 3 and
+        (r["mode"], r["date"], r["slot"], r["strategy"]) in doubles
+    )]
     payload = json.dumps(rows, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     weekdays = ["Domingo", "Segunda-feira", "Terça-feira", "Quarta-feira",
                 "Quinta-feira", "Sexta-feira", "Sábado"]
@@ -1165,7 +1172,7 @@ def secao_previsoes(lab):
         "repeat_prev_v1": "Repetição + frequência",
     }
     body = """
-      <p class=n>Na linha TODOS, a nova regra DG usa dois grupos: verde somente quando os dois aparecem; um grupo correto é ACERTO PARCIAL. G1–G5 continuam com três grupos previstos e sua regra individual. Registros antigos com k=3 preservam a regra histórica e não são reescritos.</p>
+      <p class=n>Na linha TODOS, a nova regra DG usa dois grupos: verde somente quando os dois aparecem; um grupo correto é ACERTO PARCIAL. G1–G5 continuam com três grupos previstos e sua regra individual. Registros antigos com k=3 são preservados no livro-razão, mas deixam de aparecer quando já existe a dupla correspondente para o mesmo evento e estratégia.</p>
       <p class=n>Esta tabela reúne o histórico e o acompanhamento atual, mas nunca mistura os significados:
       <b>BACKTEST</b> é uma reconstrução histórica walk-forward, calculada com dados anteriores a cada sorteio;
       não significa que o palpite tenha sido registrado ao vivo naquela época. <b>LIVE</b> é uma previsão

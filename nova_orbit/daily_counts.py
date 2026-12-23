@@ -147,6 +147,61 @@ def calculate_daily_group_counts(con):
             valid_positions += 1
             valid_events.add((day,slot))
 
+    # Contagens transcritas de prints só substituem a derivação quando as 25
+    # linhas estão verificadas e a soma confere com o total de posições.
+    manual = defaultdict(dict)
+    manual_meta = defaultdict(list)
+    for rec in con.execute("SELECT payload_json FROM records WHERE domain='daily_group_counts'"):
+        item = json.loads(rec["payload_json"])
+        try:
+            day = date.fromisoformat(str(item.get("data") or item.get("date"))[:10]).isoformat()
+            modality = str(item.get("modalidade") or "TODAS_MODALIDADES").upper()
+            group = int(item.get("grupo"))
+            count = int(item.get("contagem"))
+            exposure = int(item.get("posicoes_validas"))
+            status = str(item.get("status") or "").upper()
+            if modality not in MODALITIES or group not in range(1,26) or count < 0 or exposure < 0:
+                raise ValueError("campo fora do domínio")
+            manual_meta[(day,modality)].append(item)
+            if status == "VERIFICADO":
+                manual[(day,modality)][group] = (count,exposure)
+        except (TypeError,ValueError):
+            continue
+    manual_applied = []
+    manual_pending = []
+    for key, items in manual_meta.items():
+        verified = manual.get(key,{})
+        exposures = {v[1] for v in verified.values()}
+        complete = set(verified) == set(range(1,26)) and len(exposures) == 1
+        total = sum(v[0] for v in verified.values())
+        exposure = next(iter(exposures)) if exposures else -1
+        if complete and total == exposure:
+            day,modality = key
+            daily_map[key] = {"counts":[verified[g][0] for g in range(1,26)],
+                              "positions":exposure}
+            manual_applied.append({"date":day,"modalidade":modality,
+                                   "positions":exposure,
+                                   "evidence_sha256":sorted({str(x.get("evidence_sha256") or "") for x in items if x.get("evidence_sha256")})})
+        else:
+            manual_pending.append({"date":key[0],"modalidade":key[1],
+                                   "rows":len(items),"verified_groups":len(verified),
+                                   "reason":"EXIGE_25_GRUPOS_VERIFICADOS_E_SOMA_IGUAL_A_POSICOES"})
+    # Recalcula o agregado do dia a partir das modalidades; um total manual
+    # explicitamente verificado tem precedência sobre a soma derivada.
+    all_days = {day for day,_mod in daily_map}
+    for day in all_days:
+        aggregate_key = (day,"TODAS_MODALIDADES")
+        if any(x["date"] == day and x["modalidade"] == "TODAS_MODALIDADES" for x in manual_applied):
+            continue
+        counts = [0]*25
+        positions = 0
+        for (d,mod), values in daily_map.items():
+            if d == day and mod != "TODAS_MODALIDADES":
+                positions += values["positions"]
+                counts = [a+b for a,b in zip(counts,values["counts"])]
+        if positions:
+            daily_map[aggregate_key] = {"counts":counts,"positions":positions}
+
     daily = []
     for (day,modality), values in sorted(daily_map.items()):
         daily.append({"date":day,"modalidade":modality,"counts":values["counts"],
@@ -179,6 +234,8 @@ def calculate_daily_group_counts(con):
         "daily":daily,
         "trends":trends,
         "conflicts":conflicts,
+        "manual_verified_batches":manual_applied,
+        "manual_pending_batches":manual_pending,
         "rules":{
             "deduplication":"Uma ocorrência por data/horário/posição quando a milhar e o grupo são únicos.",
             "modality":"PT/PTN somente por token explícito no nome da fonte/arquivo; banca legada PT-RIO não é modalidade.",

@@ -495,31 +495,43 @@ def calculate_store_history(con: sqlite3.Connection) -> dict:
             ms={x[0] for x in items}; gs={x[1] for x in items}
             if len(ms)==1 and len(gs)==1: values[pos]=next(iter(gs))
         if set(values)=={1,2,3,4,5}:
-            complete.append((day,slot,set(values.values())))
+            complete.append((day,slot,values))
     from itertools import combinations
-    def pair_metrics(events):
+    def pair_metrics(events,target):
         n=len(events); output=[]
+        position=int(target[1]) if target!="TODOS" else None
+        prepared=[]
+        for day,slot,positions in events:
+            if target=="TODOS":
+                left=right=set(positions.values())
+            else:
+                left={positions[position]}
+                right={g for p,g in positions.items() if p!=position}
+            prepared.append((left,right))
         for a in range(1,26):
           for b in range(1,26):
             if a==b: continue
-            ca=sum(a in groups for _,_,groups in events)
-            cb=sum(b in groups for _,_,groups in events)
-            both=sum(a in groups and b in groups for _,_,groups in events)
-            no_a=n-ca; b_only=cb-both
-            pa=ca/n if n else None; pb=cb/n if n else None
+            ca=sum(a in left for left,right in prepared)
+            cb=sum(b in right for left,right in prepared)
+            both=sum(a in left and b in right for left,right in prepared)
+            n10,n01,n00=ca-both,cb-both,n-ca-cb+both
+            den=math.sqrt((both+n10)*(both+n01)*(n01+n00)*(n10+n00))
+            phi=(both*n00-n10*n01)/den if den else None
             cond_a=both/ca if ca else None
-            cond_not=b_only/no_a if no_a else None
+            cond_not=(cb-both)/(n-ca) if n>ca else None
             delta=cond_a-cond_not if cond_a is not None and cond_not is not None else None
             output.append({"a":a,"b":b,"n":n,"a_count":ca,"b_count":cb,"both":both,
-                           "p_a":pa,"p_b":pb,"p_b_given_a":cond_a,
-                           "p_b_given_not_a":cond_not,"delta":delta})
+                "joint":both/n if n else None,"p_b_given_a":cond_a,
+                "p_b_given_not_a":cond_not,"delta":delta,"phi":phi})
         return output
-    pair_overall=pair_metrics(complete)
+    targets=("G1","G2","G3","G4","G5","TODOS")
+    pair_overall={t:pair_metrics(complete,t) for t in targets}
     pair_periods={}
     for month in sorted({d[:7] for d,_,_ in complete}):
         sample=[x for x in complete if x[0].startswith(month)]
-        pair_periods[month]={"sample_n":len(sample),"pairs":pair_metrics(sample)}
-    add_comparison_run(con,"pairwise_comparator",{"sample_n":len(complete),"pairs":pair_overall},
+        pair_periods[month]={"sample_n":len(sample),
+            "targets":{t:pair_metrics(sample,t) for t in targets}}
+    add_comparison_run(con,"pairwise_comparator",{"sample_n":len(complete),"targets":pair_overall},
         pair_periods,len(complete),"PARES ESTRITOS · cada linha contém somente A e B",fingerprint)
     runs+=1
 

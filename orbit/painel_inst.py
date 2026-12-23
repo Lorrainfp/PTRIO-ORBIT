@@ -746,7 +746,7 @@ def secao_coocorrencia(st):
     def options(values):
         return "".join(f'<option value="{E(x)}">{E(x)}</option>' for x in values)
     body = f"""
-      <p class=n>Escolha um grupo A; cada linha compara A com somente um grupo B. PT-RIO é a identificação de origem/sistema do registro quando informada; o campo observations.banca pode estar vazio. Apuração é a extração identificada pelo nome e horário; modalidade PT/PTN e site coletor são dimensões independentes. A banca original vazia é preservada. Fontes concordantes são deduplicadas; divergências são retiradas da associação consolidada.</p>
+      <p class=n>Escolha um grupo A; cada linha compara A com somente um grupo B. PT-RIO é a identificação de origem/sistema do registro quando informada; o campo observations.banca pode estar vazio. Apuração é a extração identificada pelo nome e horário; modalidade PT/PTN e site coletor são dimensões independentes. A banca original vazia é preservada. O fim da janela é móvel, da direita para a esquerda. Fontes concordantes são deduplicadas; divergências são retiradas da associação consolidada.</p>
       <div class="g co-controls">
         <label>Grupo A (referência)<select id=co-a>{opts}</select></label>
         <label>Histórico utilizado · 0% a 100%

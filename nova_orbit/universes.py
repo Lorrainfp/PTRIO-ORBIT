@@ -53,7 +53,7 @@ def import_federal_caixa_jsonl(con: sqlite3.Connection, path: Path) -> dict:
             rejected.append({"line":line_no,"reason":"JSON inválido"}); continue
         ticket=str(x.get("bilhete") or x.get("milhar") or "")
         direct=x.get("fonte_primaria")=="CAIXA_PORTAL_LOTERIAS"
-        secondary=x.get("fonte_secundaria")=="JOGOBICHOSORTE_CSV" and x.get("fonte_primaria")=="NAO_ACESSADA_DIRETAMENTE"
+        secondary=x.get("fonte_secundaria") in ("JOGOBICHOSORTE_CSV","WEB_RESULT_PAGES") and x.get("fonte_primaria")=="NAO_ACESSADA_DIRETAMENTE"
         try:
             valid=(x.get("modalidade")=="LOTERIA_FEDERAL_OFICIAL"
               and (direct or secondary)
@@ -138,11 +138,11 @@ def classify_records(con: sqlite3.Connection) -> dict:
             universe="DESCONHECIDA"; status="PROVISORIA"
             basis="extração de terceiro mantida em índice próprio; não comprova Loteria Federal oficial e nunca alimenta o universo CAIXA"
             evidence.update({"source":p.get("source_name") or p.get("source"),"captured_file":p.get("captured_file")})
-        elif domain=="federal_caixa" and p.get("modalidade")=="LOTERIA_FEDERAL_OFICIAL" and (p.get("fonte_primaria")=="CAIXA_PORTAL_LOTERIAS" or p.get("fonte_secundaria")=="JOGOBICHOSORTE_CSV"):
+        elif domain=="federal_caixa" and p.get("modalidade")=="LOTERIA_FEDERAL_OFICIAL" and (p.get("fonte_primaria")=="CAIXA_PORTAL_LOTERIAS" or p.get("fonte_secundaria") in ("JOGOBICHOSORTE_CSV","WEB_RESULT_PAGES")):
             universe="FEDERAL_OFICIAL"; status="PROVISORIA"
             basis=("captura direta do portal CAIXA; pendente confronto do concurso" if p.get("fonte_primaria")=="CAIXA_PORTAL_LOTERIAS" else "espelho secundário declara derivação da API CAIXA; sem acesso direto nesta execução, manter provisório")
             evidence.update({"concurso":p.get("concurso"),"serie":p.get("serie"),"posicao":p.get("posicao"),
-                             "fonte_primaria":p.get("fonte_primaria"),"fonte_secundaria":p.get("fonte_secundaria"),
+                             "fonte_primaria":p.get("fonte_primaria"),"fonte_secundaria":p.get("fonte_secundaria"),"fonte_urls":p.get("fonte_urls"),"source_excerpt":p.get("source_excerpt"),"raw_capture_kind":p.get("raw_capture_kind"),
                              "raw_sha256":p.get("raw_sha256"),"bilhete":p.get("bilhete"),"milhar":p.get("milhar"),"horario_oficial":p.get("horario_oficial"),"agenda_status":p.get("agenda_status"),"horario_source_url":p.get("horario_source_url")})
         con.execute("INSERT INTO universe_assignments(record_id,assignment_version,supersedes_id,universe_id,classification_status,basis,evidence_json,assigned_at) VALUES(?,1,NULL,?,?,?,?,?)",
                     (rid,universe,status,basis,canonical(evidence),now_utc()))

@@ -1,0 +1,758 @@
+"""Núcleo independente da nova central PT-RIO ORBIT.
+
+Importa fontes em modo somente leitura, registra hashes e preserva execuções
+históricas por comparativo. Não altera bancos legados.
+"""
+from __future__ import annotations
+
+import csv
+import hashlib
+import json
+import math
+import os
+import sqlite3
+import zipfile
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+SCHEMA = """
+PRAGMA foreign_keys=ON;
+CREATE TABLE IF NOT EXISTS sources(
+  id INTEGER PRIMARY KEY, kind TEXT NOT NULL, label TEXT NOT NULL,
+  source_path TEXT NOT NULL, sha256 TEXT NOT NULL, imported_at TEXT NOT NULL,
+  status TEXT NOT NULL, row_count INTEGER NOT NULL DEFAULT 0,
+  details_json TEXT NOT NULL DEFAULT '{}',
+  UNIQUE(kind, source_path, sha256)
+);
+CREATE TABLE IF NOT EXISTS records(
+  id INTEGER PRIMARY KEY, source_id INTEGER NOT NULL REFERENCES sources(id),
+  domain TEXT NOT NULL, record_key TEXT NOT NULL, event_at TEXT,
+  payload_json TEXT NOT NULL,
+  UNIQUE(source_id, domain, record_key)
+);
+CREATE INDEX IF NOT EXISTS idx_records_domain_event ON records(domain,event_at);
+CREATE TABLE IF NOT EXISTS evidence(
+  id INTEGER PRIMARY KEY, source_id INTEGER REFERENCES sources(id),
+  evidence_type TEXT NOT NULL, label TEXT NOT NULL, original_path TEXT NOT NULL,
+  sha256 TEXT NOT NULL, captured_at TEXT, transcription TEXT NOT NULL DEFAULT '',
+  details_json TEXT NOT NULL DEFAULT '{}'
+);
+CREATE TABLE IF NOT EXISTS comparisons(
+  comparison_key TEXT PRIMARY KEY, title TEXT NOT NULL, description TEXT NOT NULL,
+  source_panel TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'PENDENTE',
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS comparison_runs(
+  id INTEGER PRIMARY KEY, comparison_key TEXT NOT NULL REFERENCES comparisons(comparison_key),
+  version INTEGER NOT NULL, started_at TEXT NOT NULL, source_fingerprint TEXT NOT NULL,
+  sample_n INTEGER NOT NULL, result_json TEXT NOT NULL, verdict TEXT NOT NULL,
+  UNIQUE(comparison_key, version)
+);
+CREATE TABLE IF NOT EXISTS comparison_history(
+  id INTEGER PRIMARY KEY, run_id INTEGER NOT NULL REFERENCES comparison_runs(id),
+  period_key TEXT NOT NULL, sample_n INTEGER NOT NULL, result_json TEXT NOT NULL,
+  UNIQUE(run_id, period_key)
+);
+CREATE TABLE IF NOT EXISTS panel_snapshots(
+  id INTEGER PRIMARY KEY, panel_key TEXT NOT NULL, captured_at TEXT NOT NULL,
+  source_fingerprint TEXT NOT NULL, payload_json TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS records_no_update BEFORE UPDATE ON records
+BEGIN SELECT RAISE(ABORT,'records are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS records_no_delete BEFORE DELETE ON records
+BEGIN SELECT RAISE(ABORT,'records are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS runs_no_update BEFORE UPDATE ON comparison_runs
+BEGIN SELECT RAISE(ABORT,'comparison_runs are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS runs_no_delete BEFORE DELETE ON comparison_runs
+BEGIN SELECT RAISE(ABORT,'comparison_runs are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS history_no_update BEFORE UPDATE ON comparison_history
+BEGIN SELECT RAISE(ABORT,'comparison_history is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS history_no_delete BEFORE DELETE ON comparison_history
+BEGIN SELECT RAISE(ABORT,'comparison_history is append-only'); END;
+"""
+
+CATALOG = [
+ ("positions_g1", "1º prêmio · G1", "Apuração e métricas exclusivas da primeira posição.", "painel_inst.py"),
+ ("positions_g2", "2º prêmio · G2", "Apuração e métricas exclusivas da segunda posição.", "painel_inst.py"),
+ ("positions_g3", "3º prêmio · G3", "Apuração e métricas exclusivas da terceira posição.", "painel_inst.py"),
+ ("positions_g4", "4º prêmio · G4", "Apuração e métricas exclusivas da quarta posição.", "painel_inst.py"),
+ ("positions_g5", "5º prêmio · G5", "Apuração e métricas exclusivas da quinta posição.", "painel_inst.py"),
+ ("positions_todos", "Todos · agregado", "Agregado das posições válidas; legado G5 deve ser mapeado aqui.", "painel_inst.py"),
+ ("strategy_performance", "Desempenho de estratégias", "Taxa, amostra, acaso, intervalos e diferenças por estratégia/alvo.", "painel_inst.py"),
+ ("pairwise_comparator", "Comparador pareado", "Comparações estritamente entre dois grupos por execução.", "painel_inst.py"),
+ ("cooccurrence", "Coocorrência", "Histórico de pares, janelas e condições de ocorrência.", "painel_inst.py"),
+ ("propagation", "Propagação", "Relações e transições temporais calculadas pelo laboratório.", "painel_inst.py"),
+ ("frequency_rankings", "Frequência e rankings", "Frequência por posição, janela e grupo.", "painel_inst.py"),
+ ("prediction_stability", "Estabilidade das previsões", "Conjuntos distintos e mudanças consecutivas por estratégia e alvo.", "painel_estudo.py"),
+ ("prediction_calendar", "Calendário de previsões", "Taxa e cobertura por dia da semana, horário, semana e dia do mês.", "painel_inst.py"),
+ ("strategy_overlap", "Sobreposição entre estratégias", "Jaccard por pares de estratégias no mesmo sorteio e alvo.", "painel_estudo.py"),
+ ("h1_cohort", "H1 · coorte confirmatória", "Histórico da hipótese formalizada, sem previsões anteriores ao registro.", "painel_estudo.py"),
+ ("data_quality", "Qualidade e cobertura", "Sorteios completos, parciais e posições válidas por período.", "painel_estudo.py"),
+ ("calendar_slots", "Calendário e horários", "Cobertura, lacunas, bloqueios e resultados por horário.", "painel_inst.py"),
+ ("legacy_deviations", "Desvios do estudo antigo", "G1 antigo ↔ G1 novo; G5 legado agregado ↔ TODOS novo.", "estudo_desvios.py"),
+ ("predictions_live", "Previsões LIVE", "Somente previsões pré-registradas antes do evento.", "ptrio_lab.py"),
+ ("predictions_backtest", "Reconstrução BACKTEST", "Walk-forward retroativo, separado de LIVE.", "ptrio_lab.py"),
+ ("forensic_audit", "Auditoria forense", "Divergências, quarentena, origem e integridade dos registros.", "forense.py"),
+]
+
+def now_utc() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for block in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(block)
+    return h.hexdigest()
+
+def canonical(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, default=str, separators=(",", ":"))
+
+def connect(path: Path) -> sqlite3.Connection:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(path)
+    con.row_factory = sqlite3.Row
+    con.executescript(SCHEMA)
+    for key, title, desc, panel in CATALOG:
+        con.execute(
+          "INSERT OR IGNORE INTO comparisons(comparison_key,title,description,source_panel,created_at) VALUES(?,?,?,?,?)",
+          (key,title,desc,panel,now_utc()))
+    con.commit()
+    return con
+
+def _source(con, kind: str, label: str, path: Path, digest: str, status: str,
+            row_count: int, details: dict) -> int:
+    con.execute(
+      "INSERT OR IGNORE INTO sources(kind,label,source_path,sha256,imported_at,status,row_count,details_json) VALUES(?,?,?,?,?,?,?,?)",
+      (kind,label,str(path),digest,now_utc(),status,row_count,canonical(details)))
+    row=con.execute("SELECT id FROM sources WHERE kind=? AND source_path=? AND sha256=?",
+                    (kind,str(path),digest)).fetchone()
+    return int(row["id"])
+
+def import_sqlite(target: sqlite3.Connection, source_path: Path, label: str,
+                  tables: list[str] | None = None) -> dict:
+    """Copia tabelas selecionadas como registros JSON; abre a origem read-only."""
+    source_path=source_path.resolve()
+    if not source_path.is_file() or source_path.is_symlink():
+        raise FileNotFoundError(f"Fonte SQLite ausente ou simbólica: {source_path}")
+    digest=sha256_file(source_path)
+    src=sqlite3.connect(f"file:{source_path}?mode=ro",uri=True)
+    src.row_factory=sqlite3.Row
+    inserted=0
+    try:
+        available=[r[0] for r in src.execute(
+          "SELECT name FROM sqlite_master WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' ORDER BY name")]
+        chosen=tables or available
+        missing=sorted(set(chosen)-set(available))
+        if missing:
+            raise ValueError(f"Tabelas solicitadas ausentes em {source_path.name}: {missing}")
+        sid=_source(target,"sqlite",label,source_path,digest,"IMPORTADO",0,{"tables":chosen})
+        for table in chosen:
+            safe=table.replace('"','""')
+            cols=[r[1] for r in src.execute(f'PRAGMA table_info("{safe}")')]
+            for index,row in enumerate(src.execute(f'SELECT * FROM "{safe}"')):
+                payload={c:row[c] for c in cols}
+                key=str(payload.get("id",payload.get("pred_id",index)))
+                event_at=next((str(payload[k]) for k in ("draw_date","data","event_at","created_at")
+                               if payload.get(k) is not None),None)
+                cur=target.execute(
+                  "INSERT OR IGNORE INTO records(source_id,domain,record_key,event_at,payload_json) VALUES(?,?,?,?,?)",
+                  (sid,table,key,event_at,canonical(payload)))
+                inserted+=cur.rowcount
+        target.execute("UPDATE sources SET row_count=? WHERE id=?",(inserted,sid))
+        target.commit()
+        return {"source_id":sid,"sha256":digest,"tables":chosen,"inserted":inserted,"missing":[]}
+    finally:
+        src.close()
+
+def import_csv(target: sqlite3.Connection, source_path: Path, label: str,
+               domain: str, delimiter: str | None = None) -> dict:
+    source_path=source_path.resolve()
+    if not source_path.is_file() or source_path.is_symlink():
+        raise FileNotFoundError(f"CSV ausente ou simbólico: {source_path}")
+    digest=sha256_file(source_path)
+    with source_path.open("r",encoding="utf-8-sig",newline="") as f:
+        sample=f.read(4096); f.seek(0)
+        sep=delimiter or (";" if sample.count(";")>sample.count(",") else ",")
+        reader=csv.DictReader(f,delimiter=sep)
+        if not reader.fieldnames: raise ValueError("CSV sem cabeçalho")
+        rows=list(reader)
+    sid=_source(target,"csv",label,source_path,digest,"IMPORTADO",0,{"columns":reader.fieldnames,"delimiter":sep})
+    inserted=0
+    for i,row in enumerate(rows,1):
+        key=str(row.get("id") or row.get("ID") or row.get("concurso") or row.get("data") or i)
+        event_at=next((str(row[k]) for k in ("data","date","draw_date") if row.get(k)),None)
+        inserted+=target.execute(
+          "INSERT OR IGNORE INTO records(source_id,domain,record_key,event_at,payload_json) VALUES(?,?,?,?,?)",
+          (sid,domain,key,event_at,canonical(row))).rowcount
+    target.execute("UPDATE sources SET row_count=? WHERE id=?",(inserted,sid))
+    target.commit()
+    return {"source_id":sid,"sha256":digest,"inserted":inserted,"columns":reader.fieldnames}
+
+def register_evidence(target: sqlite3.Connection, evidence_path: Path, label: str,
+                      evidence_type: str, captured_at: str | None = None,
+                      transcription: str = "") -> dict:
+    """Registra imagem/print sem alterar nem recomprimir o original."""
+    p=evidence_path.resolve()
+    if not p.is_file() or p.is_symlink(): raise FileNotFoundError(p)
+    digest=sha256_file(p)
+    sid=_source(target,"evidence",label,p,digest,"REFERENCIADO",1,{"type":evidence_type})
+    cur=target.execute(
+      "INSERT INTO evidence(source_id,evidence_type,label,original_path,sha256,captured_at,transcription) VALUES(?,?,?,?,?,?,?)",
+      (sid,evidence_type,label,str(p),digest,captured_at,transcription))
+    target.commit()
+    return {"evidence_id":cur.lastrowid,"sha256":digest,"path":str(p)}
+
+def add_comparison_run(con: sqlite3.Connection, key: str, result: dict,
+                       periods: dict[str,dict], sample_n: int, verdict: str,
+                       source_fingerprint: str) -> int:
+    """Acrescenta uma versão e seus recortes temporais sem sobrescrever o passado."""
+    if not con.execute("SELECT 1 FROM comparisons WHERE comparison_key=?",(key,)).fetchone():
+        raise KeyError(f"Comparativo não cadastrado: {key}")
+    version=con.execute("SELECT COALESCE(MAX(version),0)+1 FROM comparison_runs WHERE comparison_key=?",
+                        (key,)).fetchone()[0]
+    cur=con.execute(
+      "INSERT INTO comparison_runs(comparison_key,version,started_at,source_fingerprint,sample_n,result_json,verdict) VALUES(?,?,?,?,?,?,?)",
+      (key,version,now_utc(),source_fingerprint,int(sample_n),canonical(result),verdict))
+    run_id=int(cur.lastrowid)
+    for period,payload in sorted(periods.items()):
+        con.execute("INSERT INTO comparison_history(run_id,period_key,sample_n,result_json) VALUES(?,?,?,?)",
+                    (run_id,period,int(payload.get("sample_n",0)),canonical(payload)))
+    con.commit()
+    return run_id
+
+def fingerprint_sources(con: sqlite3.Connection) -> str:
+    rows=[tuple(r) for r in con.execute("SELECT kind,source_path,sha256 FROM sources ORDER BY kind,source_path,sha256")]
+    return hashlib.sha256(canonical(rows).encode()).hexdigest()
+
+def inventory(con: sqlite3.Connection) -> dict:
+    sources=[dict(r) for r in con.execute("SELECT * FROM sources ORDER BY imported_at,id")]
+    comps=[]
+    for c in con.execute("SELECT * FROM comparisons ORDER BY comparison_key"):
+        item=dict(c)
+        item["runs"]=[dict(r) for r in con.execute(
+          "SELECT id,version,started_at,sample_n,verdict,source_fingerprint FROM comparison_runs WHERE comparison_key=? ORDER BY version",
+          (c["comparison_key"],))]
+        comps.append(item)
+    return {"sources":sources,"comparisons":comps,
+            "records":con.execute("SELECT COUNT(*) FROM records").fetchone()[0],
+            "evidence":con.execute("SELECT COUNT(*) FROM evidence").fetchone()[0]}
+
+
+def import_xlsx(target: sqlite3.Connection, source_path: Path, label: str) -> dict:
+    """Importa cada aba e normaliza resultados quando os cinco campos são reconhecidos."""
+    try:
+        from openpyxl import load_workbook
+    except ImportError as exc:
+        raise RuntimeError("Para XLSX, instale openpyxl no ambiente de execução.") from exc
+    import unicodedata
+    p=source_path.resolve()
+    if not p.is_file() or p.is_symlink(): raise FileNotFoundError(p)
+    digest=sha256_file(p); wb=load_workbook(p,read_only=True,data_only=True)
+    inserted=0; normalized=0; sheets=[]
+    aliases={
+      "draw_date":{"draw_date","data","date"},
+      "draw_time":{"draw_time","horario","hora","time"},
+      "position":{"position","posicao","premio","ordem"},
+      "milhar":{"milhar","numero","resultado","number"},
+      "grupo":{"grupo","group","bicho"}}
+    def norm(v):
+        return "".join(ch for ch in unicodedata.normalize("NFKD",str(v or "").strip().lower())
+                       if not unicodedata.combining(ch)).replace(" ","_")
+    try:
+        for ws in wb.worksheets:
+            rows=ws.iter_rows(values_only=True); header=next(rows,None)
+            if not header: continue
+            columns=[str(v).strip() if v is not None else f"col_{i+1}" for i,v in enumerate(header)]
+            mapping={}
+            for idx,col in enumerate(columns):
+                key=norm(col)
+                for field,names in aliases.items():
+                    if key in names and field not in mapping: mapping[field]=idx
+            has_draw=all(k in mapping for k in aliases)
+            sid=_source(target,"xlsx",label,p,digest,"IMPORTADO",0,
+                        {"sheet":ws.title,"columns":columns,"normalized_results":has_draw})
+            count=0; norm_count=0
+            for i,values in enumerate(rows,1):
+                if not any(v is not None for v in values): continue
+                payload={columns[j]:values[j] if j<len(values) else None for j in range(len(columns))}
+                key=f"{ws.title}:{i}"
+                event_at=next((str(payload[k]) for k in ("data","date","draw_date") if payload.get(k) is not None),None)
+                count+=target.execute(
+                  "INSERT OR IGNORE INTO records(source_id,domain,record_key,event_at,payload_json) VALUES(?,?,?,?,?)",
+                  (sid,f"xlsx:{ws.title}",key,event_at,canonical(payload))).rowcount
+                if has_draw:
+                    draw={field:values[idx] if idx<len(values) else None for field,idx in mapping.items()}
+                    if all(v is not None for v in draw.values()):
+                        norm_count+=target.execute(
+                          "INSERT OR IGNORE INTO records(source_id,domain,record_key,event_at,payload_json) VALUES(?,?,?,?,?)",
+                          (sid,"v_clean_results",key,str(draw["draw_date"]),canonical(draw))).rowcount
+            target.execute("UPDATE sources SET row_count=row_count+? WHERE id=?",(count,sid))
+            inserted+=count; normalized+=norm_count
+            sheets.append({"sheet":ws.title,"rows":count,"normalized_result_rows":norm_count,
+                           "columns":columns,"recognized_result_schema":has_draw})
+        target.commit()
+    finally: wb.close()
+    return {"sha256":digest,"inserted":inserted,"normalized_result_rows":normalized,"sheets":sheets}
+
+def calculate_lab_history(con: sqlite3.Connection) -> dict:
+    """Reconstrói desempenho de cada alvo/estratégia a partir de preds + outcomes importados."""
+    pred_rows=con.execute("SELECT payload_json FROM records WHERE domain='preds'").fetchall()
+    outcome_rows=con.execute("SELECT payload_json FROM records WHERE domain='outcomes'").fetchall()
+    if not pred_rows or not outcome_rows:
+        return {"status":"SEM_DADOS","predictions":len(pred_rows),"outcomes":len(outcome_rows),"runs":0}
+    outcomes={}
+    for row in outcome_rows:
+        o=json.loads(row["payload_json"])
+        outcomes[str(o.get("pred_id"))]=o
+    groups={}
+    for row in pred_rows:
+        p=json.loads(row["payload_json"])
+        outcome=outcomes.get(str(p.get("id")))
+        if not outcome or outcome.get("hit") is None: continue
+        target=str(p.get("target")); mode=str(p.get("mode")); predictor=str(p.get("predictor"))
+        if target not in ("G1","G2","G3","G4","G5","TODOS") or mode not in ("LIVE","BACKTEST"): continue
+        try:
+            hit=int(outcome["hit"])
+            actual=json.loads(outcome["actual"]) if isinstance(outcome["actual"],str) else outcome["actual"]
+            exposure=len(actual) if target=="TODOS" else 5
+            chance=1-(1-3/25)**exposure if target=="TODOS" else 3/25
+        except (ValueError,TypeError,KeyError): continue
+        key=(mode,target,predictor)
+        date=str(p.get("draw_date") or "")
+        period=date[:7] if len(date)>=7 else "SEM_DATA"
+        groups.setdefault(key,[]).append({"hit":hit,"chance":chance,"period":period,"date":date})
+    fingerprint=fingerprint_sources(con)
+    total_runs=0
+    for (mode,target,predictor),obs in sorted(groups.items()):
+        n=len(obs); hits=sum(x["hit"] for x in obs); expected=sum(x["chance"] for x in obs)
+        result={"mode":mode,"target":target,"predictor":predictor,"n":n,"hits":hits,
+                "rate":hits/n,"expected_hits":expected,"chance_mean":expected/n,
+                "delta_pp":100*(hits-expected)/n}
+        periods={}
+        by_period={}
+        for x in obs: by_period.setdefault(x["period"],[]).append(x)
+        for period,items in by_period.items():
+            pn=len(items); ph=sum(x["hit"] for x in items); pe=sum(x["chance"] for x in items)
+            periods[period]={"sample_n":pn,"hits":ph,"rate":ph/pn,"expected_hits":pe,
+                             "chance_mean":pe/pn,"delta_pp":100*(ph-pe)/pn}
+        safe_predictor="".join(ch.lower() if ch.isalnum() else "_" for ch in predictor).strip("_")
+        key=f"{mode.lower()}_{target.lower()}_{safe_predictor}"
+        title=f"{mode} · {target} · {predictor}"
+        con.execute(
+          "INSERT OR IGNORE INTO comparisons(comparison_key,title,description,source_panel,status,created_at) VALUES(?,?,?,?,?,?)",
+          (key,title,f"Histórico independente de {mode} para {target} usando {predictor}.",
+           "livro-razão do motor","PENDENTE",now_utc()))
+        add_comparison_run(con,key,result,periods,n,
+            "DESCRITIVO · não prova vantagem preditiva",fingerprint)
+        total_runs+=1
+    return {"status":"CALCULADO","groups":len(groups),"runs":total_runs,
+            "observations":sum(len(v) for v in groups.values()),"source_fingerprint":fingerprint}
+
+
+def _ensure_comparison(con, key, title, description, panel):
+    con.execute("INSERT OR IGNORE INTO comparisons(comparison_key,title,description,source_panel,status,created_at) VALUES(?,?,?,?,?,?)",
+                (key,title,description,panel,"PENDENTE",now_utc()))
+
+def _monthly_top(items):
+    counts={g:sum(1 for x in items if x[3]==g) for g in range(1,26)}
+    n=len(items); top=max(counts.values()) if n else 0
+    return {"sample_n":n,"top_group":next((g for g,v in counts.items() if v==top),None) if n else None,
+            "top_count":top,"rate":top/n if n else None,"delta_pp":100*(top/n-.04) if n else None}
+
+def calculate_store_history(con: sqlite3.Connection) -> dict:
+    """Reconstrói os quadros históricos a partir da visão limpa já importada."""
+    raw=con.execute("SELECT payload_json FROM records WHERE domain='v_clean_results' ORDER BY event_at,record_key").fetchall()
+    if not raw:
+        return {"status":"SEM_BASE_LIMPA","rows":0,"runs":0}
+    slots={}
+    for item in raw:
+        p=json.loads(item["payload_json"])
+        try:
+            day=str(p.get("draw_date") or p.get("data") or "")
+            slot=str(p.get("draw_time") or p.get("horario") or p.get("hora") or "")
+            pos_text=str(p.get("position") or p.get("posicao") or "").strip().replace("º","").replace("°","")
+            pos=int(pos_text)
+            group=int(p.get("grupo"))
+            milhar=str(p.get("milhar") or "").zfill(4)
+            if pos not in range(1,6) or group not in range(1,26) or milhar=="0000" or len(day)<7: continue
+        except (TypeError,ValueError): continue
+        slots.setdefault((day,slot),{}).setdefault(pos,[]).append((milhar,group))
+    valid=[]
+    for (day,slot),positions in sorted(slots.items()):
+        for pos,values in positions.items():
+            unique_m={x[0] for x in values}; unique_g={x[1] for x in values}
+            if len(unique_m)==1 and len(unique_g)==1:
+                valid.append((day,slot,pos,next(iter(unique_g))))
+    fingerprint=fingerprint_sources(con); runs=0
+    keys=sorted({(d,t) for d,t,_,_ in valid})
+    keep=set(keys[-107:])
+    for target,pos in [("G1",1),("G2",2),("G3",3),("G4",4),("G5",5),("TODOS",None)]:
+        selected=[x for x in valid if (pos is None or x[2]==pos) and (x[0],x[1]) in keep]
+        counts={g:0 for g in range(1,26)}
+        by={}
+        for day,slot,position,group in selected:
+            counts[group]+=1
+            month=day[:7]
+            by.setdefault(month,[]).append(group)
+        n=len(selected); top=max(counts.values()) if n else 0
+        top_group=next((g for g,v in counts.items() if v==top),None) if n else None
+        result={"target":target,"window_slots":len(keep),"n":n,"counts":counts,
+                "top_group":top_group,"top_count":top,
+                "top_rate":top/n if n else None,
+                "uniform_reference":.04 if n else None,
+                "top_delta_pp":100*(top/n-.04) if n else None}
+        periods={}
+        for month,values in by.items():
+            cts={g:values.count(g) for g in range(1,26)}
+            pn=len(values); mx=max(cts.values()) if pn else 0
+            tg=next((g for g,v in cts.items() if v==mx),None)
+            periods[month]={"sample_n":pn,"top_group":tg,"top_count":mx,
+                            "rate":mx/pn if pn else None,
+                            "delta_pp":100*(mx/pn-.04) if pn else None}
+        key="positions_todos" if target=="TODOS" else f"positions_{target.lower()}"
+        add_comparison_run(con,key,result,periods,n,"DESCRITIVO · frequência observada não é previsão",fingerprint)
+        runs+=1
+    # Cobertura por horário: registra quantas posições únicas foram observadas.
+    by_month={}
+    for (day,slot),positions in slots.items():
+        valid_n=sum(1 for pos,values in positions.items()
+                    if len({x[0] for x in values})==1 and len({x[1] for x in values})==1)
+        by_month.setdefault(day[:7],[]).append(valid_n)
+    periods={m:{"sample_n":len(v),"mean_positions":sum(v)/len(v),
+                "complete_slots":sum(x==5 for x in v),"partial_slots":sum(0<x<5 for x in v)}
+             for m,v in by_month.items()}
+    nslots=sum(len(v) for v in by_month.values())
+    add_comparison_run(con,"calendar_slots",{"slots":nslots,"valid_positions":len(valid),
+        "complete_slots":sum(x==5 for v in by_month.values() for x in v),
+        "partial_slots":sum(0<x<5 for v in by_month.values() for x in v)},
+        periods,nslots,"COBERTURA · não preencher lacunas como ausência de evento",fingerprint)
+    quality_periods={}
+    for month,values in by_month.items():
+        quality_periods[month]={"sample_n":len(values),"complete":sum(x==5 for x in values),
+            "partial":sum(0<x<5 for x in values),"positions_valid":sum(values),
+            "positions_missing":sum(5-x for x in values)}
+    add_comparison_run(con,"data_quality",{"slots":nslots,
+        "complete":sum(x==5 for v in by_month.values() for x in v),
+        "partial":sum(0<x<5 for v in by_month.values() for x in v),
+        "valid_positions":len(valid),
+        "scope_note":"A view limpa não contém a trilha completa de conflitos; auditoria forense exige importar tabelas brutas de origem."},
+        quality_periods,nslots,"QUALIDADE PARCIAL · divergências exigem fonte forense bruta",fingerprint)
+    runs+=1
+    # Coocorrência: exatamente dois grupos por par dentro do mesmo horário.
+    from itertools import combinations
+    co={}
+    events={}
+    for (day,slot),positions in slots.items():
+        groups=set(); good=True
+        for pos in range(1,6):
+            items=positions.get(pos,[])
+            milhar_values={x[0] for x in items}; group_values={x[1] for x in items}
+            if len(milhar_values)!=1 or len(group_values)!=1:
+                good=False; break
+            groups.add(next(iter(group_values)))
+        if not good: continue
+        events[(day,slot)]=groups
+    for (day,slot),groups in events.items():
+        for a,b in combinations(sorted(groups),2):
+            co.setdefault((a,b),{}).setdefault(day[:7],0)
+            co[(a,b)][day[:7]]+=1
+    periods={}
+    for month in sorted({m for v in co.values() for m in v}):
+        counts=[v.get(month,0) for v in co.values()]
+        periods[month]={"sample_n":sum(counts),"pairs_observed":sum(x>0 for x in counts),
+                        "max_pair_count":max(counts) if counts else 0}
+    add_comparison_run(con,"cooccurrence",{"pairs":len(co),"top_pairs":[
+        {"groups":[a,b],"count":sum(v.values())} for (a,b),v in
+        sorted(co.items(),key=lambda x:(-sum(x[1].values()),x[0]))[:25]]},
+        periods,len(events),"DESCRITIVO · coocorrência não implica causalidade",fingerprint)
+    runs+=2
+
+
+    # Ranking de frequência: últimos 107 sorteios completos, como no painel legado.
+    rank_result={}
+    rank_periods={}
+    rank_keys=set(sorted(events)[-107:])
+    rank_valid=[x for x in valid if (x[0],x[1]) in rank_keys]
+    for target,pos in [("G1",1),("G2",2),("G3",3),("G4",4),("G5",5),("TODOS",None)]:
+        selected=[x for x in rank_valid if pos is None or x[2]==pos]
+        counts={g:sum(1 for x in selected if x[3]==g) for g in range(1,26)}
+        rank_result[target]=sorted([{"group":g,"count":n,"rate":n/len(selected) if selected else None}
+                                    for g,n in counts.items()],key=lambda x:(-x["count"],x["group"]))
+    all_months=sorted({x[0][:7] for x in rank_valid})
+    for month in all_months:
+        rank_periods[month]={"sample_n":sum(1 for x in rank_valid if x[0].startswith(month)),
+          "targets":{tg:sorted([{"group":g,"count":sum(1 for x in rank_valid if x[0].startswith(month) and x[3]==g and (ps is None or x[2]==ps))}
+            for g in range(1,26)],key=lambda x:(-x["count"],x["group"]))[:10]
+            for tg,ps in [("G1",1),("G2",2),("G3",3),("G4",4),("G5",5),("TODOS",None)]}}
+    add_comparison_run(con,"frequency_rankings",rank_result,rank_periods,len(valid),
+        "DESCRITIVO · ranking de frequência passada",fingerprint)
+    runs+=1
+
+    # Comparador A x B: cada observação compara exatamente dois grupos no mesmo sorteio completo.
+    complete=[]
+    for (day,slot),positions in slots.items():
+        values={}
+        for pos,items in positions.items():
+            ms={x[0] for x in items}; gs={x[1] for x in items}
+            if len(ms)==1 and len(gs)==1: values[pos]=next(iter(gs))
+        if set(values)=={1,2,3,4,5}:
+            complete.append((day,slot,values))
+    from itertools import combinations
+    def pair_metrics(events,target):
+        n=len(events); output=[]
+        position=int(target[1]) if target!="TODOS" else None
+        prepared=[]
+        for day,slot,positions in events:
+            if target=="TODOS":
+                left=right=set(positions.values())
+            else:
+                left={positions[position]}
+                right={g for p,g in positions.items() if p!=position}
+            prepared.append((left,right))
+        for a in range(1,26):
+          for b in range(1,26):
+            if a==b: continue
+            ca=sum(a in left for left,right in prepared)
+            cb=sum(b in right for left,right in prepared)
+            both=sum(a in left and b in right for left,right in prepared)
+            n10,n01,n00=ca-both,cb-both,n-ca-cb+both
+            den=math.sqrt((both+n10)*(both+n01)*(n01+n00)*(n10+n00))
+            phi=(both*n00-n10*n01)/den if den else None
+            cond_a=both/ca if ca else None
+            cond_not=(cb-both)/(n-ca) if n>ca else None
+            delta=cond_a-cond_not if cond_a is not None and cond_not is not None else None
+            output.append({"a":a,"b":b,"n":n,"a_count":ca,"b_count":cb,"both":both,
+                "joint":both/n if n else None,"p_b_given_a":cond_a,
+                "p_b_given_not_a":cond_not,"delta":delta,"phi":phi})
+        return output
+    targets=("G1","G2","G3","G4","G5","TODOS")
+    pair_overall={t:pair_metrics(complete,t) for t in targets}
+    pair_periods={}
+    for month in sorted({d[:7] for d,_,_ in complete}):
+        sample=[x for x in complete if x[0].startswith(month)]
+        pair_periods[month]={"sample_n":len(sample),
+            "targets":{t:pair_metrics(sample,t) for t in targets}}
+    add_comparison_run(con,"pairwise_comparator",{"sample_n":len(complete),"targets":pair_overall},
+        pair_periods,len(complete),"PARES ESTRITOS · cada linha contém somente A e B",fingerprint)
+    runs+=1
+
+    # O comparativo legado preserva os números transcritos como referência, sem fingir que são recálculo.
+    current={}
+    for target in ("G1","TODOS"):
+        selected=[x for x in valid if (x[0],x[1]) in keep and (target=="TODOS" or x[2]==1)]
+        counts={g:sum(1 for x in selected if x[3]==g) for g in range(1,26)}
+        n=len(selected); top=max(counts.values()) if n else 0
+        current[target]={"n":n,"top_group":next((g for g,v in counts.items() if v==top),None) if n else None,
+                         "top_count":top,"top_rate":top/n if n else None,"uniform_expected":.04}
+    legacy={"G1":{"uniform_n":116,"uniform_p":.66,"h1_n":25,"h1_hits":2,"h1_rate":.08,"chance":.12},
+            "TODOS":{"uniform_n":580,"uniform_p":.27,"best_rate":.60,"best_p":.140}}
+    add_comparison_run(con,"legacy_deviations",{"legacy_reference":legacy,"current_recalculation":current,
+        "mapping":{"old_G1":"new_G1","old_G5_aggregate":"new_TODOS","new_G5":"no_legacy_baseline"}},
+        {m:{"sample_n":sum(1 for x in valid if x[0].startswith(m)),
+            "G1":_monthly_top([x for x in valid if x[0].startswith(m) and x[2]==1]),
+            "TODOS":_monthly_top([x for x in valid if x[0].startswith(m)])}
+         for m in all_months},len(valid),
+        "REFERÊNCIA LEGADA TRANSCRITA · comparação atual recalculada separadamente",fingerprint)
+    runs+=1
+
+    return {"status":"CALCULADO","rows":len(raw),"valid_position_rows":len(valid),
+            "draw_slots":len(slots),"runs":runs,"source_fingerprint":fingerprint}
+
+
+def calculate_lab_auxiliary(con: sqlite3.Connection) -> dict:
+    """Reconstrói estabilidade, sobreposição, coorte H1 e propagação do painel legado."""
+    pred_rows=[json.loads(r["payload_json"]) for r in con.execute("SELECT payload_json FROM records WHERE domain='preds'")]
+    out_rows=[json.loads(r["payload_json"]) for r in con.execute("SELECT payload_json FROM records WHERE domain='outcomes'")]
+    outcomes={str(x.get("pred_id")):x for x in out_rows}
+    fingerprint=fingerprint_sources(con); runs=0
+    live=[]
+    for p in pred_rows:
+        if p.get("mode")!="LIVE": continue
+        try: picks=sorted({int(x) for x in json.loads(p.get("picks","[]")) if 1<=int(x)<=25})
+        except (ValueError,TypeError): continue
+        live.append({**p,"pick_set":picks})
+    # Estabilidade por estratégia/alvo, com série temporal mensal independente.
+    stability={}; stability_periods={}
+    buckets={}
+    for p in live:
+        buckets.setdefault((p.get("predictor"),p.get("target")),[]).append(p)
+    for (predictor,target),seq in sorted(buckets.items()):
+        seq.sort(key=lambda x:(str(x.get("draw_date")),str(x.get("draw_slot")),int(x.get("id",0))))
+        stability[f"{predictor}|{target}"]={"n":len(seq),"unique_sets":len({tuple(x["pick_set"]) for x in seq}),
+          "changes":sum(a["pick_set"]!=b["pick_set"] for a,b in zip(seq,seq[1:]))}
+        for month in sorted({str(x.get("draw_date",""))[:7] for x in seq}):
+            part=[x for x in seq if str(x.get("draw_date","")).startswith(month)]
+            stability_periods.setdefault(month,{"sample_n":0,"series":{}})
+            stability_periods[month]["sample_n"]+=len(part)
+            stability_periods[month]["series"][f"{predictor}|{target}"]={
+              "n":len(part),"unique_sets":len({tuple(x["pick_set"]) for x in part}),
+              "changes":sum(a["pick_set"]!=b["pick_set"] for a,b in zip(part,part[1:]))}
+    if stability:
+        add_comparison_run(con,"prediction_stability",stability,stability_periods,
+          sum(x["n"] for x in stability.values()),"DESCRITIVO · estabilidade não mede acerto",fingerprint); runs+=1
+    # Sobreposição Jaccard: exatamente dois métodos em cada linha.
+    slot_methods={}
+    for p in live:
+        key=(str(p.get("draw_date")),str(p.get("draw_slot")),str(p.get("target")))
+        slot_methods.setdefault(key,{})[str(p.get("predictor"))]=set(p["pick_set"])
+    overlap={}
+    overlap_periods={}
+    from itertools import combinations
+    for (day,slot,target),methods in slot_methods.items():
+        for a,b in combinations(sorted(methods),2):
+            union=methods[a]|methods[b]
+            score=len(methods[a]&methods[b])/len(union) if union else None
+            if score is None: continue
+            key=f"{target}|{a}|{b}"
+            overlap.setdefault(key,[]).append(score)
+            month=day[:7]
+            overlap_periods.setdefault(month,{"sample_n":0,"pairs":{}})
+            overlap_periods[month]["sample_n"]+=1
+            overlap_periods[month]["pairs"].setdefault(key,[]).append(score)
+    overlap_result={k:{"n":len(v),"mean_jaccard":sum(v)/len(v)} for k,v in overlap.items()}
+    overlap_history={m:{"sample_n":v["sample_n"],"pairs":{k:{"n":len(vals),"mean_jaccard":sum(vals)/len(vals)}
+                       for k,vals in v["pairs"].items()}} for m,v in overlap_periods.items()}
+    if overlap_result:
+        add_comparison_run(con,"strategy_overlap",overlap_result,overlap_history,
+          sum(x["n"] for x in overlap_result.values()),"DESCRITIVO · similaridade de palpites não é vantagem",fingerprint); runs+=1
+    # Coorte H1 formalizada: gap_v1/G1/k=3 apenas após o evento HIPOTESE.
+    hypothesis=con.execute("SELECT MIN(CAST(json_extract(payload_json,'$.event_time') AS INTEGER)) FROM records WHERE domain='lab_log' AND json_extract(payload_json,'$.event')='HIPOTESE'").fetchone()[0]
+    h1=[]
+    for p in pred_rows:
+        if hypothesis is None: break
+        if p.get("mode")!="LIVE" or p.get("predictor")!="gap_v1" or p.get("target")!="G1" or int(p.get("k",0) or 0)!=3: continue
+        try:
+            if hypothesis is not None and int(p.get("created_at",0) or 0)<=int(hypothesis): continue
+        except (ValueError,TypeError): continue
+        o=outcomes.get(str(p.get("id")))
+        if not o or o.get("hit") is None: continue
+        h1.append((str(p.get("draw_date",""))[:7],int(o["hit"])))
+    h1_periods={}
+    for month in sorted({x[0] for x in h1}):
+        vals=[x[1] for x in h1 if x[0]==month]; n=len(vals); hits=sum(vals)
+        h1_periods[month]={"sample_n":n,"hits":hits,"rate":hits/n if n else None,
+                           "chance":.12,"delta_pp":100*(hits/n-.12) if n else None}
+    if h1:
+        n=len(h1); hits=sum(x[1] for x in h1)
+        add_comparison_run(con,"h1_cohort",{"n":n,"hits":hits,"rate":hits/n,"chance":.12,
+          "delta_pp":100*(hits/n-.12),"hypothesis_event_time":hypothesis},
+          h1_periods,n,"COORTE H1 · resultado descritivo; confirmar fora da amostra",fingerprint); runs+=1
+    # Propagação: reprodução do método legado, quatro estratégias BACKTEST e k=3.
+    predictors=("freq_all_v1","freq_recent20_v1","gap_v1","repeat_prev_v1")
+    by_target={t:{} for t in ("G1","G2","G3","G4","G5","TODOS")}
+    for p in pred_rows:
+        if p.get("mode")!="BACKTEST" or p.get("k")!=3 or p.get("predictor") not in predictors or p.get("target") not in by_target: continue
+        outcome=outcomes.get(str(p.get("id")))
+        if not outcome: continue
+        try:
+            actual=json.loads(outcome.get("actual","[]")) if isinstance(outcome.get("actual"),str) else outcome.get("actual",[])
+            pk=sorted({int(x) for x in json.loads(p.get("picks","[]")) if 1<=int(x)<=25})
+        except (ValueError,TypeError): continue
+        if len(pk)==3 and actual:
+            key=(str(p.get("draw_date")),str(p.get("draw_slot")))
+            slot=by_target[p["target"]].setdefault(key,{})
+            slot[p["predictor"]]=pk
+    def propagation_summary(events,size):
+        if len(events)<size: return {"available":False,"n":len(events)}
+        step=max(1,size//4); ends=list(range(size,len(events)+1,step))
+        if not ends or ends[-1]!=len(events): ends.append(len(events))
+        ends=ends[-12:]; profiles=[]; rankings=[]
+        for end in ends:
+            sample=events[end-size:end]; matrix={}
+            for pred in predictors:
+                freq=[0]*26
+                for ev in sample:
+                    for g in ev[pred]: freq[g]+=1
+                rates=[freq[g]/len(sample) for g in range(1,26)]
+                top=set(sorted(range(1,26),key=lambda g:(-rates[g-1],g))[:6])
+                matrix[pred]={"rates":rates,"top":top}
+            prof={}; rank=[]
+            for g in range(1,26):
+                vec=[matrix[pred]["rates"][g-1] for pred in predictors]
+                strong=sum(g in matrix[pred]["top"] for pred in predictors)
+                prof[g]=vec; rank.append({"id":g,"strong":strong,"total":sum(vec),
+                                          "methods":[pred for pred in predictors if g in matrix[pred]["top"]]})
+            rank.sort(key=lambda x:(-x["strong"],-x["total"],x["id"]))
+            profiles.append(prof); rankings.append(rank)
+        improved=tested=0
+        for i in range(len(profiles)-1):
+            before,after,rank=profiles[i],profiles[i+1],rankings[i]
+            source,leader=rank[1]["id"],rank[0]["id"]
+            d0=sum(abs(a-b) for a,b in zip(before[source],before[leader]))
+            d1=sum(abs(a-b) for a,b in zip(after[source],before[leader]))
+            tested+=1; improved+=int(d1<d0)
+        latest=rankings[-1]
+        return {"available":True,"used":size,"windows":len(profiles),
+          "rank":latest[:10],"transition":{"improved":improved,"tested":tested,
+          "rate":improved/tested if tested else None}}
+    propagation={}; propagation_periods={}
+    for target,slots in by_target.items():
+        events=[]
+        for (day,slot),methods in sorted(slots.items()):
+            if set(methods)==set(predictors):
+                events.append({"date":day,"slot":slot,**methods})
+        target_result={"n":len(events),"windows":{}}
+        for size in range(10,min(len(events),120)+1):
+            target_result["windows"][str(size)]=propagation_summary(events,size)
+        propagation[target]=target_result
+        for month in sorted({x["date"][:7] for x in events}):
+            prefix=[x for x in events if x["date"][:7]<=month]
+            chosen=min(40,len(prefix))
+            if chosen>=10:
+                item=propagation_summary(prefix,chosen)
+                propagation_periods.setdefault(month,{"sample_n":0,"targets":{}})
+                propagation_periods[month]["sample_n"]+=len(prefix)
+                propagation_periods[month]["targets"][target]={"n":len(prefix),"window":chosen,
+                    "rank":item.get("rank",[])[:3],"transition":item.get("transition")}
+    if any(x["n"] for x in propagation.values()):
+        add_comparison_run(con,"propagation",{"predictors":list(predictors),"targets":propagation},
+          propagation_periods,sum(x["n"] for x in propagation.values()),
+          "RECONSTRUÇÃO DO MÉTODO LEGADO · associação descritiva, não causalidade",fingerprint); runs+=1
+
+    # Calendário de previsões: reproduz os estratos do painel legado sem misturar modos.
+    calendar_rows=[]
+    for p in pred_rows:
+        if p.get("mode") not in ("LIVE","BACKTEST") or p.get("target") not in ("G1","G2","G3","G4","G5","TODOS"): continue
+        o=outcomes.get(str(p.get("id")))
+        if not o or o.get("hit") is None: continue
+        try:
+            day=str(p.get("draw_date")); dt=__import__("datetime").date.fromisoformat(day)
+            picks=json.loads(p.get("picks","[]")); actual=json.loads(o.get("actual","[]"))
+            k=len({int(x) for x in picks if 1<=int(x)<=25})
+            exposure=len(actual) if p.get("target")=="TODOS" else 1
+            chance=1-(1-k/25)**exposure if p.get("target")=="TODOS" else k/25
+            last_day=(__import__("datetime").date(dt.year+(dt.month==12),1 if dt.month==12 else dt.month+1,1)-__import__("datetime").timedelta(days=1)).day
+            calendar_rows.append({"date":day,"month":day[:7],"slot":str(p.get("draw_slot")),
+              "strategy":str(p.get("predictor"))+" "+str(p.get("target")),"target":str(p.get("target")),
+              "mode":str(p.get("mode")),"hit":int(o["hit"]),"chance":chance,
+              "weekday":(dt.weekday()+1)%7,"week":(dt.day-1)//7+1,
+              "last_week":dt.day+7>last_day,"day":dt.day})
+        except (ValueError,TypeError,KeyError): continue
+    calendar_periods={}
+    for month in sorted({x["month"] for x in calendar_rows}):
+        items=[x for x in calendar_rows if x["month"]==month]
+        n=len(items); hits=sum(x["hit"] for x in items); expected=sum(x["chance"] for x in items)
+        cuts={}
+        for x in items:
+            key=f"{x['mode']}|{x['strategy']}|{x['weekday']}|{x['slot']}"
+            cuts.setdefault(key,[]).append(x)
+        ranked=[]
+        for key,vals in cuts.items():
+            if len(vals)<8: continue
+            cn=len(vals); ch=sum(x["hit"] for x in vals); ex=sum(x["chance"] for x in vals)
+            ranked.append({"cut":key,"n":cn,"hits":ch,"rate":ch/cn,"chance":ex/cn,"delta_pp":100*(ch-ex)/cn})
+        ranked.sort(key=lambda x:(-x["rate"],-x["n"],x["cut"]))
+        calendar_periods[month]={"sample_n":n,"hits":hits,"rate":hits/n if n else None,
+          "chance":expected/n if n else None,"cuts_n8":ranked[:20]}
+    if calendar_rows:
+        n=len(calendar_rows); hits=sum(x["hit"] for x in calendar_rows); expected=sum(x["chance"] for x in calendar_rows)
+        add_comparison_run(con,"prediction_calendar",{"n":n,"hits":hits,"rate":hits/n,
+          "chance":expected/n,"delta_pp":100*(hits-expected)/n,
+          "dimensions":["mode","strategy","weekday","slot","week_of_month","last_week","day_of_month"]},
+          calendar_periods,n,"EXPLORATÓRIO · cortes pós-selecionados precisam confirmação futura",fingerprint); runs+=1
+
+    return {"status":"CALCULADO" if runs else "SEM_DADOS","runs":runs,
+            "h1_n":len(h1),"stability_series":len(stability),"overlap_pairs":len(overlap),
+            "propagation_targets":sum(x["n"]>0 for x in propagation.values())}

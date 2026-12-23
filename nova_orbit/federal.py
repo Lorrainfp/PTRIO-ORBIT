@@ -169,7 +169,7 @@ def parse_secondary_csv(raw: bytes, source_url: str = SECONDARY_CSV_URL) -> list
         raise ValueError(f"CSV secundário tem concursos incompletos/conflitantes: {incomplete[:20]}")
     return rows
 
-def fetch_secondary_federal_csv(out: Path, raw_dir: Path) -> dict:
+def fetch_secondary_federal_csv(out: Path, raw_dir: Path, start: int = DEFAULT_START, end: int | None = None) -> dict:
     req=urllib.request.Request(SECONDARY_CSV_URL,headers={
         "User-Agent":USER_AGENT,"Accept":"text/csv,text/plain,*/*",
         "Referer":"https://jogobichosorte.com/dados-abertos/",
@@ -177,7 +177,8 @@ def fetch_secondary_federal_csv(out: Path, raw_dir: Path) -> dict:
     with urllib.request.urlopen(req,timeout=40) as response:
         raw=response.read()
         if response.status!=200: raise RuntimeError(f"HTTP {response.status} no CSV secundário")
-    rows=parse_secondary_csv(raw)
+    rows=[r for r in parse_secondary_csv(raw) if int(r["concurso"])>=int(start) and (end is None or int(r["concurso"])<=int(end))]
+    if not rows: raise RuntimeError("CSV secundário não contém concursos no intervalo solicitado")
     digest=hashlib.sha256(raw).hexdigest()
     raw_dir.mkdir(parents=True,exist_ok=True)
     raw_path=raw_dir/f"serie-premios-loteria-federal-{digest[:12]}.csv"
@@ -205,7 +206,7 @@ def fetch_federal_history(start: int, end: int | None, out: Path, raw_dir: Path,
         if "403" not in str(exc):
             raise
         # O espelho é importado como provisório, nunca como resposta direta da CAIXA.
-        secondary=fetch_secondary_federal_csv(out,raw_dir)
+        secondary=fetch_secondary_federal_csv(out,raw_dir,first if "first" in locals() else start,end)
         secondary["fallback_reason"]=str(exc)
         return secondary
     latest_n = int(latest.get("numero") or latest.get("concurso") or 0)

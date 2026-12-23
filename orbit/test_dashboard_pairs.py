@@ -313,6 +313,7 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertIn("freq-fim", freq)
         self.assertIn("freq-modalidades", freq)
         self.assertIn("freq-fontes", freq)
+        self.assertIn("freq-mes", freq)
         self.assertIn("G1–G5 e TODOS", freq)
         con.close()
 

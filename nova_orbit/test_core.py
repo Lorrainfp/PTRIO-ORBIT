@@ -34,6 +34,9 @@ class NewOrbitTests(unittest.TestCase):
   self.assertIn("Resultados do jogo do bicho · Federal e extrações regulares",page)
   self.assertIn("A Federal alimenta o próprio histórico do jogo do bicho",page)
   self.assertIn("Modalidade / origem",page)
+  self.assertIn("Federal · calendário mensal",page)
+  self.assertIn("Dia da semana",page)
+  self.assertIn("Horário do jogo do bicho",page)
   self.assertIn("Conflitos excluídos do cálculo",page)
   self.assertIn("Quadros comparativos e seus históricos",page)
  def test_lab_backtest_live_and_targets_stay_separate(self):

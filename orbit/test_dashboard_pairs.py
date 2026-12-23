@@ -747,6 +747,22 @@ class ApuracaoAndCollectionAttemptTests(unittest.TestCase):
         self.assertEqual(painel_inst.classificar_apuracao("2026-12-27", "11:00"), "FED · 11:00")
         self.assertEqual(painel_inst.classificar_apuracao("2026-12-26", "20:00"), "NÃO IDENTIFICADA · 20:00")
 
+    def test_previsoes_oculta_trinca_legacy_quando_dupla_nova_existe(self):
+        class FakeLab:
+            def execute(self, _query):
+                return [
+                    ("LIVE", "2026-12-23", "21:00", "freq_all_v1", "TODOS", 3,
+                     "[1,2,3]", None, "[]"),
+                    ("LIVE", "2026-12-23", "21:00", "freq_all_v1", "TODOS", 2,
+                     "[4,5]", None, "[]"),
+                    ("LIVE", "2026-12-23", "21:00", "freq_all_v1", "G1", 3,
+                     "[6,7,8]", None, "[]"),
+                ]
+        html = painel_inst.secao_previsoes(FakeLab())
+        self.assertIn('"picks":[4,5]', html)
+        self.assertNotIn('"picks":[1,2,3]', html)
+        self.assertIn('"picks":[6,7,8]', html)
+
     def test_federal_dataset_is_rendered_separately_from_regular_draws(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = pathlib.Path(tmp) / "data/store"

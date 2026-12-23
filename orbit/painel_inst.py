@@ -588,121 +588,159 @@ def secao_mapa_propagacao(st):
     return sec("Propagação temporal · janela móvel bidirecional no histórico", body)
 
 def secao_comparador(st):
-    """Comparação estritamente pareada: exatamente dois grupos por análise, no universo selecionado."""
-    data = {target: comparar_grupos(st, target) for target in ("G1", "G2", "G3", "G4", "G5", "TODOS")}
-    if not data["TODOS"]["n"]:
+    """Comparador A×B com motor cronológico e origem Federal independente."""
+    eventos = eventos_coocorrencia(st)
+    if not eventos:
         return sec("Comparador pareado de dois grupos",
-                   "<p>Sem sorteios completos e sem conflitos para comparar.</p>")
-    payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
-    opts = "".join(
-        f'<option value="{g}">{g:02d} - {E(B[g-1])}</option>'
-        for g in range(1, 26)
-    )
+                   "<p>Sem eventos completos e sem conflitos para comparar.</p>")
+    inicial = motor_relacoes.executar_motor(eventos, 8, alvo="TODOS",
+                                             inicio_pct=0, fim_pct=100)
+    payload = json.dumps(eventos, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    opts = "".join(f'<option value="{g}">{g:02d} - {E(B[g-1])}</option>' for g in range(1, 26))
     body = f"""
-      <p class=n><b>Como ler:</b> A é a referência; B é o grupo comparado. G1–G5 verificam B nas outras quatro posições quando A aparece na posição selecionada. TODOS considera os cinco prêmios nos dois lados. Cada análise usa exatamente dois grupos. São associações históricas, não chances do próximo sorteio.</p>
+      <p class=n><b>Como ler:</b> A é a referência; B é o grupo comparado. G1–G5 verificam B nas outras quatro posições quando A aparece na posição selecionada. TODOS considera os cinco prêmios. Cada análise compara exatamente dois grupos. O motor aplica a origem Federal, recorta a janela histórica e recalcula as probabilidades e denominadores a cada movimento.</p>
       <div class=g>
-        <label>Universo <select id=par-alvo><option value=TODOS>TODOS · cinco prêmios</option><option value=G1>G1 · 1º prêmio</option><option value=G2>G2 · 2º prêmio</option><option value=G3>G3 · 3º prêmio</option><option value=G4>G4 · 4º prêmio</option><option value=G5>G5 · 5º prêmio</option></select></label>
-        <label>Grupo A (referencia)
+        <label>Universo
+          <select id=par-alvo><option value=TODOS>TODOS · cinco prêmios</option><option value=G1>G1 · 1º prêmio</option><option value=G2>G2 · 2º prêmio</option><option value=G3>G3 · 3º prêmio</option><option value=G4>G4 · 4º prêmio</option><option value=G5>G5 · 5º prêmio</option></select>
+        </label>
+        <label>Grupo A (referência)
           <select id=par-a style="padding:8px;margin:8px 0;max-width:100%;font:inherit">{opts}</select>
         </label>
         <label>Grupo B (comparado)
-          <select id=par-b style="padding:8px;margin:8px 0;max-width:100%;font:inherit">{opts.replace(' selected','')}</select>
+          <select id=par-b style="padding:8px;margin:8px 0;max-width:100%;font:inherit">{opts}</select>
         </label>
+        <label>Origem Federal
+          <select id=par-federal>
+            <option value=COM_FEDERAL>Com Federal · todas as origens</option>
+            <option value=SEM_FEDERAL>Sem Federal · excluir Federal</option>
+            <option value=SOMENTE_FEDERAL>Somente Federal</option>
+          </select>
+        </label>
+      </div>
+      <div class=par-window-control>
+        <div class=par-window-head><b>Janela histórica única</b><span>0% — 100%</span></div>
+        <div class=par-window-labels>
+          <label for=par-inicio>Início <output id=par-inicio-valor>0%</output></label>
+          <label for=par-fim>Fim <output id=par-fim-valor>100%</output></label>
+        </div>
+        <div class=par-window-track aria-label="Uma janela com dois limites móveis">
+          <input id=par-inicio type=range min=0 max=100 step=1 value=0 aria-label="Mover início da janela">
+          <input id=par-fim type=range min=0 max=100 step=1 value=100 aria-label="Mover fim da janela">
+        </div>
+        <p class=n id=par-window-periodo>Todo o histórico filtrado</p>
+        <p class=n>Os dois controles são as extremidades da mesma janela; não são dois recortes independentes.</p>
       </div>
       <div id=par-resumo class=g></div>
       <details><summary>Ver gráfico de comparação (detalhe opcional)</summary><div id=par-grafico style="margin:12px 0"></div></details>
       <div id=par-matriz style="overflow-x:auto;margin-top:10px"></div>
       <p class=n id=par-nota></p>
+      <style>
+        .par-window-control{{padding:13px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);margin:12px 0}}
+        .par-window-head{{display:flex;justify-content:space-between;gap:8px;font-size:12px;margin-bottom:10px}}
+        .par-window-labels{{display:grid;grid-template-columns:1fr 1fr;gap:12px}}
+        .par-window-labels label{{display:flex;flex-direction:column;gap:4px;min-width:0}}
+        .par-window-track{{position:relative;height:46px;margin:7px 9px 0;touch-action:pan-y}}
+        .par-window-track:before{{content:"";position:absolute;left:0;right:0;top:20px;height:6px;border-radius:99px;background:var(--line)}}
+        .par-window-track input[type=range]{{position:absolute;left:0;top:0;width:100%;height:46px;margin:0;padding:0;background:transparent;appearance:none;-webkit-appearance:none;pointer-events:none;border:0}}
+        .par-window-track input[type=range]::-webkit-slider-runnable-track{{height:6px;background:transparent}}
+        .par-window-track input[type=range]::-moz-range-track{{height:6px;background:transparent}}
+        .par-window-track input[type=range]::-webkit-slider-thumb{{appearance:none;-webkit-appearance:none;pointer-events:auto;width:24px;height:24px;border:3px solid var(--surface);border-radius:50%;background:var(--accent);box-shadow:0 0 0 1px var(--accent);margin-top:-9px}}
+        .par-window-track input[type=range]::-moz-range-thumb{{pointer-events:auto;width:19px;height:19px;border:3px solid var(--surface);border-radius:50%;background:var(--accent);box-shadow:0 0 0 1px var(--accent)}}
+        .par-window-track input#par-fim{{z-index:2}}.par-window-track input#par-inicio{{z-index:3}}
+        .par-window-control output{{display:block;min-height:20px;color:var(--accent);font-size:12px;font-weight:750}}
+        @media(max-width:650px){{.par-window-control{{padding:10px}}.par-window-labels{{gap:7px}}.par-window-track{{margin-left:4px;margin-right:4px}}}}
+      </style>
       <script>
       (function(){{
-        const DATA={payload};
-        let CURRENT=DATA.TODOS;
-        const TARGET=document.getElementById('par-alvo');
-        const A=document.getElementById('par-a'), B=document.getElementById('par-b');
-        const resumo=document.getElementById('par-resumo');
-        const matriz=document.getElementById('par-matriz');
-        const grafico=document.getElementById('par-grafico');
-        const nota=document.getElementById('par-nota');
-        const pct=x=>x===null||x===undefined?'—':(100*x).toFixed(1)+'%';
-        const pp=x=>x===null||x===undefined?'—':(x>0?'+':'')+(100*x).toFixed(1)+' p.p.';
-        const wilson=(h,n)=>{{
-          if(!n)return null;
-          const z=1.96,p=h/n,d=1+z*z/n,c=p+z*z/(2*n);
-          const a=z*Math.sqrt(p*(1-p)/n+z*z/(4*n*n));
-          return [(c-a)/d,(c+a)/d];
-        }};
-        function card(label,value,sub){{
-          return '<div class=k><span>'+label+'</span><b>'+value+'</b><span>'+sub+'</span></div>';
+        const DATA={payload},$=id=>document.getElementById(id);
+        const TARGET=$("par-alvo"),A=$("par-a"),B=$("par-b"),FED=$("par-federal");
+        const START=$("par-inicio"),STARTVAL=$("par-inicio-valor"),END=$("par-fim"),ENDVAL=$("par-fim-valor"),PERIOD=$("par-window-periodo");
+        const resumo=$("par-resumo"),matriz=$("par-matriz"),grafico=$("par-grafico"),nota=$("par-nota");
+        const NAMES={json.dumps(B,ensure_ascii=False)};
+        const pct=x=>x===null||x===undefined?"—":(100*x).toFixed(1)+"%";
+        const pp=x=>x===null||x===undefined?"—":(x>0?"+":"")+(100*x).toFixed(1)+" p.p.";
+        const wilson=(h,n)=>{{if(!n)return null;const z=1.96,p=h/n,d=1+z*z/n,c=p+z*z/(2*n),a=z*Math.sqrt(p*(1-p)/n+z*z/(4*n*n));return[(c-a)/d,(c+a)/d];}};
+        function card(label,value,sub){{return '<div class=k><span>'+label+'</span><b>'+value+'</b><span>'+sub+'</span></div>';}}
+        function sampleEvents(){{
+          let events=DATA.filter(e=>{{
+            const origin=e.origin||"NAO_IDENTIFICADA";
+            if(FED.value==="SEM_FEDERAL"&&origin==="FEDERAL")return false;
+            if(FED.value==="SOMENTE_FEDERAL"&&origin!=="FEDERAL")return false;
+            return true;
+          }});
+          events.sort((x,y)=>(x.date+x.time+x.origin).localeCompare(y.date+y.time+y.origin));
+          let start=Math.max(0,Math.min(100,Number(START.value)||0));
+          let end=Math.max(0,Math.min(100,Number(END.value)||0));
+          if(start>=end){{if(START.dataset.changed==="1"){{start=start===100?99:start;end=Math.min(100,start+1);}}else{{end=end===0?1:end;start=Math.max(0,end-1);}}}}
+          START.value=String(start);END.value=String(end);START.dataset.changed="";
+          const i0=Math.floor(events.length*start/100),i1=Math.ceil(events.length*end/100);
+          const selected=events.slice(i0,i1);
+          STARTVAL.textContent=start+"% · "+Math.min(events.length,i0+1);
+          ENDVAL.textContent=end+"% · "+i1+" / "+events.length;
+          PERIOD.textContent=selected.length?("Janela: "+selected[0].date+" "+selected[0].time+" até "+selected[selected.length-1].date+" "+selected[selected.length-1].time+" · "+selected.length+" eventos"):"Janela sem eventos";
+          return selected;
+        }}
+        function build(target,sample){{
+          const pairs=sample.map(ev=>{{
+            const p=ev.positions||[];
+            if(target==="TODOS"){{const g=new Set(ev.groups||p);return [g,g];}}
+            if(p.length!==5)return [new Set(),new Set()];
+            const ix=Number(target.slice(1))-1;
+            return [new Set([p[ix]]),new Set(p.filter((_,i)=>i!==ix))];
+          }}).filter(x=>x[0].size&&x[1].size);
+          const n=pairs.length,groups=[];
+          for(let a=1;a<=25;a++){{
+            const na=pairs.filter(x=>x[0].has(a)).length,rows=[];
+            for(let b=1;b<=25;b++){{
+              const nb=pairs.filter(x=>x[1].has(b)).length,both=pairs.filter(x=>x[0].has(a)&&x[1].has(b)).length;
+              const n10=na-both,n01=nb-both,n00=n-na-nb+both;
+              const den=Math.sqrt((both+n10)*(both+n01)*(n01+n00)*(n10+n00));
+              const phi=den?(both*n00-n10*n01)/den:null,cond_a=na?both/na:null,cond_not=n>na?(nb-both)/(n-na):null;
+              const delta=cond_a===null||cond_not===null?null:cond_a-cond_not;
+              rows.push({{id:b,name:NAMES[b-1],count:nb,rate:n?nb/n:0,both,joint:n?both/n:0,cond_a,cond_not,delta,phi,self:a===b}});
+            }}
+            rows.sort((x,y)=>(x.self-y.self)||y.both-x.both||y.count-x.count||x.id-y.id);
+            groups.push({{id:a,name:NAMES[a-1],count:na,rate:n?na/n:0,rows}});
+          }}
+          return {{n,groups}};
         }}
         function draw(){{
-          if(A.value===B.value){{
-            const alt=CURRENT.groups.find(x=>String(x.id)!==A.value);
-            if(alt)B.value=String(alt.id);
-          }}
-          const ga=CURRENT.groups.find(x=>x.id===Number(A.value));
-          const rb=ga&&ga.rows.find(x=>x.id===Number(B.value));
-          if(!ga||!rb){{resumo.innerHTML='';grafico.innerHTML='';matriz.innerHTML='';nota.textContent='Par sem dados.';return;}}
-          const n=CURRENT.n,both=rb.both,aOnly=ga.count-both,bOnly=rb.count-both;
-          const neither=n-ga.count-rb.count+both;
+          if(A.value===B.value){{const alt=Array.from({{length:25}},(_,i)=>String(i+1)).find(x=>x!==A.value);if(alt)B.value=alt;}}
+          const sample=sampleEvents(),CURRENT=build(TARGET.value,sample);
+          const ga=CURRENT.groups.find(x=>x.id===Number(A.value)),rb=ga&&ga.rows.find(x=>x.id===Number(B.value));
+          if(!ga||!rb){{resumo.innerHTML="";grafico.innerHTML="";matriz.innerHTML="";nota.textContent="Par sem dados.";return;}}
+          const n=CURRENT.n,both=rb.both,aOnly=ga.count-both,bOnly=rb.count-both,neither=n-ga.count-rb.count+both;
           const ciA=wilson(both,ga.count),ciNot=wilson(bOnly,n-ga.count);
-          const ci=(x)=>x?'IC95% '+pct(x[0])+' a '+pct(x[1]):'IC95% indisponivel';
-          const chartRows=ga.rows.filter(r=>r.id!==ga.id&&r.cond_a!==null)
-            .sort((x,y)=>(y.cond_a??-1)-(x.cond_a??-1)).slice(0,10);
-          const maxBar=Math.max(0.01,...chartRows.flatMap(r=>[r.cond_a||0,r.cond_not||0]));
+          const ci=x=>x?"IC95% "+pct(x[0])+" a "+pct(x[1]):"IC95% indisponível";
+          const chartRows=ga.rows.filter(r=>r.id!==ga.id&&r.cond_a!==null).sort((x,y)=>(y.cond_a??-1)-(x.cond_a??-1)).slice(0,10);
           grafico.innerHTML='<div style="font-weight:700;margin:8px 0">Coocorrência por grupo quando A é referência</div>'+
             '<div style="font-size:11px;color:#667085;margin-bottom:8px">Azul: P(B | A). Cinza: P(B | não A). Top 10 por P(B | A); valores históricos.</div>'+
-            chartRows.map(r=>{{
-              const chosen=r.id===Number(B.value),name=String(r.id).padStart(2,'0')+' '+r.name;
-              return '<div style="margin:7px 0;padding:6px;border-radius:7px;background:'+(chosen?'rgba(37,99,235,.08)':'transparent')+'">'+
-                '<div style="display:flex;justify-content:space-between;gap:8px;font-size:12px"><b>'+name+'</b><span>'+pct(r.cond_a)+' / '+pct(r.cond_not)+'</span></div>'+
-                '<div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:4px">'+
-                '<div style="height:8px;background:#e5e7eb;border-radius:8px;overflow:hidden"><div style="height:8px;width:'+(100*r.cond_a)+'%;background:#2563eb"></div></div>'+
-                '<div style="height:8px;background:#e5e7eb;border-radius:8px;overflow:hidden"><div style="height:8px;width:'+(100*(r.cond_not||0))+'%;background:#94a3b8"></div></div>'+
-                '</div></div>';
-            }}).join('');
-          const signal=rb.delta===null?'sem denominador':(rb.delta>0?'associação positiva observada':(rb.delta<0?'associação negativa observada':'sem diferença observada'));
+            chartRows.map(r=>{{const chosen=r.id===Number(B.value),name=String(r.id).padStart(2,'0')+' '+r.name;return '<div style="margin:7px 0;padding:6px;border-radius:7px;background:'+(chosen?'rgba(37,99,235,.08)':'transparent')+'"><div style="display:flex;justify-content:space-between;gap:8px;font-size:12px"><b>'+name+'</b><span>'+pct(r.cond_a)+' / '+pct(r.cond_not)+'</span></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:4px"><div style="height:8px;background:#e5e7eb;border-radius:8px;overflow:hidden"><div style="height:8px;width:'+(100*r.cond_a)+'%;background:#2563eb"></div></div><div style="height:8px;background:#e5e7eb;border-radius:8px;overflow:hidden"><div style="height:8px;width:'+(100*(r.cond_not||0))+'%;background:#94a3b8"></div></div></div></div>';}}).join('');
+          const signal=rb.delta===null?"sem denominador":(rb.delta>0?"associação positiva observada":(rb.delta<0?"associação negativa observada":"sem diferença observada"));
           resumo.innerHTML=[
-            card('Sorteios validos',String(n),'mesmo universo para todo o par'),
-            card('P(A) historica',pct(ga.rate),ga.count+' ocorrencias de A'),
-            card('P(B) historica',pct(rb.rate),rb.count+' ocorrencias de B'),
-            card('P(A e B) conjunta',pct(rb.joint),both+' sorteios com os dois'),
-            card('P(B | A)',pct(rb.cond_a),'Denominador: '+ga.count+' sorteios com A; '+ci(ciA)),
-            card('P(B | não A)',pct(rb.cond_not),'Denominador: '+(n-ga.count)+' sorteios sem A; '+ci(ciNot)),
-            card('Diferenca condicional',pp(rb.delta),signal),
-            card('Phi',rb.phi===null?'—':rb.phi.toFixed(3),'associação entre -1 e +1')
-          ].join('');
+            card("Eventos na janela",String(n),"mesmo universo para todo o par"),
+            card("P(A) histórica",pct(ga.rate),ga.count+" ocorrências de A"),
+            card("P(B) histórica",pct(rb.rate),rb.count+" ocorrências de B"),
+            card("P(A e B) conjunta",pct(rb.joint),both+" eventos com os dois"),
+            card("P(B | A)",pct(rb.cond_a),"Denominador: "+ga.count+" eventos com A; "+ci(ciA)),
+            card("P(B | não A)",pct(rb.cond_not),"Denominador: "+(n-ga.count)+" eventos sem A; "+ci(ciNot)),
+            card("Diferença condicional",pp(rb.delta),signal),
+            card("Phi",rb.phi===null?"—":rb.phi.toFixed(3),"associação entre -1 e +1")
+          ].join("");
           matriz.innerHTML='<p><b>Tabela de conferência:</b> a linha A presente é o denominador de P(B | A); a linha A ausente é o denominador de P(B | não A).</p><table><thead><tr><th>Condição do grupo A</th><th>B presente</th><th>B ausente</th><th>Total (denominador)</th></tr></thead><tbody>'+
-            '<tr><td>Grupo A presente</td><td><b>'+both+'</b></td><td>'+aOnly+'</td><td>'+ga.count+'</td></tr>'+
-            '<tr><td>Grupo A ausente</td><td>'+bOnly+'</td><td>'+neither+'</td><td>'+(n-ga.count)+'</td></tr>'+
-            '<tr><td>Total</td><td>'+(both+bOnly)+'</td><td>'+(aOnly+neither)+'</td><td>'+n+'</td></tr>'+
-            '</tbody></table>';
-          nota.textContent='Par analisado: '+String(ga.id).padStart(2,'0')+' '+ga.name+
-            ' × '+String(rb.id).padStart(2,'0')+' '+rb.name+
-            '. A mudanca de qualquer seletor recalcula os indicadores usando os mesmos '+n+
-            ' sorteios validos no universo '+TARGET.value+'. Intervalos de Wilson sao descritivos; nao corrigem vies de selecao ou dependencia temporal.';
+            '<tr><td>Grupo A presente</td><td><b>'+both+'</b></td><td>'+aOnly+'</td><td>'+ga.count+'</td></tr><tr><td>Grupo A ausente</td><td>'+bOnly+'</td><td>'+neither+'</td><td>'+(n-ga.count)+'</td></tr><tr><td>Total</td><td>'+(both+bOnly)+'</td><td>'+(aOnly+neither)+'</td><td>'+n+'</td></tr></tbody></table>';
+          const fed=sample.filter(x=>x.origin==="FEDERAL").length;
+          nota.textContent="Par: "+String(ga.id).padStart(2,"0")+" "+ga.name+" × "+String(rb.id).padStart(2,"0")+" "+rb.name+
+            ". Amostra "+sample.length+" eventos; Federal "+fed+"; alvo "+TARGET.value+
+            ". Federal permanece em universo próprio e não é mesclada a outras origens. Intervalos de Wilson são descritivos; associação histórica não é previsão.";
         }}
-        function updateTarget(emit=true){{
-          CURRENT=DATA[TARGET.value];
-          const groups=CURRENT.groups;
-          const oldA=Number(A.value)||8,oldB=Number(B.value)||15;
-          A.innerHTML=groups.map(g=>'<option value="'+g.id+'">'+String(g.id).padStart(2,'0')+' - '+g.name+'</option>').join('');
-          B.innerHTML=A.innerHTML;
-          A.value=String(oldA);B.value=String(oldB);
-          if(A.value===B.value)B.value=String(groups.find(g=>g.id!==Number(A.value))?.id||15);
-          draw();
-          if(emit)document.dispatchEvent(new CustomEvent('orbit-target-change',{{detail:TARGET.value}}));
-        }}
-        TARGET.addEventListener('change',()=>updateTarget(true));
-        document.addEventListener('orbit-target-change',e=>{{
-          if((e.detail==='G1'||e.detail==='G5')&&TARGET.value!==e.detail){{
-            TARGET.value=e.detail;updateTarget(false);
-          }}
-        }});
-        A.addEventListener('change',draw);B.addEventListener('change',draw);updateTarget();
+        TARGET.addEventListener("change",draw);A.addEventListener("change",draw);B.addEventListener("change",draw);FED.addEventListener("change",draw);
+        START.addEventListener("input",()=>{{START.dataset.changed="1";draw();}});END.addEventListener("input",()=>{{END.dataset.changed="";draw();}});
+        draw();
       }})();
       </script>"""
-    return sec("Probabilidades históricas | comparação pareada A × B", body)
-
+    body += f'<p class=n>Motor Python executado no build: {inicial["universe_n"]} eventos, {inicial["n"]} válidos no recorte integral.</p>'
+    return sec("Probabilidades históricas · comparação pareada A × B", body)
 
 
 def modalidade_evento(source_name, original_name, classified=None):

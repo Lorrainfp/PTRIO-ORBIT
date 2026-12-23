@@ -18,7 +18,13 @@ O essencial permanece claro no primeiro olhar. Os detalhes estatísticos e foren
 
 ## Etapa 1 implementada nesta branch
 
-1. **Estados independentes na primeira tela**
+1. **Linha do tempo de atualização (primeira melhoria compartilhada)**
+   - Mostra tentativa de coleta, retorno/captura da fonte, último resultado completo no banco, cálculo estatístico, geração do HTML e publicação externa em linhas separadas.
+   - Usa timestamps do log operacional quando disponíveis; ausência de registro aparece como “não registrado”.
+   - O banco legado não possui timestamp confiável de persistência do resultado; a interface mostra data/hora do evento e explica essa limitação.
+   - Publicação externa permanece “não verificada” porque a geração do HTML não comprova deploy.
+   - A captura de uma página não é tratada como confirmação do sorteio.
+2. **Estados independentes na primeira tela**
    - Dados observados: último resultado completo encontrado no banco, idade disponível e integridade dos arquivos do Motor.
    - Painel: horário em que o HTML foi gerado; publicação externa explicitamente indicada como não verificada por esta execução.
    - Estatísticas: H1 em avaliação e tamanho da amostra; cálculo gerado nesta execução não é apresentado como desempenho validado.

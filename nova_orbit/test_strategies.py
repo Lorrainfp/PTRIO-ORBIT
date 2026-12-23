@@ -136,13 +136,18 @@ class UniverseStrategyTests(unittest.TestCase):
 
     def test_each_world_has_independent_walk_forward_strategies_and_conflict_filter(self):
         self.seed_worlds()
+        audit={"source_conflicts":[{"banca":"PT-RIO","draw_date":"2026-01-02","draw_time":"14:20",
+          "position":2,"source_name":"AUDITORIA_FIXTURE","values":["1202","1298"]}]}
+        self.con.execute("INSERT INTO comparison_runs(comparison_key,version,started_at,source_fingerprint,sample_n,result_json,verdict) VALUES('forensic_audit',1,'now','fixture',1,?,'TESTE')",(json.dumps(audit),))
+        self.con.commit()
         result=calculate_universe_strategies(self.con,min_history=20,k=3)
         self.assertEqual(set(result["universes"]),{"PT_RIO_REGULAR","FEDERAL_OFICIAL","DESCONHECIDA"})
         pt=result["universes"]["PT_RIO_REGULAR"]
         fed=result["universes"]["FEDERAL_OFICIAL"]
         unk=result["universes"]["DESCONHECIDA"]
-        self.assertEqual(pt["events"],24)
-        self.assertEqual(pt["quality"]["conflict_events"],1)
+        self.assertEqual(pt["events"],23)
+        self.assertEqual(pt["quality"]["conflict_events"],2)
+        self.assertEqual(pt["quality"]["conflict_observations"],2)
         self.assertEqual(fed["events"],25)
         self.assertEqual(unk["events"],25)
         self.assertEqual(fed["evaluated_events"],5)

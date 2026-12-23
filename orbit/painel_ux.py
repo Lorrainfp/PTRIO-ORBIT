@@ -222,6 +222,7 @@ SCRIPT = r"""
     drawer.className="orbit-filter-drawer";
     drawer.id="orbit-filter-drawer";
     drawer.setAttribute("aria-label","Filtros e configurações");
+    drawer.setAttribute("aria-hidden","true");
     drawer.innerHTML='<div class="orbit-drawer-backdrop" data-close-drawer></div><div class="orbit-drawer-sheet" role="dialog" aria-modal="true" aria-labelledby="orbit-drawer-title"><header class="orbit-drawer-head"><div><h2 id="orbit-drawer-title">Filtros e configurações</h2><p>Escolha o módulo, ajuste os filtros e aplique.</p></div><button type="button" data-close-drawer aria-label="Fechar filtros">×</button></header><label class="orbit-drawer-scope">Módulo<select id="orbit-filter-scope"></select></label><div class="orbit-drawer-panels"></div><div class="orbit-drawer-actions"><button type="button" id="orbit-filter-restore">Restaurar</button><button type="button" id="orbit-filter-apply">Aplicar filtros</button></div></div>';
     const drawerPanels=drawer.querySelector(".orbit-drawer-panels");
     const filterDefs=[
@@ -269,8 +270,8 @@ SCRIPT = r"""
     showFilterPanel();
     const openDrawer=()=>{if(!filterState.length)return;drawerOpen=true;drawer.classList.add("is-open");drawer.setAttribute("aria-hidden","false");};
     const closeDrawer=restore=>{if(restore){const p=filterState.find(x=>x.id===scopeSelect.value);if(p){setState(p,appliedState.get(p.id)||p.defaults);emitFilters(p);}}drawerOpen=false;drawer.classList.remove("is-open");drawer.setAttribute("aria-hidden","true");};
-    document.addEventListener("input",e=>{if(drawerOpen&&!applying&&drawer.contains(e.target)){e.stopImmediatePropagation();}},true);
-    document.addEventListener("change",e=>{if(drawerOpen&&!applying&&drawer.contains(e.target)){e.stopImmediatePropagation();}},true);
+    document.addEventListener("input",e=>{if(drawerOpen&&!applying&&drawer.contains(e.target)&&e.target!==scopeSelect){e.stopImmediatePropagation();}},true);
+    document.addEventListener("change",e=>{if(drawerOpen&&!applying&&drawer.contains(e.target)&&e.target!==scopeSelect){e.stopImmediatePropagation();}},true);
     tools.querySelector("#orbit-filter-open").addEventListener("click",openDrawer);
     drawer.querySelectorAll("[data-close-drawer]").forEach(el=>el.addEventListener("click",()=>closeDrawer(true)));
     drawer.querySelector("#orbit-filter-apply").addEventListener("click",()=>{const p=filterState.find(x=>x.id===scopeSelect.value);if(p){emitFilters(p);appliedState.set(p.id,stateOf(p));}closeDrawer(false);});
@@ -292,7 +293,7 @@ SCRIPT = r"""
         Array.from(tr.children).forEach((cell,i)=>{if(cell.tagName==="TD"&&!cell.hasAttribute("colspan"))cell.dataset.label=labels[i]||"Detalhe";});
       });
     }));
-    root.replaceChildren(...masthead,...pinned,nav,tools,status,scope,...groups.map(g=>panels[g.id]));
+    root.replaceChildren(...masthead,...pinned,nav,tools,status,scope,drawer,...groups.map(g=>panels[g.id]));
 
     function activate(id){
       groups.forEach(g=>{

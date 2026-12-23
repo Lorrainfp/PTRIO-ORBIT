@@ -302,13 +302,13 @@ def secao_frequencia_posicional(st, janela=107):
     )
     initial_table = (
         '<table><thead><tr><th>Posição</th><th>Grupo</th><th>Ocorrências</th>'
-        '<th>Participação</th><th>Ranking</th><th>Contagem por recorte</th>'
+        '<th>Participação</th><th>Ranking</th><th>Seta · movimento</th><th>SAIR / NÃO SAIR</th><th>Contagem por recorte</th>'
         '<th>Posição por recorte</th><th>Tendência geral / recente</th></tr></thead><tbody>'
         + "".join(initial_rows)
         + "</tbody></table>"
     )
     body = f"""
-      <p class=n>Frequência observada em sorteios completos. Defina livremente o início e o fim da janela. G1–G5 contam somente a posição correspondente; TODOS agrega as cinco. A linha de contagem mostra os totais em cada recorte cronológico; a linha de posição mostra a evolução no ranking (1 = melhor). A classificação de tendência usa inclinação de ±0,12 posição por recorte; inclinações e contagens ficam visíveis. Tendências são descritivas, não garantem resultado futuro. Base deduplicada disponível: {len(initial_sample)} sorteios completos sem conflito, de {E(first_event["date"] if first_event else "—")} a {E(last_event["date"] if last_event else "—")}.</p>
+      <p class=n>Frequência observada em sorteios completos. Defina livremente o início e o fim da janela. G1–G5 contam somente a posição correspondente; TODOS agrega as cinco. A linha de contagem mostra os totais em cada recorte cronológico; a linha de posição mostra a evolução no ranking (1 = melhor). Seta = movimento da posição. Semáforo = SAIR ou NÃO SAIR do Top N configurável, estimado por walk-forward no mesmo recorte; exige 20 casos comparáveis e intervalo de Wilson inteiramente acima ou abaixo de 50%. Sem base, não há decisão. Base deduplicada disponível: {len(initial_sample)} sorteios completos sem conflito, de {E(first_event["date"] if first_event else "—")} a {E(last_event["date"] if last_event else "—")}.</p>
       <span id=premio-1></span><span id=premio-2></span><span id=premio-3></span>
       <span id=premio-4></span><span id=premio-5></span><span id=premio-todos></span>
       <div class="g freq-controls"><div class=orbit-filter-set><h3>Janela e período</h3><div class=orbit-filter-grid>
@@ -465,13 +465,14 @@ def secao_frequencia_posicional(st, janela=107):
             '<div class=k><span>Sorteios na janela</span><b>'+sample.length+'</b><span>de '+list.length+' eventos filtrados</span></div>',
             '<div class=k><span>Denominador</span><b>'+den+'</b><span>'+(target==="TODOS"?"cinco posições por sorteio":"uma posição por sorteio")+'</span></div>',
             '<div class=k><span>Período</span><b style="font-size:14px">'+(first?first.date:"—")+'</b><span>até '+(last?last.date:"—")+'</span></div>',
-            '<div class=k><span>Banca original vazia preservada</span><b>'+empty+'</b><span>eventos; não foram excluídos</span></div>'
+            '<div class=k><span>Banca original vazia preservada</span><b>'+empty+'</b><span>eventos; não foram excluídos</span></div>',
+            '<div class=k><span>Walk-forward · validação</span><b>'+wfN+' decisões testadas</b><span>'+(wfN?(100*wfHits/wfN).toFixed(1)+'% de acerto':"sem amostra suficiente")+' · horizonte '+w+' eventos</span></div>'
           ].join("");
           TABLE.innerHTML=sample.length?'<table><thead><tr><th>Posição</th><th>Grupo</th><th>Ocorrências</th><th>Participação</th><th>Ranking</th><th>Contagem por recorte</th><th>Posição por recorte</th><th>Tendência geral / recente</th></tr></thead><tbody>'+
-            ranked.map((r,i)=>{{const t=trendMap[r.id];return '<tr><td>'+(target==="TODOS"?"1º–5º":target)+'</td><td>'+String(r.id).padStart(2,"0")+' '+EMOJIS[r.id-1]+' '+NAMES[r.id-1]+'</td><td>'+r.count+'</td><td>'+(100*r.rate).toFixed(2)+'%</td><td>'+(i+1)+'</td><td>'+countSpark(t)+'</td><td>'+trendSpark(t)+'</td><td>'+trendIcon(t.general)+' '+t.general+'<br><small>G '+slopeText(t.generalSlope)+' · R '+slopeText(t.recentSlope)+'</small> / '+trendIcon(t.recent)+' '+t.recent+'</td></tr>';}}).join("")+
+            ranked.map((r,i)=>{{const t=trendMap[r.id],m=decisions[r.id],label=m&&m.state==="EXIT"?"<span class='tag danger'>SAIR</span>":m&&m.state==="STAY"?"<span class='tag ok'>NÃO SAIR</span>":m&&m.state==="UNCERTAIN"?"<span class='tag warn'>SEM DECISÃO</span>":m?"<span class='tag'>SEM BASE</span>":"<span class='tag'>FORA DO TOP "+topN+"</span>",evidence=m&&m.rate!==null?(100*m.rate).toFixed(1)+"% · "+m.n+" casos"+(m.lo!==undefined?" · IC "+(100*m.lo).toFixed(0)+"–"+(100*m.hi).toFixed(0)+"%":""):m?m.n+" casos":"—";return '<tr><td>'+(target==="TODOS"?"1º–5º":target)+'</td><td>'+String(r.id).padStart(2,"0")+' '+EMOJIS[r.id-1]+' '+NAMES[r.id-1]+'</td><td>'+r.count+'</td><td>'+(100*r.rate).toFixed(2)+'%</td><td>'+(i+1)+'</td><td>'+trendIcon(t.general)+' '+t.general+'</td><td>'+label+'<br><small>'+evidence+'</small></td><td>'+countSpark(t)+'</td><td>'+trendSpark(t)+'</td><td>'+trendIcon(t.general)+' '+t.general+'<br><small>G '+slopeText(t.generalSlope)+' · R '+slopeText(t.recentSlope)+'</small> / '+trendIcon(t.recent)+' '+t.recent+'</td></tr>';}}).join("")+
             '</tbody></table>':'<p class=n>Sem eventos completos para os filtros e o corte temporal escolhidos.</p>';
         }}
-        [TARGET,APURACOES,MODS,SOURCES,WEEK,MONTH].forEach(el=>el.addEventListener("change",()=>render(true)));
+        [TARGET,APURACOES,MODS,SOURCES,WEEK,MONTH,document.getElementById("freq-top-n")].forEach(el=>el.addEventListener("change",()=>render(true)));
         START.addEventListener("input",()=>render(false,"start"));
         END.addEventListener("input",()=>render(false,"end"));document.querySelectorAll(".freq-window-presets button").forEach(btn=>btn.addEventListener("click",()=>{const pair=btn.dataset.range.split(",").map(Number);START.value=pair[0];END.value=pair[1];render(false,"end");}));
         document.querySelectorAll(".orbit-menu a[href^='#premio-']").forEach(a=>a.addEventListener("click",()=>{{

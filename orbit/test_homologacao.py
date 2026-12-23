@@ -4,7 +4,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from homologacao import temporal_issue, _is_placeholder
+from homologacao import temporal_issue, _is_placeholder, _active_conflict_counts, _zero_row_status
 
 
 class HomologacaoTest(unittest.TestCase):
@@ -33,6 +33,39 @@ class HomologacaoTest(unittest.TestCase):
             "capture_time_basis": "ingested_at_only", "milhar": "1086",
         }
         self.assertIsNone(temporal_issue(event, obs))
+
+    def test_quarantined_pre_draw_observations_do_not_count_as_active_conflicts(self):
+        report = {"events": [{
+            "banca": "PT-RIO", "draw_date": "2026-12-20", "draw_time": "09:00", "position": 1,
+            "observations": [
+                {"milhar": "1086", "source_name": "OJOGODOBICHO", "is_quarantined": True},
+                {"milhar": "8374", "source_name": "PIXNOBICHO", "is_quarantined": False},
+            ],
+        }]}
+        self.assertEqual(_active_conflict_counts(report), (0, 0))
+
+    def test_unquarantined_conflicts_remain_blocking(self):
+        report = {"events": [{
+            "banca": "PT-RIO", "draw_date": "2026-12-20", "draw_time": "09:00", "position": 1,
+            "observations": [
+                {"milhar": "1086", "source_name": "OJOGODOBICHO", "is_quarantined": False},
+                {"milhar": "8374", "source_name": "OJOGODOBICHO", "is_quarantined": False},
+            ],
+        }]}
+        self.assertEqual(_active_conflict_counts(report), (1, 1))
+
+    def test_proven_no_result_raws_are_not_parser_failures(self):
+        report = {"raw_file_details": [
+            {"raw_id": 1, "parse_runs": 1, "rows_ok": 0,
+             "zero_row_diagnostic": {"classification": "SEM_RESULTADO_ATUAL_NO_CAPTURA"}},
+            {"raw_id": 2, "parse_runs": 1, "rows_ok": 0,
+             "zero_row_diagnostic": {"classification": "PLACEHOLDERS_0000_SEM_RESULTADO"}},
+            {"raw_id": 3, "parse_runs": 1, "rows_ok": 0,
+             "zero_row_diagnostic": {"classification": "TABELAS_PRESENTES_SEM_RECONHECIMENTO"}},
+        ]}
+        unresolved, no_result = _zero_row_status(report)
+        self.assertEqual(unresolved, 1)
+        self.assertEqual([x["raw_id"] for x in no_result], [1, 2])
 
     def test_missing_capture_time_blocks_homologation(self):
         event = {"draw_date": "2026-12-20", "draw_time": "09:00", "position": 1}

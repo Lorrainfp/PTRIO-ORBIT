@@ -6,7 +6,7 @@ from pathlib import Path
 from .core import (connect, import_sqlite, import_csv, import_xlsx, import_jsonl, register_evidence,
                    calculate_lab_history, calculate_store_history, calculate_lab_auxiliary, calculate_operational_panels, calculate_legacy_engine_comparison, calculate_forensic_audit, register_panel_snapshot, register_raw_asset, inventory)
 from .dashboard import render
-from .universes import classify_records, import_federal_caixa_jsonl, universe_summary
+from .universes import classify_records, import_federal_caixa_jsonl, universe_summary, reclassify_record
 
 def transfer(con, root: Path, spreadsheet: str | None, evidence_dir: str | None, snapshots_dir: str | None, raw_dir: str | None, out: str):
     root=root.resolve(); actions=[]
@@ -83,6 +83,7 @@ def main():
     x=sub.add_parser("transfer"); x.add_argument("--root",default="."); x.add_argument("--spreadsheet"); x.add_argument("--evidence-dir"); x.add_argument("--snapshots-dir"); x.add_argument("--raw-dir"); x.add_argument("--out",default="site-novo/index.html")
     sub.add_parser("status")
     sub.add_parser("classify-universes")
+    x=sub.add_parser("reclassify-record"); x.add_argument("record_id",type=int); x.add_argument("--universe",choices=["PT_RIO_REGULAR","FEDERAL_OFICIAL","DESCONHECIDA","NAO_CLASSIFICADA"],required=True); x.add_argument("--status",choices=["PROVISORIA","AGUARDANDO_CONFERENCIA","CONFIRMADA","QUARENTENA"],required=True); x.add_argument("--basis",required=True); x.add_argument("--evidence",default="{}")
     a=p.parse_args(); db=Path(a.db); con=connect(db)
     try:
         if a.cmd=="init": result={"initialized":str(db)}
@@ -96,6 +97,7 @@ def main():
                    "legacy_transfer":calculate_legacy_engine_comparison(con)}
         elif a.cmd=="transfer": result=transfer(con,Path(a.root),a.spreadsheet,a.evidence_dir,a.snapshots_dir,a.raw_dir,a.out)
         elif a.cmd=="classify-universes": result={"classification":classify_records(con),"universes":universe_summary(con)}
+        elif a.cmd=="reclassify-record": result={"assignment_id":reclassify_record(con,a.record_id,a.universe,a.status,a.basis,json.loads(a.evidence))}
         elif a.cmd=="dashboard":
             out=Path(a.out); out.parent.mkdir(parents=True,exist_ok=True)
             out.write_text(render(con,db),encoding="utf-8"); result={"html":str(out),"bytes":out.stat().st_size}

@@ -1,0 +1,92 @@
+# Federal CAIXA no PT-RIO ORBIT — origem, horários e método
+
+## 1. O que é um registro Federal no jogo do bicho
+
+A Federal não é uma extração própria da banca. O resultado base é a Loteria Federal da CAIXA. O portal oficial publica cinco prêmios principais por concurso. Para a leitura tradicional do jogo do bicho, cada prêmio é transformado em:
+
+1. **Bilhete oficial:** número completo publicado pela CAIXA, preservado como texto.
+2. **Milhar:** os quatro últimos algarismos do bilhete, preservando zeros à esquerda.
+3. **Dezena:** os dois últimos algarismos da milhar.
+4. **Grupo:** 00 corresponde ao grupo 25; de 01 a 99, grupo = floor((dezena - 1) / 4) + 1.
+
+O motor guarda o bilhete original e os campos derivados. Grupo, milhar e dezena são derivados, nunca substituem a evidência original. Os cinco prêmios são posições G1–G5. Não são inventados sexto ou sétimo prêmios por soma/multiplicação: essas regras variam entre bancas e não fazem parte dos cinco prêmios oficiais.
+
+Fonte oficial: https://loterias.caixa.gov.br/Paginas/Federal.aspx
+Regra oficial de formação dos bilhetes e cinco globos: https://loterias.caixa.gov.br/Paginas/regras-sorteios.aspx
+
+## 2. Horário oficial e horário da banca são campos diferentes
+
+A coleta guarda `data_apuracao`, `horario_oficial`, `agenda_status` e `horario_tipo=SORTEIO_CAIXA`. O horário de divulgação em um site/banca não é usado como se fosse o horário do sorteio da CAIXA.
+
+Vigências documentadas:
+- Antes de 03/11/2025: Federal às quartas e sábados, 19h.
+- De 03/11/2025 até 18/07/2026: quartas e sábados, 20h.
+- A partir de 19/07/2026: quartas às 20h e domingos às 11h.
+
+Fontes CAIXA:
+- Comunicado de mudança de horário em 03/11/2025: https://www.caixa.gov.br/loterias/comunicados-importantes/Paginas/default.aspx
+- Cronograma oficial de julho/2026, com a alteração do calendário: https://www.caixa.gov.br/Downloads/caixa-loterias/Cronograma_07_Julho_2026.pdf
+- Regras e calendário vigente: https://loterias.caixa.gov.br/Paginas/regras-sorteios.aspx
+
+Datas especiais, feriados ou concursos em dia não coberto por essas regras não recebem horário inferido. Ficam como `HORARIO_NAO_HOMOLOGADO` até conferência do cronograma mensal específico. Exemplo: a série de referência consultada apresenta o concurso 6127 em 19/12/2026, sábado; o coletor não presume o horário desse caso.
+
+No painel PT-RIO, a Federal de quarta-feira ocupa o espaço de apuração noturna em que a PTN não ocorre. Isso não transforma a hora de divulgação da banca no horário oficial CAIXA. Domingo é uma agenda distinta, e não deve ser copiada para PTM ou para outro horário regular.
+
+## 3. Cobertura da coleta
+
+O coletor começa no concurso 5728 (04/01/2023) e consulta o número mais recente informado pelo endpoint público do Portal CAIXA. Portanto, cobre a série recente, não a história completa da Federal desde sua criação. A execução informa o primeiro/último concurso, quantidade de concursos/séries, quantidade de prêmios, falhas e horários sem calendário homologado.
+
+Endpoint público usado, não documentado como API estável:
+`https://servicebus2.caixa.gov.br/portaldeloterias/api/federal`
+`https://servicebus2.caixa.gov.br/portaldeloterias/api/federal/{concurso}`
+
+Cada resposta JSON bruta é arquivada por concurso e SHA-256. O JSONL analítico contém uma linha por prêmio, com concurso, data, série, posição, bilhete, milhar, dezena, grupo derivado, horário e hash da resposta. Reimportar o mesmo concurso é idempotente. Divergência semântica no mesmo concurso/série/posição interrompe a importação; o registro antigo não é sobrescrito.
+
+O arquivo público independente de conferência `jogobichosorte.com/dados-abertos` documenta uma série de 394 concursos/1.970 prêmios entre 04/01/2023 e 29/11/2026, com derivação dos quatro últimos dígitos e grupo. Ele é referência de confronto, não substitui a CAIXA nem é aceito como fonte primária do índice Federal:
+https://jogobichosorte.com/dados-abertos/
+
+## 4. Três mundos, três históricos
+
+- **PT-RIO regular:** apenas eventos regulares com data, horário e cinco posições consistentes.
+- **Federal oficial:** apenas resultados importados da CAIXA, separados por concurso e série.
+- **Desconhecida:** resultados de terceiros que não demonstram ser a Federal oficial. Permanecem em índice próprio e provisório; não alimentam a Federal CAIXA.
+
+Cada universo tem fingerprint, contagem de eventos, cobertura por horário, conflitos, incompletos, previsões e métricas próprios. Nenhuma frequência, atraso, repetição, sorteio ou resultado é emprestado de outro universo.
+
+## 5. Estratégias e avaliação
+
+As mesmas cinco famílias de estratégia são executadas separadamente dentro de cada universo:
+- `freq_all_v1`: frequência de todo o histórico anterior daquele mundo.
+- `freq_recent20_v1`: frequência dos 20 eventos anteriores daquele mundo.
+- `gap_v1`: maior intervalo desde a última ocorrência naquele mundo.
+- `random_v1`: benchmark aleatório determinístico, reproduzível e separado por universo.
+- `repeat_prev_v1`: grupos do evento anterior, completados pela frequência do próprio mundo.
+
+Alvos: G1, G2, G3, G4, G5 e TODOS. Para cada evento, o motor usa somente eventos anteriores (walk-forward), mínimo inicial de 20 eventos e k=3. Conflitos e eventos incompletos são excluídos. A tabela registra amostra, acertos, taxa, referência nominal, diferença e intervalo de Wilson. A referência de TODOS é uma aproximação independente de cinco posições e deve ser lida como referência, não como probabilidade exata quando os grupos dependem entre si.
+
+A transcrição da captura de 23/12/2026 às 17:21 é preservada em tabela própria. Como os estados estão cortados e não há identificador de concurso/horário ligado a cada linha, ela não entra no treinamento nem no cálculo de desempenho até ser conciliada com o resultado original.
+
+A dupla operacional 07–24 permanece registrada apenas para a Federal de 23/12/2026 às 20h, aguardando a conferência. Ela não foi produzida pelas cinco estratégias novas e não é contada no BACKTEST.
+
+## 6. Comandos
+
+Coleta histórica direta da CAIXA:
+```bash
+python3 -m nova_orbit.federal --start 5728 \
+  --out nova_orbit/data/federal_caixa_dataset.jsonl \
+  --raw-dir nova_orbit/data/raw_federal_caixa
+```
+
+Transferir e recalcular os mundos:
+```bash
+python3 -m nova_orbit.cli --db data/nova_orbit/nova.db transfer --root . --out site-novo/index.html
+```
+
+Testes:
+```bash
+python3 -m unittest nova_orbit.test_core nova_orbit.test_universes nova_orbit.test_strategies -v
+```
+
+## 7. Limites
+
+A API CAIXA é um endpoint público do portal, mas não é documentado como contrato estável. O coletor usa timeout, tentativas, validação do concurso, cinco posições por série e hashes. Se a CAIXA alterar o formato ou bloquear consultas, a coleta falha sem substituir o JSONL válido anterior. A série não é considerada homologada apenas por ter sido baixada: continua provisória até confronto com a página/cronograma oficial e conferência de eventuais exceções.

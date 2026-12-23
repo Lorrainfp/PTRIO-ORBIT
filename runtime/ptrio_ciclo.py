@@ -37,6 +37,8 @@ def salvar_dataset_federal(raw_id, source, path, rows):
         return 0
     dest = store.root / "federal_dataset.jsonl"
     dest.parent.mkdir(parents=True, exist_ok=True)
+    if dest.is_symlink():
+        raise ValueError("Dataset Federal simbolico: escrita recusada.")
     seen = set()
     if dest.is_file() and not dest.is_symlink():
         for line in dest.read_text(encoding="utf-8").splitlines():

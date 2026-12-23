@@ -9,7 +9,7 @@ from pathlib import Path
 
 USER_AGENT = "Mozilla/5.0 (compatible; PTRIO-ORBIT-audit/1.0)"
 DEFAULT_START = 5728
-COLLECTOR_VERSION = "federal-history-v3-20261223"
+COLLECTOR_VERSION = "federal-history-v4-20261223"
 SECONDARY_CSV_URL = "https://jogobichosorte.com/dados-abertos/serie-premios-loteria-federal.csv"
 
 def _date_iso(value: str) -> str:
@@ -18,7 +18,7 @@ def _date_iso(value: str) -> str:
             return datetime.strptime(str(value), fmt).date().isoformat()
         except ValueError:
             pass
-    raise ValueError(f"dataApuracao inválida: {value!r}")
+    raise ValueError(f"data Federal inválida: {value!r}")
 
 SCHEDULE_OVERRIDES = {
     "2023-11-16": ("19:00","EXCECAO_CONFERIDA_FONTE_SECUNDARIA","https://www.loterias.com.br/global/noticias/2023/11/13/proclamaco-da-republica-como-vai-afetar-os-sorteios-desta-semana-16616/"),

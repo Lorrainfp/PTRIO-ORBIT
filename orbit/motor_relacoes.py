@@ -100,9 +100,15 @@ def recortar_janela(eventos, inicio_pct=0, fim_pct=100):
 
 
 def lados_evento(evento, alvo="TODOS"):
-    """Define A e B no mesmo evento, respeitando prêmio posicional."""
+    """Define A e B no mesmo evento, respeitando prêmio posicional.
+
+    A Federal tem prêmios independentes: não cria pares entre posições e, portanto,
+    não entra no denominador de coocorrência inter-prêmios.
+    """
     if alvo not in TARGETS:
         raise ValueError("alvo inválido")
+    if normalizar_evento(evento)["origin"] == "FEDERAL":
+        return set(), set()
     positions = [int(x) for x in evento.get("positions", [])]
     if alvo == "TODOS":
         groups = set(int(x) for x in evento.get("groups", positions) if 1 <= int(x) <= 25)
@@ -122,8 +128,9 @@ def calcular_relacoes(eventos, grupo_a, alvo="TODOS"):
         raise ValueError("grupo A deve estar entre 1 e 25")
     if alvo not in TARGETS:
         raise ValueError("alvo inválido")
-    pairs = [lados_evento(ev, alvo) for ev in eventos]
-    pairs = [(a, b) for a, b in pairs if a and b]
+    event_pairs = [lados_evento(ev, alvo) for ev in eventos]
+    federal_excluded = sum(normalizar_evento(ev)["origin"] == "FEDERAL" for ev in eventos)
+    pairs = [(a, b) for a, b in event_pairs if a and b]
     n = len(pairs)
     a_count = sum(grupo_a in left for left, _ in pairs)
     rows = []
@@ -149,7 +156,10 @@ def calcular_relacoes(eventos, grupo_a, alvo="TODOS"):
         -x["both"], -(x["cond_a"] if x["cond_a"] is not None else -1),
         -(x["delta"] if x["delta"] is not None else -2), x["id"]
     ))
-    return {"n": n, "a": grupo_a, "a_count": a_count, "target": alvo, "rows": rows}
+    return {
+        "n": n, "events_total": len(eventos), "federal_excluded": federal_excluded,
+        "a": grupo_a, "a_count": a_count, "target": alvo, "rows": rows
+    }
 
 
 def executar_motor(eventos, grupo_a, alvo="TODOS", inicio_pct=0, fim_pct=100,

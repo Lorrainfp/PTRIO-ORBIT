@@ -71,12 +71,14 @@ def transfer(con, root: Path, spreadsheet: str | None, evidence_dir: str | None,
         "2026-12-23","20:00","DUPLA_OPERACIONAL",[7,24],
         "Palpite operacional preservado antes da apuração Federal de 23/12/2026; não foi gerado pelo motor novo e não entra no backtest.")
     classification=classify_records(con)
+    forensic=calculate_forensic_audit(con,root,root/"data/store/raw")
+    strategies=calculate_universe_strategies(con)
     calculations={"motor":calculate_lab_history(con),"historico":calculate_store_history(con),
-                   "estrategias_por_universo":calculate_universe_strategies(con),
+                   "estrategias_por_universo":strategies,
                    "transcricao_legada":legacy_evidence,"palpite_federal_operacional_id":manual_federal,
                    "auxiliary":calculate_lab_auxiliary(con),"operational":calculate_operational_panels(con),
                     "legacy_transfer":calculate_legacy_engine_comparison(con),
-                   "forensic":calculate_forensic_audit(con,root,root/"data/store/raw"),
+                   "forensic":forensic,
                    "universe_classification":classification,"universes":universe_summary(con)}
     output=Path(out); output.parent.mkdir(parents=True,exist_ok=True)
     output.write_text(render(con,Path("data/nova_orbit/nova.db")),encoding="utf-8")

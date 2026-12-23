@@ -283,7 +283,8 @@ class DashboardPairAudit(unittest.TestCase):
         html_map = painel_inst.secao_mapa_propagacao(con)
         self.assertIn('id=mp-janela type=range', html_map)
         self.assertIn('addEventListener("input",render)', html_map)
-        self.assertIn('windows[String(size)]', html_map)
+        self.assertIn('id=mp-posicao type=range', html_map)
+        self.assertIn('d.events.slice(pos-size,pos)', html_map)
         con.close()
 
     def test_source_modality_and_empty_legacy_bank_are_preserved(self):

@@ -40,8 +40,8 @@ class NewOrbitTests(unittest.TestCase):
   self.con.commit()
   res=calculate_lab_history(self.con)
   self.assertEqual(res["groups"],3)
-  self.assertEqual(self.con.execute("select count(*) from comparison_runs where comparison_key='predictions_backtest'").fetchone()[0],2)
-  self.assertEqual(self.con.execute("select count(*) from comparison_runs where comparison_key='predictions_live'").fetchone()[0],1)
+  self.assertEqual(self.con.execute("select count(*) from comparison_runs where comparison_key like 'backtest_%'").fetchone()[0],2)
+  self.assertEqual(self.con.execute("select count(*) from comparison_runs where comparison_key like 'live_%'").fetchone()[0],1)
 
  def test_store_transfer_builds_independent_target_histories(self):
   sid=self.con.execute("insert into sources(kind,label,source_path,sha256,imported_at,status,row_count,details_json) values('fixture','store','store','y','now','OK',5,'{}')").lastrowid

@@ -1,7 +1,7 @@
 import json, sqlite3, tempfile, unittest
 from pathlib import Path
 from nova_orbit.core import connect
-from nova_orbit.universes import classify_records, import_federal_caixa_jsonl, universe_summary
+from nova_orbit.universes import classify_records, import_federal_caixa_jsonl, universe_summary, reclassify_record
 
 class UniverseIsolationTests(unittest.TestCase):
     def setUp(self):
@@ -69,14 +69,20 @@ class UniverseIsolationTests(unittest.TestCase):
         self.assertEqual(result["valid_rows"],0)
         self.assertEqual(result["inserted"],0)
 
-    def test_assignments_are_append_only_and_unique(self):
+    def test_assignments_are_append_only_and_reclassification_is_versioned(self):
         rid=self.add_record("unrelated",{})
         classify_records(self.con)
+        first=self.con.execute("SELECT * FROM universe_assignments WHERE record_id=?",(rid,)).fetchone()
+        second_id=reclassify_record(self.con,rid,"DESCONHECIDA","QUARENTENA","revisão com evidência",{"ticket":"12345"})
+        second=self.con.execute("SELECT * FROM universe_assignments WHERE id=?",(second_id,)).fetchone()
+        self.assertEqual(first["assignment_version"],1)
+        self.assertEqual(second["assignment_version"],2)
+        self.assertEqual(second["supersedes_id"],first["id"])
+        self.assertEqual(first["universe_id"],"NAO_CLASSIFICADA")
+        self.assertEqual(second["universe_id"],"DESCONHECIDA")
         with self.assertRaises(sqlite3.IntegrityError):
-            self.con.execute("UPDATE universe_assignments SET universe_id='FEDERAL_OFICIAL' WHERE record_id=?",(rid,))
-        with self.assertRaises(sqlite3.IntegrityError):
-            self.con.execute("INSERT INTO universe_assignments(record_id,universe_id,classification_status,basis,evidence_json,assigned_at) VALUES(?,?,?,?,?,?)",
-              (rid,"FEDERAL_OFICIAL","PROVISORIA","manual","{}","now"))
+            self.con.execute("UPDATE universe_assignments SET universe_id='FEDERAL_OFICIAL' WHERE id=?",(first["id"],))
+        self.assertEqual(universe_summary(self.con)[2]["quarantined"],1)
 
     def test_summary_keeps_provisional_and_quarantine_visible(self):
         self.add_record("v_clean_results",{"banca":"PT-RIO"})

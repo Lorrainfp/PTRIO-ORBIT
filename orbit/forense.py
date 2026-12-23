@@ -112,7 +112,7 @@ def read_rows(db_path):
     run_expr = "o.run_id" if "run_id" in obs_cols else "NULL AS run_id"
     ingest_expr = "r.ingested_at" if "ingested_at" in raw_cols else "NULL AS ingested_at"
     sql = (
-        "SELECT o.draw_date,o.draw_time,o.position,o.milhar,o.grupo,o.banca," + run_expr + ","
+        "SELECT o.id AS observation_id,o.draw_date,o.draw_time,o.position,o.milhar,o.grupo,o.banca," + run_expr + ","
         "r.id AS raw_id,r.source_name,r.original_name,r.sha256,r.stored_rel," + ingest_expr + " "
         "FROM observations o JOIN raw_sources r ON r.id=o.raw_id "
         "ORDER BY o.draw_date,o.draw_time,o.position,r.source_name,r.id"
@@ -189,6 +189,10 @@ def audit(root):
     rejected_rows = read_rejected_rows(db)
     con = ro(db)
     con.row_factory = sqlite3.Row
+    try:
+        quarantine_ids = {int(r[0]) for r in con.execute("SELECT observation_id FROM quarantine")}
+    except sqlite3.OperationalError:
+        quarantine_ids = set()
     raw_cols = {r["name"] for r in con.execute("PRAGMA table_info(raw_sources)")}
     ingest_expr = "ingested_at" if "ingested_at" in raw_cols else "NULL AS ingested_at"
     raw_sources = [dict(r) for r in con.execute(
@@ -221,6 +225,7 @@ def audit(root):
         row["capture_time_basis"] = ("filename_timestamp" if row["captured_at_utc"]
                                      else "ingested_at_only" if row["ingested_at_utc"]
                                      else "unavailable")
+        row["is_quarantined"] = int(row["observation_id"]) in quarantine_ids
         row.update(inspect_raw(root, row, raw_cache))
         key = (row["banca"], row["draw_date"], row["draw_time"], int(row["position"]))
         groups[key].append(row)
@@ -274,6 +279,7 @@ def audit(root):
             "raw_exists": info["raw_exists"], "raw_symlink": info["raw_symlink"],
             "hash_ok": info["hash_ok"], "read_error": info["read_error"],
             "observation_count": obs_count.get(raw["id"], 0),
+            "quarantined_observations": sum(1 for x in rows if x["raw_id"] == raw["id"] and x["is_quarantined"]),
             "parse_runs": stats["runs"], "rows_ok": stats["ok"], "rows_rejected": stats["rejected"],
             "captured_at_utc": captured_at(raw["original_name"]),
             "ingested_at_utc": epoch_utc(raw.get("ingested_at")),
@@ -292,6 +298,7 @@ def audit(root):
     group_bad = sum(not x["grupo_confere"] for x in rows)
     summary = {
         "observations": total,
+        "quarantined_observations": sum(bool(x["is_quarantined"]) for x in rows),
         "events": len(events),
         "divergent_events": sum(e["distinct_value_count"] > 1 for e in events),
         "same_source_conflicts": len(source_conflicts),
@@ -359,6 +366,9 @@ def render_html(report):
                 esc(x["source_name"]) + "</td><td>" + esc(str(x.get("run_id") or "-")) +
                 "</td><td>" + esc(str(x["raw_id"])) + "</td><td>" +
                 esc(str(x.get("captured_at_utc") or "-")) + "</td><td>" +
+                esc(str(x.get("ingested_at_utc") or "-")) + "</td><td>" +
+                esc(str(x.get("capture_time_basis") or "-")) + "</td><td>" +
+                ("SIM" if x.get("is_quarantined") else "NAO") + "</td><td>" +
                 ("OK" if x["hash_ok"] else ("FALHA" if x["hash_ok"] is False else "AUSENTE")) +
                 "</td><td>" + ("SIM" if x["html_contains_milhar"] else ("NAO" if x["html_contains_milhar"] is False else "-")) +
                 "</td><td>" + esc(x.get("html_context", "")) + "</td><td>" +
@@ -380,7 +390,8 @@ def render_html(report):
             "<tr><td>" + str(x["raw_id"]) + "</td><td>" + esc(x["source_name"]) +
             "</td><td>" + esc(x["original_name"]) + "</td><td>" + esc(x["stored_rel"]) +
             "</td><td>" + estado + "</td><td>" + sha + "</td><td>" +
-            str(x["observation_count"]) + "</td><td>" + str(x["parse_runs"]) +
+            str(x["observation_count"]) + "</td><td>" + str(x["quarantined_observations"]) +
+            "</td><td>" + str(x["parse_runs"]) +
             "</td><td>" + str(x["rows_ok"]) + "</td><td>" + str(x["rows_rejected"]) +
             "</td><td>" + esc((x.get("zero_row_diagnostic") or {}).get("classification", "—")) +
             "</td><td>" + str((x.get("zero_row_diagnostic") or {}).get("labels", "—")) +
@@ -395,8 +406,8 @@ def render_html(report):
 <div class="grid">""" + cards + """</div>
 <section><h2>Posicoes divergentes</h2><p class="note">Contagem de coletas mede repeticao, nao independencia estatistica. Fontes podem compartilhar o mesmo fornecedor.</p>
 <table><tr><th>Banca</th><th>Sorteio</th><th>Horario</th><th>Pos.</th><th>Valores e fontes</th><th>Primeiro → ultimo</th></tr>""" + "".join(trs) + """</table></section>
-<section><h2>Evidencias por observacao</h2><table><tr><th>Banca</th><th>Sorteio</th><th>Pos.</th><th>Milhar</th><th>Fonte</th><th>Run</th><th>Raw</th><th>Captura UTC</th><th>SHA</th><th>Milhar no HTML</th><th>Trecho HTML</th><th>Grupo</th></tr>""" + "".join(detail) + """</table></section>
-<section><h2>Inventario completo de arquivos brutos</h2><table><tr><th>Raw ID</th><th>Fonte</th><th>Arquivo original</th><th>Caminho</th><th>Arquivo</th><th>SHA</th><th>Observacoes</th><th>Execucoes parser</th><th>Linhas validas</th><th>Rejeitadas</th><th>Diagnostico zero linhas</th><th>Rotulos</th><th>Tabelas ignoradas</th></tr>""" + "".join(raw_trs) + """</table></section>
+<section><h2>Evidencias por observacao</h2><table><tr><th>Banca</th><th>Sorteio</th><th>Pos.</th><th>Milhar</th><th>Fonte</th><th>Run</th><th>Raw</th><th>Captura UTC</th><th>Ingestão UTC</th><th>Base temporal</th><th>Quarentena</th><th>SHA</th><th>Milhar no HTML</th><th>Trecho HTML</th><th>Grupo</th></tr>""" + "".join(detail) + """</table></section>
+<section><h2>Inventario completo de arquivos brutos</h2><table><tr><th>Raw ID</th><th>Fonte</th><th>Arquivo original</th><th>Caminho</th><th>Arquivo</th><th>SHA</th><th>Observacoes</th><th>Em quarentena</th><th>Execucoes parser</th><th>Linhas validas</th><th>Rejeitadas</th><th>Diagnostico zero linhas</th><th>Rotulos</th><th>Tabelas ignoradas</th></tr>""" + "".join(raw_trs) + """</table></section>
 <section><h2>Linhas rejeitadas pelo parser</h2><table><tr><th>Raw ID</th><th>Fonte</th><th>Arquivo</th><th>Parser</th><th>Linha</th><th>Motivo</th><th>Dados</th></tr>""" + "".join(rejected_trs) + """</table></section>
 <section><h2>Conflitos dentro da mesma fonte</h2><ul>""" + "".join(
         "<li>" + esc(x["source_name"]) + " — " + esc(x["banca"]) + " — " + esc(x["draw_date"]) + " " +

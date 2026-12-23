@@ -287,6 +287,8 @@ def secao_frequencia_posicional(st, janela=107):
           <select id=freq-fontes multiple size=3>{options(fontes)}</select></label>
         <label>Dia da semana (vazio = todos)
           <select id=freq-semana multiple size=3>{options(dias)}</select></label>
+        <label>Dia do mês (vazio = todos)
+          <select id=freq-mes multiple size=4>{''.join(f'<option value="{i}">{i:02d}</option>' for i in range(1, 32))}</select></label>
       </div>
       <div id=freq-resumo class=g aria-live=polite></div>
       <div id=freq-ranking style="overflow-x:auto"></div>
@@ -302,16 +304,17 @@ def secao_frequencia_posicional(st, janela=107):
       (function(){{
         const DATA={payload},$=id=>document.getElementById(id);
         const TARGET=$("freq-alvo"),SIZE=$("freq-janela"),END=$("freq-fim"),ENDVAL=$("freq-fim-valor");
-        const BANKS=$("freq-bancas"),MODS=$("freq-modalidades"),SOURCES=$("freq-fontes"),WEEK=$("freq-semana");
+        const BANKS=$("freq-bancas"),MODS=$("freq-modalidades"),SOURCES=$("freq-fontes"),WEEK=$("freq-semana"),MONTH=$("freq-mes");
         const FROM=$("freq-de"),TO=$("freq-ate"),SUMMARY=$("freq-resumo"),TABLE=$("freq-ranking");
         const NAMES={json.dumps(B,ensure_ascii=False)},EMOJIS={json.dumps(list(EMOJI),ensure_ascii=False)};
         const selected=s=>Array.from(s.selectedOptions).map(o=>o.value);
         const weekday=e=>{{const [y,m,d]=e.date.split("-").map(Number);return new Date(y,m-1,d).getDay();}};
         function scoped(){{
-          const banks=selected(BANKS),mods=selected(MODS),sources=selected(SOURCES),weeks=selected(WEEK);
+          const banks=selected(BANKS),mods=selected(MODS),sources=selected(SOURCES),weeks=selected(WEEK),months=selected(MONTH);
           const raw=DATA.filter(e=>(!banks.length||banks.includes(e.bank))&&
             (!mods.length||mods.includes(e.modality))&&(!sources.length||sources.includes(e.source))&&
             (!weeks.length||weeks.includes(["domingo","segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado"][weekday(e)]))&&
+            (!months.length||months.includes(String(Number(e.date.slice(8,10)))))&&
             (!FROM.value||e.date>=FROM.value)&&(!TO.value||e.date<=TO.value));
           const map=new Map();
           raw.forEach(e=>{{
@@ -352,7 +355,7 @@ def secao_frequencia_posicional(st, janela=107):
             ranked.map((r,i)=>'<tr><td>'+(target==="TODOS"?"1º–5º":target)+'</td><td>'+String(r.id).padStart(2,"0")+' '+EMOJIS[r.id-1]+' '+NAMES[r.id-1]+'</td><td>'+r.count+'</td><td>'+ (100*r.rate).toFixed(2)+'%</td><td>'+(i+1)+'</td></tr>').join("")+
             '</tbody></table>':'<p class=n>Sem eventos completos para os filtros e o corte temporal escolhidos.</p>';
         }}
-        [TARGET,SIZE,BANKS,MODS,SOURCES,WEEK,FROM,TO].forEach(el=>el.addEventListener("change",()=>render(true)));
+        [TARGET,SIZE,BANKS,MODS,SOURCES,WEEK,MONTH,FROM,TO].forEach(el=>el.addEventListener("change",()=>render(true)));
         END.addEventListener("input",()=>render(false));
         render(true);
       }})();

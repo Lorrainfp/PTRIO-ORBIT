@@ -86,6 +86,8 @@ def p_acaso(target, k=3, positions=5):
         positions = int(positions)
         if not 0 <= positions <= 5:
             raise ValueError("positions deve estar entre 0 e 5")
+        if int(k) == 2:
+            return 1 - 2 * (1 - 1/25) ** positions + (1 - 2/25) ** positions
         return 1 - (1 - p) ** positions
     raise ValueError("alvo invalido")
 

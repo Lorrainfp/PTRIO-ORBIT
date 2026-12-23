@@ -14,7 +14,9 @@ class UniverseIsolationTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def add_source(self):
-        cur=self.con.execute("INSERT INTO sources(kind,label,source_path,sha256,imported_at,status,row_count,details_json) VALUES('fixture','fixture','fixture','hash','now','OK',0,'{}')")
+        n=self.con.execute("SELECT COUNT(*) FROM sources").fetchone()[0]+1
+        cur=self.con.execute("INSERT INTO sources(kind,label,source_path,sha256,imported_at,status,row_count,details_json) VALUES(?,?,?,?,?,?,?,?)",
+            ("fixture",f"fixture-{n}",f"fixture-{n}",f"hash-{n}","now","OK",0,"{}"))
         return cur.lastrowid
 
     def add_record(self,domain,payload):

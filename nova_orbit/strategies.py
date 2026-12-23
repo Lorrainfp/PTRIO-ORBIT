@@ -14,6 +14,11 @@ MIN_HISTORY = 20
 RECENT_WINDOW = 20
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS universe_strategy_config_history(
+ id INTEGER PRIMARY KEY, universe_id TEXT NOT NULL, version INTEGER NOT NULL,
+ config_json TEXT NOT NULL, created_at TEXT NOT NULL, reason TEXT NOT NULL,
+ UNIQUE(universe_id,version)
+);
 CREATE TABLE IF NOT EXISTS universe_strategy_runs(
  id INTEGER PRIMARY KEY, universe_id TEXT NOT NULL, started_at TEXT NOT NULL,
  source_fingerprint TEXT NOT NULL, event_count INTEGER NOT NULL,
@@ -43,6 +48,10 @@ CREATE TABLE IF NOT EXISTS legacy_prediction_evidence(
 );
 CREATE INDEX IF NOT EXISTS idx_universe_strategy_run ON universe_strategy_runs(universe_id,started_at);
 CREATE INDEX IF NOT EXISTS idx_universe_prediction_lookup ON universe_strategy_predictions(universe_id,target,strategy,event_date);
+CREATE TRIGGER IF NOT EXISTS universe_strategy_config_no_update BEFORE UPDATE ON universe_strategy_config_history
+BEGIN SELECT RAISE(ABORT,'universe_strategy_config_history é append-only'); END;
+CREATE TRIGGER IF NOT EXISTS universe_strategy_config_no_delete BEFORE DELETE ON universe_strategy_config_history
+BEGIN SELECT RAISE(ABORT,'universe_strategy_config_history é append-only'); END;
 CREATE TRIGGER IF NOT EXISTS universe_strategy_runs_no_update BEFORE UPDATE ON universe_strategy_runs
 BEGIN SELECT RAISE(ABORT,'universe_strategy_runs são append-only'); END;
 CREATE TRIGGER IF NOT EXISTS universe_strategy_runs_no_delete BEFORE DELETE ON universe_strategy_runs
@@ -61,9 +70,43 @@ CREATE TRIGGER IF NOT EXISTS legacy_prediction_evidence_no_delete BEFORE DELETE 
 BEGIN SELECT RAISE(ABORT,'legacy_prediction_evidence é append-only'); END;
 """
 
+DEFAULT_CONFIGS = {
+    universe: {"k":3,"min_history":20,"recent_window":20,
+               "strategies":list(STRATEGIES),"targets":list(TARGETS)}
+    for universe in UNIVERSES
+}
+
 def ensure_schema(con):
     con.executescript(SCHEMA)
+    for universe,config in DEFAULT_CONFIGS.items():
+        exists=con.execute("SELECT 1 FROM universe_strategy_config_history WHERE universe_id=? LIMIT 1",(universe,)).fetchone()
+        if not exists:
+            con.execute("INSERT INTO universe_strategy_config_history(universe_id,version,config_json,created_at,reason) VALUES(?,?,?,?,?)",
+                (universe,1,canonical(config),now_utc(),"configuração inicial independente por universo"))
     con.commit()
+
+def current_universe_configs(con):
+    ensure_schema(con)
+    configs={}
+    for universe in UNIVERSES:
+        row=con.execute("SELECT version,config_json FROM universe_strategy_config_history WHERE universe_id=? ORDER BY version DESC LIMIT 1",(universe,)).fetchone()
+        configs[universe]={"version":int(row["version"]),"config":json.loads(row["config_json"])}
+    return configs
+
+def set_universe_strategy_config(con, universe: str, changes: dict, reason: str) -> dict:
+    if universe not in UNIVERSES: raise ValueError("universo inválido")
+    if not isinstance(changes,dict) or not reason.strip(): raise ValueError("configuração/justificativa inválida")
+    current=current_universe_configs(con)[universe]
+    config=dict(current["config"]); config.update(changes)
+    if not 1<=int(config["k"])<=25 or int(config["min_history"])<1 or int(config["recent_window"])<1:
+        raise ValueError("k, histórico mínimo ou janela recente inválidos")
+    if not set(config["strategies"]).issubset(STRATEGIES) or not set(config["targets"]).issubset(TARGETS):
+        raise ValueError("estratégias ou alvos desconhecidos")
+    version=current["version"]+1
+    con.execute("INSERT INTO universe_strategy_config_history(universe_id,version,config_json,created_at,reason) VALUES(?,?,?,?,?)",
+        (universe,version,canonical(config),now_utc(),reason))
+    con.commit()
+    return {"universe_id":universe,"version":version,"config":config}
 
 def _date(value):
     value=str(value or "").strip()

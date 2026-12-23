@@ -526,7 +526,7 @@ def secao_mapa_propagacao(st):
           }
           rank.sort((a,b)=>b.strong-a.strong||b.total-a.total||a.id-b.id);
           let lastKey=null,displayRank=0;
-          rank.forEach((r,i)=>{{const key=r.strong+"|"+r.total;if(i===0||key!==lastKey)displayRank=i+1;r.rank=displayRank;lastKey=key;}});
+          rank.forEach((r,i)=>{const key=r.strong+"|"+r.total;if(i===0||key!==lastKey)displayRank=i+1;r.rank=displayRank;lastKey=key;});
           return {matrix,profiles,rank};
         }
         function render(){

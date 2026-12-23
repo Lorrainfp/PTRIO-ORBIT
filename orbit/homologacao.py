@@ -23,42 +23,46 @@ def _is_placeholder(row):
     return milhar == "0000"
 
 
+def temporal_issue(event, obs):
+    try:
+        draw = datetime.strptime(
+            event["draw_date"] + " " + event["draw_time"],
+            "%Y-%m-%d %H:%M"
+        ).replace(tzinfo=TZ)
+    except (KeyError, TypeError, ValueError):
+        return {"raw_id": obs.get("raw_id"), "reason": "evento_com_data_horario_invalido"}
+    captured = obs.get("captured_at_utc")
+    if not captured:
+        return {"raw_id": obs.get("raw_id"), "reason": "captura_sem_timestamp"}
+    try:
+        captured_dt = datetime.fromisoformat(captured).astimezone(TZ)
+    except (TypeError, ValueError):
+        return {"raw_id": obs.get("raw_id"), "reason": "timestamp_invalido"}
+    # Uma captura anterior ao horario programado nao pode comprovar o resultado.
+    if captured_dt < draw:
+        return {
+            "raw_id": obs.get("raw_id"),
+            "source": obs.get("source_name"),
+            "capture_local": captured_dt.isoformat(),
+            "event_local": draw.isoformat(),
+            "date": event["draw_date"],
+            "time": event["draw_time"],
+            "position": event["position"],
+            "milhar": obs.get("milhar"),
+        }
+    return None
+
+
 def audit_gate(root):
     report = forense.audit(root)
     s = report["summary"]
     reasons = []
     temporal = []
     for event in report["events"]:
-        try:
-            draw = datetime.strptime(
-                event["draw_date"] + " " + event["draw_time"],
-                "%Y-%m-%d %H:%M"
-            ).replace(tzinfo=TZ)
-        except (KeyError, TypeError, ValueError):
-            reasons.append("evento com data/horario invalido")
-            continue
         for obs in event["observations"]:
-            captured = obs.get("captured_at_utc")
-            if not captured:
-                temporal.append({"raw_id": obs.get("raw_id"), "reason": "captura_sem_timestamp"})
-                continue
-            try:
-                captured_dt = datetime.fromisoformat(captured).astimezone(TZ)
-            except ValueError:
-                temporal.append({"raw_id": obs.get("raw_id"), "reason": "timestamp_invalido"})
-                continue
-            # Uma captura anterior ao horario programado nao pode comprovar o resultado.
-            if captured_dt < draw:
-                temporal.append({
-                    "raw_id": obs.get("raw_id"),
-                    "source": obs.get("source_name"),
-                    "capture_local": captured_dt.isoformat(),
-                    "event_local": draw.isoformat(),
-                    "date": event["draw_date"],
-                    "time": event["draw_time"],
-                    "position": event["position"],
-                    "milhar": obs["milhar"],
-                })
+            issue = temporal_issue(event, obs)
+            if issue:
+                temporal.append(issue)
 
     placeholders = [x for x in report["rejected_rows"] if _is_placeholder(x)]
     unresolved_rejections = len(report["rejected_rows"]) - len(placeholders)

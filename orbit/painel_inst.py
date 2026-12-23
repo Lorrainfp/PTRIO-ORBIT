@@ -30,6 +30,34 @@ footer{padding:22px 6px;color:var(--muted);font-size:12px;text-align:center}
 
 from painel_tema import CSS_DOCUMENTOS
 CSS += CSS_DOCUMENTOS
+CSS += """
+/* Interface única do ORBIT: navegação lateral e conteúdo em estilo BI. */
+main.orbit-layout{max-width:none;margin:0;padding:0;display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100vh;gap:0}
+.orbit-sidebar{position:sticky;top:0;height:100vh;overflow-y:auto;background:#101a2b;color:#e7edf7;border-right:1px solid #26364b;padding:22px 14px;z-index:20}
+.orbit-brand{display:flex;align-items:center;gap:10px;padding:3px 8px 18px;border-bottom:1px solid #26364b}
+.orbit-brand-mark{width:34px;height:34px;border-radius:10px;background:#4263eb;color:white;display:grid;place-items:center;font-weight:900}
+.orbit-brand small{display:block;color:#9aa9bd;font-size:10px;letter-spacing:.08em}
+.orbit-menu{display:grid;gap:5px;margin:20px 0}
+.orbit-menu a{display:block;padding:9px 11px;border-radius:9px;color:#cbd5e1;text-decoration:none;font-size:12px;font-weight:650;border:1px solid transparent}
+.orbit-menu a:hover,.orbit-menu a:focus{background:#1b2b43;border-color:#344965;color:#fff}
+.orbit-menu .menu-label{padding:13px 10px 4px;color:#8193aa;font-size:9px;letter-spacing:.13em;text-transform:uppercase}
+.orbit-sidebar-note{padding:10px;border:1px solid #26364b;border-radius:10px;color:#9aa9bd;font-size:10px;line-height:1.5}
+.orbit-content{width:100%;max-width:1500px;min-width:0;margin:0 auto;padding:20px clamp(12px,2vw,30px) 48px}
+.orbit-content>header{margin-bottom:14px}
+.orbit-content nav{position:sticky;top:0;z-index:10;background:var(--bg);padding:8px 0}
+.orbit-content section{scroll-margin-top:62px}
+.orbit-content details[id]{scroll-margin-top:70px}
+@media(max-width:820px){
+ main.orbit-layout{grid-template-columns:1fr}
+ .orbit-sidebar{position:sticky;top:0;height:auto;max-height:none;padding:9px 10px;border-right:0;border-bottom:1px solid #26364b}
+ .orbit-brand{padding:2px 5px 8px;border:0}
+ .orbit-brand-mark{width:28px;height:28px}
+ .orbit-menu{display:flex;gap:4px;overflow-x:auto;white-space:nowrap;margin:6px 0 0;padding-bottom:3px}
+ .orbit-menu a{padding:7px 9px;font-size:11px}
+ .orbit-menu .menu-label,.orbit-sidebar-note{display:none}
+ .orbit-content{padding:10px 10px 34px}
+}
+"""
 
 def tab(cab, linhas):
     corpo = "".join("<tr>" + "".join(f"<td>{c}</td>" for c in l) + "</tr>" for l in linhas)
@@ -250,8 +278,10 @@ def secao_frequencia_posicional(st, janela=107):
                 f'<span class="rank-value">{count} · {pct:.2f}%</span></div>'
             )
         body = '<div class="rank-list">' + "".join(rows) + '</div>'
-        blocos.append(detalhe(f"{label} · ranking completo 01–25", body,
-            f"Denominador: {den} observações. Frequência = ocorrências / denominador. Empates ordenados pelo número do grupo."))
+        target_id = "premio-todos" if label == "TODOS" else f"premio-{label[0]}"
+        bloco = detalhe(f"{label} · ranking completo 01–25", body,
+            f"Denominador: {den} observações. Frequência = ocorrências / denominador. Empates ordenados pelo número do grupo.")
+        blocos.append(bloco.replace("<details>", f'<details id="{target_id}">', 1))
     inicio, fim = amostra[0][0], amostra[-1][0]
     nota = f"Janela dos últimos {janela} sorteios completos; usados {n}. Período: {inicio[0]} {inicio[1]} até {fim[0]} {fim[1]}. G1 usa n sorteios por posição; TODOS usa n × 5 observações."
     return sec("Rankings de frequência dos bichos", "<p class=n>Selecione uma posição para abrir o ranking completo. Barras mostram a participação percentual dentro do denominador daquela visão.</p>" + "".join(blocos), nota)
@@ -681,7 +711,7 @@ def secao_previsoes(lab):
             groups = sorted({int(x) for x in json.loads(picks) if 1 <= int(x) <= 25})
         except (TypeError, ValueError, json.JSONDecodeError):
             continue
-        if target not in ("G1", "G5") or not groups:
+        if target not in ("G1", "G2", "G3", "G4", "G5", "TODOS") or not groups:
             continue
         rows.append({"date": str(d), "slot": str(slot), "day": dia.day,
                      "weekday": (dia.weekday() + 1) % 7, "strategy": str(predictor),
@@ -726,13 +756,13 @@ def secao_previsoes(lab):
           ["pf-apuracao","slot",x=>x],
           ["pf-dia","day",x=>String(x).padStart(2,"0")],
           ["pf-semana","weekday",x=>DAYS[Number(x)]],
-          ["pf-premio","target",x=>x==="G1"?"1º prêmio · G1":"Qualquer dos 5 prêmios · G5"],
+          ["pf-premio","target",x=>({"G1":"1º prêmio · G1","G2":"2º prêmio · G2","G3":"3º prêmio · G3","G4":"4º prêmio · G4","G5":"5º prêmio · G5","TODOS":"Todos os prêmios · 1º ao 5º"})[x]||x],
           ["pf-estrategia","strategy",x=>NAMES[x]||x]
         ];
         function values(key){
           if(key==="day")return Array.from({length:31},(_,i)=>i+1);
           if(key==="weekday")return [0,1,2,3,4,5,6];
-          if(key==="target")return ["G1","G5"];
+          if(key==="target")return ["G1","G2","G3","G4","G5","TODOS"];
           return [...new Set(DATA.map(x=>x[key]))].sort();
         }
         specs.forEach(([id,key,label])=>{
@@ -747,7 +777,7 @@ def secao_previsoes(lab):
           $("pf-status").textContent=rows.length+" previsão(ões) LIVE encontradas de "+DATA.length+" registrada(s).";
           if(!rows.length){$("pf-tabela").innerHTML='<p class=n>Nenhuma previsão LIVE registrada corresponde à combinação. Isso não autoriza criar previsão retroativa.</p>';return;}
           $("pf-tabela").innerHTML='<table><thead><tr><th>Data-alvo</th><th>Apuração</th><th>Dia da semana</th><th>Estratégia</th><th>Prêmio / alvo</th><th>Grupos previstos</th></tr></thead><tbody>'+
-            rows.map(r=>'<tr><td>'+r.date.split("-").reverse().join("/")+'</td><td>'+esc(r.slot)+'</td><td>'+DAYS[r.weekday]+'</td><td>'+esc(NAMES[r.strategy]||r.strategy)+'</td><td>'+(r.target==="G1"?"1º prêmio · G1":"Qualquer dos cinco · G5")+'</td><td><b>'+r.picks.map(g=>String(g).padStart(2,"0")).join(" · ")+'</b></td></tr>').join("")+
+            rows.map(r=>'<tr><td>'+r.date.split("-").reverse().join("/")+'</td><td>'+esc(r.slot)+'</td><td>'+DAYS[r.weekday]+'</td><td>'+esc(NAMES[r.strategy]||r.strategy)+'</td><td>'+esc(({"G1":"1º prêmio · G1","G2":"2º prêmio · G2","G3":"3º prêmio · G3","G4":"4º prêmio · G4","G5":"5º prêmio · G5","TODOS":"Todos os prêmios · 1º ao 5º"})[r.target]||r.target)+'</td><td><b>'+r.picks.map(g=>String(g).padStart(2,"0")).join(" · ")+'</b></td></tr>').join("")+
             '</tbody></table>';
         }
         $("pf-todos").addEventListener("click",()=>{specs.forEach(([id])=>$(id).querySelectorAll("input").forEach(x=>x.checked=true));render();});
@@ -756,7 +786,7 @@ def secao_previsoes(lab):
       })();
       </script>""".replace("__DATA__", payload).replace("__DAYS__", json.dumps(weekdays, ensure_ascii=False)).replace("__NAMES__", json.dumps(strategies, ensure_ascii=False))
     return sec("Previsões por apuração · filtros múltiplos", body,
-               "G1 representa o grupo do 1º prêmio. G5 representa presença em qualquer um dos cinco prêmios; o banco atual não separa previsões específicas para 2º, 3º, 4º e 5º prêmio.")
+               "G1 a G5 são alvos independentes do 1º ao 5º prêmio. TODOS é o alvo agregado: acerto em qualquer uma das cinco posições. Cada previsão permanece identificada pelo seu alvo original.")
 
 
 def secao_filtros_calendario(lab):
@@ -903,7 +933,9 @@ def render(D, raiz, g_h1, g_dias, g_horas):
         series.setdefault((pr, tg), []).append(hit)
         if hit:
             a = json.loads(actual)
-            acertos.append((f"{d[8:]}/{d[5:7]} {s}", E(pr), tg, nomes(sorted(set(esc) & set(a[:1] if tg == "G1" else a)))))
+            # outcomes.actual ja contém somente o alvo posicional; em TODOS contém até cinco grupos.
+            grupos_reais = a
+            acertos.append((f"{d[8:]}/{d[5:7]} {s}", E(pr), tg, nomes(sorted(set(esc) & set(grupos_reais)))))
     linhas, floresta, curvas, ic_rows, acima = [], [], [], [], 0
     for i, s in enumerate(D["strategies"]):
         n, h, p0 = s["n"], s["hits"], s["p0"]
@@ -967,7 +999,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
             ("Taxa H1", f"{100 * h1['hits'] / h1['n']:.1f}%" if h1["n"] else "-", f"{h1['hits']} acertos; acaso 12%"),
             ("Efeito detectavel", mde, "com a amostra atual"), ("Ultimo sorteio", ultimo, f"{len(comp)} completos"),
             ("Divergencias", au["div"], f"{au['quar']} em quarentena"), ("Aguardando", D["pending"] - antigos, f"+ {antigos} antigos sem resultado")]
-    nav = '<nav aria-label="Navegação do painel"><a href="#hoje">Hoje</a><a href="#h1">H1</a><a href="#rankings">Rankings</a><a href="#coocorrencia">Coocorrência</a><a href="#estrategias">Estratégias</a><a href="#propagacao">Propagação</a><a href="#operacao">Operação</a><a href="#auditoria">Auditoria</a></nav>'
+    nav = '<nav aria-label="Navegação do painel"><a href="#hoje">Visão geral</a><a href="#rankings">Prêmios</a><a href="#previsoes-apuracao">Previsões</a><a href="#comparador">Comparador</a><a href="#coocorrencia">Coocorrência</a><a href="#estrategias">Estratégias</a><a href="#auditoria">Auditoria</a></nav>'
     hoje_secao = (
         sec("Resultados de hoje · grupos 01–25", hoje_table,
             "Somente resultados observados e limpos do dia. Parcial significa que nem todas as cinco posições foram observadas.")
@@ -992,6 +1024,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
             "Barra azul: IC95%; ponto: taxa observada; marca vermelha: taxa de acaso."),
         '<div id="rankings"></div>' + secao_frequencia_posicional(st, 107),
         '<div id="coocorrencia"></div>' + secao_coocorrencia(st),
+        '<div id="comparador"></div>' + secao_comparador(st),
 
         '<div id="previsoes-apuracao"></div>' + secao_previsoes(lab),
         '<div id="propagacao"></div>' + secao_mapa_propagacao(lab),
@@ -1004,6 +1037,8 @@ def render(D, raiz, g_h1, g_dias, g_horas):
         dobra("Palpites pendentes · diagnóstico de horário", tab(["Data", "Hora", "Quantidade", "Situação"], pend_status),
             "O calendário contém exceções conhecidas, não uma grade completa. Slot sem bloqueio não confirma que houve sorteio. Nenhum palpite é realocado ou pontuado automaticamente."),
         '<div id="auditoria"></div>' + sec("Alertas e auditoria", "<ol>" + "".join(f"<li>{E(a)}</li>" for a in D["alerts"]) + "</ol>"),
+        sec("Auditoria forense detalhada", '<iframe title="Auditoria forense detalhada" src="forense.html" loading="lazy" style="width:100%;min-height:1050px;border:1px solid var(--line);border-radius:12px;background:var(--surface)"></iframe>',
+            "Conteúdo gerado pela mesma execução e incorporado nesta interface; a página não cria um painel concorrente."),
         dobra("Perguntas para revisão técnica", "<ol>" + "".join(f"<li>{E(q)}</li>" for q in D["questions"]) + "</ol>"),
         "<footer>PT-RIO ORBIT · leitura humana, pesquisa e revisão · não é recomendação de aposta</footer>"]
     import pacote_0048
@@ -1012,5 +1047,22 @@ def render(D, raiz, g_h1, g_dias, g_horas):
     partes.append(painel_estudo.render(raiz, D))
     import estudo_desvios
     partes.append(estudo_desvios.render(st, lab))
+    sidebar = (
+        '<aside class="orbit-sidebar"><div class="orbit-brand"><span class="orbit-brand-mark">O</span>'
+        '<div><b>PT-RIO ORBIT</b><small>PAINEL INTEGRADO</small></div></div>'
+        '<nav class="orbit-menu" aria-label="Menu principal">'
+        '<a href="#hoje">Visão geral</a>'
+        '<span class="menu-label">Análise por prêmio</span>'
+        '<a href="#premio-1">1º prêmio · G1</a><a href="#premio-2">2º prêmio · G2</a>'
+        '<a href="#premio-3">3º prêmio · G3</a><a href="#premio-4">4º prêmio · G4</a>'
+        '<a href="#premio-5">5º prêmio · G5</a><a href="#premio-todos">Todos · 1º ao 5º</a>'
+        '<span class="menu-label">Investigação</span>'
+        '<a href="#previsoes-apuracao">Previsões e apuração</a><a href="#comparador">Comparador de dois grupos</a>'
+        '<a href="#coocorrencia">Coocorrência</a><a href="#propagacao">Propagação</a>'
+        '<a href="#estrategias">Desempenho das estratégias</a><a href="#auditoria">Auditoria e alertas</a>'
+        '<a href="#operacao">Operação e histórico</a></nav>'
+        '<div class="orbit-sidebar-note">Uma única interface. G1 a G5 são posições separadas. TODOS é somente o agregado dos cinco prêmios.</div></aside>'
+    )
     return ("<!doctype html><html lang=pt-BR><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
-            f"<title>PT-RIO ORBIT - Painel</title><style>{CSS}</style></head><body><main>{''.join(partes)}</main></body></html>")
+            f"<title>PT-RIO ORBIT - Sistema integrado</title><style>{CSS}</style></head><body>"
+            f'<main class="orbit-layout">{sidebar}<div class="orbit-content">{"".join(partes)}</div></main></body></html>")

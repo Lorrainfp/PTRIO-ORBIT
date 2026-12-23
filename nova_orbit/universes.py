@@ -89,7 +89,7 @@ def import_federal_caixa_jsonl(con: sqlite3.Connection, path: Path) -> dict:
         con.execute(
           "INSERT OR IGNORE INTO sources(kind,label,source_path,sha256,imported_at,status,row_count,details_json) VALUES(?,?,?,?,?,?,?,?)",
           ("jsonl","Resultados Federais publicados pelo PT-RIO",str(p.resolve()),digest,now_utc(),"IMPORTADO_PROVISORIO",len(rows),
-           canonical({"authority":"Loteria Federal","primary_direct":any(x.get("fonte_primaria")=="CAIXA_PORTAL_LOTERIAS" for x in rows),"secondary_sources":sorted({x.get("fonte_secundaria") for x in rows if x.get("fonte_secundaria")}),"contract":"feed público do jogo do bicho; fonte secundária permanece provisória","rejected":len(rejected)})))
+           canonical({"authority":"Loteria Federal","primary_direct":any(x.get("fonte_primaria")=="CAIXA_PORTAL_LOTERIAS" for x in rows),"secondary_sources":sorted({x.get("fonte_secundaria") for x in rows if x.get("fonte_secundaria")}),"contract":"cinco prêmios G1–G5 observados na página do PT-RIO; publicação informativa provisória","rejected":len(rejected)})))
         source_id=con.execute("SELECT id FROM sources WHERE kind='jsonl' AND source_path=? AND sha256=?",
                               (str(p.resolve()),digest)).fetchone()[0]
         inserted=0

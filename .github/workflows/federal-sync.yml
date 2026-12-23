@@ -170,7 +170,7 @@ jobs:
             git push origin "HEAD:refs/heads/automation/ptrio-federal-history" --force
             gh pr create --base main --head automation/ptrio-federal-history \
               --title "Dados: atualizar resultados Federal publicados pelo PT-RIO" \
-              --body "Atualização baseada exclusivamente na página de resultados Federal do PT-RIO. Não consulta PT-RIO nem feeds de terceiros. Não altera os bancos legados em data/." \
+              --body "Atualização baseada exclusivamente na página de resultados Federal do PT-RIO. Não consulta CAIXA nem feeds de terceiros. Não altera os bancos legados em data/." \
               || gh pr view automation/ptrio-federal-history --json url
           fi
         env:

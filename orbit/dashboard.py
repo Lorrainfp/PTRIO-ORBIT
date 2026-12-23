@@ -363,7 +363,7 @@ def collect(raiz):
             strat = con.execute(
                 "SELECT p.mode,p.predictor,p.target,p.k,p.draw_date,p.draw_slot,o.hit,o.actual,p.picks "
                 "FROM preds p JOIN outcomes o ON o.pred_id=p.id "
-                "ORDER BY p.mode,predictor,p.target,p.k,p.draw_date,p.draw_slot,p.id"
+                "ORDER BY p.mode,p.predictor,p.target,p.k,p.draw_date,p.draw_slot,p.id"
             ).fetchall()
             doubles = {(r[0], r[1], r[4], r[5]) for r in strat
                        if r[2] == "TODOS" and int(r[3]) == 2}
@@ -388,9 +388,8 @@ def collect(raiz):
                 grouped.setdefault((mode, pred, target, k), []).append((int(hit), p0, exposure, partial))
             live = {key[1:]: values for key, values in grouped.items() if key[0] == "LIVE"}
             bt = {key[1:]: values for key, values in grouped.items() if key[0] == "BACKTEST"}
-            # Família fixa: 5 métodos x 6 alvos por k, incluindo alvos só com backtest.
-            ks = {key[3] for key in grouped}
-            m = max(len(live), 30 * max(len(ks), 1))
+            # Família fixa: 5 métodos x 6 alvos = 30 testes; k=2 em TODOS não duplica a família.
+            m = max(len(live), 30)
 
             for pred, target, k in sorted(set(live) | set(bt)):
                 observations = live.get((pred, target, k), [])

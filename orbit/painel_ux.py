@@ -268,7 +268,7 @@ SCRIPT = r"""
     filterState.forEach(p=>appliedState.set(p.id,stateOf(p)));
     scopeSelect.addEventListener("change",showFilterPanel);
     showFilterPanel();
-    const openDrawer=()=>{if(!filterState.length)return;drawerOpen=true;window.__ORBIT_FILTER_STAGING=true;drawer.classList.add("is-open");drawer.setAttribute("aria-hidden","false");};
+    const openDrawer=()=>{if(!filterState.length)return;const preferred=active==="analysis"?"analysis-frequency":active==="strategies"?"strategy-live":null;if(preferred&&filterState.some(p=>p.id===preferred))scopeSelect.value=preferred;showFilterPanel();drawerOpen=true;window.__ORBIT_FILTER_STAGING=true;drawer.classList.add("is-open");drawer.setAttribute("aria-hidden","false");};
     const closeDrawer=restore=>{if(restore){const p=filterState.find(x=>x.id===scopeSelect.value);if(p){setState(p,appliedState.get(p.id)||p.defaults);emitFilters(p);}}drawerOpen=false;window.__ORBIT_FILTER_STAGING=false;drawer.classList.remove("is-open");drawer.setAttribute("aria-hidden","true");};
     document.addEventListener("input",e=>{if(drawerOpen&&!applying&&drawer.contains(e.target)&&e.target!==scopeSelect){e.stopImmediatePropagation();}},true);
     document.addEventListener("change",e=>{if(drawerOpen&&!applying&&drawer.contains(e.target)&&e.target!==scopeSelect){e.stopImmediatePropagation();}},true);

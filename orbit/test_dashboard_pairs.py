@@ -21,6 +21,16 @@ from ptrio_data import DataStore
 
 
 class DashboardPairAudit(unittest.TestCase):
+    def test_todos_chance_and_mixed_exposure_tail(self):
+        self.assertAlmostEqual(dashboard.p_acaso("TODOS", 3, positions=1), .12)
+        self.assertAlmostEqual(dashboard.p_acaso("TODOS", 3, positions=5), 1 - .88 ** 5)
+        probs = [.12, 1 - .88 ** 2]
+        self.assertAlmostEqual(
+            dashboard.poisson_binomial_sf(1, probs),
+            1 - (1 - probs[0]) * (1 - probs[1]),
+            places=12,
+        )
+
     def test_csv_link_targets_are_in_official_package(self):
         csv_expected = {
             "site/exports/previsoes_live.csv",

@@ -1,0 +1,278 @@
+"""Motor walk-forward com históricos estritamente isolados por universo."""
+from __future__ import annotations
+import hashlib, json, math, sqlite3
+from collections import Counter
+from datetime import datetime
+from pathlib import Path
+from .core import canonical, now_utc
+
+UNIVERSES = ("PT_RIO_REGULAR", "FEDERAL_OFICIAL", "DESCONHECIDA")
+STRATEGIES = ("freq_all_v1", "freq_recent20_v1", "gap_v1", "random_v1", "repeat_prev_v1")
+TARGETS = ("G1", "G2", "G3", "G4", "G5", "TODOS")
+K = 3
+MIN_HISTORY = 20
+RECENT_WINDOW = 20
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS universe_strategy_runs(
+ id INTEGER PRIMARY KEY, universe_id TEXT NOT NULL, started_at TEXT NOT NULL,
+ source_fingerprint TEXT NOT NULL, event_count INTEGER NOT NULL,
+ evaluated_events INTEGER NOT NULL, excluded_incomplete INTEGER NOT NULL,
+ excluded_conflict INTEGER NOT NULL, excluded_quarantine INTEGER NOT NULL,
+ parameters_json TEXT NOT NULL, summary_json TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS universe_strategy_predictions(
+ id INTEGER PRIMARY KEY, run_id INTEGER NOT NULL REFERENCES universe_strategy_runs(id),
+ universe_id TEXT NOT NULL, event_key TEXT NOT NULL, event_date TEXT NOT NULL,
+ event_time TEXT NOT NULL, target TEXT NOT NULL, strategy TEXT NOT NULL,
+ history_n INTEGER NOT NULL, picks_json TEXT NOT NULL, actual_groups_json TEXT NOT NULL,
+ hit INTEGER NOT NULL CHECK(hit IN (0,1)), expected_chance REAL NOT NULL,
+ UNIQUE(run_id,event_key,target,strategy)
+);
+CREATE TABLE IF NOT EXISTS legacy_prediction_evidence(
+ id INTEGER PRIMARY KEY, capture_at TEXT NOT NULL, row_number INTEGER NOT NULL,
+ universe_id TEXT NOT NULL, strategy TEXT NOT NULL, target TEXT NOT NULL,
+ picks_json TEXT NOT NULL, status_excerpt TEXT NOT NULL,
+ source_note TEXT NOT NULL, UNIQUE(capture_at,row_number)
+);
+CREATE INDEX IF NOT EXISTS idx_universe_strategy_run ON universe_strategy_runs(universe_id,started_at);
+CREATE INDEX IF NOT EXISTS idx_universe_prediction_lookup ON universe_strategy_predictions(universe_id,target,strategy,event_date);
+CREATE TRIGGER IF NOT EXISTS universe_strategy_runs_no_update BEFORE UPDATE ON universe_strategy_runs
+BEGIN SELECT RAISE(ABORT,'universe_strategy_runs são append-only'); END;
+CREATE TRIGGER IF NOT EXISTS universe_strategy_runs_no_delete BEFORE DELETE ON universe_strategy_runs
+BEGIN SELECT RAISE(ABORT,'universe_strategy_runs são append-only'); END;
+CREATE TRIGGER IF NOT EXISTS universe_strategy_predictions_no_update BEFORE UPDATE ON universe_strategy_predictions
+BEGIN SELECT RAISE(ABORT,'universe_strategy_predictions são append-only'); END;
+CREATE TRIGGER IF NOT EXISTS universe_strategy_predictions_no_delete BEFORE DELETE ON universe_strategy_predictions
+BEGIN SELECT RAISE(ABORT,'universe_strategy_predictions são append-only'); END;
+CREATE TRIGGER IF NOT EXISTS legacy_prediction_evidence_no_update BEFORE UPDATE ON legacy_prediction_evidence
+BEGIN SELECT RAISE(ABORT,'legacy_prediction_evidence é append-only'); END;
+CREATE TRIGGER IF NOT EXISTS legacy_prediction_evidence_no_delete BEFORE DELETE ON legacy_prediction_evidence
+BEGIN SELECT RAISE(ABORT,'legacy_prediction_evidence é append-only'); END;
+"""
+
+def ensure_schema(con):
+    con.executescript(SCHEMA)
+    con.commit()
+
+def _date(value):
+    value=str(value or "").strip()
+    for fmt in ("%Y-%m-%d","%d/%m/%Y","%d-%m-%Y"):
+        try: return datetime.strptime(value,fmt).date().isoformat()
+        except ValueError: pass
+    return ""
+
+def _group(milhar):
+    value=str(milhar or "").strip()
+    if not value.isdigit() or len(value)<2: return None
+    dezena=int(value[-2:])
+    return 25 if dezena==0 else (dezena-1)//4+1
+
+def _latest_assignments(con):
+    return con.execute("""
+      SELECT r.id,r.domain,r.record_key,r.payload_json,a.universe_id,a.classification_status
+      FROM records r JOIN universe_assignments a ON a.record_id=r.id
+      WHERE a.assignment_version=(SELECT MAX(b.assignment_version) FROM universe_assignments b WHERE b.record_id=r.id)
+      ORDER BY r.id
+    """).fetchall()
+
+def _events_for_universe(con, universe):
+    rows=_latest_assignments(con)
+    grouped={}; excluded_quarantine=0
+    for row in rows:
+        if row["universe_id"]!=universe: continue
+        if row["classification_status"] in ("QUARENTENA","AGUARDANDO_CONFERENCIA"):
+            excluded_quarantine+=1; continue
+        p=json.loads(row["payload_json"])
+        domain=row["domain"]
+        if universe=="PT_RIO_REGULAR" and domain=="v_clean_results":
+            day=_date(p.get("draw_date") or p.get("data") or p.get("date"))
+            slot=str(p.get("draw_time") or p.get("horario") or p.get("hora") or "SEM_HORARIO").strip()
+            pos=p.get("position") or p.get("posicao") or p.get("premio")
+            event_key=f"{day}|{slot}"
+            date_value=day; time_value=slot
+        elif universe=="FEDERAL_OFICIAL" and domain=="federal_caixa":
+            day=_date(p.get("data") or p.get("draw_date"))
+            contest=str(p.get("concurso") or "")
+            series=str(p.get("serie") or "SERIE_1")
+            slot=str(p.get("horario_oficial") or "HORARIO_NAO_HOMOLOGADO")
+            event_key=f"{contest}|{series}"
+            date_value=day; time_value=slot
+            pos=p.get("posicao")
+        elif universe=="DESCONHECIDA" and domain=="unknown_extraction":
+            day=_date(p.get("data") or p.get("draw_date"))
+            slot=str(p.get("hora") or p.get("horario") or "HORARIO_NAO_INFORMADO").strip()
+            capture=str(p.get("raw_id") or row["record_key"])
+            event_key=f"{day}|{slot}|RAW{capture}"
+            date_value=day; time_value=slot
+            pos=p.get("posicao") or p.get("position")
+        else:
+            continue
+        if not date_value: continue
+        try:
+            pos_int=int(str(pos).strip().split()[0].replace("º",""))
+            if pos_int not in range(1,6): continue
+            milhar=str(p.get("milhar") or p.get("bilhete") or "").strip()
+            if not milhar.isdigit() or len(milhar)<2: continue
+            milhar=milhar[-4:].zfill(4)
+            derived=_group(milhar)
+            supplied=p.get("grupo")
+            if supplied is None: supplied=p.get("grupo_derivado")
+            supplied_int=int(supplied) if supplied not in (None,"") else derived
+        except (TypeError,ValueError,IndexError):
+            continue
+        item={"milhar":milhar,"group":derived,"supplied_group":supplied_int,"record_id":int(row["id"])}
+        grouped.setdefault(event_key,{"event_key":event_key,"event_date":date_value,
+            "event_time":time_value,"positions":{}})["positions"].setdefault(pos_int,[]).append(item)
+    complete=[]; incomplete=0; conflict=0
+    for key,event in sorted(grouped.items(),key=lambda x:(x[1]["event_date"],x[1]["event_time"],x[0])):
+        positions=event["positions"]
+        if set(positions)!={1,2,3,4,5}:
+            incomplete+=1; continue
+        groups=[]; bad=False
+        for pos in range(1,6):
+            values=positions[pos]
+            milhars={x["milhar"] for x in values}
+            derived={x["group"] for x in values}
+            supplied={x["supplied_group"] for x in values}
+            if len(milhars)!=1 or len(derived)!=1 or len(supplied)!=1 or derived!=supplied:
+                bad=True; break
+            groups.append(next(iter(derived)))
+        if bad:
+            conflict+=1; continue
+        complete.append({"event_key":key,"event_date":event["event_date"],
+            "event_time":event["event_time"],"groups":groups})
+    return complete,{"candidate_events":len(grouped),"complete_events":len(complete),
+        "incomplete_events":incomplete,"conflict_events":conflict,
+        "quarantined_records":excluded_quarantine}
+
+def _history_for_target(events, target):
+    pos=int(target[1:]) if target!="TODOS" else None
+    if pos is None: return [e["groups"] for e in events]
+    return [[e["groups"][pos-1]] for e in events]
+
+def _rank_frequency(history):
+    counts=Counter(g for event in history for g in event)
+    return sorted(range(1,26),key=lambda g:(-counts[g],g))
+
+def _rank_gap(history):
+    last={}
+    for index,event in enumerate(history):
+        for g in set(event): last[g]=index
+    n=len(history)
+    return sorted(range(1,26),key=lambda g:(last.get(g,-1),g))
+
+def _picks(strategy, history, event_key, universe, target):
+    if strategy=="freq_all_v1":
+        return _rank_frequency(history)[:K]
+    if strategy=="freq_recent20_v1":
+        return _rank_frequency(history[-RECENT_WINDOW:])[:K]
+    if strategy=="gap_v1":
+        return _rank_gap(history)[:K]
+    if strategy=="random_v1":
+        seed=hashlib.sha256(f"{universe}|{target}|{event_key}|{len(history)}".encode()).digest()
+        state=int.from_bytes(seed[:8],"big")
+        values=list(range(1,26)); chosen=[]
+        for _ in range(K):
+            state=(1103515245*state+12345)%(2**31)
+            index=state%len(values); chosen.append(values.pop(index))
+        return chosen
+    if strategy=="repeat_prev_v1":
+        previous=list(dict.fromkeys(history[-1])) if history else []
+        fill=[g for g in _rank_frequency(history) if g not in previous]
+        return (previous+fill)[:K]
+    raise ValueError(strategy)
+
+def _wilson(hits,n,z=1.96):
+    if not n: return [None,None]
+    p=hits/n; den=1+z*z/n
+    center=(p+z*z/(2*n))/den
+    margin=z*math.sqrt((p*(1-p)+z*z/(4*n))/n)/den
+    return [max(0,center-margin),min(1,center+margin)]
+
+def _fingerprint(universe,events):
+    payload=[universe,[(e["event_key"],e["groups"]) for e in events]]
+    return hashlib.sha256(canonical(payload).encode()).hexdigest()
+
+def calculate_universe_strategies(con: sqlite3.Connection, min_history: int = MIN_HISTORY,
+                                  k: int = K) -> dict:
+    ensure_schema(con)
+    if min_history<1 or k<1 or k>25: raise ValueError("parâmetros inválidos")
+    outputs={}
+    for universe in UNIVERSES:
+        events,quality=_events_for_universe(con,universe)
+        fingerprint=_fingerprint(universe,events)
+        predictions=[]; summaries={}
+        for target in TARGETS:
+            history_events=_history_for_target(events,target)
+            for strategy in STRATEGIES:
+                observations=[]; periods={}
+                for idx in range(min_history,len(events)):
+                    prior=history_events[:idx]
+                    event=events[idx]
+                    picks=_picks(strategy,prior,event["event_key"],universe,target)[:k]
+                    actual=event["groups"] if target=="TODOS" else [event["groups"][int(target[1:])-1]]
+                    hit=int(bool(set(picks)&set(actual)))
+                    chance=(1-(1-k/25)**5) if target=="TODOS" else k/25
+                    obs={"event":event,"picks":picks,"actual":actual,"hit":hit,
+                         "chance":chance,"history_n":idx}
+                    observations.append(obs)
+                    predictions.append((event,target,strategy,idx,picks,actual,hit,chance))
+                    month=event["event_date"][:7]
+                    periods.setdefault(month,[]).append(obs)
+                n=len(observations); hits=sum(x["hit"] for x in observations)
+                expected=sum(x["chance"] for x in observations)
+                summaries[f"{target}|{strategy}"]={
+                    "target":target,"strategy":strategy,"n":n,"hits":hits,
+                    "rate":hits/n if n else None,"expected_hits":expected,
+                    "chance_mean":expected/n if n else None,
+                    "delta_pp":100*(hits-expected)/n if n else None,
+                    "wilson95":_wilson(hits,n),"periods":{
+                        m:{"n":len(items),"hits":sum(x["hit"] for x in items),
+                           "rate":sum(x["hit"] for x in items)/len(items),
+                           "delta_pp":100*(sum(x["hit"] for x in items)-sum(x["chance"] for x in items))/len(items)}
+                        for m,items in sorted(periods.items())}}
+        cur=con.execute("""INSERT INTO universe_strategy_runs
+          (universe_id,started_at,source_fingerprint,event_count,evaluated_events,
+           excluded_incomplete,excluded_conflict,excluded_quarantine,parameters_json,summary_json)
+          VALUES(?,?,?,?,?,?,?,?,?,?)""",
+          (universe,now_utc(),fingerprint,len(events),max(0,len(events)-min_history),
+           quality["incomplete_events"],quality["conflict_events"],quality["quarantined_records"],
+           canonical({"k":k,"min_history":min_history,"recent_window":RECENT_WINDOW,
+             "strategies":STRATEGIES,"targets":TARGETS,"walk_forward":"somente passado antes de cada evento"}),
+           canonical({"quality":quality,"results":summaries})))
+        run_id=int(cur.lastrowid)
+        for event,target,strategy,history_n,picks,actual,hit,chance in predictions:
+            con.execute("""INSERT INTO universe_strategy_predictions
+              (run_id,universe_id,event_key,event_date,event_time,target,strategy,history_n,
+               picks_json,actual_groups_json,hit,expected_chance)
+              VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
+              (run_id,universe,event["event_key"],event["event_date"],event["event_time"],
+               target,strategy,history_n,canonical(picks),canonical(actual),hit,chance))
+        outputs[universe]={"run_id":run_id,"events":len(events),
+            "evaluated_events":max(0,len(events)-min_history),"quality":quality,
+            "source_fingerprint":fingerprint,"results":summaries}
+    con.commit()
+    return {"status":"CALCULADO","universes":outputs,
+        "rules":{"min_history":min_history,"k":k,"recent_window":RECENT_WINDOW,
+        "walk_forward":True,"cross_universe_data_sharing":False}}
+
+def import_legacy_predictions(con: sqlite3.Connection, path: Path) -> dict:
+    """Preserva a transcrição de tela; jamais a usa como resultado ou treino."""
+    ensure_schema(con)
+    p=Path(path)
+    if not p.is_file(): return {"status":"AUSENTE","inserted":0}
+    inserted=0
+    for line_no,line in enumerate(p.read_text(encoding="utf-8").splitlines(),1):
+        if not line.strip(): continue
+        item=json.loads(line)
+        con.execute("""INSERT OR IGNORE INTO legacy_prediction_evidence
+          (capture_at,row_number,universe_id,strategy,target,picks_json,status_excerpt,source_note)
+          VALUES(?,?,?,?,?,?,?,?)""",
+          (item["capture_at"],int(item["row_number"]),item.get("universe_id","PT_RIO_REGULAR"),
+           item["strategy"],item["target"],canonical(item["picks"]),item["status_excerpt"],
+           "Transcrição de captura fornecida pelo usuário; estado truncado; sem resultado/ID do evento. Não entra no treino nem na taxa de acerto."))
+        inserted+=con.execute("SELECT changes()").fetchone()[0]
+    con.commit()
+    return {"status":"IMPORTADO_COM_RESTRICAO","inserted":inserted,
+            "rows":con.execute("SELECT COUNT(*) FROM legacy_prediction_evidence").fetchone()[0]}

@@ -58,6 +58,14 @@ jobs:
         run: |
           set -euo pipefail
           bash orbit/orbit.sh "$MODO"
+      - name: Testar e bloquear dados sem homologacao forense
+        if: ${{ success() && env.MODO == 'auto' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m unittest orbit/test_homologacao.py orbit/test_forense.py
+          python3 orbit/homologacao.py . site/homologacao.json
+          test -s site/homologacao.json
       - name: Backup semanal e teste de restauracao (domingos)
         if: ${{ github.event.schedule == '0 5 * * 0' || github.event.inputs.backup == 'true' }}
         shell: bash
@@ -135,7 +143,7 @@ jobs:
           test -s site/plots/draws.png
           ls -lh site/plots/ site/relatorio.pdf
       - name: Salvar estado no repositorio
-        if: ${{ always() && env.MODO == 'auto' }}
+        if: ${{ success() && env.MODO == 'auto' }}
         shell: bash
         run: |
           set -euo pipefail

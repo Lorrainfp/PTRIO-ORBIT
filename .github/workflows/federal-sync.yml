@@ -108,9 +108,11 @@ jobs:
               print("Opções para conferência: 08:30 | 11:00 | 19:00 | 20:00 | 21:00. Responda com o horário confirmado e a fonte.")
           PY
           if [ -s /tmp/federal-pending-message.txt ]; then
-            curl --fail --silent --show-error https://api.telegram.org/bot"$TELEGRAM_BOT_TOKEN"/sendMessage \
+            MESSAGE="$(cat /tmp/federal-pending-message.txt)"
+            RESPONSE="$(curl --silent --show-error https://api.telegram.org/bot"$TELEGRAM_BOT_TOKEN"/sendMessage \
               --data-urlencode "chat_id=$TELEGRAM_CHAT_ID" \
-              --data-urlencode "text@=/tmp/federal-pending-message.txt"
+              --data-urlencode "text=$MESSAGE")"
+            python3 -c 'import json,sys; r=json.loads(sys.argv[1]); print("Telegram: "+("mensagem enviada" if r.get("ok") else "aviso: "+str(r.get("description","erro desconhecido"))))' "$RESPONSE"
           else
             echo "Sem horários pendentes; nenhuma mensagem enviada."
           fi

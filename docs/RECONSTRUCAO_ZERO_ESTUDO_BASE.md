@@ -9,7 +9,7 @@
 
 O material e os motores anteriores são evidência para auditoria, não especificação obrigatória do ORBIT futuro. Nenhuma estratégia, palpite, janela, regra de pontuação ou índice antigo será promovido automaticamente.
 
-Em particular, a dupla **07 + 24** mencionada numa conversa anterior fica apenas como registro histórico de uma sugestão. Não é recomendação atual, não é benchmark privilegiado e não entra no novo motor por padrão. Só poderá ser avaliada se for reproduzida como qualquer outra combinação, com origem, alvo, período, regra e avaliação fora da amostra.
+Em particular, a dupla **07 + 24** já indicada para a apuração Federal de hoje permanece como palpite operacional dessa apuração, sem ser transferida para PT-RIO regular ou Desconhecida. A continuidade desse palpite no acompanhamento atual não significa que a dupla esteja validada estatisticamente nem que deva virar regra fixa do novo motor. Ela será avaliada com origem, alvo, período, regra e resultado próprios, como qualquer outra combinação.
 
 A versão publicada e os dados históricos devem permanecer intactos durante esta reconstrução. A branch experimental `separar-indices-federal-desconhecida` não será mesclada nem usada como base automática.
 

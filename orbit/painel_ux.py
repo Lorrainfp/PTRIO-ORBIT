@@ -75,7 +75,6 @@ SCRIPT = r"""
       "previsoes-apuracao":"predictions",calendario:"predictions",propagacao:"predictions",
       operacao:"operations",auditoria:"operations",documentos:"documents"
     };
-    const byId=Object.fromEntries(groups.map(g=>[g.id,g]));
     const buckets=Object.fromEntries(groups.map(g=>[g.id,[]]));
     let active="overview";
     const original=Array.from(root.children);
@@ -123,7 +122,6 @@ SCRIPT = r"""
     scope.className="orbit-scope-note";
     scope.innerHTML='<span aria-hidden="true">ⓘ</span><span><b>Leitura correta dos filtros:</b> os controles pertencem a cada análise e operam sobre o universo indicado nela. Não existe um filtro global fictício; confira sempre a amostra, o período e a fonte exibidos no próprio módulo.</span>';
 
-    const frag=document.createDocumentFragment();
     groups.forEach(g=>{
       const button=document.createElement("button");
       button.type="button";
@@ -149,7 +147,7 @@ SCRIPT = r"""
     }
     function search(value){
       const q=value.trim().toLocaleLowerCase("pt-BR");
-      if(!q){groups.forEach(g=>{panels[g.id].querySelectorAll("section").forEach(s=>s.hidden=false);});activate(active);return;}
+      if(!q){groups.forEach(g=>{panels[g.id].querySelectorAll("section").forEach(s=>s.hidden=false);g.button.hidden=false;});activate(active);return;}
       let total=0,first=null;
       groups.forEach(g=>{
         let matches=0;

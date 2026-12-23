@@ -15,7 +15,7 @@ Esta alteração adiciona uma seção de comparação entre os desvios descritos
 ## Referências históricas mantidas
 Extraídas do DOSSIE_PAINEL.md, que declara serem transcrição/recálculo da cópia reconstruída do PDF e não auditoria independente:
 - G1: uniformidade p=0,66 (n=116); H1 2/25 acertos (8,0%) contra acaso nominal de 12%; estabilidade descrita no dossiê.
-- Antigo G5 agregado: uniformidade p=0,27 (n=580); melhor taxa reportada 60%, p bruto=0,140.
-- Sobreposição histórica: freq_all × repeat_prev (G1) 59%; freq_all × freq_recent20 (G5 agregado) 49%.
+- TODOS (consolidado no estudo antigo): uniformidade p=0,27 (n=580); melhor taxa reportada 60%, p bruto=0,140.
+- Sobreposição histórica: freq_all × repeat_prev (G1) 59%; freq_all × freq_recent20 (TODOS, consolidado no estudo antigo) 49%.
 
 Esses valores são referências do estudo, não resultados confirmados dos bancos atuais. O painel não declara homologação nem vantagem preditiva.

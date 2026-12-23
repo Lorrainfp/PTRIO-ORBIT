@@ -211,7 +211,7 @@ def _wilson(hits,n,z=1.96):
     return [max(0,center-margin),min(1,center+margin)]
 
 def _fingerprint(universe,events):
-    payload=[universe,[(e["event_key"],e["groups"]) for e in events]]
+    payload=[universe,[(e["event_key"],e["event_date"],e["event_time"],e["milhares"],e["groups"],e["classification_status"]) for e in events]]
     return hashlib.sha256(canonical(payload).encode()).hexdigest()
 
 def calculate_universe_strategies(con: sqlite3.Connection, min_history: int = MIN_HISTORY,

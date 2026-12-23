@@ -933,8 +933,8 @@ def render(D, raiz, g_h1, g_dias, g_horas):
         series.setdefault((pr, tg), []).append(hit)
         if hit:
             a = json.loads(actual)
-            indice = {"G1": 0, "G2": 1, "G3": 2, "G4": 3, "G5": 4}.get(tg)
-            grupos_reais = a if tg == "TODOS" else ([a[indice]] if indice is not None and len(a) > indice else [])
+            # outcomes.actual ja contém somente o alvo posicional; em TODOS contém até cinco grupos.
+            grupos_reais = a
             acertos.append((f"{d[8:]}/{d[5:7]} {s}", E(pr), tg, nomes(sorted(set(esc) & set(grupos_reais)))))
     linhas, floresta, curvas, ic_rows, acima = [], [], [], [], 0
     for i, s in enumerate(D["strategies"]):

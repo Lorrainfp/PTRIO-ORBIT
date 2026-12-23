@@ -55,6 +55,7 @@ SCHEDULE_OVERRIDES = {
     "2026-06-14": ("11:00","EXCECAO_CONFERIDA_FONTE_SECUNDARIA","https://www.dci.com.br/financas/loterias/loteria-federal/que-horas-sai-o-resultado-da-loteria-federal-6074-neste-domingo/"),
     "2026-10-03": ("21:00","CRONOGRAMA_CAIXA_OFICIAL","https://www.caixa.gov.br/loterias/comunicados-importantes/Paginas/default.aspx"),
     "2026-10-24": ("20:00","EXCECAO_CONFERIDA_FONTE_SECUNDARIA","https://correiodoestado.com.br/economia/2026/10/25/resultado-da-loteria-federal-6112-3-de-hoje-sabado-2410.html"),
+    "2026-12-19": ("21:00","EXCECAO_CONFERIDA_FONTE_SECUNDARIA","https://sbtnews.sbt.com.br/noticia/brasil/loteria-federal-6127-veja-os-bilhetes-sorteados-neste-sabado-19"),
 }
 
 def _official_schedule(day_iso: str) -> dict:

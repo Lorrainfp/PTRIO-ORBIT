@@ -94,7 +94,8 @@ def import_federal_caixa_jsonl(con: sqlite3.Connection, path: Path) -> dict:
                               (str(p.resolve()),digest)).fetchone()[0]
         inserted=0
         for x in rows:
-            key=f"{x['concurso']}:{x.get('serie','SERIE_1')}:{x['posicao']}"
+            source_kind="CAIXA_DIRETO" if x.get("fonte_primaria")=="CAIXA_PORTAL_LOTERIAS" else str(x.get("fonte_secundaria"))
+            key=f"{x['concurso']}:{x.get('serie','SERIE_1')}:{x['posicao']}:{source_kind}"
             payload=canonical(x)
             old=con.execute("SELECT payload_json FROM records WHERE domain='federal_caixa' AND record_key=? ORDER BY id LIMIT 1",(key,)).fetchone()
             if old:
@@ -137,10 +138,11 @@ def classify_records(con: sqlite3.Connection) -> dict:
             universe="DESCONHECIDA"; status="PROVISORIA"
             basis="extração de terceiro mantida em índice próprio; não comprova Loteria Federal oficial e nunca alimenta o universo CAIXA"
             evidence.update({"source":p.get("source_name") or p.get("source"),"captured_file":p.get("captured_file")})
-        elif domain=="federal_caixa" and p.get("modalidade")=="LOTERIA_FEDERAL_OFICIAL" and p.get("fonte_primaria")=="CAIXA_PORTAL_LOTERIAS":
+        elif domain=="federal_caixa" and p.get("modalidade")=="LOTERIA_FEDERAL_OFICIAL" and (p.get("fonte_primaria")=="CAIXA_PORTAL_LOTERIAS" or p.get("fonte_secundaria")=="JOGOBICHOSORTE_CSV"):
             universe="FEDERAL_OFICIAL"; status="PROVISORIA"
-            basis="payload CAIXA com concurso, prêmio e hash bruto; API interna não documentada, falta confronto independente com portal oficial"
+            basis=("captura direta do portal CAIXA; pendente confronto do concurso" if p.get("fonte_primaria")=="CAIXA_PORTAL_LOTERIAS" else "espelho secundário declara derivação da API CAIXA; sem acesso direto nesta execução, manter provisório")
             evidence.update({"concurso":p.get("concurso"),"serie":p.get("serie"),"posicao":p.get("posicao"),
+                             "fonte_primaria":p.get("fonte_primaria"),"fonte_secundaria":p.get("fonte_secundaria"),
                              "raw_sha256":p.get("raw_sha256"),"bilhete":p.get("bilhete"),"milhar":p.get("milhar"),"horario_oficial":p.get("horario_oficial"),"agenda_status":p.get("agenda_status")})
         con.execute("INSERT INTO universe_assignments(record_id,assignment_version,supersedes_id,universe_id,classification_status,basis,evidence_json,assigned_at) VALUES(?,1,NULL,?,?,?,?,?)",
                     (rid,universe,status,basis,canonical(evidence),now_utc()))

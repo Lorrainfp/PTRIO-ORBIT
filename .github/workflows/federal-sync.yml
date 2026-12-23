@@ -74,8 +74,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          OUT="$(mktemp -d)"
-          echo "NOVA_PREVIEW_OUT=$OUT" >> "$GITHUB_ENV"
+          OUT="nova_orbit_preview"
+          rm -rf "$OUT"
+          mkdir -p "$OUT"
           python3 -m nova_orbit.cli --db "$OUT/nova.db" transfer --root . --out "$OUT/index.html"
           grep -q "Resultados e conferências por universo/horário" "$OUT/index.html"
           grep -q "Estratégias independentes por universo" "$OUT/index.html"

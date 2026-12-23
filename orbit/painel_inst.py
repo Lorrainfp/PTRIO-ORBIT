@@ -1508,7 +1508,7 @@ def secao_dataset_federal(raiz):
                             and row.get("fonte_primaria") == "CAIXA_PORTAL_LOTERIAS"
                             and int(row.get("concurso", 0)) > 0
                             and 1 <= int(row.get("posicao", 0)) <= 5
-                            and re.fullmatch(r"\\d{5,6}", str(row.get("bilhete", "")))):
+                            and re.fullmatch(r"\d{5,6}", str(row.get("bilhete", "")))):
                         records.append(row)
                 except (ValueError, TypeError, json.JSONDecodeError):
                     continue
@@ -1554,7 +1554,7 @@ def secao_dataset_desconhecida(raiz):
                     milhar = str(row.get("milhar", ""))
                     pos = int(row.get("posicao", 0))
                     day = str(row.get("data", ""))
-                    if not (day and 1 <= pos <= 5 and re.fullmatch(r"\\d{4}", milhar)):
+                    if not (day and 1 <= pos <= 5 and re.fullmatch(r"\d{4}", milhar)):
                         continue
                     key = (day, pos, milhar, str(row.get("source_name", row.get("source", "—"))))
                     if key not in seen:

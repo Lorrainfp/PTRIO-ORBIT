@@ -366,7 +366,8 @@ def calculate_store_history(con: sqlite3.Connection) -> dict:
         try:
             day=str(p.get("draw_date") or p.get("data") or "")
             slot=str(p.get("draw_time") or p.get("horario") or p.get("hora") or "")
-            pos=int(p.get("position") or p.get("posicao"))
+            pos_text=str(p.get("position") or p.get("posicao") or "").strip().replace("º","").replace("°","")
+            pos=int(pos_text)
             group=int(p.get("grupo"))
             milhar=str(p.get("milhar") or "").zfill(4)
             if pos not in range(1,6) or group not in range(1,26) or milhar=="0000" or len(day)<7: continue
@@ -425,8 +426,16 @@ def calculate_store_history(con: sqlite3.Connection) -> dict:
     from itertools import combinations
     co={}
     events={}
-    for day,slot,pos,group in valid:
-        events.setdefault((day,slot),set()).add(group)
+    for (day,slot),positions in slots.items():
+        groups=set(); good=True
+        for pos in range(1,6):
+            items=positions.get(pos,[])
+            milhar_values={x[0] for x in items}; group_values={x[1] for x in items}
+            if len(milhar_values)!=1 or len(group_values)!=1:
+                good=False; break
+            groups.add(next(iter(group_values)))
+        if not good: continue
+        events[(day,slot)]=groups
     for (day,slot),groups in events.items():
         for a,b in combinations(sorted(groups),2):
             co.setdefault((a,b),{}).setdefault(day[:7],0)

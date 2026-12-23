@@ -27,6 +27,8 @@ SOURCES = [
     ("OJOGODOBICHO", [raw_base + "/COLETA_AUTOMATICA/OJOGODOBICHO/*/*.html"]),
 ]
 store, lab = DataStore(store_root), Lab(lab_root)
+if cmd != "init":
+    store.ensure_views()
 
 
 def atualizar():

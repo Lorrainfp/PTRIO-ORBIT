@@ -66,6 +66,8 @@ class TargetSemanticsTests(unittest.TestCase):
             con.execute("INSERT INTO outcomes VALUES(1,1,?)", (actual,))
             con.execute("INSERT INTO preds VALUES(2,'LIVE','freq_all_v1','TODOS',2,'2026-12-23','21:00','[1,6]')")
             con.execute("INSERT INTO outcomes VALUES(2,0,?)", (actual,))
+            con.execute("INSERT INTO preds VALUES(3,'LIVE','freq_all_v1','TODOS',3,'2026-12-22','21:00','[1,2,3]')")
+            con.execute("INSERT INTO outcomes VALUES(3,1,?)", (actual,))
             con.commit()
             con.close()
             reader = LabRead()

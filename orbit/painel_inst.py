@@ -284,7 +284,7 @@ def secao_frequencia_posicional(st, janela=107):
         <label>De <input id=freq-de type=date></label>
         <label>Até <input id=freq-ate type=date></label>
         </div></div><div class=orbit-filter-set><h3>Recorte do universo</h3><div class=orbit-filter-grid>
-        <label>Apuração / horário (vazio = todas>
+        <label>Apuração / horário (vazio = todas)>
           <select id=freq-apuracoes multiple size=4>{options(apuracoes)}</select></label>
         <label>Modalidade PT/PTN (vazio = todas)
           <select id=freq-modalidades multiple size=3>{options(modalidades)}</select></label>
@@ -760,7 +760,7 @@ def secao_coocorrencia(st):
         <label>De <input id=co-de type=date></label>
         <label>Até <input id=co-ate type=date></label>
         </div></div><div class=orbit-filter-set><h3>Apuração e universo</h3><div class=orbit-filter-grid>
-        <label>Apuração / horário (vazio = todas>
+        <label>Apuração / horário (vazio = todas)>
           <select id=co-apuracoes multiple size=4>{options(apuracoes)}</select></label>
         <label>Modalidade PT/PTN (vazio = todas)
           <select id=co-modalidades multiple size=3>{options(modalidades)}</select></label>

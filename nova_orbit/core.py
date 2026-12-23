@@ -895,7 +895,7 @@ def calculate_operational_panels(con: sqlite3.Connection) -> dict:
     invalid=sum(int(json.loads(r["details_json"]).get("invalid_lines",0))
                 for r in con.execute("SELECT details_json FROM sources WHERE kind='jsonl'"))
     result={"runs":len(runs),"collection_log_records":len(logs),"invalid_jsonl_lines":invalid,
-        "runs_last_24h":sum(1 for x in runs if any((dt:=stamp(x.get(k))) is not None and (now-dt).total_seconds()<=86400
+        "runs_last_24h":sum(1 for x in runs if any((dt:=stamp(x.get(k))) is not None and 0<=(now-dt).total_seconds()<=86400
           for k in ("created_at","started_at","timestamp","time"))),
         "latest_complete_draw":complete[-1][0][0]+" "+complete[-1][0][1] if complete else None,
         "complete_draws":len(complete),"partial_slots":sum(0<sum(1 for p,items in v.items() if len({x[0] for x in items})==1 and len({x[1] for x in items})==1)<5 for v in slots.values())}

@@ -119,6 +119,8 @@ def comparar_grupos(st, alvo="TODOS", inicio_pct=0, fim_pct=100,
     amostra = motor_relacoes.recortar_janela(universo, inicio_pct, fim_pct)
     n = len(amostra)
     groups = []
+    valid_pairs = [motor_relacoes.lados_evento(ev, alvo) for ev in amostra]
+    valid_pairs = [(left, right) for left, right in valid_pairs if left and right]
     for a in range(1, 26):
         calculated = motor_relacoes.calcular_relacoes(amostra, a, alvo)
         na = calculated["a_count"]
@@ -127,13 +129,21 @@ def comparar_grupos(st, alvo="TODOS", inicio_pct=0, fim_pct=100,
             item = dict(row)
             item.update({"name": B[item["id"] - 1], "self": False})
             rows.append(item)
-        self_cond_not = 0.0 if n > na else None
+        self_b = sum(a in right for left, right in valid_pairs)
+        self_both = sum(a in left and a in right for left, right in valid_pairs)
+        self_n10, self_n01, self_n00 = na - self_both, self_b - self_both, n - na - self_b + self_both
+        self_den = math.sqrt((self_both + self_n10) * (self_both + self_n01) *
+                             (self_n01 + self_n00) * (self_n10 + self_n00))
+        self_phi = ((self_both * self_n00 - self_n10 * self_n01) / self_den) if self_den else None
+        self_cond_a = self_both / na if na else None
+        self_cond_not = (self_b - self_both) / (n - na) if n > na else None
+        self_delta = (self_cond_a - self_cond_not) if self_cond_a is not None and self_cond_not is not None else None
         rows.append({
-            "id": a, "name": B[a - 1], "count": na,
-            "rate": na / n if n else 0, "both": na,
-            "joint": na / n if n else 0, "cond_a": 1.0 if na else None,
-            "cond_not": self_cond_not, "delta": (1.0 - self_cond_not) if na and self_cond_not is not None else None,
-            "phi": None, "self": True,
+            "id": a, "name": B[a - 1], "count": self_b,
+            "rate": self_b / n if n else 0, "both": self_both,
+            "joint": self_both / n if n else 0, "cond_a": self_cond_a,
+            "cond_not": self_cond_not, "delta": self_delta,
+            "phi": self_phi, "self": True,
         })
         rows.sort(key=lambda x: (x["self"], -x["both"], -x["count"], x["id"]))
         groups.append({
@@ -257,7 +267,7 @@ def secao_frequencia_posicional(st, janela=107):
     # Conteúdo inicial renderizado no servidor: frequências não somem se o JS falhar.
     initial_map = {}
     for ev in eventos:
-        key = (ev["date"], ev["time"], ev["modality"])
+        key = (ev["date"], ev["time"], ev["modality"], ev.get("origin", "NAO_IDENTIFICADA"))
         if key not in initial_map:
             initial_map[key] = {"event": ev, "conflict": False}
         elif initial_map[key]["event"]["positions"] != ev["positions"]:

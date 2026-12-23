@@ -5,7 +5,7 @@ from ptrio_parsers import parse_ojogodobicho
 
 def page(day, weekday, fed_values):
     rows = "".join(
-        f"<tr><td>{i}</td><td>{1000+i:04d}-{i}</td><td>{value}</td></tr>"
+        f"<tr><td>{i}</td><td>{(i*4-3):04d}-{i}</td><td>{value}</td></tr>"
         for i, value in enumerate(fed_values, 1)
     )
     return (
@@ -42,6 +42,14 @@ class FederalParserTests(unittest.TestCase):
         ))
         self.assertEqual({x["hora"] for x in out["federal_rows"]}, {None})
         self.assertEqual({x["calendario"] for x in out["federal_rows"]}, {"EXCECAO_CALENDARIO"})
+
+    def test_inconsistent_group_is_rejected(self):
+        out = parse_ojogodobicho(page(
+            "23 de Dezembro de 2026", "Quarta-Feira",
+            ["8019-25", "3506-02", "6462-16", "1478-20", "6823-06"],
+        ))
+        self.assertEqual(len(out["federal_rows"]), 4)
+        self.assertNotIn("8019", {x["milhar"] for x in out["federal_rows"]})
 
     def test_zero_federal_column_does_not_create_rows(self):
         out = parse_ojogodobicho(page(

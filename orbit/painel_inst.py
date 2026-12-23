@@ -584,7 +584,7 @@ def secao_mapa_propagacao(st):
     return sec("Propagação temporal · janela móvel bidirecional no histórico", body)
 
 def secao_comparador(st):
-    """Comparacao estritamente pareada: exatamente dois grupos por analise, no universo G5."""
+    """Comparação estritamente pareada: exatamente dois grupos por análise, no universo selecionado."""
     data = {target: comparar_grupos(st, target) for target in ("G1", "G2", "G3", "G4", "G5", "TODOS")}
     if not data["TODOS"]["n"]:
         return sec("Comparador pareado de dois grupos",
@@ -656,16 +656,16 @@ def secao_comparador(st):
                 '<div style="height:8px;background:#e5e7eb;border-radius:8px;overflow:hidden"><div style="height:8px;width:'+(100*(r.cond_not||0))+'%;background:#94a3b8"></div></div>'+
                 '</div></div>';
             }}).join('');
-          const signal=rb.delta===null?'sem denominador':(rb.delta>0?'associacao positiva observada':(rb.delta<0?'associacao negativa observada':'sem diferenca observada'));
+          const signal=rb.delta===null?'sem denominador':(rb.delta>0?'associação positiva observada':(rb.delta<0?'associação negativa observada':'sem diferença observada'));
           resumo.innerHTML=[
             card('Sorteios validos',String(n),'mesmo universo para todo o par'),
             card('P(A) historica',pct(ga.rate),ga.count+' ocorrencias de A'),
             card('P(B) historica',pct(rb.rate),rb.count+' ocorrencias de B'),
             card('P(A e B) conjunta',pct(rb.joint),both+' sorteios com os dois'),
             card('P(B | A)',pct(rb.cond_a),'Denominador: '+ga.count+' sorteios com A; '+ci(ciA)),
-            card('P(B | nao A)',pct(rb.cond_not),'Denominador: '+(n-ga.count)+' sorteios sem A; '+ci(ciNot)),
+            card('P(B | não A)',pct(rb.cond_not),'Denominador: '+(n-ga.count)+' sorteios sem A; '+ci(ciNot)),
             card('Diferenca condicional',pp(rb.delta),signal),
-            card('Phi',rb.phi===null?'—':rb.phi.toFixed(3),'associacao entre -1 e +1')
+            card('Phi',rb.phi===null?'—':rb.phi.toFixed(3),'associação entre -1 e +1')
           ].join('');
           matriz.innerHTML='<p><b>Tabela de conferência:</b> a linha A presente é o denominador de P(B | A); a linha A ausente é o denominador de P(B | não A).</p><table><thead><tr><th>Condição do grupo A</th><th>B presente</th><th>B ausente</th><th>Total (denominador)</th></tr></thead><tbody>'+
             '<tr><td>Grupo A presente</td><td><b>'+both+'</b></td><td>'+aOnly+'</td><td>'+ga.count+'</td></tr>'+
@@ -697,7 +697,7 @@ def secao_comparador(st):
         A.addEventListener('change',draw);B.addEventListener('change',draw);updateTarget();
       }})();
       </script>"""
-    return sec("Probabilidades historicas | comparacao pareada A x B", body)
+    return sec("Probabilidades históricas | comparação pareada A × B", body)
 
 
 
@@ -1521,7 +1521,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
     ok = integridade(raiz)
     mde = f"{100 * 2.487 * math.sqrt(.12 * .88 / h1['n']):.1f} p.p." if h1["n"] else "-"
     veredito = (f"{acima} combinacao(oes) acima do acaso apos correcao: confirmar antes de concluir." if acima
-                else "Nenhuma estrategia demonstrou superar o acaso ate agora.")
+                else "Nenhuma estratégia demonstrou superar o acaso até agora.")
     kpis = [("Amostra H1", f"{h1['n']} / {h1['goal']}", f"{100 * h1['n'] / h1['goal']:.0f}% da meta"),
             ("Taxa H1", f"{100 * h1['hits'] / h1['n']:.1f}%" if h1["n"] else "-", f"{h1['hits']} acertos; acaso 12%"),
             ("Efeito detectável", mde, "com a amostra atual"), ("Último sorteio", ultimo, f"{len(comp)} completos"),

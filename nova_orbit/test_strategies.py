@@ -117,6 +117,17 @@ class UniverseStrategyTests(unittest.TestCase):
         self.assertTrue(all(r["agenda_status"]=="CRONOGRAMA_CAIXA_OFICIAL" for r in rows))
         self.assertTrue(all("caixa.gov.br" in r["horario_source_url"] for r in rows))
 
+    def test_recent_web_result_pages_import_as_federal_provisional(self):
+        rows=[r for r in build_recent_web_supplement() if r["concurso"]==6127]
+        p=self.root/"web-6127.jsonl"
+        p.write_text("\n".join(json.dumps(x) for x in rows)+"\n",encoding="utf-8")
+        imported=import_federal_caixa_jsonl(self.con,p)
+        self.assertEqual(imported["inserted"],5)
+        classify_records(self.con)
+        assignments=self.con.execute("SELECT universe_id,classification_status FROM universe_assignments").fetchall()
+        self.assertEqual(len(assignments),5)
+        self.assertTrue(all(r["universe_id"]=="FEDERAL_OFICIAL" and r["classification_status"]=="PROVISORIA" for r in assignments))
+
     def test_exceptional_weekday_is_not_assigned_a_guessed_time(self):
         rows=parse_caixa_response({"numero":6127,"dataApuracao":"19/12/2026",
           "listaDezenas":["12345","23456","34567","45678","56789"]},b"raw",6127,"https://caixa")

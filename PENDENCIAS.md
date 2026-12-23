@@ -122,10 +122,11 @@ O titular decidiu suspender a integração Telegram por recorrência de falhas. 
 
 
 ## 17. Painel integrado — arquitetura única, filtros e impressão (23/12/2026)
-- [EM CORREÇÃO] Branch: fix/painel-apuracoes-atualizacao-20261223.
-- Remover a duplicidade menu lateral + abas; validar pesquisa, responsividade e impressão em navegador real.
-- Conferir que todos os blocos originais continuam acessíveis e que nenhum módulo desapareceu após a reorganização.
-- Executar CI e inspecionar o HTML final. Não mesclar sem aprovação do titular.
+- [CI OK / REVISÃO VISUAL PENDENTE] PR #73 aberto, branch fix/painel-apuracoes-atualizacao-20261223; não mesclado.
+- Navegação única, remoção do menu lateral duplicado, busca contextual e impressão CSS implementadas na branch.
+- PR Check, CI de documentos, testes forenses e validação ORBIT passaram no commit ca6bdfa.
+- HTML final inspecionado estaticamente; Chromium headless excedeu o tempo limite. Revisar responsividade e impressão em navegador real.
+- Não mesclar sem aprovação do titular.
 
 ## 18. Filtros por apuração — validar mapeamento em todas as exceções
 - [EM VALIDAÇÃO] Separar banca PT-RIO, apuração, horário, modalidade PT/PTN e fonte coletora.
@@ -150,7 +151,7 @@ O titular decidiu suspender a integração Telegram por recorrência de falhas. 
 - Nenhum token deve ser copiado para o repositório ou conversa; nenhum envio deve ser feito sem autorização.
 
 ## 22. Transferência para outra IA
-- [EM IMPLEMENTAÇÃO] Dossiê em docs/DOSSIE_TRANSFERENCIA_IA.md e passagem atualizada em PASSAGEM_IA.md.
+- [PDF GERADO / SCRIPT A VALIDAR NO TERMUX] Dossiê em docs/DOSSIE_TRANSFERENCIA_IA.md e passagem atualizada em PASSAGEM_IA.md.
 - Script Termux orbit/baixar_passagem_ia.sh baixa o PDF publicado e o ZIP do código/dados versionados, conferindo o commit.
 - Validar o script no Termux após a atualização autorizada de main e conferir os hashes.
 

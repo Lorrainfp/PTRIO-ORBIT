@@ -2,7 +2,7 @@ name: Sincronizar resultados Federal publicados pelo PT-RIO
 
 on:
   push:
-    branches: [feat/estrategias-isoladas-por-universo-20261223]
+    branches: [main, feat/estrategias-isoladas-por-universo-20261223]
     paths:
       - ".github/workflows/federal-sync.yml"
       - "nova_orbit/federal.py"

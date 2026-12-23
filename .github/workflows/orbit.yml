@@ -256,7 +256,7 @@ jobs:
           test -s site/nova/index.html
           grep -q 'PT-RIO ORBIT · Nova Central' site/nova/index.html
           grep -q 'Índices independentes' site/nova/index.html
-          grep -q 'Federal oficial' site/nova/index.html
+          grep -q 'resultados derivados da Federal' site/nova/index.html
           echo "Nova Central gerada: site/nova/index.html ($(wc -c < site/nova/index.html) bytes)"
       - name: Publicar copia dos documentos no GitHub Actions
         if: ${{ success() && env.MODO == 'auto' }}

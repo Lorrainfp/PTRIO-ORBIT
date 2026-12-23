@@ -249,7 +249,7 @@ SCRIPT = r"""
       if(id==="strategy-live"){
         const action=document.createElement("div");
         action.className="orbit-drawer-legacy-actions";
-        ["pf-todos","pf-limpar"].forEach(buttonId=>{const button=document.getElementById(buttonId);if(button)action.appendChild(button);});
+        ["pf-todos","pf-limpar"].forEach(buttonId=>{const button=document.getElementById(buttonId);if(button){const parent=button.parentNode;action.appendChild(button);if(parent&&!parent.children.length)parent.remove();}});
         if(action.children.length)wrapper.appendChild(action);
       }
       drawerPanels.appendChild(wrapper);
@@ -263,7 +263,7 @@ SCRIPT = r"""
     let drawerOpen=false,applying=false,appliedState=new Map();
     const stateOf=panel=>panel.controls.map(el=>({value:el.value,checked:el.checked,selected:el.options?Array.from(el.options).map(o=>o.selected):null}));
     const setState=(panel,state)=>{panel.controls.forEach((el,i)=>{const v=state[i];if(!v)return;if(el.type==="checkbox"||el.type==="radio")el.checked=v.checked;else if(el.options&&v.selected)Array.from(el.options).forEach((o,j)=>o.selected=!!v.selected[j]);else el.value=v.value;});};
-    const emitFilters=panel=>{applying=true;panel.controls.forEach(el=>{el.dispatchEvent(new Event("input",{bubbles:true}));el.dispatchEvent(new Event("change",{bubbles:true}));});applying=false;};
+    const emitFilters=panel=>{applying=true;panel.controls.forEach(el=>{const eventName=el.type==="range"?"input":"change";el.dispatchEvent(new Event(eventName,{bubbles:true}));});applying=false;};
     const showFilterPanel=()=>filterState.forEach(p=>p.wrapper.hidden=p.id!==scopeSelect.value);
     filterState.forEach(p=>appliedState.set(p.id,stateOf(p)));
     scopeSelect.addEventListener("change",showFilterPanel);

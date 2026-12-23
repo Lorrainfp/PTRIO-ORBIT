@@ -162,12 +162,12 @@ def dados_mapa_propagacao(st):
     preds = ("freq_all_v1", "freq_recent20_v1", "gap_v1", "repeat_prev_v1")
     by_target = {target: {} for target in ("G1", "G2", "G3", "G4", "G5", "TODOS")}
     rows = st.execute(
-        "SELECT p.draw_date,p.draw_slot,p.predictor,p.target,p.picks,o.actual "
+        "SELECT p.draw_date,p.draw_slot,p.predictor,p.target,p.k,p.picks,o.actual "
         "FROM preds p JOIN outcomes o ON o.pred_id=p.id "
-        "WHERE p.mode='BACKTEST' AND ((p.k=3 AND p.target!='TODOS') OR (p.k=2 AND p.target='TODOS')) AND p.predictor IN (?,?,?,?) "
-        "ORDER BY p.draw_date,p.draw_slot,p.predictor", preds
+        "WHERE p.mode='BACKTEST' AND (p.k=3 OR (p.k=2 AND p.target='TODOS')) AND p.predictor IN (?,?,?,?) "
+        "ORDER BY p.draw_date,p.draw_slot,p.predictor,CASE WHEN p.target='TODOS' AND p.k=2 THEN 1 ELSE 0 END", preds
     ).fetchall()
-    for d, h, pred, target, picks, actual in rows:
+    for d, h, pred, target, k, picks, actual in rows:
         if target not in by_target or pred not in preds:
             continue
         slot = by_target[target].setdefault((d, h), {"picks": {}, "actual": None})
@@ -176,7 +176,7 @@ def dados_mapa_propagacao(st):
             ac = sorted({int(x) for x in json.loads(actual) if 1 <= int(x) <= 25})
         except (TypeError, ValueError, json.JSONDecodeError):
             continue
-        if len(pk) == (2 if target == "TODOS" else 3) and ac:
+        if len(pk) == (2 if target == "TODOS" and int(k) == 2 else 3) and ac:
             slot["picks"][pred] = pk
             slot["actual"] = ac
     result = {"predictors": list(preds), "targets": {}}

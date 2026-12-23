@@ -20,7 +20,7 @@ class FederalParserTests(unittest.TestCase):
     def test_wednesday_federal_is_separate_and_uses_20h(self):
         out = parse_ojogodobicho(page(
             "23 de Dezembro de 2026", "Quarta-Feira",
-            ["8019-25", "3506-02", "6462-16", "1478-20", "6823-06"],
+            ["8019-05", "3506-02", "6462-16", "1478-20", "6823-06"],
         ))
         self.assertEqual(len(out["federal_rows"]), 5)
         self.assertEqual(out["federal_rows"][0]["hora"], "20:00")

@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT / "orbit"))
 
 import dashboard
 import painel_inst
+import painel_ux
 import artefatos_documentos
 from ptrio_lab_core import binom_sf
 from ptrio_data import DataStore
@@ -74,6 +75,8 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertNotIn("hub = integrated_navigation()", dashboard_source)
         self.assertIn('class="orbit-layout"', panel_source)
         self.assertIn('class="orbit-sidebar"', panel_source)
+        self.assertIn("sidebar.remove()", painel_ux.SCRIPT)
+        self.assertIn('nav.className="orbit-workspace-nav"', painel_ux.SCRIPT)
         self.assertIn('href="#previsoes-apuracao"', panel_source)
         self.assertIn('href="#comparador"', panel_source)
         self.assertIn('href="#documentos"', panel_source)

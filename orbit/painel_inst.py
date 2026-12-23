@@ -384,7 +384,7 @@ def secao_mapa_propagacao(st):
       <div id=mp-resumo class=g></div>
       <div style="font-weight:700;margin:14px 0 6px">Ranking do período selecionado</div>
       <div id=mp-ranking></div>
-      <div style="font-weight:700;margin:16px 0 6px">Movimento entre janelas consecutivas</div>
+      <div style="font-weight:700;margin:16px 0 6px">Teste da hipótese de propagação · movimento entre janelas consecutivas</div>
       <div id=mp-transicoes></div>
       <p class=n>O corte temporal é inclusivo. Cada janela usa somente previsões registradas até sua posição final. A aproximação do segundo perfil ao primeiro é uma medida descritiva, não causalidade, vantagem comprovada ou previsão garantida. BACKTEST não substitui validação futura fora da amostra.</p>
       <script>
@@ -435,8 +435,8 @@ def secao_mapa_propagacao(st):
             const before=previous.profiles[source],after=current.profiles[source];
             const dist0=before.reduce((s,v,i)=>s+Math.abs(v-reference[i]),0);
             const dist1=after.reduce((s,v,i)=>s+Math.abs(v-reference[i]),0);
-            const delta=dist0-dist1;
-            $("mp-transicoes").innerHTML='<div class=g><div class=k><span>Grupo que era 2º</span><b>'+String(source).padStart(2,"0")+' '+esc(bichos[source-1])+'</b></div><div class=k><span>Distância até o antigo líder</span><b>'+dist0.toFixed(3)+' → '+dist1.toFixed(3)+'</b><span>'+(delta>0?"aproximou-se":delta<0?"afastou-se":"sem mudança")+' no perfil das quatro estratégias</span></div></div>';
+            const delta=dist0-dist1,second_to_first={improved:delta>0,dist_before:dist0,dist_after:dist1};
+            $("mp-transicoes").innerHTML='<div class=g><div class=k><span>Grupo que era 2º</span><b>'+String(source).padStart(2,"0")+' '+esc(bichos[source-1])+'</b></div><div class=k><span>Distância até o antigo líder</span><b>'+dist0.toFixed(3)+' → '+dist1.toFixed(3)+'</b><span>'+(second_to_first.improved?"aproximou-se":delta<0?"afastou-se":"sem mudança")+' no perfil das quatro estratégias</span></div></div>';
           }else $("mp-transicoes").innerHTML='<p class=n>Não há janela anterior suficiente para comparar este corte.</p>';
         }
         function syncWindow(resetPosition=false){
@@ -812,7 +812,7 @@ def secao_coocorrencia(st):
           NOTE.textContent="Par analisado: "+String(a).padStart(2,"0")+" "+NAMES[a-1]+". Cada linha é um par independente; nunca há comparação simultânea de três bichos. Fonte e modalidade são filtros separados. Fontes concordantes são deduplicadas; conflitos entre fontes ficam fora da associação consolidada. Amostra: "+first.date+" "+first.time+" até "+last.date+" "+last.time+". Associação histórica não é previsão.";
         }}
         [A,PCT,MODS,SOURCES,WEEK,MONTH,FROM,TO].forEach(el=>el.addEventListener("change",()=>render(true)));
-        BANKS.addEventListener("change",()=>{const chosen=selected(BANKS);if(chosen.length>3){const keep=new Set(chosen.slice(0,3));Array.from(BANKS.options).forEach(o=>o.selected=keep.has(o.value));NOTE.textContent="Limite de três horários simultâneos respeitado.";}render(true);});
+        BANKS.addEventListener("change",()=>{{const chosen=selected(BANKS);if(chosen.length>3){{const keep=new Set(chosen.slice(0,3));Array.from(BANKS.options).forEach(o=>o.selected=keep.has(o.value));NOTE.textContent="Limite de três horários simultâneos respeitado.";}}render(true);}});
         END.addEventListener("input",()=>render(false));PCT.addEventListener("input",()=>render(false));
         render(true);
       }})();

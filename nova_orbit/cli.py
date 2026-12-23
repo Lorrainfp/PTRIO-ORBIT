@@ -45,7 +45,7 @@ def transfer(con, root: Path, spreadsheet: str | None, evidence_dir: str | None,
     calculations={"motor":calculate_lab_history(con),"historico":calculate_store_history(con),
                    "auxiliary":calculate_lab_auxiliary(con),"operational":calculate_operational_panels(con),
                     "legacy_transfer":calculate_legacy_engine_comparison(con),
-                    "forensic":calculate_forensic_audit(con,Path(a.root))}
+                   "forensic":calculate_forensic_audit(con,root)}
     output=Path(out); output.parent.mkdir(parents=True,exist_ok=True)
     output.write_text(render(con,Path("data/nova_orbit/nova.db")),encoding="utf-8")
     return {"actions":actions,"calculations":calculations,"dashboard":str(output),"inventory":inventory(con)}
@@ -73,8 +73,7 @@ def main():
         elif a.cmd=="calculate-lab":
             result={"lab":calculate_lab_history(con),"store":calculate_store_history(con),
                     "auxiliary":calculate_lab_auxiliary(con),"operational":calculate_operational_panels(con),
-                   "legacy_transfer":calculate_legacy_engine_comparison(con),
-                   "forensic":calculate_forensic_audit(con,Path(a.root))}
+                   "legacy_transfer":calculate_legacy_engine_comparison(con)}
         elif a.cmd=="transfer": result=transfer(con,Path(a.root),a.spreadsheet,a.evidence_dir,a.snapshots_dir,a.out)
         elif a.cmd=="dashboard":
             out=Path(a.out); out.parent.mkdir(parents=True,exist_ok=True)

@@ -1,5 +1,5 @@
 """Painel institucional. Recebe os dados de dashboard.collect e le os bancos em modo ro."""
-import hashlib, html, json, math, os, sqlite3
+import hashlib, html, json, math, os, re, sqlite3
 from datetime import date, datetime
 E = html.escape
 B = ("Avestruz Aguia Burro Borboleta Cachorro Cabra Carneiro Camelo Cobra Coelho Cavalo Elefante Galo "
@@ -187,7 +187,7 @@ def dados_mapa_propagacao(st):
             item = by_target[target][key]
             if set(item["picks"]) == set(preds) and item["actual"]:
                 events.append({"date": key[0], "slot": key[1], "picks": item["picks"]})
-        target_data = {"n": len(events), "windows": {}}
+        target_data = {"n": len(events), "events": events, "windows": {}}
         for size in range(10, min(len(events), 120) + 1):
             if len(events) < size:
                 target_data["windows"][str(size)] = {"available": False, "n": len(events)}
@@ -246,54 +246,119 @@ def dados_mapa_propagacao(st):
 
 
 def secao_frequencia_posicional(st, janela=107):
-    """Rankings completos de 01 a 25 por premio e no agregado G5."""
-    draws = {}
-    for d, h, p, g in st.execute(
-        "SELECT draw_date,draw_time,position,MIN(grupo) FROM v_clean_results "
-        "GROUP BY draw_date,draw_time,position "
-        "HAVING COUNT(DISTINCT milhar)=1 AND COUNT(DISTINCT grupo)=1 "
-        "ORDER BY draw_date,draw_time,position"
-    ):
-        if g is not None:
-            draws.setdefault((d, h), {}).setdefault(int(p), []).append(int(g))
-    completos = []
-    for key in sorted(draws):
-        pos = draws[key]
-        if sorted(pos) == [1, 2, 3, 4, 5] and all(len(pos[p]) == 1 and 1 <= pos[p][0] <= 25 for p in range(1, 6)):
-            completos.append((key, {p: pos[p][0] for p in range(1, 6)}))
-    amostra = completos[-janela:]
-    n = len(amostra)
-    if not n:
-        return sec("Rankings de frequência dos bichos", "<p>Sem sorteios completos e válidos para calcular frequências.</p>")
-    contagens = {label: [0] * 26 for label in ("1º prêmio", "2º prêmio", "3º prêmio", "4º prêmio", "5º prêmio", "TODOS")}
-    for _, pos in amostra:
-        for p in range(1, 6):
-            contagens[f"{p}º prêmio"][pos[p]] += 1
-            contagens["TODOS"][pos[p]] += 1
-    blocos = []
-    for label, counts in contagens.items():
-        den = n if label != "TODOS" else n * 5
-        rows = []
-        for rank, g in enumerate(sorted(range(1, 26), key=lambda x: (-counts[x], x)), 1):
-            count = counts[g]
-            pct = 100 * count / den if den else 0
-            max_pct = 100 * max(counts[1:]) / den if den else 0
-            bar_pct = 100 * pct / max_pct if max_pct else 0
-            rows.append(
-                f'<div class="rank-row"><span class="rank-pos">{rank:02d}</span>'
-                f'<span class="rank-name">{g:02d} {EMOJI[g-1]} {E(B[g-1])}</span>'
-                f'<span class="rank-bar"><i style="width:{bar_pct:.2f}%"></i></span>'
-                f'<span class="rank-value">{count} · {pct:.2f}%</span></div>'
-            )
-        body = '<div class="rank-list">' + "".join(rows) + '</div>'
-        target_id = "premio-todos" if label == "TODOS" else f"premio-{label[0]}"
-        bloco = detalhe(f"{label} · ranking completo 01–25", body,
-            f"Denominador: {den} observações. Frequência = ocorrências / denominador. Empates ordenados pelo número do grupo.")
-        blocos.append(bloco.replace("<details>", f'<details id="{target_id}">', 1))
-    inicio, fim = amostra[0][0], amostra[-1][0]
-    nota = f"Janela dos últimos {janela} sorteios completos; usados {n}. Período: {inicio[0]} {inicio[1]} até {fim[0]} {fim[1]}. G1 usa n sorteios por posição; TODOS usa n × 5 observações."
-    return sec("Rankings de frequência dos bichos", "<p class=n>Selecione uma posição para abrir o ranking completo. Barras mostram a participação percentual dentro do denominador daquela visão.</p>" + "".join(blocos), nota)
-
+    """Ranking 01–25 por G1–G5/TODOS, com janela móvel e filtros de escopo."""
+    eventos = eventos_coocorrencia(st)
+    if not eventos:
+        return sec("Rankings de frequência dos bichos",
+                   "<p>Sem sorteios completos e válidos para calcular frequências.</p>")
+    payload = json.dumps(eventos, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    alvos = "".join(
+        f'<option value="{target}">{"Todos os prêmios · 1º ao 5º" if target == "TODOS" else f"{int(target[1])}º prêmio · {target}"}</option>'
+        for target in ("G1", "G2", "G3", "G4", "G5", "TODOS")
+    )
+    horarios = sorted({ev["bank"] for ev in eventos})
+    modalidades = sorted({ev["modality"] for ev in eventos})
+    fontes = sorted({ev["source"] for ev in eventos})
+    dias = ["domingo", "segunda-feira", "terça-feira", "quarta-feira",
+            "quinta-feira", "sexta-feira", "sábado"]
+    def options(values):
+        return "".join(f'<option value="{E(v)}">{E(v)}</option>' for v in values)
+    body = f"""
+      <p class=n>Frequência observada em sorteios completos, sem misturar LIVE com BACKTEST. O fim da janela é móvel: arraste o controle da direita para a esquerda para recuar no histórico. A janela usa os últimos N eventos até o ponto escolhido. G1–G5 contam a posição correspondente; TODOS conta as cinco posições.</p>
+      <div class="g freq-controls">
+        <label>Alvo <select id=freq-alvo>{alvos}</select></label>
+        <label>Janela <select id=freq-janela>
+          <option value=10>10 sorteios</option><option value=20>20 sorteios</option>
+          <option value=40 selected>40 sorteios</option><option value=60>60 sorteios</option>
+          <option value=80>80 sorteios</option><option value=100>100 sorteios</option>
+          <option value=all>Todo o histórico filtrado</option>
+        </select></label>
+        <label>Fim do histórico · direita → esquerda
+          <input id=freq-fim type=range min=1 max={len(eventos)} value={len(eventos)}>
+          <output id=freq-fim-valor>Último evento · {E(eventos[-1]["date"])} {E(eventos[-1]["time"])}</output>
+        </label>
+        <label>De <input id=freq-de type=date></label>
+        <label>Até <input id=freq-ate type=date></label>
+        <label>Banca / horário (vazio = todos)
+          <select id=freq-bancas multiple size=3>{options(horarios)}</select></label>
+        <label>Modalidade PT/PTN (vazio = todas)
+          <select id=freq-modalidades multiple size=3>{options(modalidades)}</select></label>
+        <label>Fonte (vazio = todas)
+          <select id=freq-fontes multiple size=3>{options(fontes)}</select></label>
+        <label>Dia da semana (vazio = todos)
+          <select id=freq-semana multiple size=3>{options(dias)}</select></label>
+      </div>
+      <div id=freq-resumo class=g aria-live=polite></div>
+      <div id=freq-ranking style="overflow-x:auto"></div>
+      <style>
+        .freq-controls{{grid-template-columns:repeat(auto-fit,minmax(185px,1fr));align-items:end}}
+        .freq-controls label{{display:flex;flex-direction:column;gap:6px;min-width:0}}
+        .freq-controls select,.freq-controls input{{width:100%;min-width:0}}
+        .freq-controls select[multiple]{{min-height:76px}}
+        .freq-controls output{{font-size:11px;color:var(--accent);font-weight:700}}
+        #freq-ranking table{{min-width:560px}}
+      </style>
+      <script>
+      (function(){{
+        const DATA={payload},$=id=>document.getElementById(id);
+        const TARGET=$("freq-alvo"),SIZE=$("freq-janela"),END=$("freq-fim"),ENDVAL=$("freq-fim-valor");
+        const BANKS=$("freq-bancas"),MODS=$("freq-modalidades"),SOURCES=$("freq-fontes"),WEEK=$("freq-semana");
+        const FROM=$("freq-de"),TO=$("freq-ate"),SUMMARY=$("freq-resumo"),TABLE=$("freq-ranking");
+        const NAMES={json.dumps(B,ensure_ascii=False)},EMOJIS={json.dumps(list(EMOJI),ensure_ascii=False)};
+        const selected=s=>Array.from(s.selectedOptions).map(o=>o.value);
+        const weekday=e=>{{const [y,m,d]=e.date.split("-").map(Number);return new Date(y,m-1,d).getDay();}};
+        function scoped(){{
+          const banks=selected(BANKS),mods=selected(MODS),sources=selected(SOURCES),weeks=selected(WEEK);
+          const raw=DATA.filter(e=>(!banks.length||banks.includes(e.bank))&&
+            (!mods.length||mods.includes(e.modality))&&(!sources.length||sources.includes(e.source))&&
+            (!weeks.length||weeks.includes(["domingo","segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado"][weekday(e)]))&&
+            (!FROM.value||e.date>=FROM.value)&&(!TO.value||e.date<=TO.value));
+          const map=new Map();
+          raw.forEach(e=>{{
+            const key=[e.date,e.time,e.modality].join("|"),sig=JSON.stringify(e.positions);
+            if(!map.has(key))map.set(key,{{...e,sources:[e.source],conflict:false}});
+            else{{const x=map.get(key);if(JSON.stringify(x.positions)!==sig)x.conflict=true;x.sources.push(e.source);}}
+          }});
+          return Array.from(map.values()).filter(e=>!e.conflict).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
+        }}
+        function render(reset=false){{
+          const list=scoped();
+          END.max=String(Math.max(1,list.length));
+          if(reset||!END.dataset.ready)END.value=String(list.length||1);
+          END.value=String(Math.max(1,Math.min(list.length||1,Number(END.value)||1)));
+          END.disabled=list.length===0;END.dataset.ready="1";
+          const end=Number(END.value)||0,cut=list.slice(0,end);
+          const wanted=SIZE.value==="all"?cut.length:Number(SIZE.value);
+          const n=Math.min(cut.length,wanted||cut.length),sample=n?cut.slice(-n):[];
+          if(end>0&&list[end-1])ENDVAL.textContent=(end)+"/"+list.length+" · "+list[end-1].date+" "+list[end-1].time;
+          else ENDVAL.textContent="Sem eventos";
+          const target=TARGET.value,counts=Array(26).fill(0);
+          sample.forEach(e=>{{
+            if(target==="TODOS")e.positions.forEach(g=>counts[g]++);
+            else counts[e.positions[Number(target.slice(1))-1]]++;
+          }});
+          const den=target==="TODOS"?sample.length*5:sample.length;
+          const ranked=Array.from({{length:25}},(_,i)=>({{id:i+1,count:counts[i+1],rate:den?counts[i+1]/den:0}}))
+            .sort((a,b)=>b.count-a.count||a.id-b.id);
+          const empty=sample.filter(e=>e.original_banks.includes("[VAZIA]")).length;
+          const first=sample[0],last=sample[sample.length-1];
+          SUMMARY.innerHTML=[
+            '<div class=k><span>Sorteios na janela</span><b>'+sample.length+'</b><span>de '+list.length+' eventos filtrados</span></div>',
+            '<div class=k><span>Denominador</span><b>'+den+'</b><span>'+(target==="TODOS"?"cinco posições por sorteio":"uma posição por sorteio")+'</span></div>',
+            '<div class=k><span>Período</span><b style="font-size:14px">'+(first?first.date:"—")+'</b><span>até '+(last?last.date:"—")+'</span></div>',
+            '<div class=k><span>Banca original vazia preservada</span><b>'+empty+'</b><span>eventos; não foram excluídos</span></div>'
+          ].join("");
+          TABLE.innerHTML=sample.length?'<table><thead><tr><th>Posição</th><th>Grupo</th><th>Ocorrências</th><th>Participação</th><th>Ranking</th></tr></thead><tbody>'+
+            ranked.map((r,i)=>'<tr><td>'+(target==="TODOS"?"1º–5º":target)+'</td><td>'+String(r.id).padStart(2,"0")+' '+EMOJIS[r.id-1]+' '+NAMES[r.id-1]+'</td><td>'+r.count+'</td><td>'+ (100*r.rate).toFixed(2)+'%</td><td>'+(i+1)+'</td></tr>').join("")+
+            '</tbody></table>':'<p class=n>Sem eventos completos para os filtros e o corte temporal escolhidos.</p>';
+        }}
+        [TARGET,SIZE,BANKS,MODS,SOURCES,WEEK,FROM,TO].forEach(el=>el.addEventListener("change",()=>render(true)));
+        END.addEventListener("input",()=>render(false));
+        render(true);
+      }})();
+      </script>"""
+    return sec("Rankings de frequência · G1–G5 e TODOS", body,
+               "Fonte, modalidade e horário são dimensões distintas. Eventos sem banca original continuam na amostra; modalidade sem evidência fica como não identificada.")
 
 def secao_mapa_propagacao(st):
     data = dados_mapa_propagacao(st)
@@ -304,75 +369,97 @@ def secao_mapa_propagacao(st):
     }
     names_json = json.dumps(pred_names, ensure_ascii=False)
     body = """
-      <p class=n>Quatro linhas independentes: frequência geral, frequência recente, atraso e repetição.
-      A força é o número de linhas em que cada grupo aparece entre os seis mais selecionados.
-      Base: previsões BACKTEST pontuadas, k=3, com os quatro métodos presentes no mesmo sorteio.</p>
-      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:10px 0">
+      <p class=n>Quatro estratégias independentes, avaliadas somente em BACKTEST pontuado e com os quatro métodos presentes no mesmo evento. A janela é cronológica e móvel: o controle de posição permite percorrer o histórico da direita para a esquerda, sem usar eventos posteriores ao corte escolhido. A força é a quantidade de métodos em que o grupo aparece entre os seis mais selecionados.</p>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin:10px 0">
         <label>Alvo <select id=mp-alvo><option value=G1>G1 · 1º prêmio</option><option value=G2>G2 · 2º prêmio</option><option value=G3>G3 · 3º prêmio</option><option value=G4>G4 · 4º prêmio</option><option value=G5>G5 · 5º prêmio</option><option value=TODOS>TODOS · 1º ao 5º</option></select></label>
-        <label style="min-width:240px;flex:1">Janela móvel: <b id=mp-janela-valor>40</b> sorteios<input id=mp-janela type=range min=10 max=120 step=1 value=40 style="width:100%;accent-color:#2563eb"><small class=n>Escolha qualquer janela de 10 até o máximo disponível (limite visual de 120).</small></label>
+        <label style="min-width:220px;flex:1">Tamanho da janela: <b id=mp-janela-valor>40</b> eventos
+          <input id=mp-janela type=range min=10 max=120 step=1 value=40 style="width:100%"><small class=n>10 a 120 eventos.</small></label>
+        <label style="min-width:260px;flex:2">Fim da janela · mova da direita para a esquerda
+          <input id=mp-posicao type=range min=10 max=10 step=1 value=10 style="width:100%">
+          <output id=mp-posicao-valor class=n>Último evento</output></label>
       </div>
       <div id=mp-resumo class=g></div>
-      <div style="font-weight:700;margin:14px 0 6px">Ranking atual de força (0 a 4 linhas fortes)</div>
+      <div style="font-weight:700;margin:14px 0 6px">Ranking do período selecionado</div>
       <div id=mp-ranking></div>
-            <div style="font-weight:700;margin:16px 0 6px">Teste da hipótese de propagação</div>
+      <div style="font-weight:700;margin:16px 0 6px">Movimento entre janelas consecutivas</div>
       <div id=mp-transicoes></div>
-      <p class=n>“Linha forte” significa estar entre os seis mais selecionados por uma estratégia na janela. A aproximação compara perfis em janelas consecutivas, mantendo como referência o perfil do grupo acima no ranking anterior. É uma associação descritiva, não causalidade nem previsão garantida. BACKTEST não substitui validação fora da amostra.</p>
+      <p class=n>O corte temporal é inclusivo. Cada janela usa somente previsões registradas até sua posição final. A aproximação do segundo perfil ao primeiro é uma medida descritiva, não causalidade, vantagem comprovada ou previsão garantida. BACKTEST não substitui validação futura fora da amostra.</p>
       <script>
       (function(){
-        const DATA=__PAYLOAD__, NAMES=__NAMES__;
-        const $=id=>document.getElementById(id);
-        const bichos=__BICHOS__;
-        const colors=["#2563eb","#0f9d78","#d97706","#8b5cf6"];
-        const fmt=x=>x==null?"—":(100*x).toFixed(1)+"%";
-        const esc=s=>String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});
-        function chart(g,series){
-          const W=560,H=170,L=36,R=10,T=12,B=28,n=Math.max(1,series.length);
-          const X=i=>L+i*(W-L-R)/Math.max(1,n-1),Y=v=>T+(1-Math.max(0,Math.min(1,v)))*(H-T-B);
-          let s="";
-          for(let q=0;q<=4;q++){const y=Y(q/4);s+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y+'" y2="'+y+'" stroke="#e5e7eb"/><text x="'+(L-6)+'" y="'+(y+3)+'" text-anchor="end" font-size="9" fill="#667085">'+(q*25)+'%</text>';}
-          series.forEach((arr,j)=>{const pts=arr.map((v,i)=>X(i)+","+Y(v)).join(" ");s+='<polyline points="'+pts+'" fill="none" stroke="'+colors[j]+'" stroke-width="2.4" stroke-linejoin="round"/>';});
-          const legend=Object.keys(NAMES).map((k,j)=>'<span style="display:inline-flex;align-items:center;gap:4px;margin:0 9px 4px 0;font-size:11px"><i style="width:15px;height:3px;background:'+colors[j]+';display:inline-block"></i>'+esc(NAMES[k])+'</span>').join("");
-          return '<div style="border:1px solid #e4e7ec;border-radius:8px;padding:10px;margin:10px 0"><b>'+String(g).padStart(2,"0")+' '+esc(bichos[g-1])+'</b><div>'+legend+'</div><svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto">'+s+'</svg><small class=n>Taxa de inclusão nas previsões por estratégia, em janelas móveis.</small></div>';
+        const DATA=__PAYLOAD__,NAMES=__NAMES__,$=id=>document.getElementById(id),bichos=__BICHOS__;
+        const preds=Object.keys(NAMES),fmt=x=>x==null?"—":(100*x).toFixed(1)+"%";
+        const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+        function profile(sample){
+          if(sample.length<1)return null;
+          const matrix={},profiles={},rank=[];
+          preds.forEach(pred=>{
+            const freq=Array(26).fill(0);
+            sample.forEach(ev=>(ev.picks[pred]||[]).forEach(g=>{if(g>=1&&g<=25)freq[g]++;}));
+            const rates=freq.slice(1).map(x=>x/sample.length);
+            const top=new Set(Array.from({length:25},(_,i)=>i+1).sort((a,b)=>rates[b-1]-rates[a-1]||a-b).slice(0,6));
+            matrix[pred]={rates,top};
+          });
+          for(let g=1;g<=25;g++){
+            const vec=preds.map(p=>matrix[p].rates[g-1]),strong=preds.filter(p=>matrix[p].top.has(g)).length;
+            profiles[g]=vec;
+            rank.push({id:g,strong,total:vec.reduce((a,b)=>a+b,0),methods:preds.filter(p=>matrix[p].top.has(g))});
+          }
+          rank.sort((a,b)=>b.strong-a.strong||b.total-a.total||a.id-b.id);
+          return {matrix,profiles,rank};
         }
         function render(){
-          const target=$("mp-alvo").value,size=Number($("mp-janela").value),d=DATA.targets[target],w=d.windows[String(size)];
-           $("mp-janela-valor").textContent=size;
-          if(!w||!w.available){
-            $("mp-resumo").innerHTML="";$("mp-ranking").innerHTML="<p>Dados insuficientes: "+d.n+" sorteios completos com os quatro métodos. Necessários: "+size+".</p>";
+          const target=$("mp-alvo").value,size=Number($("mp-janela").value),d=DATA.targets[target],pos=Number($("mp-posicao").value);
+          $("mp-janela-valor").textContent=size;
+          $("mp-posicao-valor").textContent=pos+" / "+d.n+" · "+(d.events[pos-1]?d.events[pos-1].date+" "+d.events[pos-1].slot:"sem evento");
+          if(d.n<size||pos<size){
+            $("mp-resumo").innerHTML="";$("mp-ranking").innerHTML="<p>Dados insuficientes: "+d.n+" eventos completos; janela "+size+".</p>";
             $("mp-transicoes").innerHTML="";return;
           }
-          const top=w.rank.slice(0,2);
-          $("mp-resumo").innerHTML=[["Sorteios completos",d.n],["Janela analisada",size],["Linhas fortes do líder",top[0].strong+"/4"]].map(x=>'<div class=k><span>'+x[0]+'</span><b>'+x[1]+'</b></div>').join("");
-          $("mp-ranking").innerHTML='<div class=n>0 a 4 = em quantos dos quatro métodos o grupo ficou entre os seis mais selecionados. Não é probabilidade nem quantidade de vezes que saiu.</div><div style="overflow-x:auto"><table><thead><tr><th>Pos.</th><th>Grupo</th><th>Força</th><th>Métodos que selecionaram</th><th>Média de inclusão</th></tr></thead><tbody>'+
-            w.rank.slice(0,10).map((r,i)=>'<tr><td>'+(i+1)+'</td><td>'+String(r.id).padStart(2,"0")+' '+esc(bichos[r.id-1])+'</td><td><b>'+r.strong+'/4</b></td><td>'+r.methods.map(x=>esc(NAMES[x])).join(", ")+'</td><td>'+fmt(r.total/4)+'</td></tr>').join("")+'</tbody></table></div>';
-          const a=w.transitions.second_to_first;
-          $("mp-transicoes").innerHTML='<div class=g><div class=k><span>Perfil do 2º grupo aproximou-se do 1º</span><b>'+fmt(a.rate)+'</b><span>'+a.improved+'/'+a.tested+' transições</span></div></div>';
+          const sample=d.events.slice(pos-size,pos),current=profile(sample);
+          if(!current){$("mp-ranking").innerHTML="<p>Sem dados nesta janela.</p>";return;}
+          const top=current.rank.slice(0,2),start=sample[0],end=sample[sample.length-1];
+          $("mp-resumo").innerHTML=[
+            ["Eventos na janela",sample.length],
+            ["Período",start.date+" → "+end.date],
+            ["Líder",String(top[0].id).padStart(2,"0")+" "+bichos[top[0].id-1]],
+            ["Força do líder",top[0].strong+"/4"]
+          ].map(x=>'<div class=k><span>'+x[0]+'</span><b style="font-size:15px">'+esc(x[1])+'</b></div>').join("");
+          $("mp-ranking").innerHTML='<div class=n>0 a 4 = número de estratégias em que o grupo ficou entre os seis mais selecionados.</div><div style="overflow-x:auto"><table><thead><tr><th>Pos.</th><th>Grupo</th><th>Força</th><th>Estratégias</th><th>Média de inclusão</th></tr></thead><tbody>'+
+            current.rank.slice(0,25).map((r,i)=>'<tr><td>'+(i+1)+'</td><td>'+String(r.id).padStart(2,"0")+' '+esc(bichos[r.id-1])+'</td><td><b>'+r.strong+'/4</b></td><td>'+r.methods.map(p=>esc(NAMES[p])).join(", ")+'</td><td>'+fmt(r.total/4)+'</td></tr>').join("")+'</tbody></table></div>';
+          const previous=pos>size?profile(d.events.slice(pos-size-1,pos-1)):null;
+          if(previous&&previous.rank.length>1){
+            const source=previous.rank[1].id,leader=previous.rank[0].id,reference=previous.profiles[leader];
+            const before=previous.profiles[source],after=current.profiles[source];
+            const dist0=before.reduce((s,v,i)=>s+Math.abs(v-reference[i]),0);
+            const dist1=after.reduce((s,v,i)=>s+Math.abs(v-reference[i]),0);
+            const delta=dist0-dist1;
+            $("mp-transicoes").innerHTML='<div class=g><div class=k><span>Grupo que era 2º</span><b>'+String(source).padStart(2,"0")+' '+esc(bichos[source-1])+'</b></div><div class=k><span>Distância até o antigo líder</span><b>'+dist0.toFixed(3)+' → '+dist1.toFixed(3)+'</b><span>'+(delta>0?"aproximou-se":delta<0?"afastou-se":"sem mudança")+' no perfil das quatro estratégias</span></div></div>';
+          }else $("mp-transicoes").innerHTML='<p class=n>Não há janela anterior suficiente para comparar este corte.</p>';
         }
-        $("mp-alvo").addEventListener("change",()=>{
-          document.dispatchEvent(new CustomEvent("orbit-target-change",{detail:$("mp-alvo").value}));
-        });
-        document.addEventListener("orbit-target-change",e=>{
-          if(e.detail==="G1"||e.detail==="G5"){
-            $("mp-alvo").value=e.detail;
-            syncWindow();
-          }
-        });
-        function syncWindow(){
-          const d=DATA.targets[$("mp-alvo").value],slider=$("mp-janela"),max=Math.min(d.n,120);
-          slider.max=String(Math.max(10,max));slider.disabled=max<10;
-          if(max>=10&&Number(slider.value)>max)slider.value=String(max);
-          if(max<10)slider.value="10";
+        function syncWindow(resetPosition=false){
+          const d=DATA.targets[$("mp-alvo").value],size=$("mp-janela"),pos=$("mp-posicao"),max=Math.min(d.n,120);
+          size.max=String(Math.max(10,max));size.disabled=max<10;
+          if(Number(size.value)>max&&max>=10)size.value=String(max);
+          if(max<10)size.value="10";
+          pos.min=String(Math.min(10,d.n||1));pos.max=String(Math.max(1,d.n));pos.disabled=d.n<10;
+          if(resetPosition||!pos.dataset.ready)pos.value=String(d.n);
+          pos.value=String(Math.max(Number(pos.min),Math.min(d.n||1,Number(pos.value)||1)));pos.dataset.ready="1";
           render();
         }
-        $("mp-janela").addEventListener("input",render);
-        syncWindow();
+        $("mp-alvo").addEventListener("change",()=>syncWindow(true));
+        $("mp-janela").addEventListener("input",()=>syncWindow(false));
+        $("mp-posicao").addEventListener("input",render);
+        document.addEventListener("orbit-target-change",e=>{
+          if(["G1","G5"].includes(e.detail)&&$("mp-alvo").value!==e.detail){
+            $("mp-alvo").value=e.detail;syncWindow(true);
+          }
+        });
+        syncWindow(true);
       })();
       </script>"""
     body = body.replace("__PAYLOAD__", payload).replace("__NAMES__", names_json)
     body = body.replace("__BICHOS__", json.dumps(B, ensure_ascii=False))
-    return sec("Mapa de propagação de força | hipótese experimental", body)
-
-
+    return sec("Propagação temporal · janela móvel bidirecional no histórico", body)
 
 def secao_comparador(st):
     """Comparacao estritamente pareada: exatamente dois grupos por analise, no universo G5."""
@@ -492,33 +579,79 @@ def secao_comparador(st):
 
 
 
-def eventos_coocorrencia(st):
-    """Sorteios completos e sem conflitos, separados por banca, data e horário."""
-    cols = {str(row[1]) for row in st.execute("PRAGMA table_info(v_clean_results)")}
-    banca_expr = "banca" if "banca" in cols else "'PT-RIO' AS banca"
-    eventos = {}
-    query = (
-        f"SELECT {banca_expr},draw_date,draw_time,position,MIN(grupo) "
-        "FROM v_clean_results "
-        "GROUP BY banca,draw_date,draw_time,position "
-        "HAVING COUNT(DISTINCT milhar)=1 AND COUNT(DISTINCT grupo)=1 "
-        "ORDER BY draw_date,draw_time,banca,position"
-    )
-    for banca, dia, hora, posicao, grupo in st.execute(query):
-        key = (str(banca), str(dia), str(hora))
-        eventos.setdefault(key, {})[int(posicao)] = int(grupo) if grupo is not None else None
-    completos = []
-    for (banca, dia, hora), posicoes in sorted(eventos.items(), key=lambda x: (x[0][1], x[0][2], x[0][0])):
-        if sorted(posicoes) != [1, 2, 3, 4, 5]:
-            continue
-        grupos = [posicoes[p] for p in range(1, 6)]
-        if all(g is not None and 1 <= int(g) <= 25 for g in grupos):
-            completos.append({
-                "bank": banca, "date": dia, "time": hora,
-                "groups": sorted(set(int(g) for g in grupos)),
-            })
-    return completos
+def modalidade_evento(source_name, original_name, classified=None):
+    """PT/PTN por evidência explícita; PT-RIO é fonte, nunca modalidade."""
+    value = str(classified or "").strip().upper()
+    if value in ("PT", "PTN", "AMBIGUA", "NAO_IDENTIFICADA"):
+        return value
+    raw = " ".join(str(x or "") for x in (source_name, original_name)).upper()
+    raw = re.sub(r"PT[\s_-]*RIO", " ", raw)
+    has_ptn = bool(re.search(r"(?<![A-Z0-9])PTN(?![A-Z0-9])", raw))
+    without_ptn = re.sub(r"(?<![A-Z0-9])PTN(?![A-Z0-9])", " ", raw)
+    has_pt = bool(re.search(r"(?<![A-Z0-9])PT(?![A-Z0-9])", without_ptn))
+    if has_pt and has_ptn:
+        return "AMBIGUA"
+    if has_ptn:
+        return "PTN"
+    if has_pt:
+        return "PT"
+    return "NAO_IDENTIFICADA"
 
+
+def eventos_coocorrencia(st):
+    """Eventos completos por fonte/modalidade; banca visual = horário, vazios preservados."""
+    objects = {str(r[0]) for r in st.execute(
+        "SELECT name FROM sqlite_master WHERE type IN ('table','view')"
+    )}
+    cols = {str(row[1]) for row in st.execute("PRAGMA table_info(v_clean_results)")}
+    has_raw = "raw_sources" in objects and "raw_id" in cols
+    has_classification = "event_classification" in objects
+    if has_raw:
+        modality_expr = "c.modalidade" if has_classification else "NULL"
+        query = (
+            "SELECT v.id,COALESCE(v.banca,''),v.draw_date,v.draw_time,v.position,"
+            "v.milhar,v.grupo,r.source_name,r.original_name," + modality_expr + " "
+            "FROM v_clean_results v JOIN raw_sources r ON r.id=v.raw_id "
+            + ("LEFT JOIN event_classification c ON c.observation_id=v.id " if has_classification else "")
+            + "ORDER BY v.draw_date,v.draw_time,v.position,r.source_name,v.id"
+        )
+    else:
+        banca_expr = "COALESCE(banca,'')" if "banca" in cols else "''"
+        query = (
+            "SELECT NULL," + banca_expr + ",draw_date,draw_time,position,milhar,grupo,"
+            "'FONTE NÃO IDENTIFICADA','',NULL FROM v_clean_results "
+            "ORDER BY draw_date,draw_time,position"
+        )
+
+    buckets = {}
+    for ident, banca_original, dia, hora, posicao, milhar, grupo, source, original, classified in st.execute(query):
+        source = str(source or "FONTE NÃO IDENTIFICADA").strip() or "FONTE NÃO IDENTIFICADA"
+        modality = modalidade_evento(source, original, classified)
+        key = (str(dia or ""), str(hora or ""), modality, source)
+        item = buckets.setdefault(key, {"positions": {}, "original_banks": set()})
+        item["positions"].setdefault(int(posicao), set()).add((str(milhar), int(grupo)))
+        item["original_banks"].add(str(banca_original or "").strip() or "[VAZIA]")
+
+    completos = []
+    for (dia, hora, modality, source), item in buckets.items():
+        pos = item["positions"]
+        if sorted(pos) != [1, 2, 3, 4, 5]:
+            continue
+        if any(len(pos[p]) != 1 for p in range(1, 6)):
+            continue
+        ordered = [next(iter(pos[p]))[1] for p in range(1, 6)]
+        if any(not 1 <= int(g) <= 25 for g in ordered):
+            continue
+        completos.append({
+            "date": dia, "time": hora,
+            "bank": hora if hora else "[HORÁRIO NÃO IDENTIFICADO]",
+            "source": source, "modality": modality,
+            "original_banks": sorted(item["original_banks"]),
+            "positions": ordered, "groups": sorted(set(ordered)),
+        })
+    return sorted(completos, key=lambda x: (
+        x["date"], x["time"], x["modality"], x["source"]
+    ))
 
 def calcular_coocorrencia(eventos, grupo_a, quantidade, fim):
     """Calcula 24 pares A x B na janela de sorteios completos, com fim inclusivo."""
@@ -559,140 +692,127 @@ def calcular_coocorrencia(eventos, grupo_a, quantidade, fim):
 
 
 def secao_coocorrencia(st):
-    """Comparação pareada de um bicho com os outros 24 e filtros históricos combináveis."""
+    """Concorrência interativa por dia, horário/banca, modalidade e fonte; sempre pareada."""
     eventos = eventos_coocorrencia(st)
     if not eventos:
-        return sec(
-            "Coocorrência entre bichos · comparação pareada",
-            "<p>Não há sorteios completos e válidos suficientes para esta análise.</p>"
-        )
+        return sec("Coocorrência entre bichos · comparação pareada",
+                   "<p>Não há sorteios completos e válidos suficientes para esta análise.</p>")
     payload = json.dumps(eventos, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
-    opts = "".join(
-        f'<option value="{g}">{g:02d} · {E(B[g-1])}</option>'
-        for g in range(1, 26)
-    )
-    banks = sorted({ev["bank"] for ev in eventos})
-    hours = sorted({ev["time"] for ev in eventos})
-    bank_opts = "".join(f'<option value="{E(x)}">{E(x)}</option>' for x in banks)
-    hour_opts = "".join(f'<option value="{E(x)}">{E(x)}</option>' for x in hours)
+    opts = "".join(f'<option value="{g}">{g:02d} · {E(B[g-1])}</option>' for g in range(1, 26))
+    horarios = sorted({ev["bank"] for ev in eventos})
+    modalidades = sorted({ev["modality"] for ev in eventos})
+    fontes = sorted({ev["source"] for ev in eventos})
     weekday_names = ["domingo", "segunda-feira", "terça-feira", "quarta-feira",
                      "quinta-feira", "sexta-feira", "sábado"]
-    weekday_opts = "".join(f'<option value="{i}">{name}</option>' for i, name in enumerate(weekday_names))
     monthday_opts = "".join(f'<option value="{i}">{i:02d}</option>' for i in range(1, 32))
-    end_opts = "".join(
-        f'<option value="{i}"{" selected" if i == len(eventos) else ""}>{E(ev["date"])} · {E(ev["time"])} · {E(ev["bank"])}</option>'
-        for i, ev in enumerate(eventos, 1)
-    )
+    def options(values):
+        return "".join(f'<option value="{E(x)}">{E(x)}</option>' for x in values)
     body = f"""
-      <p class=n>Escolha um bicho de referência. Cada linha compara A com apenas um dos outros 24 bichos. Os filtros podem ser combinados; listas vazias significam todos os valores. A janela percentual é aplicada depois dos filtros: 100% usa todo o histórico filtrado; 0% usa o sorteio filtrado mais recente (mínimo de um). O limite final é inclusivo.</p>
+      <p class=n>Escolha um grupo A; cada linha compara A com somente um grupo B. Banca significa o horário da extração (09h, 11h etc.); PT/PTN é modalidade; PT-RIO é fonte. A banca original vazia é preservada como informação e não exclui o evento. O fim da janela é móvel: arraste da direita para a esquerda para recuar cronologicamente. Fontes duplicadas e concordantes são deduplicadas; divergências entre fontes são retiradas da associação consolidada.</p>
       <div class="g co-controls">
-        <label>Bicho de referência
-          <select id=co-a>{opts}</select>
-        </label>
+        <label>Grupo A (referência)<select id=co-a>{opts}</select></label>
         <label>Histórico utilizado · 0% a 100%
           <input id=co-pct type=range min=0 max=100 step=1 value=100>
-          <output id=co-pct-value>100%</output>
-        </label>
-        <label>Até o sorteio (data, horário e banca)
-          <select id=co-fim>{end_opts}</select>
-        </label>
-        <label>Bancas (vazio = todas)
-          <select id=co-bancas multiple size=3>{bank_opts}</select>
-        </label>
-        <label>Horários · máximo 3 (vazio = todos)
-          <select id=co-horas multiple size=3>{hour_opts}</select>
-        </label>
+          <output id=co-pct-value>100%</output></label>
+        <label>Fim da janela · direita → esquerda
+          <input id=co-fim type=range min=1 max={len(eventos)} value={len(eventos)}>
+          <output id=co-fim-value>Último evento · {E(eventos[-1]["date"])} {E(eventos[-1]["time"])}</output></label>
+        <label>De <input id=co-de type=date></label>
+        <label>Até <input id=co-ate type=date></label>
+        <label>Banca / horário (vazio = todos)
+          <select id=co-bancas multiple size=3>{options(horarios)}</select></label>
+        <label>Modalidade PT/PTN (vazio = todas)
+          <select id=co-modalidades multiple size=3>{options(modalidades)}</select></label>
+        <label>Fonte (vazio = todas)
+          <select id=co-fontes multiple size=3>{options(fontes)}</select></label>
         <label>Dias da semana (vazio = todos)
-          <select id=co-semana multiple size=3>{weekday_opts}</select>
-        </label>
+          <select id=co-semana multiple size=3>{options(weekday_names)}</select></label>
         <label>Dias do mês (vazio = todos)
-          <select id=co-mes multiple size=4>{monthday_opts}</select>
-        </label>
+          <select id=co-mes multiple size=4>{monthday_opts}</select></label>
       </div>
       <div id=co-resumo class=g aria-live=polite></div>
-      <div id=co-tabela style="overflow-x:auto"></div>
+      <div id=co-tabela style="overflow-x:auto;margin-top:10px"></div>
       <p class=n id=co-nota>Associação histórica não é previsão de resultado.</p>
       <style>
         .co-controls{{grid-template-columns:repeat(auto-fit,minmax(190px,1fr));align-items:end}}
         .co-controls label{{display:flex;flex-direction:column;gap:6px;min-width:0}}
         .co-controls select,.co-controls input{{width:100%;min-width:0}}
-        .co-controls select[multiple]{{min-height:82px}}
-        .co-controls output{{font-weight:750;color:var(--accent)}}
-        #co-tabela table{{min-width:690px}}
-        #co-tabela th,#co-tabela td{{white-space:nowrap}}
+        .co-controls select[multiple]{{min-height:78px}}
+        .co-controls output{{font-size:11px;font-weight:750;color:var(--accent)}}
+        #co-tabela table{{min-width:690px}}#co-tabela th,#co-tabela td{{white-space:nowrap}}
       </style>
       <script>
       (function(){{
-        const DATA={payload}, A=document.getElementById('co-a');
-        const PCT=document.getElementById('co-pct'), PCTVAL=document.getElementById('co-pct-value');
-        const END=document.getElementById('co-fim');
-        const BANKS=document.getElementById('co-bancas'), HOURS=document.getElementById('co-horas');
-        const WEEK=document.getElementById('co-semana'), MONTH=document.getElementById('co-mes');
-        const SUMMARY=document.getElementById('co-resumo'), TABLE=document.getElementById('co-tabela');
-        const NOTE=document.getElementById('co-nota');
-        const NAMES={json.dumps(B, ensure_ascii=False)};
-        const pct=x=>x===null||x===undefined?'—':(100*x).toFixed(1)+'%';
-        const pp=x=>x===null||x===undefined?'—':(100*x).toFixed(1)+' p.p.';
+        const DATA={payload},$=id=>document.getElementById(id);
+        const A=$("co-a"),PCT=$("co-pct"),PCTVAL=$("co-pct-value"),END=$("co-fim"),ENDVAL=$("co-fim-value");
+        const BANKS=$("co-bancas"),MODS=$("co-modalidades"),SOURCES=$("co-fontes"),WEEK=$("co-semana"),MONTH=$("co-mes");
+        const FROM=$("co-de"),TO=$("co-ate"),SUMMARY=$("co-resumo"),TABLE=$("co-tabela"),NOTE=$("co-nota");
+        const NAMES={json.dumps(B,ensure_ascii=False)};
+        const pct=x=>x===null||x===undefined?"—":(100*x).toFixed(1)+"%";
+        const pp=x=>x===null||x===undefined?"—":(100*x).toFixed(1)+" p.p.";
         const selected=s=>Array.from(s.selectedOptions).map(o=>o.value);
-        const weekday=e=>{{const [y,m,d]=e.date.split('-').map(Number);return new Date(y,m-1,d).getDay();}};
-        function render(){{
-          const endIndex=Math.max(1,Math.min(DATA.length,Number(END.value)||DATA.length));
-          const banks=selected(BANKS), hours=selected(HOURS), weekdays=selected(WEEK), monthdays=selected(MONTH);
-          let filtered=DATA.filter((e,i)=>i<endIndex&&
-            (!banks.length||banks.includes(e.bank))&&
-            (!hours.length||hours.includes(e.time))&&
-            (!weekdays.length||weekdays.includes(String(weekday(e))))&&
-            (!monthdays.length||monthdays.includes(String(Number(e.date.slice(8,10))))));
-          const percent=Number(PCT.value)||0;
-          const used=Math.max(1,Math.ceil(filtered.length*percent/100));
-          const sample=filtered.slice(-used), a=Number(A.value);
-          PCTVAL.textContent=percent+'% · '+sample.length+' de '+filtered.length;
-          const aCount=sample.filter(x=>x.groups.includes(a)).length;
-          const rows=[];
+        const weekday=e=>{{const [y,m,d]=e.date.split("-").map(Number);return new Date(y,m-1,d).getDay();}};
+        function scoped(){{
+          const banks=selected(BANKS),mods=selected(MODS),sources=selected(SOURCES),weeks=selected(WEEK),months=selected(MONTH);
+          const raw=DATA.filter(e=>(!banks.length||banks.includes(e.bank))&&
+            (!mods.length||mods.includes(e.modality))&&(!sources.length||sources.includes(e.source))&&
+            (!weeks.length||weeks.includes(["domingo","segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado"][weekday(e)]))&&
+            (!months.length||months.includes(String(Number(e.date.slice(8,10)))))&&
+            (!FROM.value||e.date>=FROM.value)&&(!TO.value||e.date<=TO.value));
+          const map=new Map();
+          raw.forEach(e=>{{
+            const key=[e.date,e.time,e.modality].join("|"),sig=JSON.stringify(e.positions);
+            if(!map.has(key))map.set(key,{{...e,sources:[e.source],conflict:false}});
+            else{{const x=map.get(key);if(JSON.stringify(x.positions)!==sig)x.conflict=true;x.sources.push(e.source);}}
+          }});
+          return Array.from(map.values()).filter(e=>!e.conflict).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
+        }}
+        function render(reset=false){{
+          const list=scoped();
+          END.max=String(Math.max(1,list.length));
+          if(reset||!END.dataset.ready)END.value=String(list.length||1);
+          END.value=String(Math.max(1,Math.min(list.length||1,Number(END.value)||1)));
+          END.disabled=list.length===0;END.dataset.ready="1";
+          const end=Number(END.value)||0,cut=list.slice(0,end);
+          const percent=Number(PCT.value)||0,used=Math.max(1,Math.ceil(cut.length*percent/100));
+          const sample=cut.slice(-Math.min(cut.length,used)),a=Number(A.value);
+          PCTVAL.textContent=percent+"% · "+sample.length+" de "+cut.length;
+          ENDVAL.textContent=end&&list[end-1]?end+"/"+list.length+" · "+list[end-1].date+" "+list[end-1].time:"Sem eventos";
+          if(!sample.length){{
+            SUMMARY.innerHTML='<div class=k><span>Sorteios analisados</span><b>0</b><span>Altere os filtros.</span></div>';
+            TABLE.innerHTML="";NOTE.textContent="Nenhum sorteio completo atende aos filtros selecionados.";return;
+          }}
+          const aCount=sample.filter(x=>x.groups.includes(a)).length,rows=[];
           for(let b=1;b<=25;b++){{
             if(b===a)continue;
             const bCount=sample.filter(x=>x.groups.includes(b)).length;
             const both=sample.filter(x=>x.groups.includes(a)&&x.groups.includes(b)).length;
-            const noA=sample.length-aCount;
-            const condA=aCount?both/aCount:null;
-            const condNot=noA?(bCount-both)/noA:null;
+            const noA=sample.length-aCount,condA=aCount?both/aCount:null,condNot=noA?(bCount-both)/noA:null;
             const delta=condA===null||condNot===null?null:condA-condNot;
-            const expected=sample.length?aCount*bCount/sample.length:0;
-            const lift=expected?both/expected:null;
+            const expected=sample.length?aCount*bCount/sample.length:0,lift=expected?both/expected:null;
             rows.push({{id:b,name:NAMES[b-1],count:bCount,both,condA,condNot,delta,lift}});
           }}
-          rows.sort((x,y)=>y.both-x.both||
-            (y.condA===null?-1:y.condA)-(x.condA===null?-1:x.condA)||
+          rows.sort((x,y)=>y.both-x.both||(y.condA===null?-1:y.condA)-(x.condA===null?-1:x.condA)||
             (y.delta===null?-2:y.delta)-(x.delta===null?-2:x.delta)||x.id-y.id);
-          if(!sample.length){{
-            SUMMARY.innerHTML='<div class=k><span>Sorteios após filtros</span><b>0</b><span>Altere os filtros ou o limite final.</span></div>';
-            TABLE.innerHTML=''; NOTE.textContent='Nenhum sorteio completo atende à combinação atual de filtros.'; return;
-          }}
-          const inicio=sample[0], final=sample[sample.length-1];
+          const first=sample[0],last=sample[sample.length-1];
+          const empty=sample.filter(x=>x.original_banks.includes("[VAZIA]")).length;
           SUMMARY.innerHTML=[
-            '<div class=k><span>Sorteios analisados</span><b>'+sample.length+'</b><span>'+percent+'% do histórico filtrado</span></div>',
-            '<div class=k><span>'+String(a).padStart(2,'0')+' '+NAMES[a-1]+' apareceu</span><b>'+aCount+'</b><span>'+pct(aCount/sample.length)+' dos sorteios</span></div>',
-            '<div class=k><span>Filtros ativos</span><b>'+[banks.length,hours.length,weekdays.length,monthdays.length].filter(x=>x>0).length+'</b><span>banca · horário · semana · dia do mês</span></div>'
-          ].join('');
-          TABLE.innerHTML='<table><thead><tr><th>Bicho comparado</th><th>B apareceu</th><th>A e B juntos</th><th>P(B | A)</th><th>P(B | não A)</th><th>Diferença</th><th>Lift</th></tr></thead><tbody>'+
-            rows.map(r=>'<tr><td>'+String(r.id).padStart(2,'0')+' '+r.name+'</td><td>'+r.count+'/'+sample.length+'</td><td><b>'+r.both+'</b></td><td>'+pct(r.condA)+'</td><td>'+pct(r.condNot)+'</td><td class="'+(r.delta===null?'':r.delta<0?'no':'ok')+'">'+pp(r.delta)+'</td><td>'+(r.lift===null?'—':r.lift.toFixed(2)+'×')+'</td></tr>').join('')+
+            '<div class=k><span>Sorteios analisados</span><b>'+sample.length+'</b><span>'+percent+'% da janela até o corte</span></div>',
+            '<div class=k><span>'+String(a).padStart(2,"0")+' '+NAMES[a-1]+' apareceu</span><b>'+aCount+'</b><span>'+pct(aCount/sample.length)+' dos sorteios</span></div>',
+            '<div class=k><span>Período</span><b style="font-size:14px">'+first.date+'</b><span>até '+last.date+'</span></div>',
+            '<div class=k><span>Banca original vazia preservada</span><b>'+empty+'</b><span>eventos; não excluídos</span></div>'
+          ].join("");
+          TABLE.innerHTML='<table><thead><tr><th>Bicho B</th><th>B apareceu</th><th>A e B juntos</th><th>P(B | A)</th><th>P(B | não A)</th><th>Diferença</th><th>Lift</th></tr></thead><tbody>'+
+            rows.map(r=>'<tr><td>'+String(r.id).padStart(2,"0")+' '+r.name+'</td><td>'+r.count+'/'+sample.length+'</td><td><b>'+r.both+'</b></td><td>'+pct(r.condA)+'</td><td>'+pct(r.condNot)+'</td><td class="'+(r.delta===null?"":r.delta<0?"no":"ok")+'">'+pp(r.delta)+'</td><td>'+(r.lift===null?"—":r.lift.toFixed(2)+"×")+'</td></tr>').join("")+
             '</tbody></table>';
-          NOTE.textContent='Referência: '+String(a).padStart(2,'0')+' '+NAMES[a-1]+'. Cada linha é um par independente; nunca há comparação simultânea de três bichos. Ranking por quantidade de aparições conjuntas. Diferença negativa = B apareceu menos quando A saiu; positiva = apareceu mais. Amostra: '+inicio.date+' '+inicio.time+' ('+inicio.bank+') até '+final.date+' '+final.time+' ('+final.bank+'). Associação histórica não é previsão.';
+          NOTE.textContent="Par analisado: "+String(a).padStart(2,"0")+" "+NAMES[a-1]+". Cada linha é um par independente; nunca há comparação simultânea de três bichos. Fonte e modalidade são filtros separados. Fontes concordantes são deduplicadas; conflitos entre fontes ficam fora da associação consolidada. Amostra: "+first.date+" "+first.time+" até "+last.date+" "+last.time+". Associação histórica não é previsão.";
         }}
-        HOURS.addEventListener('change',()=>{{
-          const chosen=selected(HOURS);
-          if(chosen.length>3){{
-            const keep=new Set(chosen.slice(0,3));
-            Array.from(HOURS.options).forEach(o=>o.selected=keep.has(o.value));
-            NOTE.textContent='Limite respeitado: selecione no máximo três horários.';
-          }}
-          render();
-        }});
-        [A,PCT,END,BANKS,WEEK,MONTH].forEach(el=>el.addEventListener('change',render));
-        render();
+        [A,PCT,MODS,SOURCES,BANKS,WEEK,MONTH,FROM,TO].forEach(el=>el.addEventListener("change",()=>render(true)));
+        END.addEventListener("input",()=>render(false));PCT.addEventListener("input",()=>render(false));
+        render(true);
       }})();
       </script>"""
-    return sec("Coocorrência entre bichos · comparação pareada", body)
+    return sec("Concorrência entre bichos · filtros integrados e comparação pareada", body)
 
 def integridade(raiz):
     try:
@@ -1088,7 +1208,6 @@ def render(D, raiz, g_h1, g_dias, g_horas):
         '<div id="previsoes-apuracao"></div>' + secao_previsoes(lab),
         '<div id="calendario"></div>' + secao_filtros_calendario(lab),
         '<div id="propagacao"></div>' + secao_mapa_propagacao(lab),
-        detalhe("Evolução acumulada por combinação", f"<div class=m>{''.join(curvas)}</div>", "Cada curva é uma combinação estratégia/alvo; abrir para consultar."),
         '<div id="operacao"></div>' + dobra("Últimos resultados · grupos 01–25", tab(["Sorteio", "1º", "2º", "3º", "4º", "5º"], res)),
         dobra("Sorteios por dia", g_dias),
         sec("Cobertura por hora", calor(sorteios), "Cada célula representa posições observadas no sorteio; 5 = completo."),

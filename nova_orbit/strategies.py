@@ -131,30 +131,40 @@ def _events_for_universe(con, universe):
             supplied_int=int(supplied) if supplied not in (None,"") else derived
         except (TypeError,ValueError,IndexError):
             continue
-        item={"milhar":milhar,"group":derived,"supplied_group":supplied_int,"record_id":int(row["id"])}
-        grouped.setdefault(event_key,{"event_key":event_key,"event_date":date_value,
-            "event_time":time_value,"positions":{}})["positions"].setdefault(pos_int,[]).append(item)
-    complete=[]; incomplete=0; conflict=0
+        item={"milhar":milhar,"group":derived,"supplied_group":supplied_int,"record_id":int(row["id"]),"classification_status":row["classification_status"]}
+        event=grouped.setdefault(event_key,{"event_key":event_key,"event_date":date_value,
+            "event_time":time_value,"positions":{},"statuses":set()})
+        event["statuses"].add(row["classification_status"])
+        event["positions"].setdefault(pos_int,[]).append(item)
+    complete=[]; incomplete=0; conflict=0; conflict_details=[]
     for key,event in sorted(grouped.items(),key=lambda x:(x[1]["event_date"],x[1]["event_time"],x[0])):
         positions=event["positions"]
         if set(positions)!={1,2,3,4,5}:
             incomplete+=1; continue
-        groups=[]; bad=False
+        groups=[]; milhares=[]; bad=False; bad_positions=[]
         for pos in range(1,6):
             values=positions[pos]
             milhars={x["milhar"] for x in values}
             derived={x["group"] for x in values}
             supplied={x["supplied_group"] for x in values}
             if len(milhars)!=1 or len(derived)!=1 or len(supplied)!=1 or derived!=supplied:
-                bad=True; break
-            groups.append(next(iter(derived)))
+                bad=True; bad_positions.append({"position":pos,"milhares":sorted(milhars),"groups":sorted(derived),"reported_groups":sorted(supplied)}); continue
+            groups.append(next(iter(derived))); milhares.append(next(iter(milhars)))
         if bad:
-            conflict+=1; continue
+            conflict+=1; conflict_details.append({"event_key":key,"event_date":event["event_date"],"event_time":event["event_time"],"positions":bad_positions}); continue
         complete.append({"event_key":key,"event_date":event["event_date"],
-            "event_time":event["event_time"],"groups":groups})
+            "event_time":event["event_time"],"groups":groups,"milhares":milhares,
+            "classification_status":"CONFIRMADA" if event["statuses"]=={"CONFIRMADA"} else "PROVISORIA"})
     return complete,{"candidate_events":len(grouped),"complete_events":len(complete),
         "incomplete_events":incomplete,"conflict_events":conflict,
-        "quarantined_records":excluded_quarantine,"time_slots":dict(Counter(e["event_time"] for e in complete))}
+        "quarantined_records":excluded_quarantine,"time_slots":dict(Counter(e["event_time"] for e in complete)),"conflict_details":conflict_details[:100]}
+
+
+def universe_event_preview(con: sqlite3.Connection, universe: str, limit: int = 20) -> dict:
+    """Retorna resultados completos recentes e conflitos, sem esconder o que foi excluído."""
+    if universe not in UNIVERSES: raise ValueError("universo inválido")
+    events,quality=_events_for_universe(con,universe)
+    return {"universe_id":universe,"events":events[-max(1,int(limit)):],"quality":quality}
 
 def _history_for_target(events, target):
     pos=int(target[1:]) if target!="TODOS" else None

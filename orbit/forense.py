@@ -189,8 +189,11 @@ def audit(root):
     rejected_rows = read_rejected_rows(db)
     con = ro(db)
     con.row_factory = sqlite3.Row
+    raw_cols = {r["name"] for r in con.execute("PRAGMA table_info(raw_sources)")}
+    ingest_expr = "ingested_at" if "ingested_at" in raw_cols else "NULL AS ingested_at"
     raw_sources = [dict(r) for r in con.execute(
-        "SELECT id,source_name,original_name,sha256,stored_rel,ingested_at FROM raw_sources ORDER BY id"
+        "SELECT id,source_name,original_name,sha256,stored_rel," + ingest_expr +
+        " FROM raw_sources ORDER BY id"
     )]
     try:
         parse_rows = con.execute(

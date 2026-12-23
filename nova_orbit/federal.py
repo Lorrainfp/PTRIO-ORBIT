@@ -135,8 +135,8 @@ def parse_secondary_csv(raw: bytes, source_url: str = SECONDARY_CSV_URL) -> list
         key=(row["concurso"],row["posicao"])
         old=by_position.get(key)
         if old is None:
+            row["_series_seen"]={row.get("serie_fonte")} if row.get("serie_fonte") else set()
             by_position[key]=row
-            old["_series_seen"]={row.get("serie_fonte")} if row.get("serie_fonte") else set()
             continue
         semantic=("data","milhar","grupo_derivado")
         if any(old.get(field)!=row.get(field) for field in semantic):

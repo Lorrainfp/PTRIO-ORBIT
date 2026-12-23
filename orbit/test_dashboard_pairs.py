@@ -611,6 +611,13 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertEqual(only_federal["universe_n"], 2)
         self.assertEqual(only_federal["n"], 0)
         self.assertEqual(only_federal["federal_excluded"], 2)
+        duplicate = dict(events[0], source="PTN-SECOND")
+        consolidated = motor_relacoes.filtrar_eventos(events + [duplicate], federal="COM_FEDERAL")
+        self.assertEqual(len(consolidated), 6)
+        conflict = dict(events[0], source="PTN-CONFLICT",
+                        positions=[7, 24, 1, 2, 3], groups=[1, 2, 3, 7, 24])
+        self.assertEqual(len(motor_relacoes.filtrar_eventos(events + [conflict])), 5)
+        self.assertEqual(motor_relacoes.calcular_relacoes(events + [duplicate], 8, "G1")["n"], 4)
         self.assertEqual(motor_relacoes.classificar_origem_federal("FED · 11:00"), "FEDERAL")
         self.assertEqual(motor_relacoes.classificar_origem_federal("PPT · 09:00"), "OUTRAS")
         self.assertEqual(motor_relacoes.classificar_origem_federal("", "FONTE NÃO IDENTIFICADA"), "NAO_IDENTIFICADA")

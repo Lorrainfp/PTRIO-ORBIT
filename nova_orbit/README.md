@@ -10,6 +10,8 @@ Transferir dados e cálculos dos painéis/fontes legados para um banco próprio,
 - `dashboard.py`: HTML novo, autônomo e responsivo, com um histórico separado por quadro.
 - `cli.py`: execução local.
 - `test_core.py`: testes de isolamento, idempotência, append-only e separação LIVE/BACKTEST.
+- `universes.py`: classificação append-only de PT-RIO regular, Federal oficial, extração desconhecida e não classificada.
+- `test_universes.py`: testes de separação, proveniência, quarentena e integridade do índice Federal.
 
 ## Preparação no repositório
 Executar a partir da raiz:
@@ -18,6 +20,8 @@ python -m nova_orbit.cli init
 python -m nova_orbit.cli import-sqlite data/store/data.db --label "Banco histórico de resultados" --tables v_clean_results
 python -m nova_orbit.cli import-sqlite data/lab/lab.db --label "Livro-razão do motor" --tables preds outcomes runs lab_log
 python -m nova_orbit.cli calculate-lab
+python -m nova_orbit.cli classify-universes
+python -m nova_orbit.cli reclassify-record 123 --universe DESCONHECIDA --status QUARENTENA --basis "fonte terceirizada sem confirmação"
 python -m nova_orbit.cli dashboard --out site-novo/index.html
 ```
 
@@ -32,6 +36,12 @@ Prints:
 python -m nova_orbit.cli evidence /caminho/print.png --label "Saída do motor - data/hora" --type screenshot --captured-at "AAAA-MM-DD HH:MM"
 ```
 A transcrição pode ser vinculada por `--transcription`. O arquivo original nunca é alterado.
+
+## Índices independentes e classificação
+
+A transferência reconhece automaticamente o sidecar legado `data/store/federal_dataset.jsonl`, mas o registra como `DESCONHECIDA`: ele veio de uma coluna FED em fonte de terceiro e não comprova resultado oficial da CAIXA. O dataset `data/store/federal_caixa_dataset.jsonl` só é aceito como `FEDERAL_OFICIAL` quando cada linha contém modalidade e fonte primária CAIXA, concurso, data, posição, bilhete e hash bruto; cada concurso precisa conter exatamente cinco posições únicas e grupo derivado consistente. Mesmo assim, a classificação fica `PROVISORIA` até confronto independente com o portal oficial.
+
+Registros `v_clean_results` com `banca=PT-RIO` ficam em `PT_RIO_REGULAR` com estado `PROVISORIA`, pois a proveniência e o calendário ainda precisam de homologação. Dados sem evidência suficiente ficam `NAO_CLASSIFICADA`. A tabela `universe_assignments` é versionada e append-only: cada reclassificação cria uma nova versão e preserva a anterior. Apenas domínios de resultados entram no resumo dos índices; logs, previsões, parse_runs e metadados internos não viram falsos resultados “não classificados”. O painel mostra totais confirmados, provisórios, em quarentena e pendentes por universo; não mistura esses índices nos cálculos.
 
 ## Limites importantes
 1. Importar um arquivo não significa que seu conteúdo já foi validado ou que todo comparativo foi reproduzido.
@@ -83,5 +93,5 @@ Cada quadro tem chave independente, versões append-only, fingerprint das fontes
 
 ## Testes
 ```bash
-python -m unittest nova_orbit.test_core -v
+python -m unittest nova_orbit.test_core nova_orbit.test_universes -v
 ```

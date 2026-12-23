@@ -51,7 +51,7 @@ jobs:
           python3 -m unittest orbit.test_painel_ux -v
           python3 -m unittest orbit.test_painel_previsoes -v
           python3 -m unittest orbit.test_estudo_desvios -v
-          python3 -m unittest nova_orbit.test_core -v
+          python3 -m unittest nova_orbit.test_core nova_orbit.test_universes -v
       - name: Gerar painel com bancos reais e conferir comparativo
         shell: bash
         run: |
@@ -76,7 +76,9 @@ jobs:
           grep -q "Quadros comparativos e seus históricos" "$OUT/index.html"
           grep -q "Banco completo do sistema" "$OUT/index.html"
           grep -q "Banco completo do motor" "$OUT/index.html"
-          echo "OK: transferência real executada sem gravar nos bancos de origem"
+          grep -q "Índices independentes" "$OUT/index.html"
+          grep -q "Federal oficial" "$OUT/index.html"
+          echo "OK: transferência real executada sem gravar nos bancos de origem e com universos separados"
       - name: Validar build exato da Cloudflare Workers
         shell: bash
         run: |

@@ -25,8 +25,12 @@ class NewOrbitTests(unittest.TestCase):
   self.assertEqual(a["inserted"],2); self.assertEqual(b["inserted"],0)
   self.assertEqual(self.con.execute("select count(*) from records").fetchone()[0],2)
  def test_dashboard_exposes_all_comparators_and_missing_as_pending(self):
+  add_comparison_run(self.con,"forensic_audit",{"summary":{"divergent_events":2,"same_source_conflicts":1,"quarantined_observations":4,"temporal_quarantined_observations":1,"raw_missing_files":0,"hash_mismatch_files":0,"parse_rows_rejected":0}},{},4,"FORENSE","fixture")
   page=render(self.con,self.root/"nova.db")
   self.assertIn("Comparador pareado",page); self.assertIn("AGUARDANDO TRANSFERÊNCIA",page)
+  self.assertIn("Índices independentes",page); self.assertIn("Federal oficial",page); self.assertIn("Desconhecida",page)
+  self.assertIn("Os conflitos continuam em quarentena",page); self.assertIn("não representam sorteios únicos",page)
+  self.assertIn("Palpites antigos pertencem ao PT-RIO regular",page)
   self.assertIn("Quadros comparativos e seus históricos",page)
  def test_lab_backtest_live_and_targets_stay_separate(self):
   sid=self.con.execute("insert into sources(kind,label,source_path,sha256,imported_at,status,row_count,details_json) values('fixture','fixture','fixture','x','now','OK',2,'{}')").lastrowid

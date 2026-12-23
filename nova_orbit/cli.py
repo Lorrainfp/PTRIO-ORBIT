@@ -6,6 +6,7 @@ from pathlib import Path
 from .core import (connect, import_sqlite, import_csv, import_xlsx, import_jsonl, register_evidence,
                    calculate_lab_history, calculate_store_history, calculate_lab_auxiliary, calculate_operational_panels, calculate_legacy_engine_comparison, calculate_forensic_audit, register_panel_snapshot, register_raw_asset, inventory)
 from .dashboard import render
+from .universes import classify_records, import_federal_caixa_jsonl, universe_summary, reclassify_record
 
 def transfer(con, root: Path, spreadsheet: str | None, evidence_dir: str | None, snapshots_dir: str | None, raw_dir: str | None, out: str):
     root=root.resolve(); actions=[]
@@ -16,7 +17,7 @@ def transfer(con, root: Path, spreadsheet: str | None, evidence_dir: str | None,
     if lab.is_file():
         actions.append({"lab":import_sqlite(con,lab,"Banco completo do motor",None)})
     else: actions.append({"lab":"AUSENTE"})
-    raw_folders=[root/"raw",root/"data/raw_in"]
+    raw_folders=[root/"raw",root/"data/raw_in",root/"data/store/raw",root/"data/raw_federal_caixa"]
     if raw_dir: raw_folders.append(Path(raw_dir))
     seen=set()
     for raw_folder in raw_folders:
@@ -48,10 +49,22 @@ def transfer(con, root: Path, spreadsheet: str | None, evidence_dir: str | None,
         if not folder.is_dir(): raise NotADirectoryError(folder)
         for path in sorted(folder.rglob("*.json")):
             actions.append({"snapshot":register_panel_snapshot(con,path.stem,path)})
+    # Sidecar legado com coluna FED de terceiros: entra como DESCONHECIDA, nunca como CAIXA.
+    unknown_sidecar=root/"data/store/federal_dataset.jsonl"
+    if unknown_sidecar.is_file():
+        actions.append({"raw_asset":register_raw_asset(con,unknown_sidecar,"data/store/federal_dataset.jsonl")})
+        actions.append({"unknown_extraction":import_jsonl(con,unknown_sidecar,"Extração FED de terceiros — desconhecida","unknown_extraction")})
+    # Federal oficial só aceita dataset explicitamente marcado como origem CAIXA; fica provisório até confronto independente.
+    federal_caixa=root/"data/store/federal_caixa_dataset.jsonl"
+    if federal_caixa.is_file():
+        actions.append({"raw_asset":register_raw_asset(con,federal_caixa,"data/store/federal_caixa_dataset.jsonl")})
+        actions.append({"federal_caixa":import_federal_caixa_jsonl(con,federal_caixa)})
+    classification=classify_records(con)
     calculations={"motor":calculate_lab_history(con),"historico":calculate_store_history(con),
                    "auxiliary":calculate_lab_auxiliary(con),"operational":calculate_operational_panels(con),
                     "legacy_transfer":calculate_legacy_engine_comparison(con),
-                   "forensic":calculate_forensic_audit(con,root,Path(raw_dir) if raw_dir else None)}
+                   "forensic":calculate_forensic_audit(con,root,root/"data/store/raw"),
+                   "universe_classification":classification,"universes":universe_summary(con)}
     output=Path(out); output.parent.mkdir(parents=True,exist_ok=True)
     output.write_text(render(con,Path("data/nova_orbit/nova.db")),encoding="utf-8")
     return {"actions":actions,"calculations":calculations,"dashboard":str(output),"inventory":inventory(con)}
@@ -69,6 +82,8 @@ def main():
     x=sub.add_parser("dashboard"); x.add_argument("--out",default="site-novo/index.html")
     x=sub.add_parser("transfer"); x.add_argument("--root",default="."); x.add_argument("--spreadsheet"); x.add_argument("--evidence-dir"); x.add_argument("--snapshots-dir"); x.add_argument("--raw-dir"); x.add_argument("--out",default="site-novo/index.html")
     sub.add_parser("status")
+    sub.add_parser("classify-universes")
+    x=sub.add_parser("reclassify-record"); x.add_argument("record_id",type=int); x.add_argument("--universe",choices=["PT_RIO_REGULAR","FEDERAL_OFICIAL","DESCONHECIDA","NAO_CLASSIFICADA"],required=True); x.add_argument("--status",choices=["PROVISORIA","AGUARDANDO_CONFERENCIA","CONFIRMADA","QUARENTENA"],required=True); x.add_argument("--basis",required=True); x.add_argument("--evidence",default="{}")
     a=p.parse_args(); db=Path(a.db); con=connect(db)
     try:
         if a.cmd=="init": result={"initialized":str(db)}
@@ -81,6 +96,8 @@ def main():
                     "auxiliary":calculate_lab_auxiliary(con),"operational":calculate_operational_panels(con),
                    "legacy_transfer":calculate_legacy_engine_comparison(con)}
         elif a.cmd=="transfer": result=transfer(con,Path(a.root),a.spreadsheet,a.evidence_dir,a.snapshots_dir,a.raw_dir,a.out)
+        elif a.cmd=="classify-universes": result={"classification":classify_records(con),"universes":universe_summary(con)}
+        elif a.cmd=="reclassify-record": result={"assignment_id":reclassify_record(con,a.record_id,a.universe,a.status,a.basis,json.loads(a.evidence))}
         elif a.cmd=="dashboard":
             out=Path(a.out); out.parent.mkdir(parents=True,exist_ok=True)
             out.write_text(render(con,db),encoding="utf-8"); result={"html":str(out),"bytes":out.stat().st_size}

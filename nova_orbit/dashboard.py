@@ -35,6 +35,28 @@ def render(con: sqlite3.Connection, db_path: Path) -> str:
 <p class="meta">Configuração v{parameters.get("config_version",1)} · k={parameters.get("k")} · histórico mínimo={parameters.get("min_history")} · janela recente={parameters.get("recent_window")}. O teste é walk-forward: cada previsão usa somente eventos anteriores do mesmo universo.</p></article>""")
     manual_rows=con.execute("SELECT * FROM manual_predictions ORDER BY event_date,event_time,id").fetchall()
     manual_html="".join(f'<tr><td>{esc(r["event_date"])}</td><td>{esc(r["event_time"])}</td><td>{esc(r["universe_id"])}</td><td>{esc(r["target"])}</td><td>{esc(" · ".join(f"{int(x):02d}" for x in json.loads(r["picks_json"])))}</td><td>{esc(r["status"])}</td><td>{esc(r["note"])}</td></tr>' for r in manual_rows)
+    federal_payloads=[json.loads(r["payload_json"]) for r in con.execute("SELECT payload_json FROM records WHERE domain='federal_caixa'").fetchall()]
+    federal_source_counts={}
+    for item in federal_payloads:
+        source=item.get("fonte_secundaria") or "CAIXA_DIRETO"
+        federal_source_counts[source]=federal_source_counts.get(source,0)+1
+    federal_csv_rows=federal_source_counts.get("JOGOBICHOSORTE_CSV",0)
+    federal_web_rows=federal_source_counts.get("WEB_RESULT_PAGES",0)
+    federal_direct_rows=federal_source_counts.get("CAIXA_DIRETO",0)
+    federal_contests=len({(x.get("concurso"),x.get("serie","SERIE_1")) for x in federal_payloads})
+    federal_preview=universe_event_preview(con,"FEDERAL_OFICIAL",1)
+    federal_unmapped=federal_preview["quality"].get("time_slots",{}).get("HORARIO_NAO_HOMOLOGADO",0)
+    if federal_payloads and not federal_direct_rows:
+        federal_source_note=(f'<p class="pending">Federal provisória — {federal_contests} concursos / {len(federal_payloads)} prêmios: '
+          f'{federal_csv_rows} observações do CSV secundário Jogo Bicho Sorte + {federal_web_rows} observações de seis páginas recentes. '
+          f'Capturas diretas CAIXA: 0 (HTTP 403 no runner). Todos os registros permanecem PROVISÓRIOS; '
+          f'{federal_unmapped} eventos sem horário homologado. Não tratar como confirmação direta CAIXA.</p>')
+    elif federal_direct_rows:
+        federal_source_note=(f'<p class="pending">Federal: {federal_contests} concursos / {len(federal_payloads)} prêmios; '
+          f'{federal_direct_rows} registros de captura direta CAIXA e {federal_csv_rows+federal_web_rows} observações secundárias para confronto. '
+          f'Conflitos permanecem separados.</p>')
+    else:
+        federal_source_note='<p class="pending">Federal: nenhum registro importado.</p>'
     result_cards=[]
     for universe,label in ((u,u.replace("_"," ")) for u in STRATEGY_UNIVERSES):
         preview=universe_event_preview(con,universe,20)
@@ -135,7 +157,7 @@ def render(con: sqlite3.Connection, db_path: Path) -> str:
 <section id="indices"><h2>Índices independentes · classificação com proveniência</h2><p>Os universos são separados no armazenamento analítico. Os números abaixo são observações/linhas classificadas e não representam sorteios únicos. Dados sem comprovação permanecem provisórios, em quarentena ou pendentes; nenhum índice é completado por inferência.</p><div class="kpis">{universe_cards}</div><p class="pending">Federal oficial: só recebe registros marcados como origem CAIXA e permanece provisório até confronto independente com o resultado oficial. A coluna FED de fontes terceiras é classificada como Desconhecida.</p></section>
 <div class="kpis"><div class="kpi"><small>Fontes</small><b>{len(data['sources'])}</b></div><div class="kpi"><small>Registros</small><b>{data['records']}</b></div><div class="kpi"><small>Quadros independentes</small><b>{len(data['comparisons'])}</b></div><div class="kpi"><small>Evidências visuais</small><b>{data['evidence']}</b></div><div class="kpi"><small>Snapshots de painéis</small><b>{data['snapshots']}</b></div></div>
 {pending_html}<section id="fontes"><h2>Fontes e injeções</h2><p>Cada arquivo tem SHA-256, tipo, quantidade e referência. Os originais não são modificados.</p><div class="scroll"><table><thead><tr><th>Fonte</th><th>Tipo</th><th>Registros</th><th>Conteúdo</th><th>SHA-256</th><th>Situação</th></tr></thead><tbody>{''.join(source_rows) or '<tr><td colspan="6">Nenhuma fonte injetada.</td></tr>'}</tbody></table></div></section>
-<section id="resultados"><h2>Resultados e conferências por universo/horário</h2><p>Esta tabela mostra apenas eventos completos, com as cinco posições e a milhar conferida. Conflitos e eventos incompletos aparecem em separado e não alimentam as estratégias.</p>{''.join(result_cards)}</section>
+<section id="resultados"><h2>Resultados e conferências por universo/horário</h2><p>Esta tabela mostra apenas eventos completos, com as cinco posições e a milhar conferida. Conflitos e eventos incompletos aparecem em separado e não alimentam as estratégias.</p>{federal_source_note}{''.join(result_cards)}</section>
 <section id="estrategias"><h2>Estratégias independentes por universo</h2><p>PT-RIO regular, Federal oficial e Desconhecida têm históricos e métricas separados. As cinco estratégias são executadas dentro de cada universo; nenhum grupo, frequência, atraso ou resultado cruza de um mundo para outro. Resultados incompletos, conflitantes, em quarentena ou sem horário homologado ficam fora do treino. A avaliação é walk-forward, com k=3 e mínimo de 20 eventos anteriores.</p>{''.join(strategy_cards)}
 <details><summary>Palpites operacionais separados do motor · {len(manual_rows)}</summary><p>Estes registros não são gerados pelas estratégias nem contam como BACKTEST. A dupla 07 · 24 permanece associada somente à Federal de 23/12/2026 às 20:00, aguardando conferência do resultado oficial.</p><div class="scroll"><table><thead><tr><th>Data</th><th>Horário</th><th>Universo</th><th>Alvo</th><th>Combinação</th><th>Estado</th><th>Observação</th></tr></thead><tbody>{manual_html}</tbody></table></div></details><details><summary>Transcrição da captura legada · {len(legacy_rows)} linhas preservadas</summary><p>Captura às 17:21 de 23/12/2026. O texto do estado está truncado; estes registros são apenas evidência de tela, não entram no treino, no cálculo de acertos ou na taxa de desempenho até serem ligados ao evento e ao resultado corretos.</p><div class="scroll"><table><thead><tr><th>Linha</th><th>Estratégia</th><th>Alvo</th><th>Combinação</th><th>Estado transcrito</th></tr></thead><tbody>{legacy_html or '<tr><td colspan="5">Transcrição não importada.</td></tr>'}</tbody></table></div></details></section>
 <section id="quadros"><h2>Quadros comparativos e seus históricos</h2><p>Cada comparativo possui versões e recortes temporais próprios. Ausência de dados é pendência, não zero.</p>{''.join(cards)}</section>

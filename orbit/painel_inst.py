@@ -335,7 +335,8 @@ def secao_frequencia_posicional(st, janela=107):
         </div>
         </div></div><div class=orbit-filter-set><h3>Recorte do universo</h3><div class=orbit-filter-grid>
         <label>Federal
-          <select id=freq-federal><option value=COM_FEDERAL>Com Federal · todas as origens</option><option value=SEM_FEDERAL>Sem Federal</option><option value=SOMENTE_FEDERAL>Somente Federal</option></select></label>
+          <select id=freq-federal><option value=COM_FEDERAL>Com Federal · todas as origens</option><option value=SEM_FEDERAL>Sem Federal identificado</option><option value=SOMENTE_FEDERAL>Somente Federal</option></select>
+          <small class=n>Origem não identificada permanece separada; não é presumida Federal.</small></label>
         <label>Apuração / horário (vazio = todas)>
           <select id=freq-apuracoes multiple size=4>{options(apuracoes)}</select></label>
         <label>Modalidade PT/PTN (vazio = todas)
@@ -600,7 +601,7 @@ def secao_comparador(st):
     payload = json.dumps(eventos, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     opts = "".join(f'<option value="{g}">{g:02d} - {E(B[g-1])}</option>' for g in range(1, 26))
     body = f"""
-      <p class=n><b>Como ler:</b> A é a referência; B é o grupo comparado. G1–G5 verificam B nas outras quatro posições quando A aparece na posição selecionada. TODOS considera os cinco prêmios. Cada análise compara exatamente dois grupos. O motor aplica a origem Federal, recorta a janela histórica e recalcula as probabilidades e denominadores a cada movimento.</p>
+      <p class=n><b>Como ler:</b> A é a referência; B é o grupo comparado. G1–G5 verificam B nas outras quatro posições quando A aparece na posição selecionada. TODOS considera os cinco prêmios. Cada análise compara exatamente dois grupos. O motor aplica a origem Federal, recorta a janela histórica e recalcula as probabilidades e denominadores a cada movimento. Origem não identificada permanece separada e não é presumida Federal.</p>
       <div class=g>
         <label>Universo
           <select id=par-alvo><option value=TODOS>TODOS · cinco prêmios</option><option value=G1>G1 · 1º prêmio</option><option value=G2>G2 · 2º prêmio</option><option value=G3>G3 · 3º prêmio</option><option value=G4>G4 · 4º prêmio</option><option value=G5>G5 · 5º prêmio</option></select>
@@ -918,7 +919,7 @@ def secao_coocorrencia(st):
     def options(values):
         return "".join(f'<option value="{E(x)}">{E(x)}</option>' for x in values)
     body = f"""
-      <p class=n>O motor compara sempre dois grupos: A é a referência e cada linha é um B independente. Primeiro aplica os filtros de origem, apuração, modalidade, dia e data; depois recorta a janela cronológica entre dois limites móveis de 0% a 100%; por fim recalcula os 24 pares e seus denominadores. Federal é um universo de origem separado: seus eventos nunca são fundidos com eventos PT/PTN ou de outra origem.</p>
+      <p class=n>O motor compara sempre dois grupos: A é a referência e cada linha é um B independente. Primeiro aplica os filtros de origem, apuração, modalidade, dia e data; depois recorta a janela cronológica entre dois limites móveis de 0% a 100%; por fim recalcula os 24 pares e seus denominadores. Federal é um universo de origem separado: seus eventos nunca são fundidos com eventos PT/PTN ou de outra origem. Origem não identificada permanece desconhecida; no modo Sem Federal só são retirados eventos efetivamente classificados como Federal.</p>
       <div class="g co-controls">
         <div class=orbit-filter-set><h3>Par e janela histórica</h3><div class=orbit-filter-grid>
           <label>Grupo A (referência)<select id=co-a>{opts}</select></label>
@@ -1271,7 +1272,8 @@ def secao_filtros_calendario(lab):
         <label>Estratégia<select id=cal-estrategia></select></label>
         <label>Modo<select id=cal-modo><option value="">LIVE + BACKTEST</option><option value="LIVE">LIVE</option><option value="BACKTEST">BACKTEST</option></select></label>
         <label>Apuração / horário<select id=cal-horario></select></label>
-        <label>Federal<select id=cal-federal><option value=COM_FEDERAL>Com Federal · todas</option><option value=SEM_FEDERAL>Sem Federal</option><option value=SOMENTE_FEDERAL>Somente Federal</option></select></label>
+        <label>Federal<select id=cal-federal><option value=COM_FEDERAL>Com Federal · todas</option><option value=SEM_FEDERAL>Sem Federal identificado</option><option value=SOMENTE_FEDERAL>Somente Federal</option></select>
+          <small class=n>Origem não identificada não é presumida Federal.</small></label>
         <div class=calendar-week-filter><span>Dia da semana</span><div id=cal-weekdays class=calendar-week-grid aria-label="Selecionar dias da semana">
           <button type=button data-weekday=0 aria-pressed=false>Domingo</button>
           <button type=button data-weekday=1 aria-pressed=false>Segunda</button>

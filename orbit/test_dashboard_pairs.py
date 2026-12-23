@@ -250,6 +250,7 @@ class DashboardPairAudit(unittest.TestCase):
             self.assertIn(f"id={control}", html)
         self.assertIn("direita para a esquerda", html)
         self.assertIn("PT-RIO é fonte", html)
+        self.assertIn("máximo 3", html)
         with self.assertRaises(ValueError):
             painel_inst.calcular_coocorrencia(events, 26, 3, 4)
         with self.assertRaises(ValueError):

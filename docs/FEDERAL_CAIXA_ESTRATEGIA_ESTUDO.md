@@ -30,12 +30,14 @@ O calendário semanal histórico aplicado aos registros é:
 - Até 02/11/2025: quarta-feira e sábado, 19h.
 - De 03/11/2025 a 18/07/2026: quarta-feira e sábado, 20h.
 - A partir de 19/07/2026: quarta-feira, 20h; domingo, 11h.
-- Datas excepcionais preservam o horário individual documentado no histórico. Datas fora das regras e sem horário individual ficam como pendentes; não recebem horário presumido.
+- Exceções são identificadas prioritariamente pelo número do concurso, não apenas pela data. A correção de data preserva `data_fonte` e registra `data_corrigida_por_concurso`; a data civil corrigida alimenta o calendário.
+- Exceções atualmente cadastradas: 6074 = 14/06/2026 às 11h; 6077 = 25/06/2026 às 08h30; 6118 = 16/11/2026 às 20h; 6127 = 19/12/2026 às 21h. As exceções informadas pelo operador ficam identificadas como tal até receberem URL/fonte documental.
+- Datas fora das regras e sem horário individual ficam como pendentes; não recebem horário presumido.
 
 O painel apresenta:
 1. uma matriz de quantidade de concursos por dia da semana e horário;
 2. calendários mensais com marcação somente nos dias em que há evento Federal registrado;
-3. a data, o dia da semana, o horário, a origem e G1–G5 na tabela operacional;
+3. a data civil de Brasília (`America/Sao_Paulo`), o dia da semana, o horário, a origem e G1–G5 na tabela operacional;
 4. os eventos sem horário homologado como pendentes e fora do treinamento temporal.
 
 O calendário não pinta automaticamente todas as quartas, sábados ou domingos. Marca somente datas reais existentes no histórico, para não sugerir sorteios que não ocorreram.
@@ -55,3 +57,11 @@ Eventos incompletos, conflitantes, duplicados ou sem horário homologado não en
 A base preparada anteriormente contém 400 concursos e 2.000 prêmios: 394 concursos do CSV histórico e seis complementos recentes, quando estes não estão no CSV. A série disponível começa no concurso 5728 (04/01/2023); não deve ser apresentada como histórico completo desde o início da Loteria Federal.
 
 A integridade do arquivo e o hash comprovam qual arquivo foi importado, não autenticam por si só o resultado. Por isso, os registros permanecem provisórios até conferência independente.
+
+## 6. Correções de calendário e séries especiais
+
+As correções de data/horário são gravadas como novas observações append-only. O registro original permanece disponível para auditoria; na reconstrução do evento, a versão mais recente prevalece somente quando os cinco prêmios continuam idênticos. Se uma posição divergir entre versões ou séries, o evento é marcado como conflito e fica fora do treino.
+
+Para o concurso 6128 (Federal de Natal), a importação deve resultar em cinco posições G1–G5. Quando o feed apresentar duas séries com o mesmo prêmio por posição, as linhas repetidas são agregadas e a lista de séries de origem é preservada. Se as séries trouxerem milhares diferentes para a mesma posição, a importação falha para evitar escolher um resultado arbitrariamente. A validação automática do workflow confere a contagem de cinco prêmios assim que o concurso aparecer no feed; não são inventados resultados antes da publicação.
+
+Datas e horários são datas civis/horas de Brasília, sem deslocamento de UTC. Horários pendentes podem gerar alerta Telegram quando os Secrets `TELEGRAM_BOT_TOKEN` e `TELEGRAM_CHAT_ID` estiverem configurados no repositório; a mensagem lista os concursos pendentes e as opções de horário para conferência.

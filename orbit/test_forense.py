@@ -43,6 +43,7 @@ class ForenseTest(unittest.TestCase):
                     id INTEGER PRIMARY KEY, run_id INTEGER, row_number INTEGER,
                     reason TEXT, row_json TEXT
                 );
+                CREATE TABLE quarantine(observation_id INTEGER PRIMARY KEY,divergence_id INTEGER);
             """)
             captures = [
                 ("OJOGODOBICHO", "20261220T052925Z.html", "1086", 22, 64),
@@ -66,6 +67,7 @@ class ForenseTest(unittest.TestCase):
                     "VALUES(?,?,?,?,?,?,?,?)",
                     ("2026-12-20", "09:00", 1, milhar, group, banca, run, i),
                 )
+            con.execute("INSERT INTO quarantine VALUES(1,1)")
             con.execute("INSERT INTO parse_runs VALUES(1,1,'TEST','1',100,2,1,1)")
             con.execute("INSERT INTO rejected_rows VALUES(?,?,?,?,?)",
                         (1, 1, 2, "grupo_invalido", '{"grupo":99}'))
@@ -89,6 +91,7 @@ class ForenseTest(unittest.TestCase):
             before = sqlite3.connect(db).execute("SELECT COUNT(*) FROM observations").fetchone()[0]
             report = forense.audit(root)
             self.assertEqual(report["summary"]["observations"], 5)
+            self.assertEqual(report["summary"]["quarantined_observations"], 1)
             self.assertEqual(report["summary"]["events"], 3)
             self.assertEqual(report["summary"]["divergent_events"], 1)
             self.assertEqual(report["summary"]["raw_files"], 5)
@@ -107,6 +110,8 @@ class ForenseTest(unittest.TestCase):
             self.assertTrue(all(x["hash_ok"] for e in report["events"] for x in e["observations"] if not x["raw_symlink"]))
             legacy = next(x for e in report["events"] for x in e["observations"] if x["raw_id"] == 4)
             self.assertIsNone(legacy["captured_at_utc"])
+            self.assertTrue(next(x for e in report["events"] for x in e["observations"] if x["raw_id"] == 1)["is_quarantined"])
+            self.assertFalse(legacy["is_quarantined"])
             self.assertEqual(legacy["capture_time_basis"], "ingested_at_only")
             self.assertEqual(legacy["ingested_at_utc"], "2026-12-20T16:00:04+00:00")
             symlink = next(x for x in report["raw_file_details"] if x["raw_id"] == 5)

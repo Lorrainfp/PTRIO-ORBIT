@@ -92,7 +92,7 @@ def render(con: sqlite3.Connection, db_path: Path) -> str:
             summary_html=f'<p class="verdict">Transferência pareada: {paired} linhas; {same} seleções idênticas; {payload.get("pending_outcome",0)} sem apuração. A migração preservou os palpites; isso não é melhora estatística.</p>'
         if latest and comp["comparison_key"]=="forensic_audit":
             summary=json.loads(latest["result_json"]).get("summary",{})
-            summary_html=(f'<p class="pending">Eventos divergentes: {summary.get("divergent_events",0)} · Conflitos na mesma fonte: {summary.get("same_source_conflicts",0)} · '
+            summary_html=(f'<p class="pending">Posições divergentes: {summary.get("divergent_events",0)} · Conflitos na mesma fonte: {summary.get("same_source_conflicts",0)} · '
               f'Observações em quarentena: {summary.get("quarantined_observations",0)} · Quarentena temporal: {summary.get("temporal_quarantined_observations",0)} · '
               f'Brutos ausentes: {summary.get("raw_missing_files",0)} · Hashes divergentes: {summary.get("hash_mismatch_files",0)} · '
               f'Linhas rejeitadas: {summary.get("parse_rows_rejected",0)}. Os conflitos continuam em quarentena; integridade dos arquivos não significa validação dos resultados.</p>')

@@ -365,12 +365,10 @@ def collect(raiz):
                 "FROM preds p JOIN outcomes o ON o.pred_id=p.id "
                 "ORDER BY p.mode,p.predictor,p.target,p.k,p.draw_date,p.draw_slot,p.id"
             ).fetchall()
-            doubles = {(r[0], r[1], r[4], r[5]) for r in strat
-                       if r[2] == "TODOS" and int(r[3]) == 2}
             grouped = {}
             for row in strat:
                 mode, pred, target, k, draw_date, draw_slot, hit, actual_json, picks_json = row
-                if target == "TODOS" and int(k) == 3 and (mode, pred, draw_date, draw_slot) in doubles:
+                if target == "TODOS" and int(k) == 3:
                     continue
                 actual = json.loads(actual_json)
                 picks = json.loads(picks_json)
@@ -440,11 +438,8 @@ def collect(raiz):
                 "ORDER BY p.draw_date, p.draw_slot, p.predictor, CASE p.target WHEN 'G1' THEN 1 WHEN 'G2' THEN 2 WHEN 'G3' THEN 3 WHEN 'G4' THEN 4 WHEN 'G5' THEN 5 ELSE 6 END",
                 (hoje, hoje)
             ).fetchall()
-            doubles_today = {(r["draw_date"], r["draw_slot"], r["predictor"])
-                             for r in today_rows if r["target"] == "TODOS" and int(r["k"]) == 2}
             today_rows = [r for r in today_rows if not (
-                r["target"] == "TODOS" and int(r["k"]) == 3 and
-                (r["draw_date"], r["draw_slot"], r["predictor"]) in doubles_today
+                r["target"] == "TODOS" and int(r["k"]) == 3
             )]
             bichos = ("Avestruz", "Aguia", "Burro", "Borboleta", "Cachorro", "Cabra", "Carneiro",
                       "Camelo", "Cobra", "Coelho", "Cavalo", "Elefante", "Galo", "Gato", "Jacare",
@@ -457,6 +452,8 @@ def collect(raiz):
                 "repeat_prev_v1": "Repete grupos do sorteio anterior + frequentes",
             }
             def prediction_status(r):
+                if r["target"] == "TODOS" and int(r["k"]) == 3:
+                    return "LEGADO · REGRA ANTERIOR"
                 if r["hit"] is not None:
                     if r["target"] == "TODOS" and int(r["k"]) == 2:
                         picks = set(map(int, __import__("json").loads(r["picks"])))

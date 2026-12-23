@@ -214,7 +214,7 @@ def fetch_secondary_federal_csv(out: Path, raw_dir: Path, start: int = DEFAULT_S
         "rows":len(rows),"csv_rows":csv_rows,"web_supplement_rows":sum(1 for r in rows if r.get("raw_capture_kind")=="SEARCH_RESULT_EXCERPT"),
         "supplement_duplicate_contests_skipped":duplicate_supplement_contests,
         "raw_files":1+len({r["concurso"] for r in rows if r.get("raw_capture_kind")=="SEARCH_RESULT_EXCERPT"}),
-        "schedule_unmapped":sum(r["horario_oficial"] is None for r in rows),
+        "schedule_unmapped":len({(r["concurso"],r.get("serie","SERIE_1")) for r in rows if r["horario_oficial"] is None}),
         "jsonl":str(out),"raw_dir":str(raw_dir),"raw_sha256":digest,
         "calendar_basis":"datas do feed do jogo do bicho + calendário semanal histórico; sem consulta direta CAIXA"}
 

@@ -1256,8 +1256,11 @@ def secao_filtros_calendario(lab):
         chance = 1 - (1 - k / 25) ** exposicao if target == "TODOS" else k / 25
         ultimo_dia = (date(dia.year + (dia.month == 12), 1 if dia.month == 12 else dia.month + 1, 1)
                       - date.resolution).day
+        apuracao = classificar_apuracao(d, slot)
+        origem = motor_relacoes.classificar_origem_federal(apuracao, "", "")
         rows.append({
-            "date": dia.isoformat(), "slot": str(slot), "apuracao": classificar_apuracao(d, slot), "strategy": str(predictor) + " " + str(target),
+            "date": dia.isoformat(), "slot": str(slot), "apuracao": apuracao,
+            "origin": origem, "federal": origem == "FEDERAL", "strategy": str(predictor) + " " + str(target),
             "target": str(target), "mode": str(mode), "hit": int(hit),
             "chance": round(chance, 8), "weekday": (dia.weekday() + 1) % 7,
             "week": (dia.day - 1) // 7 + 1,
@@ -1270,10 +1273,28 @@ def secao_filtros_calendario(lab):
         <label>Estratégia<select id=cal-estrategia></select></label>
         <label>Modo<select id=cal-modo><option value="">LIVE + BACKTEST</option><option value="LIVE">LIVE</option><option value="BACKTEST">BACKTEST</option></select></label>
         <label>Apuração / horário<select id=cal-horario></select></label>
-        <label>Dia da semana<select id=cal-semana></select></label>
+        <label>Federal<select id=cal-federal><option value=COM_FEDERAL>Com Federal · todas</option><option value=SEM_FEDERAL>Sem Federal</option><option value=SOMENTE_FEDERAL>Somente Federal</option></select></label>
+        <div class=calendar-week-filter><span>Dia da semana</span><div id=cal-weekdays class=calendar-week-grid aria-label="Selecionar dias da semana">
+          <button type=button data-weekday=0 aria-pressed=false>Domingo</button>
+          <button type=button data-weekday=1 aria-pressed=false>Segunda</button>
+          <button type=button data-weekday=2 aria-pressed=false>Terça</button>
+          <button type=button data-weekday=3 aria-pressed=false>Quarta</button>
+          <button type=button data-weekday=4 aria-pressed=false>Quinta</button>
+          <button type=button data-weekday=5 aria-pressed=false>Sexta</button>
+          <button type=button data-weekday=6 aria-pressed=false>Sábado</button>
+          <button type=button id=cal-week-clear aria-pressed=true>Todos os dias</button>
+        </div></div>
         <label>Semana do mês<select id=cal-semana-mes></select></label>
         <label>Dia do mês<select id=cal-dia-mes></select></label>
       </div>
+      <style>
+        .calendar-week-filter{min-width:0;display:flex;flex-direction:column;gap:7px;font-size:12px;font-weight:650;color:var(--muted)}
+        .calendar-week-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:7px}
+        .calendar-week-grid button{min-width:0;min-height:48px;padding:8px 6px;font-size:12px;font-weight:700;border:1px solid var(--line);border-radius:10px;background:var(--surface);touch-action:manipulation}
+        .calendar-week-grid button.is-active{background:color-mix(in srgb,var(--accent) 13%,var(--surface));border:2px solid var(--accent);color:var(--accent)}
+        .calendar-week-grid #cal-week-clear{grid-column:1/-1;min-height:42px}
+        @media(max-width:650px){.calendar-week-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.calendar-week-grid button{min-height:54px;font-size:13px}.calendar-week-grid #cal-week-clear{grid-column:1/-1}}
+      </style>
       <div class=g id=cal-kpis></div>
       <div class=insight-panel id=cal-alerta></div>
       <h3>Melhores cortes · dia da semana × horário</h3>
@@ -1292,15 +1313,23 @@ def secao_filtros_calendario(lab):
         addOptions($("cal-estrategia"),unique("strategy"),"Selecione");
         $("cal-estrategia").remove(0);
         addOptions($("cal-horario"),unique("apuracao"),"Todas");
-        addOptions($("cal-semana"),[0,1,2,3,4,5,6].map(i=>DAYS[i]),"Todos");
-        $("cal-semana").querySelectorAll("option").forEach((o,i)=>{if(i)o.value=String(i-1);});
         addOptions($("cal-semana-mes"),["1","2","3","4","5","ultima"],"Todas");
+        const selectedWeekdays=new Set();
+        const weekButtons=Array.from(document.querySelectorAll("#cal-weekdays [data-weekday]"));
+        function syncWeekButtons(){
+          weekButtons.forEach(b=>{const on=selectedWeekdays.has(b.dataset.weekday);b.setAttribute("aria-pressed",String(on));b.classList.toggle("is-active",on);});
+          $("cal-week-clear").setAttribute("aria-pressed",String(selectedWeekdays.size===0));
+        }
+        weekButtons.forEach(b=>b.addEventListener("click",()=>{const d=b.dataset.weekday;if(selectedWeekdays.has(d))selectedWeekdays.delete(d);else selectedWeekdays.add(d);syncWeekButtons();render();}));
+        $("cal-week-clear").addEventListener("click",()=>{selectedWeekdays.clear();syncWeekButtons();render();});
         addOptions($("cal-dia-mes"),Array.from({length:31},(_,i)=>i+1),"Todos");
         const strategies=unique("strategy");$("cal-estrategia").value=strategies.includes("gap_v1 G1")?"gap_v1 G1":(strategies[0]||"");
         const selected=()=>({strategy:$("cal-estrategia").value,mode:$("cal-modo").value,apuracao:$("cal-horario").value,
-          weekday:$("cal-semana").value,week:$("cal-semana-mes").value,day:$("cal-dia-mes").value});
+          federal:$("cal-federal").value,weekdays:Array.from(selectedWeekdays),week:$("cal-semana-mes").value,day:$("cal-dia-mes").value});
         const filter=(f,source=DATA)=>source.filter(x=>(!f.strategy||x.strategy===f.strategy)&&(!f.mode||x.mode===f.mode)&&
-          (!f.apuracao||x.apuracao===f.apuracao)&&(f.weekday===""||String(x.weekday)===f.weekday)&&
+          (!f.apuracao||x.apuracao===f.apuracao)&&
+          (f.federal==="COM_FEDERAL"||(f.federal==="SEM_FEDERAL"&&x.origin!=="FEDERAL")||(f.federal==="SOMENTE_FEDERAL"&&x.origin==="FEDERAL"))&&
+          (!f.weekdays.length||f.weekdays.includes(String(x.weekday)))&&
           (!f.week|| (f.week==="ultima"?x.last_week:String(x.week)===f.week))&&(!f.day||String(x.day)===f.day));
         const logFact=[0];function lf(n){for(let i=logFact.length;i<=n;i++)logFact[i]=logFact[i-1]+Math.log(i);return logFact[n];}
         function tail(h,n,p){if(!n||h<=0)return 1;if(p<=0)return 0;if(p>=1)return 1;
@@ -1319,7 +1348,7 @@ def secao_filtros_calendario(lab):
           const mde=r.n?(2.487*Math.sqrt(r.p*(1-r.p)/r.n)*100).toFixed(1):"-";
           $("cal-alerta").innerHTML=r.n<30?'<b>Amostra pequena (n='+r.n+').</b> Efeito detectável aproximado: '+mde+' pontos percentuais.':
             'Efeito detectável aproximado: '+mde+' p.p. Os filtros são exploratórios e escolhidos após observar os dados; confirme qualquer hipótese em dados futuros.';
-          const base=DATA.filter(x=>(!f.strategy||x.strategy===f.strategy)&&(!f.mode||x.mode===f.mode));
+          const base=filter({...f,weekdays:[],week:"",day:""});
           const cells={};base.forEach(x=>{const k=x.weekday+"|"+x.slot;(cells[k]||(cells[k]=[])).push(x);});
           const ranked=Object.entries(cells).filter(([,v])=>v.length>=8).map(([k,v])=>{const s=stats(v),z=k.split("|");return {weekday:+z[0],slot:z[1],...s};});
           ranked.forEach(x=>x.adjusted=Math.min(1,x.pv*Math.max(1,ranked.length)));
@@ -1332,8 +1361,8 @@ def secao_filtros_calendario(lab):
             latest.map(x=>'<tr><td>'+x.date.split("-").reverse().join("/")+'</td><td>'+DAYS[x.weekday]+'</td><td>'+esc(x.slot)+'</td><td>'+esc(x.strategy)+'</td><td>'+esc(x.target)+'</td><td>'+esc(x.mode)+'</td><td class="'+(x.hit?"ok":"no")+'">'+(x.hit?"acertou":"errou")+'</td></tr>').join("")+'</tbody></table>'+
             (L.length>40?'<p class=n>Mostrando os 40 mais recentes de '+L.length+'.</p>':''):'<p class=n>Nenhum sorteio corresponde aos filtros selecionados.</p>';
         }
-        ["cal-estrategia","cal-modo","cal-horario","cal-semana","cal-semana-mes","cal-dia-mes"].forEach(id=>$(id).addEventListener("change",render));
-        render();
+        ["cal-estrategia","cal-modo","cal-horario","cal-federal","cal-semana-mes","cal-dia-mes"].forEach(id=>$(id).addEventListener("change",render));
+        syncWeekButtons();render();
       })();
       </script>""".replace("__DATA__", payload)
     return sec("Filtros por calendário · análise integrada", body,

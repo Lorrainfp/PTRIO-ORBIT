@@ -688,6 +688,7 @@ def render(D):
             f'<td>{esc(s["exposure"])}</td>'
             f'<td class="num">{s["n"]}</td>'
             f'<td class="num">{s["hits"]}</td>'
+            f'<td class="num">{s["partial"]}</td>'
             f'<td class="num">{s["rate"] * 100:.1f}%</td>'
             f'<td style="width:88px"><span class="bar" style="width:{bw}px"></span></td>'
             f'<td class="num">{bt_cell}</td>'
@@ -700,10 +701,10 @@ def render(D):
     strat_table = (
         "<table><thead><tr>"
         "<th>Estrategia</th><th>Alvo</th><th>Exposição</th><th>n</th><th>Acertos</th>"
-        "<th>Taxa</th><th>Visual</th><th>Backtest</th><th>Chance-base média</th>"
+        "<th>Parciais</th><th>Taxa</th><th>Visual</th><th>Backtest</th><th>Chance-base média</th>"
         "<th>p</th><th>p aj.</th><th>Leitura</th>"
         "</tr></thead><tbody>"
-        + ("".join(sr) or '<tr><td colspan="12" class="empty">Sem estrategias ao vivo</td></tr>')
+        + ("".join(sr) or '<tr><td colspan="13" class="empty">Sem estrategias ao vivo</td></tr>')
         + "</tbody></table>"
     )
 
@@ -807,7 +808,7 @@ def render(D):
     <h2>Desempenho dos palpites ao vivo (ja pontuados)</h2>
     {strat_table}
     <p class="note">p ajustado por Bonferroni (m={len(D["strategies"])} comparacoes). Estrategias com n &lt; 30 sao amostra pequena. 
-       Freq. historico completo = conta os grupos em todo o historico; freq. ultimos 20 = conta apenas os 20 sorteios anteriores. Gap = maior intervalo sem aparecer; Aleatorio = controle; Repete = grupos do sorteio anterior completados pelos mais frequentes. As cinco linhas sao metodos diferentes, nao uma lista unica de palpites.</p>
+       Para TODOS com k=2, Acertos exige a dupla completa e Parciais conta exatamente um grupo correto. G1–G5 mantêm três grupos previstos. Freq. historico completo = conta os grupos em todo o historico; freq. ultimos 20 = conta apenas os 20 sorteios anteriores. Gap = maior intervalo sem aparecer; Aleatorio = controle; Repete = grupos do sorteio anterior completados pelos mais frequentes. As cinco linhas sao metodos diferentes, nao uma lista unica de palpites.</p>
   </section>
 
   <section class="card">

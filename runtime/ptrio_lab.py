@@ -169,9 +169,6 @@ class Lab(LabRead):
                 now = self._clock()
                 for pname, fn in PREDICTORS.items():
                     for tg in TARGETS:
-                        if not groups_of(draws[-1], tg):
-                            # A estratégia não pode usar um histórico vazio para esta posição.
-                            continue
                         picks = fn(draws, tg, k, f"{pname}|{tg}|{k}|{date_s}|{slot}")
                         cur = con.execute(
                             "INSERT OR IGNORE INTO preds(run_id,mode,predictor,target,k,draw_date,draw_slot,picks,n_hist,"
@@ -197,7 +194,7 @@ class Lab(LabRead):
             for p in con.execute("SELECT p.* FROM preds p LEFT JOIN outcomes o ON o.pred_id=p.id "
                                  "WHERE p.mode='LIVE' AND o.pred_id IS NULL ORDER BY p.id"):
                 x = idx.get((p["draw_date"], p["draw_slot"]))
-                if x:
+                if x and groups_of(x, p["target"]):
                     ready.append((p, x))
             if not ready:
                 return {"scored": 0}

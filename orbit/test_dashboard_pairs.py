@@ -76,6 +76,11 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertIn('class="orbit-sidebar"', panel_source)
         self.assertIn('href="#previsoes-apuracao"', panel_source)
         self.assertIn('href="#comparador"', panel_source)
+        self.assertIn('href="#documentos"', panel_source)
+        for artifact in ("critica.html", "forense.html", "ptrio_sistema.pdf",
+                         "relatorio.pdf", "ptrio_documentos.zip", "manifesto_artefatos.json",
+                         "plots/h1.png", "plots/strategies.png", "plots/heatmap.png", "plots/draws.png"):
+            self.assertIn(artifact, painel_inst.secao_documentos())
 
     def test_binomial_tail_is_stable_and_matches_lab(self):
         for h, n, p in ((3, 20, .12), (200, 1000, .12), (60, 500, .472)):

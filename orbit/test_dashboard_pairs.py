@@ -704,7 +704,7 @@ class ApuracaoAndCollectionAttemptTests(unittest.TestCase):
             self.assertIn("08:22:26", view)
             self.assertIn("08:18", view)
             self.assertIn("NÃO IDENTIFICADA · 09:20", view)
-            self.assertIn("NÃO IDENTIFICADA · 21:20", view)
+            self.assertIn("COR/Corujinha · 21:20", view)
             self.assertIn("Horário futuro", view)
             self.assertIn("Bloqueado: robots.txt indisponível", view)
             self.assertIn("Página capturada", view)

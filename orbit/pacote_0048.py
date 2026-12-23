@@ -96,7 +96,7 @@ def health(root, now=None):
     logs, b2 = jsonl(os.path.join(root, "data", "raw_in", "COLETA_AUTOMATICA", "COLETA_LOG.jsonl"))
     now = datetime.now(SP).timestamp() if now is None else float(now)
     cutoff = now - 86400
-    recent_runs = [x for x in runs if (_epoch(x) is not None and cutoff <= _epoch(x) <= now + 300)]
+    recent_runs = [x for x in runs if (_epoch(x) is not None and cutoff <= _epoch(x) <= now)]
     recent_logs = [x for x in logs if (_epoch(x) is not None and cutoff <= _epoch(x) <= now + 300)]
     saved = [x for x in recent_logs if str(x.get("resultado", "")).strip().lower() == "salvo"]
     mins = 0.0

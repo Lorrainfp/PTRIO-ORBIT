@@ -455,7 +455,7 @@ class DataStore:
                 "divergencias_abertas": q("SELECT COUNT(*) FROM divergences WHERE status='OPEN'"),
                 "em_quarentena_por_divergencia": q("SELECT COUNT(*) FROM quarantine"),
                 "em_quarentena_temporal": q("SELECT COUNT(*) FROM v_temporal_quarantine"),
-                "em_quarentena": q("SELECT COUNT(*) FROM quarantine") + q("SELECT COUNT(*) FROM v_temporal_quarantine"),
+                "em_quarentena": q("SELECT COUNT(*) FROM (SELECT observation_id FROM quarantine UNION SELECT observation_id FROM v_temporal_quarantine)"),
                 "resultados_limpos": q("SELECT COUNT(*) FROM v_clean_results"),
             }
 
@@ -501,11 +501,9 @@ def _main(argv):
     s = DataStore(root)
     if cmd == "init":
         s.initialize(); print("criado:", root)
-    else:
-        s.ensure_views()
-    if cmd == "init":
-        pass
-    elif cmd == "ingest":
+        return 0
+    s.ensure_views()
+    if cmd == "ingest":
         print(s.ingest_raw(args[0], args[1]))
     elif cmd == "inspect":
         print(json.dumps(inspect_html(args[0]), indent=2, ensure_ascii=False))

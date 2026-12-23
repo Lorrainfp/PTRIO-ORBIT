@@ -4,7 +4,7 @@ from __future__ import annotations
 import argparse, json
 from pathlib import Path
 from .core import (connect, import_sqlite, import_csv, import_xlsx, import_jsonl, register_evidence,
-                   calculate_lab_history, calculate_store_history, calculate_lab_auxiliary, calculate_operational_panels, calculate_legacy_engine_comparison, register_panel_snapshot, register_raw_asset, inventory)
+                   calculate_lab_history, calculate_store_history, calculate_lab_auxiliary, calculate_operational_panels, calculate_legacy_engine_comparison, calculate_forensic_audit, register_panel_snapshot, register_raw_asset, inventory)
 from .dashboard import render
 
 def transfer(con, root: Path, spreadsheet: str | None, evidence_dir: str | None, snapshots_dir: str | None, out: str):
@@ -44,7 +44,8 @@ def transfer(con, root: Path, spreadsheet: str | None, evidence_dir: str | None,
             actions.append({"snapshot":register_panel_snapshot(con,path.stem,path)})
     calculations={"motor":calculate_lab_history(con),"historico":calculate_store_history(con),
                    "auxiliary":calculate_lab_auxiliary(con),"operational":calculate_operational_panels(con),
-                    "legacy_transfer":calculate_legacy_engine_comparison(con)}
+                    "legacy_transfer":calculate_legacy_engine_comparison(con),
+                    "forensic":calculate_forensic_audit(con,Path(a.root))}
     output=Path(out); output.parent.mkdir(parents=True,exist_ok=True)
     output.write_text(render(con,Path("data/nova_orbit/nova.db")),encoding="utf-8")
     return {"actions":actions,"calculations":calculations,"dashboard":str(output),"inventory":inventory(con)}
@@ -72,7 +73,8 @@ def main():
         elif a.cmd=="calculate-lab":
             result={"lab":calculate_lab_history(con),"store":calculate_store_history(con),
                     "auxiliary":calculate_lab_auxiliary(con),"operational":calculate_operational_panels(con),
-                   "legacy_transfer":calculate_legacy_engine_comparison(con)}
+                   "legacy_transfer":calculate_legacy_engine_comparison(con),
+                   "forensic":calculate_forensic_audit(con,Path(a.root))}
         elif a.cmd=="transfer": result=transfer(con,Path(a.root),a.spreadsheet,a.evidence_dir,a.snapshots_dir,a.out)
         elif a.cmd=="dashboard":
             out=Path(a.out); out.parent.mkdir(parents=True,exist_ok=True)

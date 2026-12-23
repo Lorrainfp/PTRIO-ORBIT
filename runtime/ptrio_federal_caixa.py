@@ -82,13 +82,15 @@ def _append_jsonl(path, records):
     return len(add)
 
 def _first_missing_contest(dataset, latest_n):
-    present=set()
+    positions={}
     if dataset.is_file() and not dataset.is_symlink():
         for line in dataset.read_text(encoding="utf-8").splitlines():
-            try: present.add(int(json.loads(line)["concurso"]))
+            try:
+                row=json.loads(line)
+                positions.setdefault(int(row["concurso"]),set()).add(int(row["posicao"]))
             except Exception: continue
     for n in range(1,latest_n+1):
-        if n not in present: return n
+        if positions.get(n,set()) != {1,2,3,4,5}: return n
     return latest_n
 
 

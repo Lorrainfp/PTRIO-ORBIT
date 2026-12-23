@@ -700,6 +700,29 @@ def integridade(raiz):
         return False
 
 
+def secao_documentos():
+    """Links de evidências e exportações dentro do painel único; não cria painéis concorrentes."""
+    items = [
+        ("Crítica técnica", "Revisão dos dados, hipóteses e alertas.", "critica.html"),
+        ("Auditoria forense", "Rastreabilidade, divergências e quarentena.", "forense.html"),
+        ("PDF do sistema", "Documento consolidado do sistema.", "ptrio_sistema.pdf"),
+        ("Relatório estatístico", "Relatório e gráficos estatísticos.", "relatorio.pdf"),
+        ("Pacote documental", "ZIP com relatórios, planilhas, gráficos e manifestos.", "ptrio_documentos.zip"),
+        ("Manifesto de artefatos", "Inventário e hashes SHA-256.", "manifesto_artefatos.json"),
+        ("Gráfico H1", "Evolução da hipótese principal.", "plots/h1.png"),
+        ("Gráfico de estratégias", "Desempenho comparado das estratégias.", "plots/strategies.png"),
+        ("Mapa de cobertura", "Cobertura por horário.", "plots/heatmap.png"),
+        ("Sorteios por dia", "Volume diário de sorteios.", "plots/draws.png"),
+    ]
+    cards = "".join(
+        f'<a class="orbit-module" href="{href}"><b>{E(title)}</b><span>{E(desc)}</span></a>'
+        for title, desc, href in items
+    )
+    body = ('<div class="orbit-module-grid">' + cards + '</div>'
+            + '<p class=n>Os relatórios e arquivos são evidências/exportações do mesmo painel e da mesma execução; não são interfaces alternativas.</p>')
+    return sec("Documentos e evidências", body)
+
+
 def secao_previsoes(lab):
     """Previsoes LIVE com filtros multisselecao; nao mistura resultados observados."""
     rows = []
@@ -1040,6 +1063,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
         dobra("Palpites pendentes · diagnóstico de horário", tab(["Data", "Hora", "Quantidade", "Situação"], pend_status),
             "O calendário contém exceções conhecidas, não uma grade completa. Slot sem bloqueio não confirma que houve sorteio. Nenhum palpite é realocado ou pontuado automaticamente."),
         '<div id="auditoria"></div>' + sec("Alertas e auditoria", "<ol>" + "".join(f"<li>{E(a)}</li>" for a in D["alerts"]) + "</ol>"),
+        '<div id="documentos"></div>' + secao_documentos(),
         sec("Auditoria forense detalhada", '<iframe title="Auditoria forense detalhada" src="forense.html" loading="lazy" style="width:100%;min-height:1050px;border:1px solid var(--line);border-radius:12px;background:var(--surface)"></iframe>',
             "Conteúdo gerado pela mesma execução e incorporado nesta interface; a página não cria um painel concorrente."),
         dobra("Perguntas para revisão técnica", "<ol>" + "".join(f"<li>{E(q)}</li>" for q in D["questions"]) + "</ol>"),
@@ -1063,7 +1087,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
         '<a href="#previsoes-apuracao">Previsões e apuração</a><a href="#calendario">Calendário e filtros</a><a href="#comparador">Comparador de dois grupos</a>'
         '<a href="#coocorrencia">Coocorrência</a><a href="#propagacao">Propagação</a>'
         '<a href="#estrategias">Desempenho das estratégias</a><a href="#auditoria">Auditoria e alertas</a>'
-        '<a href="#operacao">Operação e histórico</a></nav>'
+        '<a href="#operacao">Operação e histórico</a><a href="#documentos">Documentos e evidências</a></nav>'
         '<div class="orbit-sidebar-note">Uma única interface. G1 a G5 são posições separadas. TODOS é somente o agregado dos cinco prêmios.</div></aside>'
     )
     return ("<!doctype html><html lang=pt-BR><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"

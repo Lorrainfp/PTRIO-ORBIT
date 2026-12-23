@@ -1,4 +1,4 @@
-# Resultados Federais no PT-RIO ORBIT — fonte, calendário e método
+# Resultados Federais publicados pelo PT-RIO ORBIT — fonte, calendário e método
 
 ## 1. Papel da Federal no jogo do bicho
 
@@ -12,24 +12,24 @@ Cada um dos cinco prêmios é convertido em:
 
 As posições são G1–G5. A origem, o concurso, a série, a data, a posição, o bilhete quando disponível, a URL e o hash da captura permanecem preservados. A fonte secundária permanece PROVISÓRIA até conferência independente.
 
-## 2. Fonte de dados — sem consulta direta à CAIXA
+## 2. Fonte de dados — página de resultados do próprio PT-RIO
 
-A atualização automática usa o arquivo público de resultados Federais disponibilizado pelo Jogo Bicho Sorte:
+A atualização automática consulta exclusivamente a página pública do próprio PT-RIO:
 
-`https://jogobichosorte.com/dados-abertos/serie-premios-loteria-federal.csv`
+`https://ptrio.inf.br/loteria-federal-jogo-do-bicho/`
 
-Os complementos recentes já documentados continuam sendo usados somente quando o concurso ainda não estiver presente no CSV. Se o CSV passar a fornecer um concurso que já exista no complemento, o complemento repetido é ignorado para evitar duplicidade; a fonte principal do feed prevalece.
+O coletor preserva o HTML bruto, URL e SHA-256; extrai apenas as posições 1º a 5º que aparecem nos blocos de resultado. O 6º e 7º são valores derivados (soma/multiplicação), e os prêmios 6º a 10º exibidos em quadros ampliados não entram no universo principal. O identificador interno do evento combina data e hora e não é apresentado como número oficial de concurso.
 
-**O coletor não consulta o portal da CAIXA, não chama endpoint da CAIXA e não tenta contornar bloqueios.** A classificação permanece secundária/provisória. O nome técnico legado do domínio de armazenamento foi mantido para não quebrar o banco e a proveniência histórica.
+**O coletor não consulta o portal da CAIXA, não chama endpoint da CAIXA e não usa CSV/feed de terceiros.** A classificação permanece provisória porque a página é uma publicação informativa do PT-RIO, não autenticação independente do sorteio.
 
 ## 3. Calendário semanal e calendário mensal
 
 O calendário é calculado a partir das datas efetivas dos concursos encontrados no feed. O campo `dia_semana` fornecido pelo CSV é comparado com o dia calculado a partir da data. Divergência interrompe a importação daquele arquivo, em vez de marcar o dia incorreto. Quando a fonte não fornece o dia da semana, o sistema o deriva da data e identifica essa condição.
 
-O calendário semanal histórico aplicado aos registros é:
+O calendário histórico é derivado prioritariamente dos blocos efetivos publicados na página Federal do PT-RIO. A regra observada é:
 - Até 02/11/2025: quarta-feira e sábado, 19h.
 - De 03/11/2025 a 18/07/2026: quarta-feira e sábado, 20h.
-- A partir de 19/07/2026: quarta-feira, 20h; domingo, 11h.
+- A partir de 19/07/2026: quarta-feira, 20h; domingo, 11h. Essa mudança é comprovada por blocos publicados na própria página do PT-RIO (19/07, 22/07, 26/07 e 29/07/2026), embora a introdução textual da mesma página ainda mencione a regra antiga de quarta/sábado.
 - Exceções são identificadas prioritariamente pelo número do concurso, não apenas pela data. A correção de data preserva `data_fonte` e registra `data_corrigida_por_concurso`; a data civil corrigida alimenta o calendário.
 - Exceções atualmente cadastradas: 6074 = 14/06/2026 às 11h; 6077 = 25/06/2026 às 08h30; 6118 = 16/11/2026 às 20h; 6127 = 19/12/2026 às 21h. As exceções informadas pelo operador ficam identificadas como tal até receberem URL/fonte documental.
 - Datas fora das regras e sem horário individual ficam como pendentes; não recebem horário presumido.
@@ -54,7 +54,7 @@ Eventos incompletos, conflitantes, duplicados ou sem horário homologado não en
 
 ## 5. Cobertura histórica conhecida
 
-A base preparada anteriormente contém 400 concursos e 2.000 prêmios: 394 concursos do CSV histórico e seis complementos recentes, quando estes não estão no CSV. A série disponível começa no concurso 5728 (04/01/2023); não deve ser apresentada como histórico completo desde o início da Loteria Federal.
+A coleta atual é limitada aos eventos que a página do PT-RIO efetivamente disponibiliza no momento da captura. Não se declara cobertura completa desde 2023 nem se reaproveita como histórico ativo o CSV de terceiros. Cada execução registra o número de eventos e a data/hora da captura.
 
 A integridade do arquivo e o hash comprovam qual arquivo foi importado, não autenticam por si só o resultado. Por isso, os registros permanecem provisórios até conferência independente.
 

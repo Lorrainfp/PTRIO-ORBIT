@@ -53,9 +53,9 @@ def import_federal_caixa_jsonl(con: sqlite3.Connection, path: Path) -> dict:
             rejected.append({"line":line_no,"reason":"JSON inválido"}); continue
         ticket=str(x.get("bilhete") or x.get("milhar") or "")
         direct=x.get("fonte_primaria")=="CAIXA_PORTAL_LOTERIAS"
-        secondary=x.get("fonte_secundaria") in ("JOGOBICHOSORTE_CSV","WEB_RESULT_PAGES") and x.get("fonte_primaria")=="NAO_ACESSADA_DIRETAMENTE"
+        secondary=(x.get("fonte_secundaria") in ("JOGOBICHOSORTE_CSV","WEB_RESULT_PAGES") and x.get("fonte_primaria")=="NAO_ACESSADA_DIRETAMENTE") or (x.get("fonte_secundaria")=="PTRIO_INF_BR" and x.get("fonte_primaria")=="PT_RIO_RESULT_PAGE")
         try:
-            valid=(x.get("modalidade")=="LOTERIA_FEDERAL_OFICIAL"
+            valid=((x.get("modalidade")=="LOTERIA_FEDERAL_OFICIAL" or (x.get("modalidade")=="FEDERAL_JOGO_BICHO" and secondary))
               and (direct or secondary)
               and int(x.get("concurso",0))>0 and int(x.get("posicao",0)) in range(1,6)
               and len(ticket) in (4,5,6) and ticket.isdigit()
@@ -88,7 +88,7 @@ def import_federal_caixa_jsonl(con: sqlite3.Connection, path: Path) -> dict:
     if rows:
         con.execute(
           "INSERT OR IGNORE INTO sources(kind,label,source_path,sha256,imported_at,status,row_count,details_json) VALUES(?,?,?,?,?,?,?,?)",
-          ("jsonl","Resultados Federais do jogo do bicho / fonte secundária",str(p.resolve()),digest,now_utc(),"IMPORTADO_PROVISORIO",len(rows),
+          ("jsonl","Resultados Federais publicados pelo PT-RIO",str(p.resolve()),digest,now_utc(),"IMPORTADO_PROVISORIO",len(rows),
            canonical({"authority":"Loteria Federal","primary_direct":any(x.get("fonte_primaria")=="CAIXA_PORTAL_LOTERIAS" for x in rows),"secondary_sources":sorted({x.get("fonte_secundaria") for x in rows if x.get("fonte_secundaria")}),"contract":"feed público do jogo do bicho; fonte secundária permanece provisória","rejected":len(rejected)})))
         source_id=con.execute("SELECT id FROM sources WHERE kind='jsonl' AND source_path=? AND sha256=?",
                               (str(p.resolve()),digest)).fetchone()[0]
@@ -147,9 +147,9 @@ def classify_records(con: sqlite3.Connection) -> dict:
             universe="DESCONHECIDA"; status="PROVISORIA"
             basis="extração de terceiro mantida em índice próprio; não comprova resultado Federal e não é promovida automaticamente"
             evidence.update({"source":p.get("source_name") or p.get("source"),"captured_file":p.get("captured_file")})
-        elif domain=="federal_caixa" and p.get("modalidade")=="LOTERIA_FEDERAL_OFICIAL" and (p.get("fonte_primaria")=="CAIXA_PORTAL_LOTERIAS" or p.get("fonte_secundaria") in ("JOGOBICHOSORTE_CSV","WEB_RESULT_PAGES")):
+        elif domain=="federal_caixa" and ((p.get("modalidade")=="FEDERAL_JOGO_BICHO" and p.get("fonte_primaria")=="PT_RIO_RESULT_PAGE" and p.get("fonte_secundaria")=="PTRIO_INF_BR") or (p.get("modalidade")=="LOTERIA_FEDERAL_OFICIAL" and (p.get("fonte_primaria")=="CAIXA_PORTAL_LOTERIAS" or p.get("fonte_secundaria") in ("JOGOBICHOSORTE_CSV","WEB_RESULT_PAGES")))):
             universe="FEDERAL_OFICIAL"; status="PROVISORIA"
-            basis=("feed secundário do ecossistema do jogo do bicho; preservar origem e manter provisório até conferência independente")
+            basis=("resultado publicado na página do PT-RIO; preservar origem e manter provisório até conferência independente")
             evidence.update({"concurso":p.get("concurso"),"serie":p.get("serie"),"posicao":p.get("posicao"),
                              "fonte_primaria":p.get("fonte_primaria"),"fonte_secundaria":p.get("fonte_secundaria"),"fonte_urls":p.get("fonte_urls"),"source_excerpt":p.get("source_excerpt"),"raw_capture_kind":p.get("raw_capture_kind"),
                              "raw_sha256":p.get("raw_sha256"),"bilhete":p.get("bilhete"),"milhar":p.get("milhar"),"horario_oficial":p.get("horario_oficial"),"horario_jogo_bicho":p.get("horario_jogo_bicho"),"dia_semana":p.get("dia_semana"),"dia_semana_validacao":p.get("dia_semana_validacao"),"agenda_status":p.get("agenda_status"),"horario_source_url":p.get("horario_source_url")})

@@ -3,7 +3,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from nova_orbit.core import connect
 from nova_orbit.universes import classify_records, import_federal_caixa_jsonl
-from nova_orbit.federal import parse_secondary_csv, build_recent_web_supplement, fetch_federal_history, _game_bicho_schedule
+from nova_orbit.federal import parse_secondary_csv, build_recent_web_supplement, fetch_federal_history, _game_bicho_schedule, parse_ptrio_federal_page
 from unittest.mock import patch
 from nova_orbit.strategies import calculate_universe_strategies, import_legacy_predictions, set_universe_strategy_config, current_universe_configs, universe_event_preview
 from nova_orbit.dashboard import render
@@ -141,11 +141,29 @@ class UniverseStrategyTests(unittest.TestCase):
         self.assertTrue(event[0]["training_eligible"])
 
     def test_federal_sync_uses_only_game_bicho_feed(self):
-        expected={"source":"JOGO_BICHO_SORTE_CSV_E_COMPLEMENTOS","status":"PROVISORIO_FONTE_SECUNDARIA"}
+        expected={"source":"PTRIO_INF_BR_FEDERAL_RESULTS","status":"PUBLICADO_PELO_PT_RIO_NAO_AUTENTICADO_INDEPENDENTEMENTE"}
         with patch("nova_orbit.federal.fetch_secondary_federal_csv",return_value=expected) as provider:
             result=fetch_federal_history(5728,None,self.root/"federal.jsonl",self.root/"raw")
         provider.assert_called_once_with(self.root/"federal.jsonl",self.root/"raw",5728,None)
         self.assertEqual(result,expected)
+
+
+    def test_ptrio_federal_page_is_live_source_and_imports_only_five_prizes(self):
+        html="""<html><body>
+        <h2>Resultado da Loteria Federal do jogo do bicho de domingo 02 de Agosto de 2026, sorteio das Federal 11 horas.</h2>
+        <h3>Sorteio Federal 11 horas</h3>
+        <p>1º 3770 Porco (18)</p><p>2º 4465 Macaco (17)</p><p>3º 3867 Macaco (17)</p>
+        <p>4º 3192 Urso (23)</p><p>5º 6301 Avestruz (1)</p><p>6º 21595 Soma</p><p>7º 033 Multiplicação</p>
+        <h3>1º ao 10º</h3><p>1º 3770</p><p>2º 4465</p><p>3º 3867</p><p>4º 3192</p><p>5º 6301</p>
+        </body></html>""".encode("utf-8")
+        rows=parse_ptrio_federal_page(html)
+        self.assertEqual(len(rows),5)
+        self.assertEqual([r["milhar"] for r in rows],["3770","4465","3867","3192","6301"])
+        self.assertTrue(all(r["fonte_primaria"]=="PT_RIO_RESULT_PAGE" for r in rows))
+        self.assertTrue(all(r["fonte_secundaria"]=="PTRIO_INF_BR" for r in rows))
+        self.assertTrue(all(r["horario_oficial"]=="11:00" for r in rows))
+        self.assertTrue(all(r["concurso_tipo"]=="ID_INTERNO_DATA_HORA_NAO_NUMERO_DE_CONCURSO" for r in rows))
+        self.assertTrue(all(len(r["raw_sha256"])==64 for r in rows))
 
     def test_csv_weekday_is_checked_against_actual_date(self):
         lines=["concurso,data,dia_semana,posicao,premio,dezena,grupo,animal"]

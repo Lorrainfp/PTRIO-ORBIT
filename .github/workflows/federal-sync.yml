@@ -1,4 +1,4 @@
-name: Sincronizar resultados Federal pelo jogo do bicho
+name: Sincronizar resultados Federal publicados pelo PT-RIO
 
 on:
   push:
@@ -31,7 +31,7 @@ permissions:
   pull-requests: write
 
 concurrency:
-  group: federal-caixa-history
+  group: ptrio-federal-history
   cancel-in-progress: false
 
 jobs:
@@ -46,7 +46,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Importar concursos do feed Federal do Jogo Bicho Sorte
+      - name: Importar somente resultados Federal publicados pelo PT-RIO
         shell: bash
         run: |
           set -euo pipefail
@@ -66,7 +66,7 @@ jobs:
                   x=json.loads(line)
                   assert x["fonte_primaria"] == "NAO_ACESSADA_DIRETAMENTE"
                   assert x["fonte_secundaria"] in ("JOGOBICHOSORTE_CSV","WEB_RESULT_PAGES")
-                  assert x["horario_tipo"] == "CALENDARIO_HISTORICO_JOGO_BICHO"
+                  assert x["horario_tipo"] == "OBSERVACAO_DIRETA_PT_RIO"
                   assert x["dia_semana"]
                   assert len(x["raw_sha256"])==64
                   if x.get("bilhete"):
@@ -146,7 +146,7 @@ jobs:
       - name: Disponibilizar pacote Federal para auditoria
         uses: actions/upload-artifact@v4
         with:
-          name: federal-caixa-historico-provisorio
+          name: ptrio-federal-resultados
           path: |
             nova_orbit/data/federal_caixa_dataset.jsonl
             nova_orbit/data/raw_federal_caixa/
@@ -160,20 +160,20 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add nova_orbit/data/federal_caixa_dataset.jsonl nova_orbit/data/raw_federal_caixa
           if git diff --cached --quiet; then
-            echo "Federal CAIXA já está atualizado."
+            echo "Federal PT-RIO já está atualizado."
             exit 0
           fi
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "${{ github.event_name }}" = "push" ]; then
-            git commit -m "data: atualizar histórico Federal CAIXA"
+            git commit -m "data: atualizar histórico Federal PT-RIO"
             git fetch origin "${GITHUB_REF_NAME}"
             git rebase "origin/${GITHUB_REF_NAME}"
             git push origin "HEAD:${GITHUB_REF_NAME}"
           else
-            git commit -m "data: sincronizar histórico Federal CAIXA"
+            git commit -m "data: sincronizar histórico Federal PT-RIO"
             git push origin "HEAD:refs/heads/automation/federal-caixa-history" --force
             gh pr create --base main --head automation/federal-caixa-history \
-              --title "Dados: atualizar resultados Federal pelo jogo do bicho" \
-              --body "Atualização pelo feed público do Jogo Bicho Sorte e complementos documentados. Não consulta diretamente o portal da CAIXA. Não altera os bancos legados em data/." \
+              --title "Dados: atualizar resultados Federal publicados pelo PT-RIO" \
+              --body "Atualização baseada exclusivamente na página de resultados Federal do PT-RIO. Não consulta CAIXA nem feeds de terceiros. Não altera os bancos legados em data/." \
               || gh pr view automation/federal-caixa-history --json url
           fi
         env:

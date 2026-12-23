@@ -11,7 +11,7 @@ Transferir dados e cálculos dos painéis/fontes legados para um banco próprio,
 - `cli.py`: execução local.
 - `test_core.py`: testes de isolamento, idempotência, append-only e separação LIVE/BACKTEST.
 - `universes.py`: classificação append-only de PT-RIO regular, Federal oficial, extração desconhecida e não classificada.
-- `federal.py`: importa o CSV público do Jogo Bicho Sorte e complementos documentados, sem consultar a CAIXA; valida exceções por concurso e agrega séries repetidas em cinco prêmios.
+- `federal.py`: coleta somente os cinco prêmios Federal publicados na página do próprio PT-RIO (`ptrio.inf.br/loteria-federal-jogo-do-bicho/`); guarda HTML bruto, URL e SHA-256. Não consulta a CAIXA nem CSVs/feeds de terceiros.
 - `strategies.py`: cinco estratégias walk-forward independentes para cada universo, alvos G1–G5/TODOS, tabela de previsões append-only e preservação da captura legada.
 - `test_strategies.py`: valida calendário, transformação dos cinco prêmios, isolamento e conflitos.
 - `test_universes.py`: testes de separação, proveniência, quarentena e integridade do índice Federal.
@@ -101,11 +101,11 @@ python -m unittest nova_orbit.test_core nova_orbit.test_universes nova_orbit.tes
 ```
 
 
-## Estratégias por universo e histórico Federal CAIXA
+## Estratégias por universo e resultados Federal publicados pelo PT-RIO
 
 Cada universo possui seu próprio fingerprint, histórico, cobertura por horário, conflitos e avaliação walk-forward. O motor executa `freq_all_v1`, `freq_recent20_v1`, `gap_v1`, `random_v1` e `repeat_prev_v1` separadamente em PT-RIO regular, Federal oficial e Desconhecida. Nenhum resultado/frequência/atraso atravessa universos. O mínimo inicial é 20 eventos anteriores, k=3; alvos G1–G5 e TODOS. A transcrição de 23/12/2026 é preservada como evidência com estado truncado e não entra no treino.
 
-Para obter os resultados Federal, execute `python -m nova_orbit.federal --start 5728`. O coletor consulta exclusivamente o CSV público Jogo Bicho Sorte e complementos documentados; não consulta a CAIXA. O histórico anterior tinha 400 concursos/2.000 prêmios (394 concursos do CSV e seis suplementos), começando no concurso 5728 (2023), e não representa a série completa desde 1962. O CSV pode apresentar somente os quatro últimos dígitos. Exceções por número de concurso prevalecem sobre a regra semanal e são preservadas como revisões append-only. Duas séries com os mesmos cinco prêmios são agregadas em cinco posições; divergência entre séries é rejeitada, não duplicada. Horários sem confirmação permanecem pendentes. O estudo completo está em `docs/FEDERAL_CAIXA_ESTRATEGIA_ESTUDO.md`.
+Para obter os resultados Federal, execute `python -m nova_orbit.federal --start 5728`. Agora a coleta é feita diretamente da página de resultados Federal do PT-RIO. Cada evento recebe um identificador interno formado pela data e hora (não é número oficial de concurso), e somente G1–G5 entram no universo Federal; 6º e 7º prêmios derivados e posições 6–10 ficam fora do cálculo. A página observada publica Federal às quartas (20h) e domingos (11h) a partir de 19/07/2026; antes disso, o histórico observado inclui quartas e sábados. A introdução textual da página ainda contém uma regra antiga, por isso o motor registra o horário efetivamente exibido em cada bloco e não inventa eventos em datas sem resultado publicado. A origem permanece provisória até conferência independente. O histórico antigo de CSV de terceiros não é mais usado pela rotina automática.
 
 
 ### Configuração independente de cada mundo

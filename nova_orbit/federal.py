@@ -217,49 +217,140 @@ def build_recent_web_supplement(start: int = DEFAULT_START, end: int | None = No
             })
     return rows
 
+from html.parser import HTMLParser
+
+PTRIO_FEDERAL_URL = "https://ptrio.inf.br/loteria-federal-jogo-do-bicho/"
+_MONTHS_PT = {
+    "janeiro":1,"fevereiro":2,"março":3,"marco":3,"abril":4,"maio":5,"junho":6,
+    "julho":7,"agosto":8,"setembro":9,"outubro":10,"novembro":11,"dezembro":12,
+}
+
+class _VisibleText(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.parts=[]
+    def handle_data(self, data):
+        if data.strip():
+            self.parts.append(data.strip())
+    def handle_starttag(self, tag, attrs):
+        if tag in ("p","div","br","h1","h2","h3","li","tr"):
+            self.parts.append("\n")
+    def handle_endtag(self, tag):
+        if tag in ("p","div","br","h1","h2","h3","li","tr"):
+            self.parts.append("\n")
+
+def parse_ptrio_federal_page(raw: bytes, source_url: str = PTRIO_FEDERAL_URL) -> list[dict]:
+    """Extrai exclusivamente G1–G5 dos blocos Federal publicados pelo próprio PT-RIO."""
+    from html import unescape
+    import re
+    parser=_VisibleText()
+    parser.feed(raw.decode("utf-8",errors="replace"))
+    visible=unescape(" ".join(parser.parts))
+    visible=re.sub(r"\s+"," ",visible).strip()
+    heading=re.compile(
+        r"Resultado da Loteria Federal do jogo do bicho de "
+        r"(segunda-feira|terça-feira|quarta-feira|quinta-feira|sexta-feira|sábado|domingo) "
+        r"(\d{1,2}) de ([A-Za-zÀ-ÿ]+) de (\d{4}),?\s*sorteio das Federal\s+(\d{1,2}) horas",
+        re.IGNORECASE)
+    matches=list(heading.finditer(visible))
+    if not matches:
+        raise ValueError("A página PT-RIO não apresentou blocos de resultado Federal reconhecíveis.")
+    digest=hashlib.sha256(raw).hexdigest()
+    by_event={}
+    for i,match in enumerate(matches):
+        weekday,day,month,year,hour=match.groups()
+        month_num=_MONTHS_PT.get(month.casefold())
+        if not month_num:
+            raise ValueError(f"Mês PT-RIO não reconhecido: {month}")
+        draw_date=date(int(year),month_num,int(day)).isoformat()
+        actual_weekday=_weekday_name(draw_date)
+        if _normalize_weekday(weekday)!=actual_weekday:
+            raise ValueError(f"Dia da semana publicado pelo PT-RIO diverge da data: {draw_date}")
+        stop=matches[i+1].start() if i+1<len(matches) else len(visible)
+        section=visible[match.end():stop]
+        prizes=re.findall(r"(?<!\d)([1-5])\s*[º°]\s*(\d{4})(?!\d)",section)
+        positions={}
+        for pos,milhar in prizes:
+            positions.setdefault(int(pos),milhar)
+        if set(positions)!={1,2,3,4,5}:
+            continue
+        hh=f"{int(hour):02d}:00"
+        event_id=int(draw_date.replace("-","")+f"{int(hour):02d}")
+        key=(draw_date,hh)
+        values=[positions[n] for n in range(1,6)]
+        old=by_event.get(key)
+        if old and old["milhares"]!=values:
+            raise ValueError(f"PT-RIO publicou resultados divergentes para {draw_date} {hh}")
+        if old:
+            continue
+        by_event[key]={"event_id":event_id,"data":draw_date,"hora":hh,
+                       "dia_semana":actual_weekday,"milhares":values}
+    if not by_event:
+        raise ValueError("A página PT-RIO não contém cinco prêmios completos em nenhum bloco Federal.")
+    rows=[]
+    for event in sorted(by_event.values(),key=lambda x:(x["data"],x["hora"])):
+        for pos,milhar in enumerate(event["milhares"],1):
+            dezena=int(milhar[-2:])
+            group=25 if dezena==0 else (dezena-1)//4+1
+            rows.append({
+                "modalidade":"FEDERAL_JOGO_BICHO",
+                "fonte_primaria":"PT_RIO_RESULT_PAGE",
+                "fonte_secundaria":"PTRIO_INF_BR",
+                "fonte_url":source_url,
+                "fonte_status":"RESULTADO_PUBLICADO_PELO_PT_RIO; NAO_AUTENTICADO_INDEPENDENTEMENTE",
+                "concurso":event["event_id"],
+                "concurso_tipo":"ID_INTERNO_DATA_HORA_NAO_NUMERO_DE_CONCURSO",
+                "evento_id":f"{event['data']}|{event['hora']}",
+                "data":event["data"],"dia_semana":event["dia_semana"],
+                "dia_semana_validacao":"CONFERIDO_COM_DATA",
+                "serie":"PT_RIO_FEDERAL","posicao":pos,
+                "bilhete":None,"milhar":milhar,"centena":milhar[-3:],
+                "dezena":f"{dezena:02d}","grupo_derivado":group,
+                "raw_sha256":digest,
+                "horario_oficial":event["hora"],"horario_jogo_bicho":event["hora"],
+                "agenda_status":"HORARIO_OBSERVADO_NA_PAGINA_PT_RIO",
+                "horario_source_url":source_url,
+                "horario_pt_rio":"FEDERAL",
+                "horario_tipo":"OBSERVACAO_DIRETA_PT_RIO",
+            })
+    return rows
+
 def fetch_secondary_federal_csv(out: Path, raw_dir: Path, start: int = DEFAULT_START, end: int | None = None) -> dict:
-    req=urllib.request.Request(SECONDARY_CSV_URL,headers={
-        "User-Agent":USER_AGENT,"Accept":"text/csv,text/plain,*/*",
-        "Referer":"https://jogobichosorte.com/dados-abertos/",
+    """Wrapper legado da CLI; coleta agora somente da página Federal do PT-RIO."""
+    del start, end
+    req=urllib.request.Request(PTRIO_FEDERAL_URL,headers={
+        "User-Agent":USER_AGENT,"Accept":"text/html,application/xhtml+xml",
     })
     with urllib.request.urlopen(req,timeout=40) as response:
         raw=response.read()
-        if response.status!=200: raise RuntimeError(f"HTTP {response.status} no CSV secundário")
-    rows=[r for r in parse_secondary_csv(raw) if int(r["concurso"])>=int(start) and (end is None or int(r["concurso"])<=int(end))]
-    csv_rows=len(rows)
-    csv_contests={int(r["concurso"]) for r in rows}
-    supplements=build_recent_web_supplement(start,end)
-    supplement_contests={int(r["concurso"]) for r in supplements}
-    duplicate_supplement_contests=sorted(csv_contests & supplement_contests)
-    rows.extend(r for r in supplements if int(r["concurso"]) not in csv_contests)
-    if not rows: raise RuntimeError("Nenhuma fonte secundária contém concursos no intervalo solicitado")
+        if response.status!=200:
+            raise RuntimeError(f"HTTP {response.status} na página Federal PT-RIO")
+    rows=parse_ptrio_federal_page(raw)
     digest=hashlib.sha256(raw).hexdigest()
     raw_dir.mkdir(parents=True,exist_ok=True)
-    raw_path=raw_dir/f"serie-premios-loteria-federal-{digest[:12]}.csv"
-    if not raw_path.exists(): raw_path.write_bytes(raw)
-    for contest in sorted({r["concurso"] for r in rows if r.get("raw_capture_kind")=="SEARCH_RESULT_EXCERPT"}):
-        evidence=next(r["source_evidence_json"] for r in rows if r["concurso"]==contest and r.get("raw_capture_kind")=="SEARCH_RESULT_EXCERPT")
-        evidence_obj=json.loads(evidence); evidence_hash=hashlib.sha256(evidence_obj["source_excerpt"].encode("utf-8")).hexdigest()
-        evidence_path=raw_dir/f"web-result-{contest}-{evidence_hash[:12]}.json"
-        if not evidence_path.exists(): evidence_path.write_text(evidence,encoding="utf-8")
+    raw_path=raw_dir/f"ptrio-federal-{digest[:12]}.html"
+    if not raw_path.exists():
+        raw_path.write_bytes(raw)
     out.parent.mkdir(parents=True,exist_ok=True)
     temp=out.with_suffix(out.suffix+".tmp")
-    with temp.open("w",encoding="utf-8",newline="\n") as f:
-        for row in rows: f.write(json.dumps(row,ensure_ascii=False,sort_keys=True)+"\n")
+    with temp.open("w",encoding="utf-8",newline="\n") as stream:
+        for row in rows:
+            stream.write(json.dumps(row,ensure_ascii=False,sort_keys=True)+"\n")
     temp.replace(out)
-    contests=sorted({r["concurso"] for r in rows})
-    return {"collector_version":COLLECTOR_VERSION,"source":"JOGO_BICHO_SORTE_CSV_E_COMPLEMENTOS","status":"PROVISORIO_FONTE_SECUNDARIA",
-        "start":contests[0],"end":contests[-1],"contests":len(contests),
-        "rows":len(rows),"csv_rows":csv_rows,"web_supplement_rows":sum(1 for r in rows if r.get("raw_capture_kind")=="SEARCH_RESULT_EXCERPT"),
-        "supplement_duplicate_contests_skipped":duplicate_supplement_contests,
-        "raw_files":1+len({r["concurso"] for r in rows if r.get("raw_capture_kind")=="SEARCH_RESULT_EXCERPT"}),
-        "schedule_unmapped":len({(r["concurso"],r.get("serie","SERIE_1")) for r in rows if r["horario_oficial"] is None}),
-        "jsonl":str(out),"raw_dir":str(raw_dir),"raw_sha256":digest,
-        "calendar_basis":"datas do feed do jogo do bicho + calendário semanal histórico; sem consulta direta CAIXA"}
+    events=sorted({r["evento_id"] for r in rows})
+    return {
+        "collector_version":"ptrio-federal-page-v1-20261223",
+        "source":"PTRIO_INF_BR_FEDERAL_RESULTS",
+        "status":"PUBLICADO_PELO_PT_RIO_NAO_AUTENTICADO_INDEPENDENTEMENTE",
+        "events":len(events),"rows":len(rows),"eventos":events,
+        "raw_files":1,"jsonl":str(out),"raw_dir":str(raw_dir),
+        "raw_sha256":digest,
+        "calendar_basis":"dia, data e hora observados nos blocos de resultado Federal da página PT-RIO",
+    }
 
 def fetch_federal_history(start: int, end: int | None, out: Path, raw_dir: Path,
                           pause: float = 0.18, limit: int = 5000) -> dict:
-    """Atualiza exclusivamente pelo feed Federal fornecido pelo ecossistema do jogo do bicho."""
+    """Atualiza exclusivamente pela página de resultados Federal do PT-RIO."""
     del pause, limit  # Mantidos na assinatura por compatibilidade com a CLI já existente.
     return fetch_secondary_federal_csv(Path(out),Path(raw_dir),int(start),end)
 

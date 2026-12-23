@@ -39,6 +39,38 @@ def normalizar_evento(evento):
     return item
 
 
+def consolidar_eventos(eventos):
+    """Deduplica fontes concordantes dentro da mesma origem e exclui conflitos."""
+    grouped = {}
+    for raw in eventos:
+        ev = normalizar_evento(raw)
+        key = (
+            str(ev.get("date") or ""), str(ev.get("time") or ""),
+            str(ev.get("modality") or ""), ev["origin"],
+        )
+        signature = tuple(ev.get("positions") or [])
+        sources = list(ev.get("sources") or [])
+        if ev.get("source") and ev["source"] not in sources:
+            sources.append(ev["source"])
+        if key not in grouped:
+            ev["sources"] = sources
+            ev["conflict"] = False
+            grouped[key] = (ev, signature)
+            continue
+        current, previous_signature = grouped[key]
+        if signature != previous_signature:
+            current["conflict"] = True
+        for source in sources:
+            if source not in current["sources"]:
+                current["sources"].append(source)
+    return [
+        item[0] for item in sorted(grouped.values(), key=lambda item: (
+            str(item[0].get("date") or ""), str(item[0].get("time") or ""),
+            str(item[0].get("origin") or "")
+        )) if not item[0]["conflict"]
+    ]
+
+
 def filtrar_eventos(eventos, federal="COM_FEDERAL", weekdays=None,
                     apuracoes=None, modalidades=None, fontes=None,
                     dias_mes=None, data_de=None, data_ate=None):
@@ -79,10 +111,7 @@ def filtrar_eventos(eventos, federal="COM_FEDERAL", weekdays=None,
         if months and day.day not in months:
             continue
         result.append(ev)
-    return sorted(result, key=lambda x: (
-        str(x.get("date") or ""), str(x.get("time") or ""),
-        str(x.get("origin") or ""), str(x.get("source") or "")
-    ))
+    return consolidar_eventos(result)
 
 
 def recortar_janela(eventos, inicio_pct=0, fim_pct=100):
@@ -123,6 +152,7 @@ def lados_evento(evento, alvo="TODOS"):
 
 def calcular_relacoes(eventos, grupo_a, alvo="TODOS"):
     """Calcula 24 relações A×B no mesmo universo e denominadores explícitos."""
+    eventos = consolidar_eventos(eventos)
     grupo_a = int(grupo_a)
     if not 1 <= grupo_a <= 25:
         raise ValueError("grupo A deve estar entre 1 e 25")

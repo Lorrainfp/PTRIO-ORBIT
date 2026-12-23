@@ -10,7 +10,7 @@ from .core import canonical, now_utc, sha256_file
 
 UNIVERSES = {
     "PT_RIO_REGULAR": "PT-RIO regular",
-    "FEDERAL_OFICIAL": "Loteria Federal oficial (CAIXA)",
+    "FEDERAL_OFICIAL": "Federal · calendário da tabela histórica",
     "DESCONHECIDA": "Extração desconhecida / sem oficialidade comprovada",
     "NAO_CLASSIFICADA": "Ainda não classificada",
 }
@@ -111,7 +111,9 @@ def classify_records(con: sqlite3.Connection) -> dict:
     ensure_schema(con)
     counts={u:0 for u in UNIVERSES}
     existing={int(r[0]) for r in con.execute("SELECT DISTINCT record_id FROM universe_assignments")}
-    rows=con.execute("SELECT id,domain,payload_json,source_id FROM records WHERE domain IN ('v_clean_results','unknown_extraction','federal_caixa') ORDER BY id").fetchall()
+    rows=con.execute("""SELECT r.id,r.domain,r.payload_json,r.source_id,s.label source_label
+      FROM records r JOIN sources s ON s.id=r.source_id
+      WHERE r.domain IN ('v_clean_results','unknown_extraction','federal_caixa') ORDER BY r.id""").fetchall()
     for row in rows:
         rid=int(row["id"])
         if rid in existing: continue
@@ -127,9 +129,25 @@ def classify_records(con: sqlite3.Connection) -> dict:
             evidence.update({"banca":p.get("banca"),"data":p.get("draw_date") or p.get("data"),
                              "horario":p.get("draw_time") or p.get("hora"),"posicao":p.get("position") or p.get("posicao")})
         elif domain=="unknown_extraction":
-            universe="DESCONHECIDA"; status="QUARENTENA"
-            basis="sidecar legado originado de coluna FED em fonte de terceiro; não comprova Loteria Federal oficial"
-            evidence.update({"source":p.get("source_name") or p.get("source"),"captured_file":p.get("captured_file")})
+            federal_table=("FED" in str(row["source_label"]).upper()
+                           and "DESCONHECIDA" in str(row["source_label"]).upper())
+            date_value=p.get("data") or p.get("draw_date")
+            position=p.get("posicao") or p.get("position")
+            ticket=str(p.get("milhar") or "")
+            explicit_calendar=str(p.get("calendario") or "").upper()
+            if (federal_table and explicit_calendar=="EXCECAO_CALENDARIO"
+                and date_value and str(position).isdigit() and int(position) in range(1,6)
+                and len(ticket)==4 and ticket.isdigit()):
+                universe="FEDERAL_OFICIAL"; status="PROVISORIA"
+                basis="registro já existente na tabela Federal; classificação pelo marcador explícito de calendário e posição; não representa validação CAIXA"
+                evidence.update({"source":p.get("source_name") or p.get("source"),
+                    "data":date_value,"horario":p.get("hora") or p.get("horario"),
+                    "posicao":position,"calendario":explicit_calendar,
+                    "captured_file":p.get("captured_file")})
+            else:
+                universe="DESCONHECIDA"; status="QUARENTENA"
+                basis="extração sem marcador de calendário Federal suficiente; mantida em quarentena"
+                evidence.update({"source":p.get("source_name") or p.get("source"),"captured_file":p.get("captured_file")})
         elif domain=="federal_caixa" and p.get("modalidade")=="LOTERIA_FEDERAL_OFICIAL" and p.get("fonte_primaria")=="CAIXA_PORTAL_LOTERIAS":
             universe="FEDERAL_OFICIAL"; status="PROVISORIA"
             basis="payload CAIXA com concurso, prêmio e hash bruto; API interna não documentada, falta confronto independente com portal oficial"
@@ -175,3 +193,47 @@ def universe_summary(con: sqlite3.Connection) -> list[dict]:
           "confirmed":int(row["confirmed"] or 0),"provisional":int(row["provisional"] or 0),
           "quarantined":int(row["quarantined"] or 0),"pending":int(row["pending"] or 0)})
     return out
+
+
+WEEKDAYS_PT = ("segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado","domingo")
+
+def federal_calendar_summary(con: sqlite3.Connection) -> dict:
+    """Resume dias/horários Federal usando exclusivamente registros já importados."""
+    ensure_schema(con)
+    from datetime import datetime
+    rows=con.execute("""SELECT r.payload_json FROM records r
+      JOIN universe_assignments a ON a.record_id=r.id
+      WHERE a.universe_id='FEDERAL_OFICIAL' AND a.assignment_version=(
+        SELECT MAX(b.assignment_version) FROM universe_assignments b WHERE b.record_id=r.id)
+      ORDER BY r.id""").fetchall()
+    events={}
+    slots={}
+    no_time=0
+    for row in rows:
+        try: p=json.loads(row["payload_json"])
+        except (TypeError,ValueError): continue
+        raw_date=str(p.get("data") or p.get("draw_date") or "")
+        dt=None
+        for fmt in ("%d/%m/%Y","%Y-%m-%d"):
+            try: dt=datetime.strptime(raw_date,fmt).date(); break
+            except ValueError: pass
+        if not dt: continue
+        raw_time=str(p.get("hora") or p.get("horario") or "").strip()
+        event=events.setdefault(dt.isoformat(),{"date":dt.isoformat(),"weekday":WEEKDAYS_PT[dt.weekday()],"times":set(),"positions":set()})
+        pos=p.get("posicao") or p.get("position")
+        if str(pos).isdigit(): event["positions"].add(int(pos))
+        if raw_time:
+            event["times"].add(raw_time)
+            key=(dt.weekday(),raw_time)
+            slots.setdefault(key,set()).add(dt.isoformat())
+        else: no_time+=1
+    slot_rows=[{"weekday":WEEKDAYS_PT[w],"time":t,"distinct_dates":len(ds),
+                "dates":sorted(ds),"status":"RECORRENTE" if len(ds)>=2 else "EVIDÊNCIA ÚNICA"}
+               for (w,t),ds in sorted(slots.items())]
+    event_rows=[{"date":v["date"],"weekday":v["weekday"],"times":sorted(v["times"]),
+                 "positions":sorted(v["positions"]),"complete_five_positions":v["positions"]=={1,2,3,4,5}}
+                for _,v in sorted(events.items())]
+    return {"records":len(rows),"events":event_rows,"weekday_time_slots":slot_rows,
+            "date_only_records":no_time,
+            "conclusion":"Sem recorrência demonstrada" if not slot_rows or not any(x["distinct_dates"]>=2 for x in slot_rows)
+                         else "Slots recorrentes observados na própria tabela"}

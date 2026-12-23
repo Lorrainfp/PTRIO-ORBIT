@@ -87,7 +87,7 @@ def import_federal_caixa_jsonl(con: sqlite3.Connection, path: Path) -> dict:
                               (str(p.resolve()),digest)).fetchone()[0]
         inserted=0
         for x in rows:
-            key=f"{x['concurso']}:{x['posicao']}"
+            key=f"{x['concurso']}:{x.get('serie','SERIE_1')}:{x['posicao']}"
             payload=canonical(x)
             old=con.execute("SELECT payload_json FROM records WHERE domain='federal_caixa' AND record_key=? ORDER BY id LIMIT 1",(key,)).fetchone()
             if old:

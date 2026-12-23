@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 0056 — ChatGPT (GPT-6) — 2026-12-23
+- Separação de índices: Federal oficial CAIXA e resultados de terceiros/origem desconhecida passam a ter datasets, áreas de pesquisa e navegação independentes.
+- Capturas antigas de FED de OJOGODOBICHO deixam de ser tratadas como Federal oficial; passam ao índice desconhecido. O legado federal_dataset.jsonl permanece preservado e é exibido somente como terceiro/não oficial.
+- Novo coletor runtime/ptrio_federal_caixa.py consulta o endpoint JSON interno do Portal CAIXA, valida cinco bilhetes por concurso, mantém zeros à esquerda, preserva respostas brutas por SHA-256 e rejeita conflitos.
+- Backfill incremental retomável, 25 concursos por ciclo no workflow automático; endpoint é interno/não documentado e falhas de coleta não interrompem a publicação do restante do painel.
+- Testes verificam normalização dos bilhetes, idempotência, conflitos, retomada e isolamento entre os dois painéis.
+
 ## 0055 — ChatGPT (GPT-6) — 2026-12-23
 - Visualização histórica: registros TODOS k=3 sem substituição são identificados em cinza como LEGADO · REGRA ANTERIOR; nunca recebem verde de dupla completa nem status de parcial da nova regra.
 - Métricas, séries ativas e exportações LIVE excluem TODOS k=3 para não misturar a regra antiga com a dupla k=2. O livro-razão e a tabela histórica preservam esses registros para auditoria.

@@ -747,6 +747,27 @@ class ApuracaoAndCollectionAttemptTests(unittest.TestCase):
         self.assertEqual(painel_inst.classificar_apuracao("2026-12-27", "11:00"), "FED · 11:00")
         self.assertEqual(painel_inst.classificar_apuracao("2026-12-26", "20:00"), "NÃO IDENTIFICADA · 20:00")
 
+    def test_federal_dataset_is_rendered_separately_from_regular_draws(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = pathlib.Path(tmp) / "data/store"
+            base.mkdir(parents=True)
+            rows = [
+                {"data":"23/12/2026","hora":"20:00","posicao":1,"milhar":"8019",
+                 "grupo":25,"calendario":"REGULAR","source_name":"OJOGODOBICHO","raw_id":10},
+                {"data":"23/12/2026","hora":"20:00","posicao":2,"milhar":"3506",
+                 "grupo":2,"calendario":"REGULAR","source_name":"OJOGODOBICHO","raw_id":10},
+            ]
+            (base / "federal_dataset.jsonl").write_text(
+                "\\n".join(json.dumps(x, ensure_ascii=False) for x in rows) + "\\n",
+                encoding="utf-8",
+            )
+            html = painel_inst.secao_dataset_federal(tmp)
+            self.assertIn("Federal · dataset independente", html)
+            self.assertIn("quarta-feira", html)
+            self.assertIn("20:00", html)
+            self.assertIn("CAPTURA REGISTRADA", html)
+            self.assertIn("não entra no histórico das apurações", html)
+
     def test_collection_attempt_is_visible_without_result_rows(self):
         day = "2026-12-23"
         with tempfile.TemporaryDirectory() as tmp:

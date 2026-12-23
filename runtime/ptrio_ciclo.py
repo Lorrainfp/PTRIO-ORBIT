@@ -153,7 +153,8 @@ def prever(a):
         return 2
     print(f"PALPITES para {d} {s} (k={DEFAULT_K} grupos){'  [registrados agora no livro-razao]' if created else '  [ja estavam registrados]'}")
     for tg in TARGETS:
-        print(f"\n alvo {tg} = {TNAME[tg]}   |   acerto por ACASO: {100 * chance(tg, DEFAULT_K):.1f}%")
+        target_k = 2 if tg == "TODOS" else DEFAULT_K
+        print(f"\n alvo {tg} = {TNAME[tg]}   |   k={target_k} grupos   |   acerto por ACASO: {100 * chance(tg, target_k):.1f}%")
         for name in PREDICTORS:
             tag = "  (controle aleatorio)" if name == "random_v1" else ""
             print(f"   {name:18} -> {fmt_picks(picks[(name, tg)])}{tag}")

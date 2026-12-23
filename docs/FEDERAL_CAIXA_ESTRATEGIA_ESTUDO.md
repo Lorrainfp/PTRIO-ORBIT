@@ -42,13 +42,13 @@ Endpoint público usado, não documentado como API estável:
 
 Cada resposta JSON direta é arquivada por concurso e SHA-256. No fallback, o CSV integral é arquivado por SHA-256 e cada linha conserva a URL e a identificação da fonte secundária. O JSONL analítico contém uma linha por prêmio, com concurso, data, série, posição, bilhete (quando a fonte o fornece), milhar, dezena, grupo derivado, horário e hash da captura. Reimportar a mesma fonte é idempotente. Capturas diretas e secundárias permanecem como observações de origem distintas; se houver divergência no mesmo concurso/série/posição, o evento inteiro fica fora do motor e é mostrado como conflito. O registro antigo nunca é sobrescrito.
 
-O arquivo público independente de conferência `jogobichosorte.com/dados-abertos` documenta uma série de 394 concursos/1.970 prêmios entre 04/01/2023 e 29/11/2026, com derivação dos quatro últimos dígitos e grupo. Ele é referência de confronto, não substitui a CAIXA nem é aceito como fonte primária do índice Federal:
+O arquivo público independente `jogobichosorte.com/dados-abertos` documenta uma série de 394 concursos/1.970 prêmios entre 04/01/2023 e 29/11/2026, com derivação dos quatro últimos dígitos e grupo. Como o endpoint CAIXA retornou 403 nesta execução, o ORBIT usa esse arquivo somente como fonte secundária provisória dentro do universo Federal; ele não é apresentado como captura direta nem como dado confirmado pela CAIXA:
 https://jogobichosorte.com/dados-abertos/
 
 ## 4. Três mundos, três históricos
 
 - **PT-RIO regular:** apenas eventos regulares com data, horário e cinco posições consistentes.
-- **Federal oficial:** apenas resultados importados da CAIXA, separados por concurso e série.
+- **Federal oficial:** resultados da modalidade Loteria Federal, separados por concurso e série; cada linha informa se veio diretamente da CAIXA ou de espelho secundário. O espelho secundário permanece PROVISÓRIO até confronto direto.
 - **Desconhecida:** resultados de terceiros que não demonstram ser a Federal oficial. Permanecem em índice próprio e provisório; não alimentam a Federal CAIXA.
 
 Cada universo tem fingerprint, contagem de eventos, cobertura por horário, conflitos, incompletos, previsões e métricas próprios. Nenhuma frequência, atraso, repetição, sorteio ou resultado é emprestado de outro universo.

@@ -206,7 +206,7 @@ def fetch_federal_history(start: int, end: int | None, out: Path, raw_dir: Path,
         if "403" not in str(exc):
             raise
         # O espelho é importado como provisório, nunca como resposta direta da CAIXA.
-        secondary=fetch_secondary_federal_csv(out,raw_dir,first if "first" in locals() else start,end)
+        secondary=fetch_secondary_federal_csv(out,raw_dir,int(start),end)
         secondary["fallback_reason"]=str(exc)
         return secondary
     latest_n = int(latest.get("numero") or latest.get("concurso") or 0)

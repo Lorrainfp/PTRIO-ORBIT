@@ -90,3 +90,8 @@ python3 -m unittest nova_orbit.test_core nova_orbit.test_universes nova_orbit.te
 ## 7. Limites
 
 A API CAIXA é um endpoint público do portal, mas não é documentado como contrato estável e respondeu HTTP 403 no runner. O coletor usa timeout, tentativas, validação do concurso, cinco posições por série e hashes. Se o endpoint direto falhar com 403, o fallback secundário é marcado como PROVISÓRIO; se o CSV secundário também falhar, a coleta falha sem substituir o JSONL válido anterior. A série não é considerada homologada apenas por ter sido baixada ou transcrita: continua provisória até confronto com a página/cronograma oficial e conferência de eventuais exceções.
+
+
+## 8. Configuração própria por mundo
+
+Além do histórico e do fingerprint separados, cada universo mantém versões append-only de sua própria configuração: k, histórico mínimo, janela recente, estratégias habilitadas e alvos habilitados. Os padrões começam iguais (k=3, mínimo 20, janela 20) para permitir comparação justa, mas podem ser ajustados isoladamente após walk-forward. Cada execução grava a versão usada. A estratégia `freq_recent20_v1` exige janela 20 para que o nome continue descrevendo o cálculo.

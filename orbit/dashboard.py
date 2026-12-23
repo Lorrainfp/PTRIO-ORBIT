@@ -828,6 +828,10 @@ def main(raiz, saida=None):
         chart_draws_per_day(D['draws_per_day']),
         chart_heatmap(D['hourly']),
     )
+    # Camada de experiência: organiza os módulos existentes sem alterar cálculos,
+    # escopos de dados, consultas ou persistência.
+    import painel_ux
+    page = painel_ux.enhance(page)
     if not isinstance(page, str) or "<html" not in page.lower():
         raise RuntimeError("painel_inst.render nao retornou um documento HTML valido")
     commit = subprocess.run(

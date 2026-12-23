@@ -160,3 +160,13 @@ A rodada só pode ser chamada de concluída quando:
 - versão impressa for revisada visualmente;
 - PDF e ZIP de transferência tiverem commit e SHA-256 conferidos;
 - nenhum banco histórico tiver sido alterado sem autorização.
+
+
+## 9. Estado da revisão desta rodada
+
+- PR #73: https://github.com/Lorrainfp/PTRIO-ORBIT/pull/73
+- Branch: fix/painel-apuracoes-atualizacao-20261223
+- Commit examinado nesta atualização: f7e07c27493e00613b329511d77a7e857d32acf0
+- PR aberto para revisão; ainda não mesclado. A página publicada em main não contém estas alterações.
+- Execuções de CI disparadas para este commit: PR Check 51348053028; documentos 51348053210; testes forenses 51348052914; PT-RIO ORBIT 51348053131.
+- Atualizar esta seção com os resultados finais dos checks e hash do artefato após a conclusão.

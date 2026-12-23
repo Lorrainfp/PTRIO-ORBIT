@@ -31,11 +31,11 @@ class UniverseIsolationTests(unittest.TestCase):
         unknown=self.add_record("unknown_extraction",{"source_name":"OJOGODOBICHO","milhar":"8019","posicao":1})
         other=self.add_record("unrelated",{"value":"x"})
         result=classify_records(self.con)
-        self.assertEqual(result["new_assignments"],3)
+        self.assertEqual(result["new_assignments"],2)
         got={int(r["record_id"]):r["universe_id"] for r in self.con.execute("SELECT record_id,universe_id FROM universe_assignments")}
         self.assertEqual(got[regular],"PT_RIO_REGULAR")
         self.assertEqual(got[unknown],"DESCONHECIDA")
-        self.assertEqual(got[other],"NAO_CLASSIFICADA")
+        self.assertNotIn(other,got)
         self.assertEqual(self.con.execute("SELECT classification_status FROM universe_assignments WHERE record_id=?",(unknown,)).fetchone()[0],"QUARENTENA")
 
     def test_federal_requires_caixa_marker_and_five_unique_positions(self):

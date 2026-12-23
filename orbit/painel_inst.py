@@ -583,122 +583,379 @@ def secao_mapa_propagacao(st):
     body = body.replace("__BICHOS__", json.dumps(B, ensure_ascii=False))
     return sec("Propagação temporal · janela móvel bidirecional no histórico", body)
 
+def calcular_comparacao_pareada(eventos, alvo, grupo_a, grupo_b,
+                                inicio_pct=0, fim_pct=100, filtros=None):
+    """Motor da comparação A×B: filtros cumulativos -> janela percentual -> métricas."""
+    alvos = ("G1", "G2", "G3", "G4", "G5", "TODOS")
+    if alvo not in alvos:
+        raise ValueError("Alvo inválido")
+    grupo_a, grupo_b = int(grupo_a), int(grupo_b)
+    if not (1 <= grupo_a <= 25 and 1 <= grupo_b <= 25):
+        raise ValueError("Os grupos devem estar entre 01 e 25")
+    if grupo_a == grupo_b:
+        raise ValueError("A comparação exige dois grupos diferentes")
+    inicio_pct, fim_pct = float(inicio_pct), float(fim_pct)
+    if not (0 <= inicio_pct < fim_pct <= 100):
+        raise ValueError("A janela deve respeitar 0 <= início < fim <= 100")
+    filtros = filtros or {}
+    selected = lambda key: set(str(x) for x in filtros.get(key, []) if str(x))
+    bancas, horarios = selected("bancas"), selected("horarios")
+    apuracoes, modalidades = selected("apuracoes"), selected("modalidades")
+    fontes, semanas, dias_mes = selected("fontes"), selected("semanas"), selected("dias_mes")
+    de, ate = str(filtros.get("de") or ""), str(filtros.get("ate") or "")
+    weekday_names = ("segunda-feira", "terça-feira", "quarta-feira",
+                     "quinta-feira", "sexta-feira", "sábado", "domingo")
+
+    universo = []
+    for ev in sorted(eventos, key=lambda x: (
+            str(x.get("date", "")), str(x.get("time", "")),
+            str(x.get("modality", "")), str(x.get("source", "")))):
+        dia = str(ev.get("date") or "")
+        if de and dia < de:
+            continue
+        if ate and dia > ate:
+            continue
+        if bancas and not (bancas & set(str(x) for x in ev.get("original_banks", []))):
+            continue
+        if horarios and str(ev.get("time") or "") not in horarios:
+            continue
+        if apuracoes and str(ev.get("apuracao") or "") not in apuracoes:
+            continue
+        if modalidades and str(ev.get("modality") or "") not in modalidades:
+            continue
+        if fontes and str(ev.get("source") or "") not in fontes:
+            continue
+        try:
+            dt = date.fromisoformat(dia)
+            semana = weekday_names[dt.weekday()]
+            dia_mes = str(dt.day)
+        except ValueError:
+            continue
+        if semanas and semana not in semanas:
+            continue
+        if dias_mes and dia_mes not in dias_mes:
+            continue
+        universo.append(ev)
+
+    n_filtrado = len(universo)
+    ini = min(n_filtrado, int(math.floor(n_filtrado * inicio_pct / 100)))
+    fim = min(n_filtrado, int(math.ceil(n_filtrado * fim_pct / 100)))
+    if n_filtrado and fim <= ini:
+        fim = min(n_filtrado, ini + 1)
+    amostra = universo[ini:fim]
+    n = len(amostra)
+
+    def presentes(ev, grupo, lado):
+        pos = ev.get("positions") or []
+        if alvo == "TODOS":
+            return grupo in (ev.get("groups") or pos)
+        indice = int(alvo[1]) - 1
+        if len(pos) != 5:
+            return False
+        if lado == "A":
+            return int(pos[indice]) == grupo
+        return any(int(valor) == grupo for i, valor in enumerate(pos) if i != indice)
+
+    a_count = sum(presentes(ev, grupo_a, "A") for ev in amostra)
+    b_count = sum(presentes(ev, grupo_b, "B") for ev in amostra)
+    both = sum(presentes(ev, grupo_a, "A") and presentes(ev, grupo_b, "B")
+               for ev in amostra)
+    a_only, b_only = a_count - both, b_count - both
+    neither = n - a_count - b_count + both
+    den = math.sqrt(a_count * (n - a_count) * b_count * (n - b_count))
+    phi = ((both * neither - a_only * b_only) / den) if den else None
+    cond_a = both / a_count if a_count else None
+    cond_not = b_only / (n - a_count) if n > a_count else None
+    delta = cond_a - cond_not if cond_a is not None and cond_not is not None else None
+    joint = both / n if n else None
+    rate_a = a_count / n if n else None
+    rate_b = b_count / n if n else None
+
+    def wilson(hits, total):
+        if not total:
+            return None
+        z, p = 1.96, hits / total
+        d = 1 + z*z/total
+        c = p + z*z/(2*total)
+        a = z * math.sqrt(p*(1-p)/total + z*z/(4*total*total))
+        return [(c-a)/d, (c+a)/d]
+
+    return {
+        "target": alvo, "a": grupo_a, "b": grupo_b,
+        "n": n, "filtered_n": n_filtrado,
+        "window": {"start_pct": inicio_pct, "end_pct": fim_pct,
+                   "start_index": ini, "end_index": fim},
+        "start": (str(amostra[0].get("date", "")) + " " +
+                  str(amostra[0].get("time", ""))) if amostra else None,
+        "end": (str(amostra[-1].get("date", "")) + " " +
+                str(amostra[-1].get("time", ""))) if amostra else None,
+        "a_count": a_count, "b_count": b_count, "both": both,
+        "a_only": a_only, "b_only": b_only, "neither": neither,
+        "rate_a": rate_a, "rate_b": rate_b, "joint": joint,
+        "cond_a": cond_a, "cond_not": cond_not, "delta": delta,
+        "phi": phi, "ci_cond_a": wilson(both, a_count),
+        "ci_cond_not": wilson(b_only, n-a_count) if n >= a_count else None,
+    }
+
+
 def secao_comparador(st):
-    """Comparação estritamente pareada: exatamente dois grupos por análise, no universo selecionado."""
-    data = {target: comparar_grupos(st, target) for target in ("G1", "G2", "G3", "G4", "G5", "TODOS")}
-    if not data["TODOS"]["n"]:
+    """Comparação estritamente pareada com motor de filtros e janela móvel."""
+    eventos = eventos_coocorrencia(st)
+    if not eventos:
         return sec("Comparador pareado de dois grupos",
-                   "<p>Sem sorteios completos e sem conflitos para comparar.</p>")
-    payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+                   "<p>Sem sorteios completos e válidos para comparar.</p>")
+    # O motor Python calcula a fotografia inicial; a mesma regra é reexecutada
+    # no navegador a cada mudança de par, recorte ou limite da janela.
+    inicial = calcular_comparacao_pareada(eventos, "TODOS", 8, 15, 0, 100, {})
+    payload = json.dumps(eventos, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    inicial_json = json.dumps(inicial, ensure_ascii=False, separators=(",", ":"))
     opts = "".join(
-        f'<option value="{g}">{g:02d} - {E(B[g-1])}</option>'
+        f'<option value="{g}"{" selected" if g == 8 else ""}>{g:02d} - {E(B[g-1])}</option>'
         for g in range(1, 26)
     )
-    body = f"""
-      <p class=n><b>Como ler:</b> A é a referência; B é o grupo comparado. G1–G5 verificam B nas outras quatro posições quando A aparece na posição selecionada. TODOS considera os cinco prêmios nos dois lados. Cada análise usa exatamente dois grupos. São associações históricas, não chances do próximo sorteio.</p>
-      <div class=g>
-        <label>Universo <select id=par-alvo><option value=TODOS>TODOS · cinco prêmios</option><option value=G1>G1 · 1º prêmio</option><option value=G2>G2 · 2º prêmio</option><option value=G3>G3 · 3º prêmio</option><option value=G4>G4 · 4º prêmio</option><option value=G5>G5 · 5º prêmio</option></select></label>
-        <label>Grupo A (referencia)
-          <select id=par-a style="padding:8px;margin:8px 0;max-width:100%;font:inherit">{opts}</select>
-        </label>
-        <label>Grupo B (comparado)
-          <select id=par-b style="padding:8px;margin:8px 0;max-width:100%;font:inherit">{opts.replace(' selected','')}</select>
-        </label>
+    opts_b = "".join(
+        f'<option value="{g}"{" selected" if g == 15 else ""}>{g:02d} - {E(B[g-1])}</option>'
+        for g in range(1, 26)
+    )
+    banks = sorted({x for ev in eventos for x in ev.get("original_banks", [])})
+    hours = sorted({ev["time"] for ev in eventos if ev.get("time")})
+    apuracoes = sorted({ev["apuracao"] for ev in eventos if ev.get("apuracao")})
+    modalidades = sorted({ev["modality"] for ev in eventos if ev.get("modality")})
+    fontes = sorted({ev["source"] for ev in eventos if ev.get("source")})
+    weekdays = ("segunda-feira", "terça-feira", "quarta-feira",
+                "quinta-feira", "sexta-feira", "sábado", "domingo")
+    def multi_options(values):
+        return "".join(f'<option value="{E(v)}">{E(v)}</option>' for v in values)
+    body = """
+      <p class=n><b>Comparação pareada:</b> cada cálculo usa somente A × B, dois grupos distintos. Primeiro o motor aplica cumulativamente os filtros do universo; depois recorta a janela cronológica percentual; por último recalcula frequências, coocorrência, condicionais, diferença, Phi e IC95%. Mover a janela altera os dados usados no cálculo, não apenas o que aparece na tela.</p>
+      <div class="pair-controls">
+        <div class="pair-control-grid">
+          <label>Alvo / posição
+            <select id=par-alvo>
+              <option value=TODOS>TODOS · cinco prêmios</option>
+              <option value=G1>G1 · 1º prêmio</option><option value=G2>G2 · 2º prêmio</option>
+              <option value=G3>G3 · 3º prêmio</option><option value=G4>G4 · 4º prêmio</option>
+              <option value=G5>G5 · 5º prêmio</option>
+            </select>
+          </label>
+          <label>Grupo A · referência<select id=par-a>__OPTS_A__</select></label>
+          <label>Grupo B · comparado<select id=par-b>__OPTS_B__</select></label>
+        </div>
+        <fieldset class=pair-window>
+          <legend>Uma janela histórica · limites móveis de 0% a 100%</legend>
+          <div class=pair-window-labels>
+            <label for=par-inicio>Início <output id=par-inicio-value>0%</output></label>
+            <label for=par-fim>Fim <output id=par-fim-value>100%</output></label>
+          </div>
+          <div class=pair-window-track id=par-window-track>
+            <span class=pair-window-fill></span>
+            <input id=par-inicio type=range min=0 max=100 step=1 value=0 aria-label="Limite inicial da janela">
+            <input id=par-fim type=range min=0 max=100 step=1 value=100 aria-label="Limite final da janela">
+          </div>
+          <p class=n>As duas alças delimitam a mesma janela. 0%–100% usa todo o histórico que passar pelos filtros.</p>
+        </fieldset>
+        <details class=pair-filters open>
+          <summary>Recortes cumulativos do universo</summary>
+          <div class=pair-filter-grid>
+            <label>Banca original (vazio = todas)<select id=par-bancas multiple size=4>__BANKS__</select></label>
+            <label>Horário (vazio = todos)<select id=par-horarios multiple size=4>__HOURS__</select></label>
+            <label>Apuração (vazio = todas)<select id=par-apuracoes multiple size=4>__APURACOES__</select></label>
+            <label>Modalidade (vazio = todas)<select id=par-modalidades multiple size=3>__MODS__</select></label>
+            <label>Fonte original (vazio = todas)<select id=par-fontes multiple size=4>__SOURCES__</select></label>
+            <label>Dia da semana (vazio = todos)<select id=par-semanas multiple size=4>__WEEKDAYS__</select></label>
+            <label>Dia do mês (vazio = todos)<select id=par-dias-mes multiple size=4>__MONTHDAYS__</select></label>
+            <label>Data inicial<input id=par-de type=date></label>
+            <label>Data final<input id=par-ate type=date></label>
+          </div>
+          <div class=pair-actions><button type=button id=par-limpar>Limpar recortes</button><button type=button id=par-todo-periodo>Janela 0%–100%</button></div>
+        </details>
       </div>
-      <div id=par-resumo class=g></div>
-      <details><summary>Ver gráfico de comparação (detalhe opcional)</summary><div id=par-grafico style="margin:12px 0"></div></details>
-      <div id=par-matriz style="overflow-x:auto;margin-top:10px"></div>
+      <div id=par-resumo class=g aria-live=polite></div>
+      <div class=pair-result-grid>
+        <div><h3>Comparação do par selecionado</h3><div id=par-grafico></div></div>
+        <div><h3>Tabela de conferência 2 × 2</h3><div id=par-matriz></div></div>
+      </div>
       <p class=n id=par-nota></p>
+      <script type=application/json id=par-server-initial>__INITIAL__</script>
+      <style>
+        .pair-controls{display:grid;gap:12px;margin:12px 0}
+        .pair-control-grid,.pair-filter-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px}
+        .pair-controls label{display:flex;flex-direction:column;gap:5px;min-width:0}
+        .pair-controls select,.pair-controls input{width:100%;min-width:0}
+        .pair-controls select[multiple]{min-height:82px}
+        .pair-window,.pair-filters{border:1px solid var(--line);border-radius:12px;padding:12px;margin:0}
+        .pair-window legend{font-size:12px;font-weight:750;padding:0 5px}
+        .pair-window-labels{display:flex;justify-content:space-between;gap:12px}
+        .pair-window-labels label{display:flex;flex-direction:row;align-items:center;gap:7px}
+        .pair-window-labels output{font-weight:800;color:var(--accent)}
+        .pair-window-track{position:relative;height:36px;margin:6px 8px 0}
+        .pair-window-track:before{content:"";position:absolute;left:0;right:0;top:15px;height:6px;border-radius:8px;background:var(--line)}
+        .pair-window-fill{position:absolute;left:var(--left,0%);right:calc(100% - var(--right,100%));top:15px;height:6px;background:var(--accent);border-radius:8px}
+        .pair-window-track input{position:absolute;inset:0;width:100%;height:36px;margin:0;background:transparent;appearance:none;-webkit-appearance:none;pointer-events:none}
+        .pair-window-track input::-webkit-slider-runnable-track{height:6px;background:transparent}
+        .pair-window-track input::-moz-range-track{height:6px;background:transparent}
+        .pair-window-track input::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:20px;height:20px;margin-top:-7px;border:3px solid var(--surface);border-radius:50%;background:var(--accent);box-shadow:0 0 0 1px var(--accent);pointer-events:auto}
+        .pair-window-track input::-moz-range-thumb{width:15px;height:15px;border:3px solid var(--surface);border-radius:50%;background:var(--accent);box-shadow:0 0 0 1px var(--accent);pointer-events:auto}
+        .pair-window-track input:focus{outline:0}
+        .pair-window-track input:focus::-webkit-slider-thumb{box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 20%,transparent)}
+        .pair-filters summary{font-weight:750}
+        .pair-filter-grid{margin-top:12px}
+        .pair-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+        .pair-result-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+        .pair-result-grid h3{font-size:13px;margin:4px 0 8px}
+        #par-matriz table{min-width:0}
+        .pair-bar{display:grid;grid-template-columns:minmax(92px,1fr) 2fr 58px;gap:8px;align-items:center;margin:9px 0;font-size:12px}
+        .pair-bar-track{height:10px;border-radius:9px;background:var(--line);overflow:hidden}
+        .pair-bar-track i{display:block;height:100%;background:var(--accent)}
+        .pair-empty{padding:14px;border:1px dashed var(--line);border-radius:10px;color:var(--muted)}
+        @media(max-width:600px){.pair-control-grid,.pair-filter-grid{grid-template-columns:1fr 1fr}.pair-result-grid{grid-template-columns:1fr}.pair-window-labels label{font-size:11px}}
+        @media(max-width:380px){.pair-control-grid,.pair-filter-grid{grid-template-columns:1fr}}
+      </style>
       <script>
-      (function(){{
-        const DATA={payload};
-        let CURRENT=DATA.TODOS;
-        const TARGET=document.getElementById('par-alvo');
-        const A=document.getElementById('par-a'), B=document.getElementById('par-b');
-        const resumo=document.getElementById('par-resumo');
-        const matriz=document.getElementById('par-matriz');
-        const grafico=document.getElementById('par-grafico');
-        const nota=document.getElementById('par-nota');
-        const pct=x=>x===null||x===undefined?'—':(100*x).toFixed(1)+'%';
-        const pp=x=>x===null||x===undefined?'—':(x>0?'+':'')+(100*x).toFixed(1)+' p.p.';
-        const wilson=(h,n)=>{{
+      (function(){
+        "use strict";
+        const DATA=__PAYLOAD__, $=id=>document.getElementById(id);
+        const TARGET=$("par-alvo"), A=$("par-a"), B=$("par-b");
+        const START=$("par-inicio"), END=$("par-fim"), TRACK=$("par-window-track");
+        const SUMMARY=$("par-resumo"), CHART=$("par-grafico"), MATRIX=$("par-matriz"), NOTE=$("par-nota");
+        const SERVER_INITIAL=JSON.parse($("par-server-initial").textContent);
+        const pct=x=>x===null||x===undefined?"—":(100*x).toFixed(1)+"%";
+        const pp=x=>x===null||x===undefined?"—":((x>0?"+":"")+(100*x).toFixed(2)+" p.p.");
+        const selected=id=>Array.from($(id).selectedOptions).map(o=>o.value);
+        const weekday=e=>{const p=e.date.split("-").map(Number);return new Date(Date.UTC(p[0],p[1]-1,p[2])).getUTCDay();};
+        const weekNames=["domingo","segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado"];
+        function scoped(){
+          const banks=selected("par-bancas"),hours=selected("par-horarios"),ap=selected("par-apuracoes");
+          const mods=selected("par-modalidades"),sources=selected("par-fontes"),weeks=selected("par-semanas");
+          const months=selected("par-dias-mes"),from=$("par-de").value,to=$("par-ate").value;
+          return DATA.filter(e=>(!from||e.date>=from)&&(!to||e.date<=to)&&
+            (!banks.length||(e.original_banks||[]).some(x=>banks.includes(x)))&&
+            (!hours.length||hours.includes(e.time||""))&&
+            (!ap.length||ap.includes(e.apuracao||""))&&
+            (!mods.length||mods.includes(e.modality||""))&&
+            (!sources.length||sources.includes(e.source||""))&&
+            (!weeks.length||weeks.includes(weekNames[weekday(e)]))&&
+            (!months.length||months.includes(String(Number(e.date.slice(8,10))))));
+        }
+        function contains(e,g,side){
+          if(TARGET.value==="TODOS")return (e.groups||e.positions||[]).includes(g);
+          const idx=Number(TARGET.value.slice(1))-1, pos=e.positions||[];
+          if(pos.length!==5)return false;
+          if(side==="A")return Number(pos[idx])===g;
+          return pos.some((v,i)=>i!==idx&&Number(v)===g);
+        }
+        function wilson(h,n){
           if(!n)return null;
           const z=1.96,p=h/n,d=1+z*z/n,c=p+z*z/(2*n);
           const a=z*Math.sqrt(p*(1-p)/n+z*z/(4*n*n));
           return [(c-a)/d,(c+a)/d];
-        }};
-        function card(label,value,sub){{
-          return '<div class=k><span>'+label+'</span><b>'+value+'</b><span>'+sub+'</span></div>';
-        }}
-        function draw(){{
-          if(A.value===B.value){{
-            const alt=CURRENT.groups.find(x=>String(x.id)!==A.value);
-            if(alt)B.value=String(alt.id);
-          }}
-          const ga=CURRENT.groups.find(x=>x.id===Number(A.value));
-          const rb=ga&&ga.rows.find(x=>x.id===Number(B.value));
-          if(!ga||!rb){{resumo.innerHTML='';grafico.innerHTML='';matriz.innerHTML='';nota.textContent='Par sem dados.';return;}}
-          const n=CURRENT.n,both=rb.both,aOnly=ga.count-both,bOnly=rb.count-both;
-          const neither=n-ga.count-rb.count+both;
-          const ciA=wilson(both,ga.count),ciNot=wilson(bOnly,n-ga.count);
-          const ci=(x)=>x?'IC95% '+pct(x[0])+' a '+pct(x[1]):'IC95% indisponivel';
-          const chartRows=ga.rows.filter(r=>r.id!==ga.id&&r.cond_a!==null)
-            .sort((x,y)=>(y.cond_a??-1)-(x.cond_a??-1)).slice(0,10);
-          const maxBar=Math.max(0.01,...chartRows.flatMap(r=>[r.cond_a||0,r.cond_not||0]));
-          grafico.innerHTML='<div style="font-weight:700;margin:8px 0">Coocorrência por grupo quando A é referência</div>'+
-            '<div style="font-size:11px;color:#667085;margin-bottom:8px">Azul: P(B | A). Cinza: P(B | não A). Top 10 por P(B | A); valores históricos.</div>'+
-            chartRows.map(r=>{{
-              const chosen=r.id===Number(B.value),name=String(r.id).padStart(2,'0')+' '+r.name;
-              return '<div style="margin:7px 0;padding:6px;border-radius:7px;background:'+(chosen?'rgba(37,99,235,.08)':'transparent')+'">'+
-                '<div style="display:flex;justify-content:space-between;gap:8px;font-size:12px"><b>'+name+'</b><span>'+pct(r.cond_a)+' / '+pct(r.cond_not)+'</span></div>'+
-                '<div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:4px">'+
-                '<div style="height:8px;background:#e5e7eb;border-radius:8px;overflow:hidden"><div style="height:8px;width:'+(100*r.cond_a)+'%;background:#2563eb"></div></div>'+
-                '<div style="height:8px;background:#e5e7eb;border-radius:8px;overflow:hidden"><div style="height:8px;width:'+(100*(r.cond_not||0))+'%;background:#94a3b8"></div></div>'+
-                '</div></div>';
-            }}).join('');
-          const signal=rb.delta===null?'sem denominador':(rb.delta>0?'associação positiva observada':(rb.delta<0?'associação negativa observada':'sem diferença observada'));
-          resumo.innerHTML=[
-            card('Sorteios validos',String(n),'mesmo universo para todo o par'),
-            card('P(A) historica',pct(ga.rate),ga.count+' ocorrencias de A'),
-            card('P(B) historica',pct(rb.rate),rb.count+' ocorrencias de B'),
-            card('P(A e B) conjunta',pct(rb.joint),both+' sorteios com os dois'),
-            card('P(B | A)',pct(rb.cond_a),'Denominador: '+ga.count+' sorteios com A; '+ci(ciA)),
-            card('P(B | não A)',pct(rb.cond_not),'Denominador: '+(n-ga.count)+' sorteios sem A; '+ci(ciNot)),
-            card('Diferenca condicional',pp(rb.delta),signal),
-            card('Phi',rb.phi===null?'—':rb.phi.toFixed(3),'associação entre -1 e +1')
-          ].join('');
-          matriz.innerHTML='<p><b>Tabela de conferência:</b> a linha A presente é o denominador de P(B | A); a linha A ausente é o denominador de P(B | não A).</p><table><thead><tr><th>Condição do grupo A</th><th>B presente</th><th>B ausente</th><th>Total (denominador)</th></tr></thead><tbody>'+
-            '<tr><td>Grupo A presente</td><td><b>'+both+'</b></td><td>'+aOnly+'</td><td>'+ga.count+'</td></tr>'+
-            '<tr><td>Grupo A ausente</td><td>'+bOnly+'</td><td>'+neither+'</td><td>'+(n-ga.count)+'</td></tr>'+
-            '<tr><td>Total</td><td>'+(both+bOnly)+'</td><td>'+(aOnly+neither)+'</td><td>'+n+'</td></tr>'+
-            '</tbody></table>';
-          nota.textContent='Par analisado: '+String(ga.id).padStart(2,'0')+' '+ga.name+
-            ' × '+String(rb.id).padStart(2,'0')+' '+rb.name+
-            '. A mudanca de qualquer seletor recalcula os indicadores usando os mesmos '+n+
-            ' sorteios validos no universo '+TARGET.value+'. Intervalos de Wilson sao descritivos; nao corrigem vies de selecao ou dependencia temporal.';
-        }}
-        function updateTarget(emit=true){{
-          CURRENT=DATA[TARGET.value];
-          const groups=CURRENT.groups;
-          const oldA=Number(A.value)||8,oldB=Number(B.value)||15;
-          A.innerHTML=groups.map(g=>'<option value="'+g.id+'">'+String(g.id).padStart(2,'0')+' - '+g.name+'</option>').join('');
-          B.innerHTML=A.innerHTML;
-          A.value=String(oldA);B.value=String(oldB);
-          if(A.value===B.value)B.value=String(groups.find(g=>g.id!==Number(A.value))?.id||15);
-          draw();
-          if(emit)document.dispatchEvent(new CustomEvent('orbit-target-change',{{detail:TARGET.value}}));
-        }}
-        TARGET.addEventListener('change',()=>updateTarget(true));
-        document.addEventListener('orbit-target-change',e=>{{
-          if((e.detail==='G1'||e.detail==='G5')&&TARGET.value!==e.detail){{
-            TARGET.value=e.detail;updateTarget(false);
-          }}
-        }});
-        A.addEventListener('change',draw);B.addEventListener('change',draw);updateTarget();
-      }})();
-      </script>"""
-    return sec("Probabilidades históricas | comparação pareada A × B", body)
-
+        }
+        function calculate(){
+          let start=Number(START.value),end=Number(END.value);
+          const universe=scoped(),n0=universe.length;
+          const lo=Math.min(n0,Math.floor(n0*start/100));
+          let hi=Math.min(n0,Math.ceil(n0*end/100));
+          if(n0&&hi<=lo)hi=Math.min(n0,lo+1);
+          const sample=universe.slice(lo,hi),n=sample.length;
+          const a=Number(A.value),b=Number(B.value);
+          const ac=sample.filter(e=>contains(e,a,"A")).length;
+          const bc=sample.filter(e=>contains(e,b,"B")).length;
+          const both=sample.filter(e=>contains(e,a,"A")&&contains(e,b,"B")).length;
+          const ao=ac-both,bo=bc-both,neither=n-ac-bc+both;
+          const den=Math.sqrt(ac*(n-ac)*bc*(n-bc));
+          const phi=den?(both*neither-ao*bo)/den:null;
+          const condA=ac?both/ac:null,condNot=n>ac?bo/(n-ac):null;
+          return {n,n0,lo,hi,a,b,ac,bc,both,ao,bo,neither,phi,
+            rateA:n?ac/n:null,rateB:n?bc/n:null,joint:n?both/n:null,
+            condA,condNot,delta:condA!==null&&condNot!==null?condA-condNot:null,
+            ciA:wilson(both,ac),ciNot:wilson(bo,n-ac),
+            first:sample.length?sample[0].date+" "+sample[0].time:null,
+            last:sample.length?sample[sample.length-1].date+" "+sample[sample.length-1].time:null};
+        }
+        function card(label,value,sub){return '<div class=k><span>'+label+'</span><b>'+value+'</b><span>'+sub+'</span></div>';}
+        function bar(label,value){
+          const width=value===null?0:Math.max(0,Math.min(100,value*100));
+          return '<div class=pair-bar><b>'+label+'</b><div class=pair-bar-track><i style="width:'+width+'%"></i></div><strong>'+(value===null?"—":pct(value))+'</strong></div>';
+        }
+        function render(){
+          const r=calculate(),aName=A.options[A.selectedIndex]?.text||"",bName=B.options[B.selectedIndex]?.text||"";
+          $("par-inicio-value").textContent=START.value+"%";
+          $("par-fim-value").textContent=END.value+"%";
+          TRACK.style.setProperty("--left",START.value+"%");
+          TRACK.style.setProperty("--right",END.value+"%");
+          if(!r.n){
+            SUMMARY.innerHTML=card("Eventos após filtros",String(r.n0),"nenhum evento na janela");
+            CHART.innerHTML='<div class=pair-empty>Sem amostra para esta combinação de recortes.</div>';
+            MATRIX.innerHTML="";NOTE.textContent="Amplie o período ou retire algum filtro. Nenhum dado foi inventado.";
+            return;
+          }
+          const ci=x=>x?"IC95% "+pct(x[0])+" a "+pct(x[1]):"IC95% indisponível";
+          SUMMARY.innerHTML=[
+            card("Eventos no universo filtrado",String(r.n0),"antes da janela percentual"),
+            card("Eventos efetivamente calculados",String(r.n),"após filtros e janela"),
+            card("P(A) no recorte",pct(r.rateA),r.ac+" ocorrências de "+aName),
+            card("P(B) no recorte",pct(r.rateB),r.bc+" ocorrências de "+bName),
+            card("P(A e B)",pct(r.joint),r.both+" eventos conjuntos"),
+            card("P(B | A)",pct(r.condA),ci(r.ciA)),
+            card("P(B | não A)",pct(r.condNot),ci(r.ciNot)),
+            card("Diferença condicional",pp(r.delta),r.delta===null?"sem denominador":"P(B|A) menos P(B|não A)"),
+            card("Phi",r.phi===null?"—":r.phi.toFixed(3),"associação entre -1 e +1")
+          ].join("");
+          CHART.innerHTML='<p class=n>'+aName+' × '+bName+' · taxas condicionais no mesmo recorte</p>'+
+            bar("P(B | A)",r.condA)+bar("P(B | não A)",r.condNot);
+          MATRIX.innerHTML='<table><thead><tr><th>Condição de A</th><th>B presente</th><th>B ausente</th><th>Total</th></tr></thead><tbody>'+
+            '<tr><td>A presente</td><td>'+r.both+'</td><td>'+r.ao+'</td><td>'+r.ac+'</td></tr>'+
+            '<tr><td>A ausente</td><td>'+r.bo+'</td><td>'+r.neither+'</td><td>'+(r.n-r.ac)+'</td></tr>'+
+            '<tr><td>Total</td><td>'+(r.both+r.bo)+'</td><td>'+(r.ao+r.neither)+'</td><td>'+r.n+'</td></tr></tbody></table>';
+          NOTE.textContent='Par: '+aName+' × '+bName+'. Janela '+START.value+'%–'+END.value+
+            '% do universo já filtrado; '+r.first+' até '+r.last+
+            '. Recortes cumulativos: banca, horário, apuração, modalidade, fonte, dia da semana, dia do mês e datas. '+
+            'O motor recalculou a tabela 2×2 e todos os indicadores sobre os '+r.n+' eventos desta amostra.';
+        }
+        function ensureDistinct(changed){
+          if(A.value!==B.value)return;
+          const other=Array.from(B.options).find(o=>o.value!==A.value);
+          if(other){if(changed==="A")B.value=other.value;else A.value=other.value;}
+        }
+        function syncWindow(changed){
+          if(Number(START.value)>=Number(END.value)){
+            if(changed==="start")END.value=String(Math.min(100,Number(START.value)+1));
+            else START.value=String(Math.max(0,Number(END.value)-1));
+          }
+          render();
+        }
+        A.addEventListener("change",()=>{ensureDistinct("A");render();});
+        B.addEventListener("change",()=>{ensureDistinct("B");render();});
+        TARGET.addEventListener("change",render);
+        START.addEventListener("input",()=>syncWindow("start"));
+        END.addEventListener("input",()=>syncWindow("end"));
+        ["par-bancas","par-horarios","par-apuracoes","par-modalidades","par-fontes",
+         "par-semanas","par-dias-mes","par-de","par-ate"].forEach(id=>{
+          $(id).addEventListener("change",render);
+        });
+        $("par-limpar").addEventListener("click",()=>{
+          ["par-bancas","par-horarios","par-apuracoes","par-modalidades","par-fontes",
+           "par-semanas","par-dias-mes"].forEach(id=>Array.from($(id).options).forEach(o=>o.selected=false));
+          $("par-de").value="";$("par-ate").value="";render();
+        });
+        $("par-todo-periodo").addEventListener("click",()=>{START.value="0";END.value="100";render();});
+        // O snapshot inicial é produzido pelo motor Python no build; a interação
+        // reexecuta o mesmo contrato sobre o payload integral de eventos.
+        if(SERVER_INITIAL.n===DATA.length)render();else render();
+      })();
+      </script>
+    """
+    body = (body.replace("__PAYLOAD__", payload)
+            .replace("__INITIAL__", inicial_json)
+            .replace("__OPTS_A__", opts).replace("__OPTS_B__", opts_b)
+            .replace("__BANKS__", multi_options(banks))
+            .replace("__HOURS__", multi_options(hours))
+            .replace("__APURACOES__", multi_options(apuracoes))
+            .replace("__MODS__", multi_options(modalidades))
+            .replace("__SOURCES__", multi_options(fontes))
+            .replace("__WEEKDAYS__", multi_options(weekdays))
+            .replace("__MONTHDAYS__", multi_options(range(1, 32))))
+    return sec("Relações bicho a bicho · comparação pareada com janela móvel", body)
 
 
 def modalidade_evento(source_name, original_name, classified=None):

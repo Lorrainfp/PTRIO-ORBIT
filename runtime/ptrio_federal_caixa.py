@@ -139,10 +139,12 @@ def main():
     ap.add_argument("root")
     ap.add_argument("--backfill-from",type=int,default=None,
                     help="primeiro concurso do lote; omita para atualizar somente o ultimo")
-    ap.add_argument("--batch-size",type=int,default=1)\n    ap.add_argument("--resume",action="store_true",help="retoma do primeiro concurso ausente, iniciando no 1")
+    ap.add_argument("--batch-size",type=int,default=1)
+    ap.add_argument("--resume",action="store_true",help="retoma do primeiro concurso ausente, iniciando no 1")
     ap.add_argument("--pause",type=float,default=PAUSE)
     a=ap.parse_args()
-    if a.resume and a.backfill_from is not None: ap.error("--resume e --backfill-from sao mutuamente exclusivos")\n    result=collect(a.root,a.backfill_from,a.batch_size,max(0,a.pause),a.resume)
+    if a.resume and a.backfill_from is not None: ap.error("--resume e --backfill-from sao mutuamente exclusivos")
+    result=collect(a.root,a.backfill_from,a.batch_size,max(0,a.pause),a.resume)
     print(json.dumps(result,ensure_ascii=False,indent=2))
     if result["erros"]: return 2
     return 0

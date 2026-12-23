@@ -58,12 +58,13 @@ class TargetSemanticsTests(unittest.TestCase):
             digest_after = LabRead._digest(con, 1)
             target = con.execute("SELECT target FROM preds WHERE id=1").fetchone()[0]
             count = con.execute("SELECT COUNT(*) FROM outcomes").fetchone()[0]
+            legacy_target = con.execute("SELECT target FROM preds_legacy WHERE id=1").fetchone()[0]
             con.close()
             self.assertEqual(result["status"], "migrado")
             self.assertEqual(target, "TODOS")
             self.assertEqual(count, 1)
             self.assertEqual(digest_before, digest_after)
-            self.assertEqual(con.execute("SELECT target FROM preds_legacy WHERE id=1").fetchone()[0], "G5")
+            self.assertEqual(legacy_target, "G5")
             self.assertTrue(os.path.isfile(path + ".pre_targets.bak"))
 
 

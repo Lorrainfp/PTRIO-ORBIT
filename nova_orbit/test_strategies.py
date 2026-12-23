@@ -3,7 +3,8 @@ from datetime import date, timedelta
 from pathlib import Path
 from nova_orbit.core import connect
 from nova_orbit.universes import classify_records, import_federal_caixa_jsonl
-from nova_orbit.federal import parse_caixa_response, parse_secondary_csv, build_recent_web_supplement
+from nova_orbit.federal import parse_secondary_csv, build_recent_web_supplement, fetch_federal_history, _game_bicho_schedule
+from unittest.mock import patch
 from nova_orbit.strategies import calculate_universe_strategies, import_legacy_predictions, set_universe_strategy_config, current_universe_configs, universe_event_preview
 
 class UniverseStrategyTests(unittest.TestCase):
@@ -38,7 +39,7 @@ class UniverseStrategyTests(unittest.TestCase):
                     "position":pos,"milhar":milhar,"grupo":group})
                 ticket=f"9{milhar}"
                 self.add("federal_caixa",f"fed-{i}-{pos}",{
-                    "modalidade":"LOTERIA_FEDERAL_OFICIAL","fonte_primaria":"CAIXA_PORTAL_LOTERIAS",
+                    "modalidade":"LOTERIA_FEDERAL_OFICIAL","fonte_primaria":"NAO_ACESSADA_DIRETAMENTE","fonte_secundaria":"JOGOBICHOSORTE_CSV",
                     "concurso":6100+i,"data":day,"serie":"SERIE_1","horario_oficial":"20:00",
                     "posicao":pos,"bilhete":ticket,"milhar":milhar,"grupo_derivado":group,
                     "raw_sha256":"a"*64})
@@ -52,17 +53,35 @@ class UniverseStrategyTests(unittest.TestCase):
         self.con.commit()
         classify_records(self.con)
 
-    def test_caixa_parser_preserves_prize_order_hash_and_schedule(self):
-        raw=b'{"fixture":"caixa"}'
-        data={"numero":6128,"dataApuracao":"23/12/2026",
-              "listaDezenas":["12345","23456","34567","45678","56789"]}
-        rows=parse_caixa_response(data,raw,6128,"https://servicebus2.caixa.gov.br/portaldeloterias/api/federal/6128")
-        self.assertEqual(len(rows),5)
-        self.assertEqual([x["posicao"] for x in rows],[1,2,3,4,5])
-        self.assertEqual(rows[0]["milhar"],"2345")
-        self.assertEqual(rows[0]["horario_oficial"],"20:00")
-        self.assertEqual(rows[0]["fonte_primaria"],"CAIXA_PORTAL_LOTERIAS")
-        self.assertEqual(len(rows[0]["raw_sha256"]),64)
+    def test_game_bicho_calendar_uses_weekday_and_historical_hours(self):
+        self.assertEqual(_game_bicho_schedule("2023-01-04")["horario_oficial"],"19:00")
+        self.assertEqual(_game_bicho_schedule("2023-01-07")["horario_oficial"],"19:00")
+        self.assertEqual(_game_bicho_schedule("2026-12-09")["horario_oficial"],"20:00")
+        self.assertEqual(_game_bicho_schedule("2026-12-13")["horario_oficial"],"11:00")
+        self.assertIsNone(_game_bicho_schedule("2026-12-14")["horario_oficial"])
+        self.assertEqual(_game_bicho_schedule("2026-12-19")["horario_oficial"],"21:00")
+
+    def test_federal_sync_uses_only_game_bicho_feed(self):
+        expected={"source":"JOGO_BICHO_SORTE_CSV_E_COMPLEMENTOS","status":"PROVISORIO_FONTE_SECUNDARIA"}
+        with patch("nova_orbit.federal.fetch_secondary_federal_csv",return_value=expected) as provider:
+            result=fetch_federal_history(5728,None,self.root/"federal.jsonl",self.root/"raw")
+        provider.assert_called_once_with(self.root/"federal.jsonl",self.root/"raw",5728,None)
+        self.assertEqual(result,expected)
+
+    def test_csv_weekday_is_checked_against_actual_date(self):
+        lines=["concurso,data,dia_semana,posicao,premio,dezena,grupo,animal"]
+        for pos in range(1,6):
+            milhar=f"12{pos:02d}"; dezena=int(milhar[-2:])
+            group=25 if dezena==0 else (dezena-1)//4+1
+            lines.append(f"5728,2023-01-04,quarta-feira,{pos},{milhar},{dezena:02d},{group},Animal")
+        rows=parse_secondary_csv(("\n".join(lines)+"\n").encode())
+        self.assertEqual(rows[0]["dia_semana"],"quarta-feira")
+        self.assertEqual(rows[0]["dia_semana_fonte"],"quarta-feira")
+        self.assertEqual(rows[0]["dia_semana_validacao"],"CONFERE")
+        self.assertEqual(rows[0]["horario_jogo_bicho"],"19:00")
+        lines[1]=lines[1].replace("quarta-feira","sexta-feira")
+        with self.assertRaisesRegex(ValueError,"dia_semana da fonte"):
+            parse_secondary_csv(("\n".join(lines)+"\n").encode())
 
     def test_recent_federal_supplement_covers_six_contests_with_sources_and_times(self):
         rows=build_recent_web_supplement()
@@ -77,12 +96,12 @@ class UniverseStrategyTests(unittest.TestCase):
 
     def test_secondary_federal_csv_is_explicitly_provisional_and_not_direct_caixa(self):
         lines=["concurso,data,dia_semana,posicao,premio,dezena,grupo,animal"]
-        for contest,day in [(5728,"2023-01-04"),(5729,"2023-01-07")]:
+        for contest,day,weekday in [(5728,"2023-01-04","quarta-feira"),(5729,"2023-01-07","sábado")]:
             for pos in range(1,6):
                 milhar=f"12{pos:02d}"
                 dezena=int(milhar[-2:])
                 group=25 if dezena==0 else (dezena-1)//4+1
-                lines.append(f"{contest},{day},quarta-feira,{pos},{milhar},{dezena:02d},{group},Animal")
+                lines.append(f"{contest},{day},{weekday},{pos},{milhar},{dezena:02d},{group},Animal")
         rows=parse_secondary_csv(("\n".join(lines)+"\n").encode())
         self.assertEqual(len(rows),10)
         self.assertEqual(rows[0]["fonte_primaria"],"NAO_ACESSADA_DIRETAMENTE")
@@ -114,8 +133,8 @@ class UniverseStrategyTests(unittest.TestCase):
             lines.append(f"6106,2026-10-03,sábado,{pos},{milhar},{dezena:02d},{group},Animal")
         rows=parse_secondary_csv(("\n".join(lines)+"\n").encode())
         self.assertTrue(all(r["horario_oficial"]=="21:00" for r in rows))
-        self.assertTrue(all(r["agenda_status"]=="CRONOGRAMA_CAIXA_OFICIAL" for r in rows))
-        self.assertTrue(all("caixa.gov.br" in r["horario_source_url"] for r in rows))
+        self.assertTrue(all(r["agenda_status"]=="EXCECAO_CALENDARIO_HISTORICO_CONFERIDA" for r in rows))
+        self.assertTrue(all(r["horario_tipo"]=="CALENDARIO_HISTORICO_JOGO_BICHO" for r in rows))
 
     def test_recent_web_result_pages_import_as_federal_provisional(self):
         rows=[r for r in build_recent_web_supplement() if r["concurso"]==6127]
@@ -127,12 +146,6 @@ class UniverseStrategyTests(unittest.TestCase):
         assignments=self.con.execute("SELECT universe_id,classification_status FROM universe_assignments").fetchall()
         self.assertEqual(len(assignments),5)
         self.assertTrue(all(r["universe_id"]=="FEDERAL_OFICIAL" and r["classification_status"]=="PROVISORIA" for r in assignments))
-
-    def test_exceptional_weekday_is_not_assigned_a_guessed_time(self):
-        rows=parse_caixa_response({"numero":6129,"dataApuracao":"26/12/2026",
-          "listaDezenas":["12345","23456","34567","45678","56789"]},b"raw",6129,"https://caixa")
-        self.assertIsNone(rows[0]["horario_oficial"])
-        self.assertEqual(rows[0]["agenda_status"],"EXCECAO_OU_CALENDARIO_NAO_HOMOLOGADO")
 
     def test_each_world_has_independent_walk_forward_strategies_and_conflict_filter(self):
         self.seed_worlds()

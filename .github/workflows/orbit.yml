@@ -219,18 +219,25 @@ jobs:
           python3 orbit/artefatos_documentos.py . check
           test -s site/ptrio_documentos.zip
           test -s site/manifesto_artefatos.json
-      - name: Preparar portal e preservar painel oficial
+      - name: Validar painel único como página inicial
         if: ${{ success() && env.MODO == 'auto' }}
         shell: bash
         run: |
           set -euo pipefail
           test -s site/index.html
-          test -s web/index.html
-          mv site/index.html site/painel.html
-          cp web/index.html site/index.html
-          sed -i "s/__BUILD_TIME__/$(date '+%d\/%m\/%Y %H:%M:%S')/" site/index.html
-          test -s site/index.html
-          test -s site/painel.html
+          grep -q 'orbit-sidebar' site/index.html
+          grep -q '1º prêmio · G1' site/index.html
+          grep -q '2º prêmio · G2' site/index.html
+          grep -q '3º prêmio · G3' site/index.html
+          grep -q '4º prêmio · G4' site/index.html
+          grep -q '5º prêmio · G5' site/index.html
+          grep -q 'Todos os prêmios' site/index.html
+          grep -q 'Comparador de dois grupos' site/index.html
+          if grep -q 'href="painel.html"' site/index.html; then
+            echo 'ERRO: página inicial ainda encaminha para painel separado'
+            exit 1
+          fi
+          echo 'Painel único validado como site/index.html'
       - name: Publicar copia dos documentos no GitHub Actions
         if: ${{ success() && env.MODO == 'auto' }}
         uses: actions/upload-artifact@v4
@@ -241,7 +248,6 @@ jobs:
             site/ptrio_sistema.pdf
             site/relatorio.pdf
             site/index.html
-            site/painel.html
             site/critica.html
             site/forense.html
             site/forense.json

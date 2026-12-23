@@ -11,6 +11,7 @@ Uso:
 import os
 import sys
 import math
+import json
 import sqlite3
 import time
 import subprocess
@@ -75,15 +76,39 @@ def sf(h, n, p):
     return min(1.0, math.exp(maior) * sum(math.exp(x - maior) for x in termos))
 
 
-def p_acaso(target, k=3):
+def p_acaso(target, k=3, positions=5):
     if not 1 <= int(k) <= 24:
         raise ValueError("k deve estar entre 1 e 24")
     p = int(k) / 25
     if target in ("G1", "G2", "G3", "G4", "G5"):
         return p
     if target == "TODOS":
-        return 1 - (1 - p) ** 5
+        positions = int(positions)
+        if not 0 <= positions <= 5:
+            raise ValueError("positions deve estar entre 0 e 5")
+        return 1 - (1 - p) ** positions
     raise ValueError("alvo invalido")
+
+
+def poisson_binomial_sf(h, probabilities):
+    """P(X >= h) para observações com chances-base diferentes."""
+    probs = [float(p) for p in probabilities]
+    n = len(probs)
+    if h <= 0:
+        return 1.0
+    if h > n:
+        return 0.0
+    if any(p < 0 or p > 1 for p in probs):
+        raise ValueError("probabilidades devem estar entre 0 e 1")
+    d = [0.0] * h
+    d[0] = 1.0
+    tail = 0.0
+    for p in probs:
+        tail += d[h - 1] * p
+        for j in range(h - 1, 0, -1):
+            d[j] = d[j] * (1 - p) + d[j - 1] * p
+        d[0] *= 1 - p
+    return min(1.0, max(0.0, tail))
 
 
 def ro(path):
@@ -334,20 +359,34 @@ def collect(raiz):
             D["h1"] = {"n": n, "hits": hits, "goal": 250, "p0": 0.12, "series": series}
 
             strat = con.execute(
-                "SELECT p.mode, p.predictor, p.target, p.k, "
-                "COUNT(o.pred_id), COALESCE(SUM(o.hit),0) "
-                "FROM preds p JOIN outcomes o ON o.pred_id=p.id GROUP BY 1,2,3,4"
+                "SELECT p.mode,p.predictor,p.target,p.k,o.hit,o.actual "
+                "FROM preds p JOIN outcomes o ON o.pred_id=p.id "
+                "ORDER BY p.mode,p.predictor,p.target,p.k,p.draw_date,p.draw_slot,p.id"
             ).fetchall()
-            live = [r for r in strat if r[0] == "LIVE"]
-            bt = {(r[1], r[2], r[3]): (r[4], r[5]) for r in strat if r[0] == "BACKTEST"}
-            # Familia predefinida: 5 metodos x 2 alvos para cada k observado.
-            # Nunca reduzir Bonferroni so porque algumas linhas ainda nao existem.
-            ks = {r[3] for r in live}
+            grouped = {}
+            for row in strat:
+                mode, pred, target, k, hit, actual_json = row
+                actual = json.loads(actual_json)
+                if not isinstance(actual, list):
+                    raise ValueError(f"resultado inválido em {target}/{pred}")
+                exposure = len(actual) if target == "TODOS" else 5
+                if target == "TODOS" and not 1 <= exposure <= 5:
+                    raise ValueError(f"exposição inválida em TODOS: {exposure}")
+                p0 = p_acaso(target, k, exposure)
+                grouped.setdefault((mode, pred, target, k), []).append((int(hit), p0, exposure))
+            live = {key[1:]: values for key, values in grouped.items() if key[0] == "LIVE"}
+            bt = {key[1:]: (len(values), sum(x[0] for x in values))
+                  for key, values in grouped.items() if key[0] == "BACKTEST"}
+            # Família de testes permanece fixa: 5 métodos x 6 alvos por k.
+            ks = {key[2] for key in live}
             m = max(len(live), 30 * max(len(ks), 1))
 
-            for _, pred, target, k, nn, hh in live:
-                p0 = p_acaso(target, k)
-                pv = sf(hh, nn, p0)
+            for (pred, target, k), observations in sorted(live.items()):
+                nn = len(observations)
+                hh = sum(x[0] for x in observations)
+                probabilities = [x[1] for x in observations]
+                p0 = sum(probabilities) / nn
+                pv = poisson_binomial_sf(hh, probabilities)
                 pa = min(1.0, pv * m)
                 bt_data = bt.get((pred, target, k))
                 bt_rate = (bt_data[1] / bt_data[0]) if (bt_data and bt_data[0]) else None
@@ -357,10 +396,14 @@ def collect(raiz):
                     reading, tag = "acima do acaso (aj.)", "ok"
                 else:
                     reading, tag = "indistinguivel do acaso", "muted"
+                exposures = [x[2] for x in observations]
+                exposure_label = (f"{min(exposures)}–{max(exposures)} posições"
+                                  if target == "TODOS" else "1 posição")
                 D["strategies"].append({
                     "predictor": pred, "target": target, "k": k,
                     "n": nn, "hits": hh, "rate": (hh / nn) if nn else 0,
                     "bt_rate": bt_rate, "p0": p0, "pv": pv, "pa": pa,
+                    "exposure": exposure_label,
                     "reading": reading, "tag": tag,
                 })
 
@@ -601,6 +644,7 @@ def render(D):
             "<tr>"
             f'<td><strong>{esc(strategy_names.get(s["predictor"], s["predictor"]))}</strong></td>'
             f'<td>{esc(s["target"])}</td>'
+            f'<td>{esc(s["exposure"])}</td>'
             f'<td class="num">{s["n"]}</td>'
             f'<td class="num">{s["hits"]}</td>'
             f'<td class="num">{s["rate"] * 100:.1f}%</td>'
@@ -614,11 +658,11 @@ def render(D):
         )
     strat_table = (
         "<table><thead><tr>"
-        "<th>Estrategia</th><th>Alvo</th><th>n</th><th>Acertos</th>"
-        "<th>Taxa</th><th>Visual</th><th>Backtest</th><th>Acaso</th>"
+        "<th>Estrategia</th><th>Alvo</th><th>Exposição</th><th>n</th><th>Acertos</th>"
+        "<th>Taxa</th><th>Visual</th><th>Backtest</th><th>Chance-base média</th>"
         "<th>p</th><th>p aj.</th><th>Leitura</th>"
         "</tr></thead><tbody>"
-        + ("".join(sr) or '<tr><td colspan="11" class="empty">Sem estrategias ao vivo</td></tr>')
+        + ("".join(sr) or '<tr><td colspan="12" class="empty">Sem estrategias ao vivo</td></tr>')
         + "</tbody></table>"
     )
 

@@ -340,6 +340,8 @@ def secao_frequencia_posicional(st, janela=107):
           <p class=n>As duas alças movem os limites da mesma janela. A área entre elas é o intervalo analisado.</p>
         </div>
         </div></div><div class=orbit-filter-set><h3>Recorte do universo</h3><div class=orbit-filter-grid>
+        <label>Federal
+          <select id=freq-federal><option value=COM_FEDERAL>Com Federal · todas as origens</option><option value=SEM_FEDERAL>Sem Federal</option><option value=SOMENTE_FEDERAL>Somente Federal</option></select></label>
         <label>Apuração / horário (vazio = todas)>
           <select id=freq-apuracoes multiple size=4>{options(apuracoes)}</select></label>
         <label>Modalidade PT/PTN (vazio = todas)
@@ -386,20 +388,25 @@ def secao_frequencia_posicional(st, janela=107):
       (function(){{
         const DATA={payload},$=id=>document.getElementById(id);
         const TARGET=$("freq-alvo"),START=$("freq-inicio"),STARTVAL=$("freq-inicio-valor"),END=$("freq-fim"),ENDVAL=$("freq-fim-valor");
-        const APURACOES=$("freq-apuracoes"),MODS=$("freq-modalidades"),SOURCES=$("freq-fontes"),WEEK=$("freq-semana"),MONTH=$("freq-mes");
+        const FEDERAL=$("freq-federal"),APURACOES=$("freq-apuracoes"),MODS=$("freq-modalidades"),SOURCES=$("freq-fontes"),WEEK=$("freq-semana"),MONTH=$("freq-mes");
         const PERIOD=$("freq-window-periodo"),SUMMARY=$("freq-resumo"),TABLE=$("freq-ranking");
         const NAMES={json.dumps(B,ensure_ascii=False)},EMOJIS={json.dumps(list(EMOJI),ensure_ascii=False)};
         const selected=s=>Array.from(s.selectedOptions).map(o=>o.value);
         const weekday=e=>{{const [y,m,d]=e.date.split("-").map(Number);return new Date(y,m-1,d).getDay();}};
         function scoped(){{
           const apuracoes=selected(APURACOES),mods=selected(MODS),sources=selected(SOURCES),weeks=selected(WEEK),months=selected(MONTH);
-          const raw=DATA.filter(e=>(!apuracoes.length||apuracoes.includes(e.apuracao))&&
+          const raw=DATA.filter(e=>{{
+            const origin=e.origin||"NAO_IDENTIFICADA";
+            if(FEDERAL.value==="SEM_FEDERAL"&&origin==="FEDERAL")return false;
+            if(FEDERAL.value==="SOMENTE_FEDERAL"&&origin!=="FEDERAL")return false;
+            return (!apuracoes.length||apuracoes.includes(e.apuracao))&&
             (!mods.length||mods.includes(e.modality))&&(!sources.length||sources.includes(e.source))&&
             (!weeks.length||weeks.includes(["domingo","segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado"][weekday(e)]))&&
-            (!months.length||months.includes(String(Number(e.date.slice(8,10))))));
+            (!months.length||months.includes(String(Number(e.date.slice(8,10)))));
+          }});
           const map=new Map();
           raw.forEach(e=>{{
-            const key=[e.date,e.time,e.modality].join("|"),sig=JSON.stringify(e.positions);
+            const key=[e.date,e.time,e.modality,e.origin||"NAO_IDENTIFICADA"].join("|"),sig=JSON.stringify(e.positions);
             if(!map.has(key))map.set(key,{{...e,sources:[e.source],conflict:false}});
             else{{const x=map.get(key);if(JSON.stringify(x.positions)!==sig)x.conflict=true;x.sources.push(e.source);}}
           }});
@@ -472,7 +479,7 @@ def secao_frequencia_posicional(st, janela=107):
             ranked.map((r,i)=>{{const t=trendMap[r.id];return '<tr><td>'+(target==="TODOS"?"1º–5º":target)+'</td><td>'+String(r.id).padStart(2,"0")+' '+EMOJIS[r.id-1]+' '+NAMES[r.id-1]+'</td><td>'+r.count+'</td><td>'+(100*r.rate).toFixed(2)+'%</td><td>'+r.rank+'</td><td>'+countSpark(t)+'</td><td>'+trendSpark(t)+'</td><td>'+trendIcon(t.general)+' '+t.general+'<br><small>G '+slopeText(t.generalSlope)+' · R '+slopeText(t.recentSlope)+'</small> / '+trendIcon(t.recent)+' '+t.recent+'</td></tr>';}}).join("")+
             '</tbody></table>':'<p class=n>Sem eventos completos para os filtros e o corte temporal escolhidos.</p>';
         }}
-        [TARGET,APURACOES,MODS,SOURCES,WEEK,MONTH].forEach(el=>el.addEventListener("change",()=>render(true)));
+        [TARGET,FEDERAL,APURACOES,MODS,SOURCES,WEEK,MONTH].forEach(el=>el.addEventListener("change",()=>render(true)));
         START.addEventListener("input",()=>render(false,"start"));
         END.addEventListener("input",()=>render(false,"end"));
         document.querySelectorAll(".orbit-menu a[href^='#premio-']").forEach(a=>a.addEventListener("click",()=>{{

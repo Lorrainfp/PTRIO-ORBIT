@@ -539,7 +539,7 @@ def calculate_store_history(con: sqlite3.Connection) -> dict:
             "TODOS":_monthly_top([x for x in valid if x[0].startswith(m)])}
          for m in all_months},len(valid),
         "REFERÊNCIA LEGADA TRANSCRITA · comparação atual recalculada separadamente",fingerprint)
-    runs+=2
+    runs+=1
 
     return {"status":"CALCULADO","rows":len(raw),"valid_position_rows":len(valid),
             "draw_slots":len(slots),"runs":runs,"source_fingerprint":fingerprint}

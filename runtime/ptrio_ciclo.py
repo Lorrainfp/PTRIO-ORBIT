@@ -38,7 +38,7 @@ def salvar_dataset_desconhecida(raw_id, source, path, rows):
     dest = store.root / "desconhecida_dataset.jsonl"
     dest.parent.mkdir(parents=True, exist_ok=True)
     if dest.is_symlink():
-        raise ValueError("Dataset Federal simbolico: escrita recusada.")
+        raise ValueError("Dataset desconhecido simbolico: escrita recusada.")
     seen = set()
     if dest.is_file() and not dest.is_symlink():
         for line in dest.read_text(encoding="utf-8").splitlines():
@@ -71,7 +71,7 @@ def atualizar():
     novos = linhas = div = vazios = falhas = sem_parser = unknown_added = 0
 
     def processar(rid, source, path, parser, name):
-        nonlocal novos, linhas, div, vazios, falhas, federal_added
+        nonlocal novos, linhas, div, vazios, falhas, unknown_added
         try:
             out = parser(Path(path).read_text(encoding="utf-8", errors="replace"))
             if not isinstance(out, dict) or not isinstance(out.get("rows"), list):
@@ -79,7 +79,7 @@ def atualizar():
             if not out["rows"]:
                 vazios += 1
             res = store.import_rows(rid, out["rows"], name, "1")
-            federal_added += salvar_dataset_desconhecida(rid, source, path, out.get("federal_rows", []))
+            unknown_added += salvar_dataset_desconhecida(rid, source, path, out.get("federal_rows", []))
             done.add(rid)
             novos += 1
             linhas += res["ok"]
@@ -97,7 +97,7 @@ def atualizar():
                 if source == "OJOGODOBICHO":
                     try:
                         out = parser(Path(f).read_text(encoding="utf-8", errors="replace"))
-                        federal_added += salvar_dataset_federal(rid, source, f, out.get("federal_rows", []))
+                        unknown_added += salvar_dataset_desconhecida(rid, source, f, out.get("federal_rows", []))
                     except Exception as e:
                         falhas += 1
                         print(f"ERRO_FEDERAL raw_id={rid} arquivo={Path(f).name}: {type(e).__name__}: {e}")
@@ -135,7 +135,7 @@ def atualizar():
         "documentos_novos": novos, "linhas_novas": linhas,
         "divergencias_novas": div, "sem_tabelas": vazios,
         "falhas_parser": falhas, "fontes_sem_parser": sem_parser,
-        "registros_federal_novos": federal_added,
+        "registros_desconhecidos_novos": unknown_added,
     }
 
 

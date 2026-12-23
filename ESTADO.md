@@ -1,13 +1,13 @@
 # ESTADO DO SISTEMA PT-RIO ORBIT
-Gerado: 22/12/2026 23:42 (Sao Paulo) | modo: auto | rotina: OK
+Gerado: 23/12/2026 00:34 (Sao Paulo) | modo: auto | rotina: OK
 
 ## Resumo
 - Dados ate: 2026-12-22 21:00 (124 sorteios completos)
-- H1 (gap_v1, G1, 3 grupos): n=32/250 | acertos=2 | acaso=12,0% | p=0,910 | 2 aguardando | EM ANDAMENTO (decidir so com n=250)
+- H1 (gap_v1, G1, 3 grupos): n=32/250 | acertos=2 | acaso=12,0% | p=0,910 | 7 aguardando | EM ANDAMENTO (decidir so com n=250)
 
 ## Verificacao
 - Codigo (runtime/SHA256SUMS): OK
-- lab.db: integridade ok | previsoes por modo {'BACKTEST': 3490, 'LIVE': 350}
+- lab.db: integridade ok | previsoes por modo {'BACKTEST': 3490, 'LIVE': 500}
 - data.db: integridade ok | 124 sorteios completos
 
 ## Operacao

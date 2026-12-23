@@ -40,6 +40,13 @@ def captured_at(name):
         return None
 
 
+def epoch_utc(value):
+    try:
+        return datetime.fromtimestamp(int(value), timezone.utc).isoformat()
+    except (TypeError, ValueError, OverflowError, OSError):
+        return None
+
+
 def diagnose_zero_rows(root, source_name, text):
     """Diagnostico heuristico do HTML; ausencia de linhas nunca vira resultado valido."""
     if not text:
@@ -103,9 +110,10 @@ def read_rows(db_path):
     if not required_obs.issubset(obs_cols):
         raise RuntimeError("observations sem colunas: " + ", ".join(sorted(required_obs - obs_cols)))
     run_expr = "o.run_id" if "run_id" in obs_cols else "NULL AS run_id"
+    ingest_expr = "r.ingested_at" if "ingested_at" in raw_cols else "NULL AS ingested_at"
     sql = (
         "SELECT o.draw_date,o.draw_time,o.position,o.milhar,o.grupo,o.banca," + run_expr + ","
-        "r.id AS raw_id,r.source_name,r.original_name,r.sha256,r.stored_rel "
+        "r.id AS raw_id,r.source_name,r.original_name,r.sha256,r.stored_rel," + ingest_expr + " "
         "FROM observations o JOIN raw_sources r ON r.id=o.raw_id "
         "ORDER BY o.draw_date,o.draw_time,o.position,r.source_name,r.id"
     )
@@ -182,7 +190,7 @@ def audit(root):
     con = ro(db)
     con.row_factory = sqlite3.Row
     raw_sources = [dict(r) for r in con.execute(
-        "SELECT id,source_name,original_name,sha256,stored_rel FROM raw_sources ORDER BY id"
+        "SELECT id,source_name,original_name,sha256,stored_rel,ingested_at FROM raw_sources ORDER BY id"
     )]
     try:
         parse_rows = con.execute(
@@ -195,6 +203,7 @@ def audit(root):
     parse_stats = {r[0]: {"runs": r[1], "ok": r[2], "rejected": r[3]} for r in parse_rows}
     obs_count = Counter(x["raw_id"] for x in rows)
     raw_cache = {x["id"]: load_raw_info(root, x) for x in raw_sources}
+    raw_by_id = {x["id"]: x for x in raw_sources}
 
     groups = defaultdict(list)
     source_values = defaultdict(lambda: defaultdict(set))
@@ -203,6 +212,12 @@ def audit(root):
         row["grupo_calculado"] = grupo_calculado(row["milhar"])
         row["grupo_confere"] = row["grupo_calculado"] is not None and int(row.get("grupo") or -1) == row["grupo_calculado"]
         row["captured_at_utc"] = captured_at(row.get("original_name"))
+        raw_meta = raw_by_id.get(row["raw_id"], {})
+        row["ingested_at_utc"] = epoch_utc(raw_meta.get("ingested_at"))
+        row["temporal_evidence_utc"] = row["captured_at_utc"] or row["ingested_at_utc"]
+        row["capture_time_basis"] = ("filename_timestamp" if row["captured_at_utc"]
+                                     else "ingested_at_only" if row["ingested_at_utc"]
+                                     else "unavailable")
         row.update(inspect_raw(root, row, raw_cache))
         key = (row["banca"], row["draw_date"], row["draw_time"], int(row["position"]))
         groups[key].append(row)
@@ -217,7 +232,7 @@ def audit(root):
             v: sorted({x["source_name"] for x in xs}) for v, xs in vals.items()
         }
         counts = {v: len(xs) for v, xs in vals.items()}
-        ordered = sorted(items, key=lambda x: (x.get("captured_at_utc") or "", x["raw_id"]))
+        ordered = sorted(items, key=lambda x: (x.get("temporal_evidence_utc") or "", x["raw_id"]))
         earliest = ordered[0]["milhar"] if ordered else None
         latest = ordered[-1]["milhar"] if ordered else None
         events.append({
@@ -258,6 +273,11 @@ def audit(root):
             "observation_count": obs_count.get(raw["id"], 0),
             "parse_runs": stats["runs"], "rows_ok": stats["ok"], "rows_rejected": stats["rejected"],
             "captured_at_utc": captured_at(raw["original_name"]),
+            "ingested_at_utc": epoch_utc(raw.get("ingested_at")),
+            "temporal_evidence_utc": captured_at(raw["original_name"]) or epoch_utc(raw.get("ingested_at")),
+            "capture_time_basis": ("filename_timestamp" if captured_at(raw["original_name"])
+                                   else "ingested_at_only" if epoch_utc(raw.get("ingested_at"))
+                                   else "unavailable"),
         })
 
     total = len(rows)

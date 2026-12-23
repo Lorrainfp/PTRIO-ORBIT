@@ -12,6 +12,7 @@ BASE = "https://servicebus2.caixa.gov.br/portaldeloterias/api/federal"
 REFERER = "https://loterias.caixa.gov.br/Paginas/Federal.aspx"
 USER_AGENT = "Mozilla/5.0 (compatible; PTRIO-ORBIT-audit/1.0)"
 DEFAULT_START = 5728
+COLLECTOR_VERSION = "federal-history-v2-20261223"
 SECONDARY_CSV_URL = "https://jogobichosorte.com/dados-abertos/serie-premios-loteria-federal.csv"
 
 def _get_json(url: str, timeout: int = 25, retries: int = 4):
@@ -269,7 +270,7 @@ def fetch_secondary_federal_csv(out: Path, raw_dir: Path, start: int = DEFAULT_S
         for row in rows: f.write(json.dumps(row,ensure_ascii=False,sort_keys=True)+"\n")
     temp.replace(out)
     contests=sorted({r["concurso"] for r in rows})
-    return {"source":"ESPELHO_SECUNDARIO","status":"PROVISORIO_AGUARDANDO_CAIXA",
+    return {"collector_version":COLLECTOR_VERSION,"source":"ESPELHO_SECUNDARIO","status":"PROVISORIO_AGUARDANDO_CAIXA",
         "start":contests[0],"end":contests[-1],"contests":len(contests),
         "rows":len(rows),"csv_rows":csv_rows,"web_supplement_rows":len(rows)-csv_rows,"raw_files":1+len({r["concurso"] for r in rows if r.get("raw_capture_kind")=="SEARCH_RESULT_EXCERPT"}),
         "schedule_unmapped":sum(r["horario_oficial"] is None for r in rows),
@@ -331,7 +332,7 @@ def fetch_federal_history(start: int, end: int | None, out: Path, raw_dir: Path,
         for row in rows:
             f.write(json.dumps(row,ensure_ascii=False,sort_keys=True)+"\n")
     temp.replace(out)
-    return {"source":"CAIXA","start":first,"end":last,"latest_caixa":latest_n,
+    return {"collector_version":COLLECTOR_VERSION,"source":"CAIXA","start":first,"end":last,"latest_caixa":latest_n,
             "contests":len(contests),"rows":len(rows),"raw_files":raw_count,
             "schedule_unmapped":sum(r["horario_oficial"] is None for r in rows),
             "jsonl":str(out),"raw_dir":str(raw_dir)}

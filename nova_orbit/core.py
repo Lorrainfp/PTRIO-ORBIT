@@ -591,6 +591,7 @@ def calculate_lab_auxiliary(con: sqlite3.Connection) -> dict:
     hypothesis=con.execute("SELECT MIN(CAST(json_extract(payload_json,'$.event_time') AS INTEGER)) FROM records WHERE domain='lab_log' AND json_extract(payload_json,'$.event')='HIPOTESE'").fetchone()[0]
     h1=[]
     for p in pred_rows:
+        if hypothesis is None: break
         if p.get("mode")!="LIVE" or p.get("predictor")!="gap_v1" or p.get("target")!="G1" or int(p.get("k",0) or 0)!=3: continue
         try:
             if hypothesis is not None and int(p.get("created_at",0) or 0)<=int(hypothesis): continue
@@ -613,12 +614,16 @@ def calculate_lab_auxiliary(con: sqlite3.Connection) -> dict:
     by_target={t:{} for t in ("G1","G2","G3","G4","G5","TODOS")}
     for p in pred_rows:
         if p.get("mode")!="BACKTEST" or p.get("k")!=3 or p.get("predictor") not in predictors or p.get("target") not in by_target: continue
-        if str(p.get("id")) not in outcomes: continue
-        key=(str(p.get("draw_date")),str(p.get("draw_slot")))
-        slot=by_target[p["target"]].setdefault(key,{})
-        try: pk=sorted({int(x) for x in json.loads(p.get("picks","[]")) if 1<=int(x)<=25})
+        outcome=outcomes.get(str(p.get("id")))
+        if not outcome: continue
+        try:
+            actual=json.loads(outcome.get("actual","[]")) if isinstance(outcome.get("actual"),str) else outcome.get("actual",[])
+            pk=sorted({int(x) for x in json.loads(p.get("picks","[]")) if 1<=int(x)<=25})
         except (ValueError,TypeError): continue
-        if len(pk)==3: slot[p["predictor"]]=pk
+        if len(pk)==3 and actual:
+            key=(str(p.get("draw_date")),str(p.get("draw_slot")))
+            slot=by_target[p["target"]].setdefault(key,{})
+            slot[p["predictor"]]=pk
     def propagation_summary(events,size):
         if len(events)<size: return {"available":False,"n":len(events)}
         step=max(1,size//4); ends=list(range(size,len(events)+1,step))

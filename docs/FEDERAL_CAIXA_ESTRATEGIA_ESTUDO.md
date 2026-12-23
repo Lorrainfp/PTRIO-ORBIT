@@ -28,7 +28,7 @@ Fontes CAIXA:
 - Cronograma oficial de julho/2026, com a alteração do calendário: https://www.caixa.gov.br/Downloads/caixa-loterias/Cronograma_07_Julho_2026.pdf
 - Regras e calendário vigente: https://loterias.caixa.gov.br/Paginas/regras-sorteios.aspx
 
-Datas especiais, feriados ou concursos em dia não coberto por essas regras não recebem horário inferido. Ficam como `HORARIO_NAO_HOMOLOGADO` até conferência do cronograma mensal específico. Exemplo: a série de referência consultada apresenta o concurso 6127 em 19/12/2026, sábado; o coletor não presume o horário desse caso.
+Datas especiais recebem sobreposição individual somente quando há evidência publicada e URL registrada. Na série importada, 10 exceções têm horário rastreável (incluindo o concurso 6106 em 03/10/2026 às 21h, antecipado oficialmente por causa das eleições). Dois eventos continuam sem horário homologado: 6077 (25/06/2026) e 6118 (16/11/2026), pois as fontes consultadas divergem. O concurso 6127 de 19/12/2026 não está no CSV secundário e não é preenchido por inferência.
 
 No painel PT-RIO, a Federal de quarta-feira ocupa o espaço de apuração noturna em que a PTN não ocorre. Isso não transforma a hora de divulgação da banca no horário oficial CAIXA. Domingo é uma agenda distinta, e não deve ser copiada para PTM ou para outro horário regular.
 

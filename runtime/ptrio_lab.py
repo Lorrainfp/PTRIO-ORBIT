@@ -119,7 +119,7 @@ class Lab(LabRead):
                            for tg in TARGETS)]
             if not todo:
                 return {"added": 0, "draws": len(draws), "incompletos": skipped}
-            run = self._run(con, "BACKTEST", {"k": k, "min_hist": min_hist, "draws": len(draws)})
+            run = self._run(con, "BACKTEST", {"k_default": k, "k_todos": 2, "min_hist": min_hist, "draws": len(draws)})
             now, added = self._clock(), 0
             for i in todo:
                 d, t, ms = draws[i]
@@ -171,7 +171,7 @@ class Lab(LabRead):
         out, created = {}, 0
         try:
             with self._tx() as con:
-                run = self._run(con, "PREVER", {"date": date_s, "slot": slot, "k": k})
+                run = self._run(con, "PREVER", {"date": date_s, "slot": slot, "k_default": k, "k_todos": 2})
                 now = self._clock()
                 for pname, fn in PREDICTORS.items():
                     for tg in TARGETS:

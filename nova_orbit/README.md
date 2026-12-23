@@ -106,3 +106,16 @@ python -m unittest nova_orbit.test_core nova_orbit.test_universes nova_orbit.tes
 Cada universo possui seu próprio fingerprint, histórico, cobertura por horário, conflitos e avaliação walk-forward. O motor executa `freq_all_v1`, `freq_recent20_v1`, `gap_v1`, `random_v1` e `repeat_prev_v1` separadamente em PT-RIO regular, Federal oficial e Desconhecida. Nenhum resultado/frequência/atraso atravessa universos. O mínimo inicial é 20 eventos anteriores, k=3; alvos G1–G5 e TODOS. A transcrição de 23/12/2026 é preservada como evidência com estado truncado e não entra no treino.
 
 Para obter os resultados Federal, execute `python -m nova_orbit.federal --start 5728`. O coletor tenta consultar diretamente o portal público da CAIXA e arquiva as respostas JSON com SHA-256. Se a CAIXA bloquear o runner (HTTP 403), usa o espelho público Jogo Bicho Sorte (400 concursos/2.000 prêmios, 5728–6127 (394 concursos do CSV e seis suplementos recentes com bilhetes completos)) como fonte secundária explicitamente provisória; o CSV contém apenas os quatro últimos dígitos, não o bilhete integral. A cobertura inicial é a partir do concurso 5728 (2023), não a série histórica completa desde 1962. Horários seguem as vigências oficiais e exceções com fonte/URL individual; duas datas com fontes conflitantes continuam `HORARIO_NAO_HOMOLOGADO`, sem hora presumida. O estudo completo está em `docs/FEDERAL_CAIXA_ESTRATEGIA_ESTUDO.md`.
+
+
+### Configuração independente de cada mundo
+
+Cada universo mantém histórico append-only de configuração (`universe_strategy_config_history`). Os padrões começam em k=3, histórico mínimo=20 e janela recente=20, mas a configuração de PT-RIO, Federal e Desconhecida pode evoluir sem alterar as outras. Exemplo para ajustar apenas a Federal:
+
+```bash
+python -m nova_orbit.cli --db data/nova_orbit/nova.db set-strategy-config \\
+  --universe FEDERAL_OFICIAL --k 2 --min-history 25 \\
+  --reason "ajuste após validação walk-forward da Federal"
+```
+
+O motor registra a versão da configuração em cada execução. `freq_recent20_v1` permanece com janela 20 para não mudar o significado do nome.

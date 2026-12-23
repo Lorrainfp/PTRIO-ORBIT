@@ -40,10 +40,10 @@ def ensure_schema(con: sqlite3.Connection) -> None:
     con.commit()
 
 def import_federal_caixa_jsonl(con: sqlite3.Connection, path: Path) -> dict:
-    """Importa somente linhas com assinatura semântica CAIXA; preserva bilhete integral."""
+    """Importa resultados Federais com origem secundária explícita; preserva o bilhete quando fornecido."""
     p=Path(path)
     if p.is_symlink() or not p.is_file():
-        raise ValueError("Dataset CAIXA ausente, simbólico ou inválido.")
+        raise ValueError("Dataset Federal ausente, simbólico ou inválido.")
     digest=sha256_file(p)
     rows=[]; rejected=[]
     for line_no,line in enumerate(p.read_text(encoding="utf-8").splitlines(),1):
@@ -88,8 +88,8 @@ def import_federal_caixa_jsonl(con: sqlite3.Connection, path: Path) -> dict:
     if rows:
         con.execute(
           "INSERT OR IGNORE INTO sources(kind,label,source_path,sha256,imported_at,status,row_count,details_json) VALUES(?,?,?,?,?,?,?,?)",
-          ("jsonl","Resultados Federal CAIXA / fonte secundária",str(p.resolve()),digest,now_utc(),"IMPORTADO_PROVISORIO",len(rows),
-           canonical({"authority":"Loteria Federal","primary_direct":any(x.get("fonte_primaria")=="CAIXA_PORTAL_LOTERIAS" for x in rows),"secondary_sources":sorted({x.get("fonte_secundaria") for x in rows if x.get("fonte_secundaria")}),"contract":"endpoint público CAIXA não documentado; espelho secundário permanece provisório","rejected":len(rejected)})))
+          ("jsonl","Resultados Federais do jogo do bicho / fonte secundária",str(p.resolve()),digest,now_utc(),"IMPORTADO_PROVISORIO",len(rows),
+           canonical({"authority":"Loteria Federal","primary_direct":any(x.get("fonte_primaria")=="CAIXA_PORTAL_LOTERIAS" for x in rows),"secondary_sources":sorted({x.get("fonte_secundaria") for x in rows if x.get("fonte_secundaria")}),"contract":"feed público do jogo do bicho; fonte secundária permanece provisória","rejected":len(rejected)})))
         source_id=con.execute("SELECT id FROM sources WHERE kind='jsonl' AND source_path=? AND sha256=?",
                               (str(p.resolve()),digest)).fetchone()[0]
         inserted=0
@@ -112,7 +112,7 @@ def import_federal_caixa_jsonl(con: sqlite3.Connection, path: Path) -> dict:
         con.commit()
     return {"source_id":source_id,"sha256":digest,"valid_rows":len(rows),
             "inserted":inserted if rows else 0,"rejected":rejected,
-            "status":"PROVISORIO_CAIXA_API" if rows else "SEM_REGISTROS_VALIDOS"}
+            "status":"PROVISORIO_FONTE_FEDERAL" if rows else "SEM_REGISTROS_VALIDOS"}
 
 def classify_records(con: sqlite3.Connection) -> dict:
     """Classifica apenas quando há evidência semântica explícita; demais ficam não classificados."""
@@ -136,7 +136,7 @@ def classify_records(con: sqlite3.Connection) -> dict:
                              "horario":p.get("draw_time") or p.get("hora"),"posicao":p.get("position") or p.get("posicao")})
         elif domain=="unknown_extraction":
             universe="DESCONHECIDA"; status="PROVISORIA"
-            basis="extração de terceiro mantida em índice próprio; não comprova Loteria Federal oficial e nunca alimenta o universo CAIXA"
+            basis="extração de terceiro mantida em índice próprio; não comprova resultado Federal e não é promovida automaticamente"
             evidence.update({"source":p.get("source_name") or p.get("source"),"captured_file":p.get("captured_file")})
         elif domain=="federal_caixa" and p.get("modalidade")=="LOTERIA_FEDERAL_OFICIAL" and (p.get("fonte_primaria")=="CAIXA_PORTAL_LOTERIAS" or p.get("fonte_secundaria") in ("JOGOBICHOSORTE_CSV","WEB_RESULT_PAGES")):
             universe="FEDERAL_OFICIAL"; status="PROVISORIA"

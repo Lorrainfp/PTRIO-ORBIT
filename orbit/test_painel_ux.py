@@ -18,7 +18,7 @@ class WorkspaceUXTests(unittest.TestCase):
         self.assertIn('nav.className="orbit-workspace-nav"', painel_ux.SCRIPT)
         self.assertIn("sidebar.remove()", painel_ux.SCRIPT)
         self.assertIn("@media print", painel_ux.CSS)
-        self.assertIn('id=orbit-quick-search', painel_ux.SCRIPT)
+        self.assertIn('id="orbit-quick-search"', painel_ux.SCRIPT)
         self.assertIn("Visão geral", painel_ux.SCRIPT)
         self.assertIn("Resultados", painel_ux.SCRIPT)
         self.assertIn("sempre entre dois grupos", painel_ux.SCRIPT)

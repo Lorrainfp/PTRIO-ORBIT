@@ -1482,10 +1482,12 @@ def render(D, raiz, g_h1, g_dias, g_horas):
             ("Efeito detectavel", mde, "com a amostra atual"), ("Ultimo sorteio", ultimo, f"{len(comp)} completos"),
             ("Divergencias", au["div"], f"{au['quar']} em quarentena"), ("Aguardando", D["pending"] - antigos, f"+ {antigos} antigos sem resultado")]
     nav = '<nav aria-label="Navegação do painel"><a href="#hoje">Visão geral</a><a href="#rankings">Prêmios</a><a href="#previsoes-apuracao">Previsões</a><a href="#comparador">Comparador</a><a href="#coocorrencia">Coocorrência</a><a href="#estrategias">Estratégias</a><a href="#auditoria">Auditoria</a></nav>'
-    palpites_hoje_secao = sec("Palpites de hoje · passados, aguardando e próximos",
-        tab(["Horário-alvo", "Estratégia", "Alvo", "Grupos", "Situação"], dia),
-        "Quadro operacional fixo: mantém juntos os horários já ocorridos, os que aguardam conferência e os próximos horários do dia. O estado é temporal e não presume resultado.")
+    palpites_hoje_secao = (
+        sec("Palpites de hoje · passados, aguardando e próximos",
+            tab(["Horário-alvo", "Estratégia", "Alvo", "Grupos", "Situação"], dia),
+            "Quadro operacional fixo: mantém juntos os horários já ocorridos, os que aguardam conferência e os próximos horários do dia. O estado é temporal e não presume resultado.")
         .replace("<section>", '<section class="orbit-pinned-today">', 1)
+    )
     hoje_secao = (
         sec("Resultados de hoje · grupos 01–25", hoje_table,
             "Somente resultados observados e limpos do dia. Parcial significa que nem todas as cinco posições foram observadas.")

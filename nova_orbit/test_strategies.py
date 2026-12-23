@@ -2,7 +2,7 @@ import json, tempfile, unittest
 from datetime import date, timedelta
 from pathlib import Path
 from nova_orbit.core import connect
-from nova_orbit.universes import classify_records
+from nova_orbit.universes import classify_records, import_federal_caixa_jsonl
 from nova_orbit.federal import parse_caixa_response, parse_secondary_csv
 from nova_orbit.strategies import calculate_universe_strategies, import_legacy_predictions
 
@@ -78,6 +78,22 @@ class UniverseStrategyTests(unittest.TestCase):
         self.assertEqual(rows[0]["fonte_secundaria"],"JOGOBICHOSORTE_CSV")
         self.assertIsNone(rows[0]["bilhete"])
         self.assertEqual(rows[0]["milhar"],"1201")
+
+    def test_secondary_rows_import_as_provisional_federal_not_unknown(self):
+        lines=["concurso,data,dia_semana,posicao,premio,dezena,grupo,animal"]
+        for pos in range(1,6):
+            milhar=f"45{pos:02d}"; dezena=int(milhar[-2:])
+            group=25 if dezena==0 else (dezena-1)//4+1
+            lines.append(f"5728,2023-01-04,quarta-feira,{pos},{milhar},{dezena:02d},{group},Animal")
+        rows=parse_secondary_csv(("\n".join(lines)+"\n").encode())
+        p=self.root/"secondary.jsonl"
+        p.write_text("\n".join(json.dumps(x) for x in rows)+"\n",encoding="utf-8")
+        imported=import_federal_caixa_jsonl(self.con,p)
+        self.assertEqual(imported["inserted"],5)
+        classify_records(self.con)
+        assignments=self.con.execute("SELECT universe_id,classification_status FROM universe_assignments").fetchall()
+        self.assertEqual(len(assignments),5)
+        self.assertTrue(all(r["universe_id"]=="FEDERAL_OFICIAL" and r["classification_status"]=="PROVISORIA" for r in assignments))
 
     def test_exceptional_weekday_is_not_assigned_a_guessed_time(self):
         rows=parse_caixa_response({"numero":6127,"dataApuracao":"19/12/2026",

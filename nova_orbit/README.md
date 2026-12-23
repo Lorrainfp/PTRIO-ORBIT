@@ -11,7 +11,7 @@ Transferir dados e cálculos dos painéis/fontes legados para um banco próprio,
 - `cli.py`: execução local.
 - `test_core.py`: testes de isolamento, idempotência, append-only e separação LIVE/BACKTEST.
 - `universes.py`: classificação append-only de PT-RIO regular, Federal oficial, extração desconhecida e não classificada.
-- `federal.py`: coleta concurso a concurso do endpoint público do Portal CAIXA, guarda JSON bruto por SHA-256 e deriva os cinco milhares/grupos.
+- `federal.py`: importa o CSV público do Jogo Bicho Sorte e complementos documentados, sem consultar a CAIXA; valida exceções por concurso e agrega séries repetidas em cinco prêmios.
 - `strategies.py`: cinco estratégias walk-forward independentes para cada universo, alvos G1–G5/TODOS, tabela de previsões append-only e preservação da captura legada.
 - `test_strategies.py`: valida calendário, transformação dos cinco prêmios, isolamento e conflitos.
 - `test_universes.py`: testes de separação, proveniência, quarentena e integridade do índice Federal.
@@ -43,7 +43,7 @@ A transcrição pode ser vinculada por `--transcription`. O arquivo original nun
 
 ## Índices independentes e classificação
 
-A transferência reconhece automaticamente o sidecar legado `data/store/federal_dataset.jsonl`, mas o registra como `DESCONHECIDA`: ele veio de uma coluna FED em fonte de terceiro e não comprova resultado oficial da CAIXA. O dataset `data/store/federal_caixa_dataset.jsonl` só é aceito como `FEDERAL_OFICIAL` quando cada linha contém modalidade e fonte primária CAIXA, concurso, data, posição, bilhete e hash bruto; cada concurso precisa conter exatamente cinco posições únicas e grupo derivado consistente. Mesmo assim, a classificação fica `PROVISORIA` até confronto independente com o portal oficial.
+A transferência reconhece automaticamente o sidecar legado `data/store/federal_dataset.jsonl`, mas o registra como `DESCONHECIDA`: ele veio de uma coluna FED em fonte de terceiro e não comprova resultado oficial da CAIXA. O dataset `data/store/federal_caixa_dataset.jsonl` só é aceito como `FEDERAL_OFICIAL` quando cada linha contém modalidade, fonte secundária explicitada, concurso, data, posição, bilhete/milhar e hash bruto; cada concurso/série precisa conter exatamente cinco posições únicas e grupo derivado consistente. A classificação fica `PROVISORIA` até conferência independente.
 
 Registros `v_clean_results` com `banca=PT-RIO` ficam em `PT_RIO_REGULAR` com estado `PROVISORIA`, pois a proveniência e o calendário ainda precisam de homologação. Dados sem evidência suficiente ficam `NAO_CLASSIFICADA`. A tabela `universe_assignments` é versionada e append-only: cada reclassificação cria uma nova versão e preserva a anterior. Apenas domínios de resultados entram no resumo dos índices; logs, previsões, parse_runs e metadados internos não viram falsos resultados “não classificados”. O painel mostra totais confirmados, provisórios, em quarentena e pendentes por universo; não mistura esses índices nos cálculos.
 
@@ -105,7 +105,7 @@ python -m unittest nova_orbit.test_core nova_orbit.test_universes nova_orbit.tes
 
 Cada universo possui seu próprio fingerprint, histórico, cobertura por horário, conflitos e avaliação walk-forward. O motor executa `freq_all_v1`, `freq_recent20_v1`, `gap_v1`, `random_v1` e `repeat_prev_v1` separadamente em PT-RIO regular, Federal oficial e Desconhecida. Nenhum resultado/frequência/atraso atravessa universos. O mínimo inicial é 20 eventos anteriores, k=3; alvos G1–G5 e TODOS. A transcrição de 23/12/2026 é preservada como evidência com estado truncado e não entra no treino.
 
-Para obter os resultados Federal, execute `python -m nova_orbit.federal --start 5728`. O coletor tenta consultar diretamente o portal público da CAIXA e arquiva as respostas JSON com SHA-256. Se a CAIXA bloquear o runner (HTTP 403), usa o espelho público Jogo Bicho Sorte (400 concursos/2.000 prêmios, 5728–6127 (394 concursos do CSV e seis suplementos recentes com bilhetes completos)) como fonte secundária explicitamente provisória; o CSV contém apenas os quatro últimos dígitos, não o bilhete integral. A cobertura inicial é a partir do concurso 5728 (2023), não a série histórica completa desde 1962. Horários seguem as vigências oficiais e exceções com fonte/URL individual; duas datas com fontes conflitantes continuam `HORARIO_NAO_HOMOLOGADO`, sem hora presumida. O estudo completo está em `docs/FEDERAL_CAIXA_ESTRATEGIA_ESTUDO.md`.
+Para obter os resultados Federal, execute `python -m nova_orbit.federal --start 5728`. O coletor consulta exclusivamente o CSV público Jogo Bicho Sorte e complementos documentados; não consulta a CAIXA. O histórico anterior tinha 400 concursos/2.000 prêmios (394 concursos do CSV e seis suplementos), começando no concurso 5728 (2023), e não representa a série completa desde 1962. O CSV pode apresentar somente os quatro últimos dígitos. Exceções por número de concurso prevalecem sobre a regra semanal e são preservadas como revisões append-only. Duas séries com os mesmos cinco prêmios são agregadas em cinco posições; divergência entre séries é rejeitada, não duplicada. Horários sem confirmação permanecem pendentes. O estudo completo está em `docs/FEDERAL_CAIXA_ESTRATEGIA_ESTUDO.md`.
 
 
 ### Configuração independente de cada mundo

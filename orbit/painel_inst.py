@@ -595,7 +595,7 @@ def secao_comparador(st):
         for g in range(1, 26)
     )
     body = f"""
-      <p class=n><b>Como ler:</b> A é a referência; B é o grupo comparado. G1–G5 verificam B nas outras quatro posições quando A aparece na posição selecionada. TODOS considera os cinco prêmios nos dois lados. Cada análise usa exatamente dois grupos. Cada análise usa exatamente dois grupos. São associações históricas, não chances do próximo sorteio.</p>
+      <p class=n><b>Como ler:</b> A é a referência; B é o grupo comparado. G1–G5 verificam B nas outras quatro posições quando A aparece na posição selecionada. TODOS considera os cinco prêmios nos dois lados. Cada análise usa exatamente dois grupos. São associações históricas, não chances do próximo sorteio.</p>
       <div class=g>
         <label>Universo <select id=par-alvo><option value=TODOS>TODOS · cinco prêmios</option><option value=G1>G1 · 1º prêmio</option><option value=G2>G2 · 2º prêmio</option><option value=G3>G3 · 3º prêmio</option><option value=G4>G4 · 4º prêmio</option><option value=G5>G5 · 5º prêmio</option></select></label>
         <label>Grupo A (referencia)
@@ -1169,8 +1169,8 @@ def secao_filtros_calendario(lab):
         })
     payload = json.dumps(rows, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     body = r"""
-      <p class=n>Analise dos palpites pontuados, com filtros combinaveis de calendario. Os resultados sao historicos e descritivos; nao representam previsao.</p>
-      <div class=g>
+      <p class=n>Análise dos palpites pontuados, com filtros combináveis de calendário. Os resultados são históricos e descritivos; não representam previsão.</p>
+      <div class="g calendar-filters">
         <label>Estratégia<select id=cal-estrategia></select></label>
         <label>Modo<select id=cal-modo><option value="">LIVE + BACKTEST</option><option value="LIVE">LIVE</option><option value="BACKTEST">BACKTEST</option></select></label>
         <label>Apuração / horário<select id=cal-horario></select></label>
@@ -1369,7 +1369,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
         f'<div class="insight"><b>{g:02d} {EMOJI[g-1]}</b><span>{freq50[g]} ocorrencias em ate {n_freq50} sorteios completos</span></div>'
         for g in top_freq50 if freq50[g] > 0) + '</div>') if n_freq50 else '<p>Sem amostra recente completa.</p>'
     ultimo = f"{comp[-1][0][8:]}/{comp[-1][0][5:7]} {comp[-1][1]}" if comp else "sem dados"
-    series, acertos, dia = {}, [], []
+    series, acertos, dia, proximos = {}, [], [], []
     for d, s, pr, tg, picks, actual, hit in lab.execute("""SELECT p.draw_date,p.draw_slot,p.predictor,p.target,p.picks,o.actual,o.hit
         FROM preds p LEFT JOIN outcomes o ON o.pred_id=p.id WHERE p.mode='LIVE' ORDER BY p.draw_date,p.draw_slot,p.predictor,p.target"""):
         esc = json.loads(picks)
@@ -1384,6 +1384,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
             elif d < hoje:
                 estado = "<span class=tag danger>ATRASADO · sem resultado vinculado</span>"
             elif alvo is not None and alvo > D["generated"]:
+                proximos.append((alvo, slot))
                 estado = "<span class=tag warn>FUTURO · não sorteado</span>"
             elif alvo is not None:
                 estado = "<span class=tag muted>AGUARDANDO resultado</span>"
@@ -1519,7 +1520,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
                 else "Nenhuma estrategia demonstrou superar o acaso ate agora.")
     kpis = [("Amostra H1", f"{h1['n']} / {h1['goal']}", f"{100 * h1['n'] / h1['goal']:.0f}% da meta"),
             ("Taxa H1", f"{100 * h1['hits'] / h1['n']:.1f}%" if h1["n"] else "-", f"{h1['hits']} acertos; acaso 12%"),
-            ("Efeito detectavel", mde, "com a amostra atual"), ("Ultimo sorteio", ultimo, f"{len(comp)} completos"),
+            ("Efeito detectável", mde, "com a amostra atual"), ("Último sorteio", ultimo, f"{len(comp)} completos"),
             ("Divergências", au["div"], f"{au['quar']} em quarentena"), ("Aguardando hoje", sum(1 for row in dia if "AGUARDANDO" in row[4]), "horário passado, sem outcome"),
             ("Futuros", sum(1 for row in dia if "FUTURO" in row[4]), "horários ainda não sorteados"),
             ("Atrasados", sum(1 for row in dia if "ATRASADO" in row[4]), "dias anteriores sem outcome")]
@@ -1538,9 +1539,11 @@ def render(D, raiz, g_h1, g_dias, g_horas):
             resumo_freq50,
             "Indicador dos últimos até 50 sorteios completos; frequência passada e atraso não tornam um grupo mais provável no próximo sorteio.")
     )
+    proximo_label = (proximos[0][0].strftime("%d/%m/%Y %H:%M") if proximos else "não identificado nas previsões LIVE")
+    qualidade = "REVISAR" if (not ok or au["div"] > 0) else "OK"
     partes = [f"<header><h1>PT-RIO ORBIT</h1><p class=sub>Central de monitoramento e inteligência · posição em {D['generated'].strftime('%d/%m/%Y %H:%M')} (Brasília)</p>"
-              f"<p><span class=tag>PAINEL PUBLICADO</span> <span class=tag>H1 em avaliação · {h1['n']}/{h1['goal']}</span> <span class=tag>Integridade {'OK' if ok else 'REVISAR'}</span></p>"
-              f"<p><b>{E(veredito)}</b></p></header>",
+              f"<p><span class=tag>PAINEL PUBLICADO</span> <span class=tag>H1 em avaliação · {h1['n']}/{h1['goal']}</span> <span class=tag>Qualidade dos dados: {qualidade}</span></p>"
+              f"<p><b>Conclusão:</b> {E(veredito)}</p><p><b>Próximo sorteio:</b> {E(proximo_label)} · <b>Alertas:</b> {len(D['alerts'])} · <b>Integridade:</b> {'OK' if ok else 'REVISAR'}</p></header>",
         nav,
         '<div class="g">' + "".join(f'<div class=k><span>{a}</span><b>{b}</b><span>{c}</span></div>' for a, b, c in kpis) + '</div>',
         palpites_hoje_secao,
@@ -1572,9 +1575,11 @@ def render(D, raiz, g_h1, g_dias, g_horas):
         sec("Auditoria forense detalhada", '<iframe title="Auditoria forense detalhada" src="forense.html" loading="lazy" style="width:100%;min-height:1050px;border:1px solid var(--line);border-radius:12px;background:var(--surface)"></iframe>',
             "Conteúdo gerado pela mesma execução e incorporado nesta interface; a página não cria um painel concorrente."),
         dobra("Perguntas para revisão técnica", "<ol>" + "".join(f"<li>{E(q)}</li>" for q in D["questions"]) + "</ol>"),
+        '<div id="ajuda"></div>' + sec("Ajuda · como interpretar os indicadores",
+            "<ul><li><b>H1:</b> hipótese principal pré-registrada para Gap/G1 com três grupos por palpite. A meta n=250 é o tamanho planejado da amostra; antes disso, o resultado permanece em avaliação.</li><li><b>p ajustado:</b> valor de p corrigido para várias comparações (Bonferroni). A correção reduz falsos alarmes quando muitos métodos e alvos são testados; não transforma associação em previsão.</li><li><b>IC 95%:</b> intervalo de confiança de Wilson para a taxa observada. Ele mostra a incerteza da estimativa, não promete que 95% dos próximos resultados ficarão dentro do intervalo.</li><li><b>LIVE:</b> palpite registrado antes do horário-alvo. <b>BACKTEST:</b> reconstrução histórica walk-forward usando somente dados anteriores ao evento testado. BACKTEST não é registro ao vivo do passado.</li></ul><p>Frequência, tendências e comparações descrevem o histórico. Nenhum indicador garante resultado futuro.</p>") ,
         "<footer>PT-RIO ORBIT · leitura humana, pesquisa e revisão · não é recomendação de aposta</footer>"]
     import pacote_0048
-    partes.append(pacote_0048.render(raiz, D))
+    partes.append('<div id="dados-auditoria"></div>' + pacote_0048.render(raiz, D))
     import painel_estudo
     partes.append(painel_estudo.render(raiz, D))
     import estudo_desvios

@@ -127,8 +127,8 @@ def classify_records(con: sqlite3.Connection) -> dict:
             evidence.update({"banca":p.get("banca"),"data":p.get("draw_date") or p.get("data"),
                              "horario":p.get("draw_time") or p.get("hora"),"posicao":p.get("position") or p.get("posicao")})
         elif domain=="unknown_extraction":
-            universe="DESCONHECIDA"; status="QUARENTENA"
-            basis="sidecar legado originado de coluna FED em fonte de terceiro; não comprova Loteria Federal oficial"
+            universe="DESCONHECIDA"; status="PROVISORIA"
+            basis="extração de terceiro mantida em índice próprio; não comprova Loteria Federal oficial e nunca alimenta o universo CAIXA"
             evidence.update({"source":p.get("source_name") or p.get("source"),"captured_file":p.get("captured_file")})
         elif domain=="federal_caixa" and p.get("modalidade")=="LOTERIA_FEDERAL_OFICIAL" and p.get("fonte_primaria")=="CAIXA_PORTAL_LOTERIAS":
             universe="FEDERAL_OFICIAL"; status="PROVISORIA"

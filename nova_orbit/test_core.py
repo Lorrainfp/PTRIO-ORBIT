@@ -107,4 +107,25 @@ class NewOrbitTests(unittest.TestCase):
   self.assertEqual(payload["mapping"]["legacy_G5_aggregate"],"new_TODOS")
   self.assertNotEqual(payload["comparisons"]["BACKTEST|G5|gap_v1"]["new_target"],"G5")
 
+ def test_forensic_audit_uses_raw_html_hash_quarantine_and_time(self):
+  import hashlib, json
+  rawdir=self.root/"raw"; rawdir.mkdir()
+  raw=rawdir/"capture_20260101T080000Z.html"; raw.write_text("<div>0001</div>",encoding="utf-8")
+  digest=hashlib.sha256(raw.read_bytes()).hexdigest()
+  sid=self.con.execute("insert into sources(kind,label,source_path,sha256,imported_at,status,row_count,details_json) values('fixture','forensic','forensic','forensic','now','OK',4,'{}')").lastrowid
+  values=[
+   ("raw_sources","1",{"id":1,"source_name":"SITE","original_name":raw.name,"sha256":digest,"stored_rel":"raw/"+raw.name,"ingested_at":1767268800}),
+   ("observations","1",{"id":1,"raw_id":1,"draw_date":"2026-01-01","draw_time":"09:00","position":1,"milhar":"0001","grupo":1,"banca":"PT"}),
+   ("parse_runs","1",{"id":1,"raw_id":1,"rows_ok":1,"rows_rejected":0}),
+   ("quarantine","1",{"observation_id":1})]
+  for domain,key,payload in values:
+   self.con.execute("insert into records(source_id,domain,record_key,event_at,payload_json) values(?,?,?,?,?)",(sid,domain,key,None,json.dumps(payload)))
+  self.con.commit()
+  from nova_orbit.core import calculate_forensic_audit
+  result=calculate_forensic_audit(self.con,self.root)
+  self.assertEqual(result["summary"]["observations"],1)
+  self.assertEqual(result["summary"]["quarantined_observations"],1)
+  self.assertEqual(result["summary"]["temporal_quarantined_observations"],1)
+  self.assertEqual(result["summary"]["hash_mismatch_files"],0)
+
 if __name__=="__main__": unittest.main()

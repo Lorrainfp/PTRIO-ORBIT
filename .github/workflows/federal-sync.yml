@@ -63,7 +63,7 @@ jobs:
           with open(p,encoding="utf-8") as f:
               for line in f:
                   x=json.loads(line)
-                          assert x["fonte_primaria"] == "NAO_ACESSADA_DIRETAMENTE"
+                  assert x["fonte_primaria"] == "NAO_ACESSADA_DIRETAMENTE"
                   assert x["fonte_secundaria"] in ("JOGOBICHOSORTE_CSV","WEB_RESULT_PAGES")
                   assert x["horario_tipo"] == "CALENDARIO_HISTORICO_JOGO_BICHO"
                   assert x["dia_semana"]

@@ -15,12 +15,12 @@ class WorkspaceUXTests(unittest.TestCase):
         result = painel_ux.enhance(source)
         self.assertIn("<title>ORBIT</title>", result)
         self.assertIn("ORBIT Workspace UX v1", result)
-        self.assertIn('class="orbit-workspace-nav"', painel_ux.SCRIPT)
+        self.assertIn('nav.className="orbit-workspace-nav"', painel_ux.SCRIPT)
         self.assertIn('id="orbit-quick-search"', painel_ux.SCRIPT)
         self.assertIn("Visão geral", painel_ux.SCRIPT)
         self.assertIn("Resultados e palpites", painel_ux.SCRIPT)
-        self.assertIn("Comparador", painel_ux.SCRIPT)
-        self.assertIn("filtros pertencem a cada análise", painel_ux.SCRIPT)
+        self.assertIn("comparação estritamente pareada", painel_ux.SCRIPT)
+        self.assertIn("controles pertencem a cada análise", painel_ux.SCRIPT)
         self.assertIn('data-orbit-workspace="1"', painel_ux.SCRIPT)
 
     def test_enhance_is_idempotent(self):
@@ -42,7 +42,7 @@ class WorkspaceUXTests(unittest.TestCase):
             "comparador", "previsoes-apuracao", "calendario",
             "propagacao", "operacao", "auditoria", "documentos",
         ):
-            self.assertIn('"' + marker + '":', painel_ux.SCRIPT)
+            self.assertIn(marker + ':', painel_ux.SCRIPT)
 
 
 if __name__ == "__main__":

@@ -1373,7 +1373,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
     for d, s, pr, tg, picks, actual, hit in lab.execute("""SELECT p.draw_date,p.draw_slot,p.predictor,p.target,p.picks,o.actual,o.hit
         FROM preds p LEFT JOIN outcomes o ON o.pred_id=p.id WHERE p.mode='LIVE' ORDER BY p.draw_date,p.draw_slot,p.predictor,p.target"""):
         esc = json.loads(picks)
-        if d == hoje or (hit is None and d < hoje):
+        if d >= hoje or (hit is None and d < hoje):
             slot = normalizar_horario(s)
             try:
                 alvo = datetime.strptime(str(d) + " " + slot, "%Y-%m-%d %H:%M").replace(tzinfo=D["generated"].tzinfo)

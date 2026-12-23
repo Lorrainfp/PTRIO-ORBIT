@@ -39,6 +39,31 @@ class TargetSemanticsTests(unittest.TestCase):
         self.assertAlmostEqual(poisson_binomial_sf(1, probs), expected, places=12)
         self.assertAlmostEqual(poisson_binomial_sf(1, [.12] * 3), 1 - .88 ** 3, places=12)
 
+    def test_lab_summary_uses_each_todos_exposure(self):
+        import os, sqlite3, tempfile
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "lab.db")
+            con = sqlite3.connect(path)
+            con.executescript("""
+              CREATE TABLE preds(id INTEGER,mode TEXT,predictor TEXT,target TEXT,k INTEGER,
+                draw_date TEXT,draw_slot TEXT);
+              CREATE TABLE outcomes(pred_id INTEGER,hit INTEGER,actual TEXT);
+              INSERT INTO preds VALUES
+                (1,'BACKTEST','freq','TODOS',3,'2026-12-20','09:00'),
+                (2,'BACKTEST','freq','TODOS',3,'2026-12-21','09:00');
+              INSERT INTO outcomes VALUES
+                (1,1,'[1]'),
+                (2,1,'[1,2,3,4,5]');
+            """)
+            con.commit()
+            con.close()
+            lab = LabRead()
+            lab.db = path
+            row = next(x for x in lab.summary() if x["target"] == "TODOS")
+            p1, p5 = .12, 1 - .88 ** 5
+            self.assertAlmostEqual(row["chance"], (p1 + p5) / 2)
+            self.assertAlmostEqual(row["p"], p1 * p5)
+
     def test_legacy_migration_preserves_and_relabels_old_aggregate(self):
         import os, sqlite3, tempfile
         from ptrio_lab_migrate import migrate

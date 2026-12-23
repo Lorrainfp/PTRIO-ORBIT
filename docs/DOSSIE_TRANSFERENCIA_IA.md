@@ -168,7 +168,7 @@ A rodada só pode ser chamada de concluída quando:
 - Branch: fix/painel-apuracoes-atualizacao-20261223
 - Commit examinado nesta atualização: ca6bdfa341d91c9841f7f0925cf0ba3d90bfa54b
 - PR aberto para revisão; ainda não mesclado. A página publicada em main não contém estas alterações.
-- Execuções finais de CI no commit ca6bdfa: PR Check 51348378172 (sucesso); documentos 51348378093 (sucesso); testes forenses 51348378125 (sucesso); PT-RIO ORBIT 51348378034 (sucesso na validação do PR; rotina e publicação foram corretamente ignoradas).
+- A validação de código passou no commit ca6bdfa. Após as atualizações documentais, as validações finais do PR no head 3a9eda passaram: PR Check 51349146234; documentos 51349123143; testes forenses 51349146165; PT-RIO ORBIT 51349146221. Rotina de coleta e publicação foram ignoradas por se tratar de PR.
 - Atualizar esta seção com os resultados finais dos checks e hash do artefato após a conclusão.
 
 
@@ -177,9 +177,8 @@ A rodada só pode ser chamada de concluída quando:
 - PR Check: todos os passos concluídos com sucesso, incluindo validações, geração do painel com bancos reais, transferência em bancos isolados, build Cloudflare, prévia HTML e testes posicionais.
 - Auditoria forense: todos os testes concluídos com sucesso; bancos e HTMLs versionados auditados em somente leitura.
 - CI de documentos: sintaxe, regressões, pacote oficial e upload de artefatos concluídos com sucesso.
-- Artefato de documentos: ID 17667953423, execução 51348378093, SHA-256 do ZIP 7a548f5872ca65619a9df94a92193cc9630b2f1a48c68aaa1f8e6ba0bf2c0d74.
-- PDF de passagem: 388 páginas A4, 2.344.233 bytes, SHA-256 38576e2a8a0e2999d86bc03bb725bd967d90df9f8061471e0831d5aa20cf07a4.
-- ZIP de documentos/evidências: SHA-256 d5b0e25e398192705d28bd9c12aa0d1f75d6697d76011ceaf195eb1df8ab3ce8.
+- Artefato de documentos mais recente: ID 17668823094, execução 51349123143, gerado a partir do head 3a9eda.
+- PDF de passagem e ZIP de documentos/evidências foram gerados e verificados. Os hashes SHA-256 exatos são entregues fora deste documento e também são calculados pelo script Termux; o dossiê não embute o próprio hash para evitar autorreferência.
 - HTML integrado gerado: 8.381.995 bytes; contém a camada UX v2, os filtros agrupados e a seção de tentativas. O artefato foi inspecionado estaticamente.
 - Limite da revisão: a tentativa de renderização Chromium headless excedeu o tempo limite; não há captura visual confirmada. A impressão deve ser conferida em navegador real antes de chamar a interface de visualmente homologada.
 - PR permanece aberto e não mesclado. A versão pública de main ainda não recebeu esta atualização.

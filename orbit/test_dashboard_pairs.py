@@ -6,6 +6,7 @@ import sqlite3
 import sys
 import tempfile
 import unittest
+from datetime import datetime
 import json
 import zipfile
 
@@ -546,8 +547,10 @@ class ApuracaoAndCollectionAttemptTests(unittest.TestCase):
                 "\n".join(json.dumps(x, ensure_ascii=False) for x in records) + "\n",
                 encoding="utf-8",
             )
-            view = painel_inst.secao_tentativas_atualizacao(tmp, day, {})
+            view = painel_inst.secao_tentativas_atualizacao(
+                tmp, day, {}, datetime.fromisoformat("2026-12-23T08:22:26-03:00"))
             self.assertIn("Última captura PixNoBicho", view)
+            self.assertIn("Horário futuro", view)
             self.assertIn("08:22:26", view)
             self.assertIn("08:18", view)
             self.assertIn("PPT · 09:00", view)
@@ -555,6 +558,9 @@ class ApuracaoAndCollectionAttemptTests(unittest.TestCase):
             self.assertIn("Consulta registrada antes do horário", view)
             self.assertIn("Bloqueado: robots.txt indisponível", view)
             self.assertIn("Página capturada", view)
+            vencida = painel_inst.secao_tentativas_atualizacao(
+                tmp, day, {}, datetime.fromisoformat("2026-12-23T10:00:00-03:00"))
+            self.assertIn("Horário já passou; última captura foi antes dele", vencida)
 
 
 if __name__ == "__main__":

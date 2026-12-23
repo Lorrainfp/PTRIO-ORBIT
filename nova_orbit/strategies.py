@@ -144,7 +144,7 @@ def _events_for_universe(con, universe):
             "event_time":event["event_time"],"groups":groups})
     return complete,{"candidate_events":len(grouped),"complete_events":len(complete),
         "incomplete_events":incomplete,"conflict_events":conflict,
-        "quarantined_records":excluded_quarantine}
+        "quarantined_records":excluded_quarantine,"time_slots":dict(Counter(e["event_time"] for e in complete))}
 
 def _history_for_target(events, target):
     pos=int(target[1:]) if target!="TODOS" else None

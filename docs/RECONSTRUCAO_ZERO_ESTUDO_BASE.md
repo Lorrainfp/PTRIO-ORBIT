@@ -218,3 +218,60 @@ Regras:
 8. **Homologação independente** e publicação somente após aprovação.
 
 **Conclusão:** o ORBIT tem ativos importantes — capturas brutas, bancos separados para observações e previsões, parsers, auditorias e painel —, mas ainda há riscos de semântica, duplicação, calendário e mistura de universos. O caminho mais forte não é adicionar mais indicadores ao painel: é estabelecer a identidade de cada resultado, provar a qualidade do histórico e fazer cada estratégia competir em avaliação temporal justa.
+
+## 11. Resultado da auditoria forense executada em 23/12/2026
+
+Foi consultado o artefato real do workflow `PT-RIO - testes da auditoria forense`, run **51426820834**, branch experimental `separar-indices-federal-desconhecida`. O relatório foi baixado e lido; não é estimativa baseada no estado resumido.
+
+| Indicador | Resultado |
+|---|---:|
+| Observações examinadas | 4.085 |
+| Eventos (data/horário/posição) | 660 |
+| Observações em quarentena | 350 |
+| Observações em quarentena temporal | 25 |
+| Eventos divergentes | 20 |
+| Conflitos dentro da mesma fonte | 20 |
+| Arquivos brutos examinados no store | 224 |
+| Arquivos brutos ausentes | 0 |
+| Links simbólicos nos brutos | 0 |
+| Divergência de SHA-256 | 0 |
+| Arquivos brutos sem execução de parser | 0 |
+| Arquivos brutos sem linhas parseadas | 41 |
+| Brutos sem vínculo com observação | 41 |
+| Linhas rejeitadas pelo parser | 30 |
+| Milhares não encontrados no HTML | 0 |
+| Grupos derivados inconsistentes nas observações válidas | 0 |
+
+Interpretação:
+- Os 41 HTMLs sem linhas parseadas foram classificados no relatório de homologação como páginas sem resultado; 30 linhas com placeholder `0000` também foram classificadas como “sem resultado”. Não devem virar grupos ou palpites.
+- As 25 observações capturadas antes do horário do evento foram isoladas em quarentena temporal; não podem entrar em treino ou avaliação.
+- Os 20 eventos divergentes e 20 conflitos da mesma fonte permanecem em quarentena. O relatório de homologação retorna `PASS` porque esses registros estão isolados e os controles de integridade não encontraram conflitos ativos na base limpa. **PASS não significa que os 20 conflitos foram resolvidos**.
+- Os hashes dos brutos examinados conferem. Isso prova integridade dos arquivos disponíveis, não veracidade dos números publicados pela fonte.
+- O artefato informa 3.695 observações com timestamp de captura inferido do nome do arquivo e 390 com apenas timestamp de ingestão. A segunda categoria tem evidência temporal mais fraca e precisa ser identificada nos estudos.
+
+## 12. Programa novo integrado — primeira implementação
+
+Foi adicionada nesta branch a primeira camada executável de separação:
+- `nova_orbit/universes.py`: registro de universos, atribuições append-only, importação validada do dataset CAIXA e resumo por situação.
+- `nova_orbit/cli.py`: a transferência passa a importar o sidecar legado `federal_dataset.jsonl` como `unknown_extraction` (Desconhecida), e só importa `federal_caixa_dataset.jsonl` quando existir e cumprir o contrato de origem CAIXA.
+- `nova_orbit/dashboard.py`: quadro de índices independentes com contagens confirmadas, provisórias, em quarentena e pendentes.
+- `nova_orbit/test_universes.py`: testes para impedir que registros de terceiros sejam promovidos a Federal oficial, exigir cinco posições únicas por concurso e preservar classificações.
+- `pr-check.yml` e `scripts/build_cloudflare.sh`: passam a executar os testes de separação.
+- `orbit.yml`: preparada para gerar a nova central em `site/nova/index.html`, separada do painel legado.
+
+Estados iniciais esperados:
+- PT-RIO regular: registros marcados como `banca=PT-RIO`, ainda provisórios até a homologação de proveniência/calendário.
+- Desconhecida: sidecar legado originado de coluna FED de terceiros, em quarentena; nunca é contado como Federal oficial.
+- Federal oficial: sem registros homologados no acervo atual. O arquivo `federal_caixa_dataset.jsonl` ainda não existe na base `main`; por isso, o índice começa vazio. A API interna CAIXA não foi acessível nesta auditoria via ferramenta de leitura e não será declarada funcional sem teste real e confronto com o portal oficial.
+
+O código foi adicionado em branch de reconstrução, não em `main`. A geração pública em `/nova/` só ocorre após PR aprovado, merge e workflow de Pages bem-sucedido.
+
+## 13. Limitações que continuam abertas
+
+1. Resolver os 20 conflitos com fonte independente ou manter quarentena; não há evidência suficiente para escolher um dos valores.
+2. Auditar individualmente as 350 observações em quarentena e provar que nenhuma delas entra em estatísticas do novo motor.
+3. Backfill Federal oficial pela CAIXA, com resposta bruta e conferência concurso a concurso; não substituir por agregadores de terceiros.
+4. Confirmar a identidade e calendário do índice Desconhecida com o usuário e com a página de origem.
+5. Importar a planilha atual e os prints/snapshots do motor, ainda ausentes no processo de transferência.
+6. Executar testes de integração e validar o HTML gerado pela nova central antes do merge/publicação.
+7. Só depois habilitar palpites novos por universo. A dupla 07 + 24 continua registrada como palpite manual da Federal do dia, sem atribuição retroativa ao motor e sem validade automática para outros universos.

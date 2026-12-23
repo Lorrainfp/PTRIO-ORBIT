@@ -177,7 +177,7 @@ A rodada só pode ser chamada de concluída quando:
 - PR Check: todos os passos concluídos com sucesso, incluindo validações, geração do painel com bancos reais, transferência em bancos isolados, build Cloudflare, prévia HTML e testes posicionais.
 - Auditoria forense: todos os testes concluídos com sucesso; bancos e HTMLs versionados auditados em somente leitura.
 - CI de documentos: sintaxe, regressões, pacote oficial e upload de artefatos concluídos com sucesso.
-- Artefato de documentos mais recente: ID 17668823094, execução 51349123143, gerado a partir do head 3a9eda.
+- O pacote PDF e o ZIP de evidências são publicados pelo workflow PT-RIO documentos CI associado ao commit da branch. O ID do run e o SHA-256 são registrados junto aos arquivos entregues, não embutidos neste PDF para evitar autorreferência.
 - PDF de passagem e ZIP de documentos/evidências foram gerados e verificados. Os hashes SHA-256 exatos são entregues fora deste documento e também são calculados pelo script Termux; o dossiê não embute o próprio hash para evitar autorreferência.
 - HTML integrado gerado: 8.381.995 bytes; contém a camada UX v2, os filtros agrupados e a seção de tentativas. O artefato foi inspecionado estaticamente.
 - Limite da revisão: a tentativa de renderização Chromium headless excedeu o tempo limite; não há captura visual confirmada. A impressão deve ser conferida em navegador real antes de chamar a interface de visualmente homologada.

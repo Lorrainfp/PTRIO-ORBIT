@@ -328,6 +328,12 @@ def _ensure_comparison(con, key, title, description, panel):
     con.execute("INSERT OR IGNORE INTO comparisons(comparison_key,title,description,source_panel,status,created_at) VALUES(?,?,?,?,?,?)",
                 (key,title,description,panel,"PENDENTE",now_utc()))
 
+def _monthly_top(items):
+    counts={g:sum(1 for x in items if x[3]==g) for g in range(1,26)}
+    n=len(items); top=max(counts.values()) if n else 0
+    return {"sample_n":n,"top_group":next((g for g,v in counts.items() if v==top),None) if n else None,
+            "top_count":top,"rate":top/n if n else None,"delta_pp":100*(top/n-.04) if n else None}
+
 def calculate_store_history(con: sqlite3.Connection) -> dict:
     """Reconstrói os quadros históricos a partir da visão limpa já importada."""
     raw=con.execute("SELECT payload_json FROM records WHERE domain='v_clean_results' ORDER BY event_at,record_key").fetchall()
@@ -481,7 +487,8 @@ def calculate_store_history(con: sqlite3.Connection) -> dict:
     add_comparison_run(con,"legacy_deviations",{"legacy_reference":legacy,"current_recalculation":current,
         "mapping":{"old_G1":"new_G1","old_G5_aggregate":"new_TODOS","new_G5":"no_legacy_baseline"}},
         {m:{"sample_n":sum(1 for x in valid if x[0].startswith(m)),
-            "G1_rate":(sum(1 for x in valid if x[0].startswith(m) and x[2]==1)/sum(1 for x in valid if x[0].startswith(m) and x[2]==1)) if any(x[0].startswith(m) and x[2]==1 for x in valid) else None}
+            "G1":_monthly_top([x for x in valid if x[0].startswith(m) and x[2]==1]),
+            "TODOS":_monthly_top([x for x in valid if x[0].startswith(m)])}
          for m in all_months},len(valid),
         "REFERÊNCIA LEGADA TRANSCRITA · comparação atual recalculada separadamente",fingerprint)
     runs+=2

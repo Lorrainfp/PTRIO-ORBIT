@@ -129,8 +129,8 @@ class UniverseStrategyTests(unittest.TestCase):
         self.assertTrue(all(r["universe_id"]=="FEDERAL_OFICIAL" and r["classification_status"]=="PROVISORIA" for r in assignments))
 
     def test_exceptional_weekday_is_not_assigned_a_guessed_time(self):
-        rows=parse_caixa_response({"numero":6127,"dataApuracao":"19/12/2026",
-          "listaDezenas":["12345","23456","34567","45678","56789"]},b"raw",6127,"https://caixa")
+        rows=parse_caixa_response({"numero":6129,"dataApuracao":"26/12/2026",
+          "listaDezenas":["12345","23456","34567","45678","56789"]},b"raw",6129,"https://caixa")
         self.assertIsNone(rows[0]["horario_oficial"])
         self.assertEqual(rows[0]["agenda_status"],"EXCECAO_OU_CALENDARIO_NAO_HOMOLOGADO")
 

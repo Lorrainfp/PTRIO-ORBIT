@@ -1,54 +1,87 @@
 """Camada de experiência do painel ORBIT.
 
-Organiza os módulos já existentes em áreas de trabalho coerentes, sem alterar
-consultas, cálculos, fontes, bancos ou regras de apuração.
+Uma única navegação principal, busca contextual e impressão em ordem de leitura.
+Não altera consultas, cálculos, fontes, bancos ou regras de apuração.
 """
 from __future__ import annotations
 
 import re
 
 CSS = r"""
-/* ORBIT Workspace UX v1 — sem CDN ou dependências externas. */
-.orbit-content > nav[aria-label="Navegação do painel"] { display:none !important; }
-.orbit-workspace-nav{position:sticky;top:0;z-index:30;display:flex;gap:6px;overflow-x:auto;
-  padding:10px 0;background:var(--bg);border-bottom:1px solid var(--line);scrollbar-width:thin}
-.orbit-workspace-nav button{flex:0 0 auto;border:1px solid var(--line);border-radius:9px;
-  background:var(--surface);padding:9px 13px;font-size:12px;font-weight:700;white-space:nowrap}
-.orbit-workspace-nav button[aria-current="page"]{background:var(--accent);border-color:var(--accent);color:#fff}
-.orbit-workspace-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 0}
-.orbit-workspace-search{flex:1 1 250px;min-width:180px;display:flex;align-items:center;gap:8px;
-  border:1px solid var(--line);background:var(--surface);border-radius:11px;padding:0 11px}
-.orbit-workspace-search input{border:0!important;outline:0!important;box-shadow:none!important;
-  background:transparent!important;width:100%;min-width:0;padding:11px 2px}
-.orbit-workspace-hint{font-size:11px;color:var(--muted)}
-.orbit-scope-note{display:flex;gap:9px;align-items:flex-start;padding:10px 12px;margin:8px 0 14px;
-  border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:9px;
-  background:var(--surface);font-size:12px;color:var(--muted)}
+/* ORBIT Workspace UX v2 — navegação única, sem dependências externas. */
+main.orbit-layout, main.orbit-layout.orbit-layout-single {
+  display:block!important;grid-template-columns:minmax(0,1fr)!important;
+  width:100%;max-width:none;min-height:100vh;margin:0;padding:0
+}
+.orbit-sidebar{display:none!important}
+.orbit-content{width:100%;max-width:1560px;min-width:0;margin:0 auto;
+  padding:18px clamp(12px,2.2vw,34px) 48px}
+.orbit-content>header{max-width:none;margin-bottom:12px}
+.orbit-workspace-nav{position:sticky;top:0;z-index:30;display:flex;gap:6px;
+  overflow-x:auto;padding:9px 0;background:var(--bg);
+  border-bottom:1px solid var(--line);scrollbar-width:thin}
+.orbit-workspace-nav button{flex:0 0 auto;border:1px solid var(--line);
+  border-radius:9px;background:var(--surface);padding:9px 13px;
+  font-size:12px;font-weight:700;white-space:nowrap}
+.orbit-workspace-nav button[aria-selected="true"]{
+  background:var(--accent);border-color:var(--accent);color:#fff}
+.orbit-workspace-tools{display:flex;align-items:center;gap:9px;
+  flex-wrap:wrap;margin:10px 0 6px}
+.orbit-workspace-search{flex:1 1 300px;min-width:190px;display:flex;
+  align-items:center;gap:8px;border:1px solid var(--line);
+  background:var(--surface);border-radius:10px;padding:0 11px}
+.orbit-workspace-search input{border:0!important;outline:0!important;
+  box-shadow:none!important;background:transparent!important;
+  width:100%;min-width:0;padding:10px 2px}
+.orbit-workspace-hint,.orbit-search-status{font-size:11px;color:var(--muted)}
+.orbit-search-status{min-height:15px;margin:0 0 7px}
+.orbit-scope-note{padding:7px 10px;margin:5px 0 12px;border-left:2px solid var(--line);
+  color:var(--muted);font-size:11px;line-height:1.4}
 .orbit-workspace-panel{min-width:0}
 .orbit-workspace-panel[hidden]{display:none!important}
-.orbit-workspace-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;
-  padding:9px 2px 2px;margin:0 0 5px}
+.orbit-workspace-head{display:flex;align-items:flex-start;justify-content:space-between;
+  gap:12px;padding:7px 2px 1px;margin:0 0 5px}
 .orbit-workspace-head h2{font-size:19px;margin:0 0 3px;letter-spacing:-.025em}
 .orbit-workspace-head p{font-size:12px;color:var(--muted);margin:0}
 .orbit-workspace-kicker{font-size:9px;letter-spacing:.12em;font-weight:800;color:var(--accent)}
-.orbit-readonly{font-size:10px;color:var(--muted);border:1px solid var(--line);padding:5px 8px;border-radius:99px;white-space:nowrap}
-.orbit-workspace-panel section[hidden]{display:none!important}
-.orbit-search-status{font-size:11px;color:var(--muted);min-height:17px}
-.orbit-content{max-width:none}
-.orbit-content>header{max-width:1500px}
-@media(max-width:600px){
- .orbit-workspace-nav{top:0;margin:0 -2px;padding:8px 2px}
- .orbit-workspace-head{align-items:flex-start}
- .orbit-readonly{font-size:9px}
+.orbit-readonly{font-size:10px;color:var(--muted);border:1px solid var(--line);
+  padding:4px 8px;border-radius:99px;white-space:nowrap}
+.orbit-workspace-panel>section{scroll-margin-top:62px}
+.orbit-workspace-panel>section h2{margin-bottom:10px}
+.orbit-workspace-panel [hidden]{display:none!important}
+.orbit-filter-group{border:1px solid var(--line);border-radius:12px;
+  background:var(--surface-2);padding:12px;margin:12px 0}
+.orbit-filter-group>legend{font-size:12px;font-weight:750;padding:0 5px}
+.orbit-filter-group label{display:flex;flex-direction:column;gap:5px;min-width:0}
+.orbit-filter-group select,.orbit-filter-group input{width:100%;min-width:0}
+.orbit-filter-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:8px}
+@media(max-width:650px){
+ .orbit-content{padding:10px 10px 32px}
+ .orbit-workspace-nav{top:0;margin:0;padding:7px 0}
+ .orbit-workspace-nav button{padding:8px 10px}
  .orbit-workspace-head h2{font-size:17px}
-}
-@media(prefers-reduced-motion:no-preference){
- .orbit-workspace-panel{animation:orbitFade .16s ease-out}
- @keyframes orbitFade{from{opacity:.75;transform:translateY(3px)}to{opacity:1;transform:none}}
+ .orbit-readonly{font-size:9px}
+ .orbit-workspace-hint{display:none}
 }
 @media print{
- .orbit-workspace-nav,.orbit-workspace-tools{display:none!important}
- .orbit-workspace-panel[hidden],.orbit-workspace-panel section[hidden]{display:block!important}
+ @page{margin:14mm 12mm}
+ body{background:#fff!important;color:#111!important}
+ main.orbit-layout,main.orbit-layout.orbit-layout-single{display:block!important;min-height:0!important}
+ .orbit-sidebar,.orbit-workspace-nav,.orbit-workspace-tools,.orbit-search-status,
+ .orbit-scope-note{display:none!important}
+ .orbit-content{max-width:none!important;padding:0!important;margin:0!important}
+ .orbit-workspace-panel,.orbit-workspace-panel[hidden]{display:block!important}
+ .orbit-workspace-panel [hidden]{display:block!important}
+ .orbit-workspace-panel{break-before:page;page-break-before:always}
+ .orbit-workspace-panel:first-of-type{break-before:auto;page-break-before:auto}
+ .orbit-workspace-head{break-after:avoid;page-break-after:avoid}
+ .orbit-workspace-panel section{box-shadow:none!important;break-inside:auto}
+ .orbit-workspace-panel section h2,.orbit-workspace-panel h3{break-after:avoid;page-break-after:avoid}
+ table{font-size:8.5pt!important;border-collapse:collapse!important}
+ thead{display:table-header-group}
+ tr,td,th{break-inside:avoid;page-break-inside:avoid}
+ iframe{display:none!important}
+ a{color:#111!important;text-decoration:none!important}
 }
 """
 
@@ -57,26 +90,29 @@ SCRIPT = r"""
   "use strict";
   function start(){
     const root=document.querySelector(".orbit-content");
-    if(!root||root.dataset.orbitWorkspace==="1")return;
-    root.dataset.orbitWorkspace="1";
+    if(!root||root.dataset.orbitWorkspace==="2")return;
+    const layout=root.closest(".orbit-layout");
+    if(layout)layout.classList.add("orbit-layout-single");
+    const sidebar=layout&&layout.querySelector(".orbit-sidebar");
+    if(sidebar)sidebar.remove();
+    root.dataset.orbitWorkspace="2";
 
     const groups=[
-      {id:"overview",label:"Visão geral",title:"Visão geral",desc:"Estado do sistema e indicadores principais."},
-      {id:"results",label:"Resultados",title:"Resultados e palpites",desc:"O que foi observado e o que foi previsto para cada horário."},
-      {id:"analysis",label:"Desempenho",title:"Desempenho e hipótese",desc:"Avaliação das estratégias, amostras, incerteza e referência ao acaso."},
-      {id:"relations",label:"Relações",title:"Relações entre grupos",desc:"Associações históricas e comparação estritamente pareada entre dois grupos."},
-      {id:"predictions",label:"Previsões",title:"Previsões e apuração",desc:"Livro de previsões, resultados vinculados e filtros próprios deste conjunto."},
-      {id:"operations",label:"Operação",title:"Operação e integridade",desc:"Cobertura, pendências, fontes, alertas e rastreabilidade."},
-      {id:"documents",label:"Documentos",title:"Documentos e estudos complementares",desc:"Relatórios, evidências e análises técnicas de apoio."}
+      {id:"overview",label:"Visão geral",title:"Visão geral",desc:"Estado do sistema e resumo operacional."},
+      {id:"results",label:"Resultados",title:"Resultados",desc:"Resultados observados, horários e frequências."},
+      {id:"analysis",label:"Desempenho",title:"Desempenho",desc:"Estratégias, amostras, incerteza e referência ao acaso."},
+      {id:"relations",label:"Relações",title:"Relações entre grupos",desc:"Associações e comparações sempre entre dois grupos."},
+      {id:"predictions",label:"Previsões",title:"Previsões e apuração",desc:"Registros LIVE, BACKTEST e resultados vinculados."},
+      {id:"operations",label:"Operação",title:"Operação e integridade",desc:"Coletas, tentativas, cobertura, fontes e auditoria."},
+      {id:"documents",label:"Documentos",title:"Documentos e evidências",desc:"Relatórios, estudos e materiais de transferência."}
     ];
     const descriptions={
-      hoje:"results",h1:"analysis",estrategias:"analysis",rankings:"analysis",
+      hoje:"results",h1:"analysis",estrategias:"analysis",rankings:"results",
       coocorrencia:"relations",comparador:"relations",
       "previsoes-apuracao":"predictions",calendario:"predictions",propagacao:"predictions",
       operacao:"operations",auditoria:"operations",documentos:"documents"
     };
     const buckets=Object.fromEntries(groups.map(g=>[g.id,[]]));
-    let active="overview";
     const original=Array.from(root.children);
     let current="overview";
     original.forEach(node=>{
@@ -88,7 +124,7 @@ SCRIPT = r"""
 
     const nav=document.createElement("nav");
     nav.className="orbit-workspace-nav";
-    nav.setAttribute("aria-label","Áreas de trabalho do painel");
+    nav.setAttribute("aria-label","Navegação principal");
     nav.setAttribute("role","tablist");
     const panels={};
     groups.forEach(g=>{
@@ -100,12 +136,12 @@ SCRIPT = r"""
       const head=document.createElement("div");
       head.className="orbit-workspace-head";
       const copy=document.createElement("div");
-      copy.innerHTML='<span class="orbit-workspace-kicker">ÁREA DE TRABALHO</span><h2></h2><p></p>';
+      copy.innerHTML='<span class="orbit-workspace-kicker">PT-RIO ORBIT</span><h2></h2><p></p>';
       copy.querySelector("h2").textContent=g.title;
       copy.querySelector("p").textContent=g.desc;
       const badge=document.createElement("span");
       badge.className="orbit-readonly";
-      badge.textContent="Dados preservados · leitura";
+      badge.textContent="Leitura · dados preservados";
       head.append(copy,badge);
       panel.appendChild(head);
       buckets[g.id].forEach(node=>panel.appendChild(node));
@@ -114,14 +150,24 @@ SCRIPT = r"""
 
     const tools=document.createElement("div");
     tools.className="orbit-workspace-tools";
-    tools.innerHTML='<label class="orbit-workspace-search"><span aria-hidden="true">⌕</span><input type="search" id="orbit-quick-search" placeholder="Localizar análise, grupo, fonte ou indicador…" autocomplete="off" aria-label="Localizar conteúdo no painel"></label><span class="orbit-workspace-hint">Atalho: / para buscar · Esc para limpar</span>';
+    tools.innerHTML='<label class="orbit-workspace-search"><span aria-hidden="true">⌕</span><input type="search" id="orbit-quick-search" placeholder="Buscar módulo, apuração, grupo, fonte ou indicador…" autocomplete="off" aria-label="Buscar no painel"></label><span class="orbit-workspace-hint">/ buscar · Esc limpar</span>';
     const status=document.createElement("div");
     status.className="orbit-search-status";
     status.setAttribute("aria-live","polite");
     const scope=document.createElement("div");
     scope.className="orbit-scope-note";
-    scope.innerHTML='<span aria-hidden="true">ⓘ</span><span><b>Leitura correta dos filtros:</b> os controles pertencem a cada análise e operam sobre o universo indicado nela. Não existe um filtro global fictício; confira sempre a amostra, o período e a fonte exibidos no próprio módulo.</span>';
+    scope.textContent="Os filtros são aplicados dentro do universo de cada análise. Confira sempre apuração, período, amostra e fonte.";
+    root.replaceChildren(nav,tools,status,scope,...groups.map(g=>panels[g.id]));
 
+    function activate(id){
+      groups.forEach(g=>{
+        const selected=g.id===id;
+        panels[g.id].hidden=!selected;
+        g.button.setAttribute("aria-selected",selected?"true":"false");
+        g.button.tabIndex=selected?0:-1;
+      });
+      status.textContent="";
+    }
     groups.forEach(g=>{
       const button=document.createElement("button");
       button.type="button";
@@ -132,46 +178,56 @@ SCRIPT = r"""
       nav.appendChild(button);
       g.button=button;
     });
-    root.replaceChildren(nav,tools,status,scope,...groups.map(g=>panels[g.id]));
 
-    function activate(id){
+    const input=tools.querySelector("input");
+    let active="overview";
+    function activateAndRemember(id){
       active=id;
-      groups.forEach(g=>{
-        const selected=g.id===id;
-        panels[g.id].hidden=!selected;
-        g.button.setAttribute("aria-current",selected?"page":"false");
-        g.button.setAttribute("aria-selected",selected?"true":"false");
-        g.button.tabIndex=selected?0:-1;
-      });
-      status.textContent="";
+      activate(id);
+    }
+    function blocks(panel){
+      return Array.from(panel.children).filter(node=>node!==panel.querySelector(".orbit-workspace-head"));
     }
     function search(value){
       const q=value.trim().toLocaleLowerCase("pt-BR");
-      if(!q){groups.forEach(g=>{panels[g.id].querySelectorAll("section").forEach(s=>s.hidden=false);g.button.hidden=false;});activate(active);return;}
-      let total=0,first=null;
-      groups.forEach(g=>{
-        let matches=0;
-        panels[g.id].querySelectorAll("section").forEach(s=>{
-          const ok=s.textContent.toLocaleLowerCase("pt-BR").includes(q);
-          s.hidden=!ok;
-          if(ok){matches++;total++;}
+      if(!q){
+        groups.forEach(g=>{
+          blocks(panels[g.id]).forEach(node=>{node.hidden=false;});
+          g.button.hidden=false;
+          panels[g.id].hidden=g.id!==active;
         });
-        panels[g.id].hidden=matches===0;
-        g.button.hidden=matches===0;
-        if(matches&&first===null)first=g.id;
+        status.textContent="";
+        return;
+      }
+      let found=0,first=null,areas=0;
+      groups.forEach(g=>{
+        let local=0;
+        blocks(panels[g.id]).forEach(node=>{
+          const match=node.textContent.toLocaleLowerCase("pt-BR").includes(q);
+          node.hidden=!match;
+          if(match){local++;found++;}
+        });
+        panels[g.id].hidden=local===0;
+        g.button.hidden=local===0;
+        if(local){areas++;if(first===null)first=g.id;}
       });
-      if(first){groups.forEach(g=>{g.button.setAttribute("aria-current",g.id===first?"page":"false");});}
-      status.textContent=total+" seção(ões) encontrada(s). Apague a busca para voltar à navegação por áreas.";
+      if(first){active=first;groups.forEach(g=>g.button.setAttribute("aria-selected",g.id===first?"true":"false"));}
+      status.textContent=found+" bloco(s) encontrado(s) em "+areas+" área(s). Limpe a busca para restaurar a navegação.";
     }
-    const input=tools.querySelector("input");
     input.addEventListener("input",()=>search(input.value));
     document.addEventListener("keydown",e=>{
       const tag=(e.target&&e.target.tagName||"").toLowerCase();
       if(e.key==="/"&&!e.ctrlKey&&!e.metaKey&&!["input","textarea","select"].includes(tag)){
         e.preventDefault();input.focus();
       }
-      if(e.key==="Escape"&&document.activeElement===input){input.value="";search("");input.blur();}
+      if(e.key==="Escape"&&document.activeElement===input){
+        input.value="";search("");input.blur();
+      }
     });
+    groups.forEach(g=>g.button.addEventListener("click",()=>{
+      if(input.value){input.value="";search("");}
+      activateAndRemember(g.id);
+    }));
     activate("overview");
   }
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",start,{once:true});
@@ -180,17 +236,15 @@ SCRIPT = r"""
 """
 
 def enhance(document: str) -> str:
-    """Aplica navegação por áreas e busca local ao HTML do painel institucional."""
+    """Aplica navegação única, busca contextual e modo de impressão integral."""
     if not isinstance(document, str) or "<html" not in document.lower():
         raise ValueError("documento HTML inválido")
-    if 'data-orbit-workspace="1"' in document or "ORBIT Workspace UX v1" in document:
+    if 'data-orbit-workspace="2"' in document or "ORBIT Workspace UX v2" in document:
         return document
-    if "</head>" not in document.lower() or "</body>" not in document.lower():
-        raise ValueError("documento HTML sem head/body completos")
     head = re.search(r"</head\s*>", document, flags=re.I)
     body = re.search(r"</body\s*>", document, flags=re.I)
     if not head or not body:
-        raise ValueError("estrutura HTML incompleta")
+        raise ValueError("documento HTML sem head/body completos")
     document = document[:head.start()] + "<style>" + CSS + "</style>" + document[head.start():]
     body = re.search(r"</body\s*>", document, flags=re.I)
     return document[:body.start()] + "<script>" + SCRIPT + "</script>" + document[body.start():]

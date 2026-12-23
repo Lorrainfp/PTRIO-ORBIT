@@ -377,7 +377,7 @@ def collect(raiz):
             live = {key[1:]: values for key, values in grouped.items() if key[0] == "LIVE"}
             bt = {key[1:]: values for key, values in grouped.items() if key[0] == "BACKTEST"}
             # Família fixa: 5 métodos x 6 alvos por k, incluindo alvos só com backtest.
-            ks = {key[2] for key in grouped}
+            ks = {key[3] for key in grouped}
             m = max(len(live), 30 * max(len(ks), 1))
 
             for pred, target, k in sorted(set(live) | set(bt)):

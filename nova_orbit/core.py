@@ -84,6 +84,7 @@ CATALOG = [
  ("propagation", "Propagação", "Relações e transições temporais calculadas pelo laboratório.", "painel_inst.py"),
  ("frequency_rankings", "Frequência e rankings", "Frequência por posição, janela e grupo.", "painel_inst.py"),
  ("prediction_stability", "Estabilidade das previsões", "Conjuntos distintos e mudanças consecutivas por estratégia e alvo.", "painel_estudo.py"),
+ ("prediction_calendar", "Calendário de previsões", "Taxa e cobertura por dia da semana, horário, semana e dia do mês.", "painel_inst.py"),
  ("strategy_overlap", "Sobreposição entre estratégias", "Jaccard por pares de estratégias no mesmo sorteio e alvo.", "painel_estudo.py"),
  ("h1_cohort", "H1 · coorte confirmatória", "Histórico da hipótese formalizada, sem previsões anteriores ao registro.", "painel_estudo.py"),
  ("data_quality", "Qualidade e cobertura", "Sorteios completos, parciais e posições válidas por período.", "painel_estudo.py"),
@@ -694,6 +695,49 @@ def calculate_lab_auxiliary(con: sqlite3.Connection) -> dict:
         add_comparison_run(con,"propagation",{"predictors":list(predictors),"targets":propagation},
           propagation_periods,sum(x["n"] for x in propagation.values()),
           "RECONSTRUÇÃO DO MÉTODO LEGADO · associação descritiva, não causalidade",fingerprint); runs+=1
+
+    # Calendário de previsões: reproduz os estratos do painel legado sem misturar modos.
+    calendar_rows=[]
+    for p in pred_rows:
+        if p.get("mode") not in ("LIVE","BACKTEST") or p.get("target") not in ("G1","G2","G3","G4","G5","TODOS"): continue
+        o=outcomes.get(str(p.get("id")))
+        if not o or o.get("hit") is None: continue
+        try:
+            day=str(p.get("draw_date")); dt=__import__("datetime").date.fromisoformat(day)
+            picks=json.loads(p.get("picks","[]")); actual=json.loads(o.get("actual","[]"))
+            k=len({int(x) for x in picks if 1<=int(x)<=25})
+            exposure=len(actual) if p.get("target")=="TODOS" else 1
+            chance=1-(1-k/25)**exposure if p.get("target")=="TODOS" else k/25
+            last_day=(__import__("datetime").date(dt.year+(dt.month==12),1 if dt.month==12 else dt.month+1,1)-__import__("datetime").timedelta(days=1)).day
+            calendar_rows.append({"date":day,"month":day[:7],"slot":str(p.get("draw_slot")),
+              "strategy":str(p.get("predictor"))+" "+str(p.get("target")),"target":str(p.get("target")),
+              "mode":str(p.get("mode")),"hit":int(o["hit"]),"chance":chance,
+              "weekday":(dt.weekday()+1)%7,"week":(dt.day-1)//7+1,
+              "last_week":dt.day+7>last_day,"day":dt.day})
+        except (ValueError,TypeError,KeyError): continue
+    calendar_periods={}
+    for month in sorted({x["month"] for x in calendar_rows}):
+        items=[x for x in calendar_rows if x["month"]==month]
+        n=len(items); hits=sum(x["hit"] for x in items); expected=sum(x["chance"] for x in items)
+        cuts={}
+        for x in items:
+            key=f"{x['mode']}|{x['strategy']}|{x['weekday']}|{x['slot']}"
+            cuts.setdefault(key,[]).append(x)
+        ranked=[]
+        for key,vals in cuts.items():
+            if len(vals)<8: continue
+            cn=len(vals); ch=sum(x["hit"] for x in vals); ex=sum(x["chance"] for x in vals)
+            ranked.append({"cut":key,"n":cn,"hits":ch,"rate":ch/cn,"chance":ex/cn,"delta_pp":100*(ch-ex)/cn})
+        ranked.sort(key=lambda x:(-x["rate"],-x["n"],x["cut"]))
+        calendar_periods[month]={"sample_n":n,"hits":hits,"rate":hits/n if n else None,
+          "chance":expected/n if n else None,"cuts_n8":ranked[:20]}
+    if calendar_rows:
+        n=len(calendar_rows); hits=sum(x["hit"] for x in calendar_rows); expected=sum(x["chance"] for x in calendar_rows)
+        add_comparison_run(con,"prediction_calendar",{"n":n,"hits":hits,"rate":hits/n,
+          "chance":expected/n,"delta_pp":100*(hits-expected)/n,
+          "dimensions":["mode","strategy","weekday","slot","week_of_month","last_week","day_of_month"]},
+          calendar_periods,n,"EXPLORATÓRIO · cortes pós-selecionados precisam confirmação futura",fingerprint); runs+=1
+
     return {"status":"CALCULADO" if runs else "SEM_DADOS","runs":runs,
             "h1_n":len(h1),"stability_series":len(stability),"overlap_pairs":len(overlap),
             "propagation_targets":sum(x["n"]>0 for x in propagation.values())}

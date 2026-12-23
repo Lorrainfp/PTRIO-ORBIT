@@ -58,11 +58,12 @@ jobs:
         run: |
           set -euo pipefail
           bash orbit/orbit.sh "$MODO"
-      - name: Bloquear dados sem homologacao forense
+      - name: Testar e bloquear dados sem homologacao forense
         if: ${{ success() && env.MODO == 'auto' }}
         shell: bash
         run: |
           set -euo pipefail
+          python3 -m unittest orbit/test_homologacao.py orbit/test_forense.py
           python3 orbit/homologacao.py . site/homologacao.json
           test -s site/homologacao.json
       - name: Backup semanal e teste de restauracao (domingos)

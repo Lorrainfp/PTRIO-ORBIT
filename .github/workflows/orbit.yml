@@ -244,6 +244,20 @@ jobs:
             exit 1
           fi
           echo 'Painel único validado como site/index.html'
+      - name: Gerar Nova Central com índices separados
+        if: ${{ success() && env.MODO == 'auto' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TMP_NOVA="$(mktemp -d)"
+          trap 'rm -rf "$TMP_NOVA"' EXIT
+          mkdir -p site/nova
+          python3 -m nova_orbit.cli --db "$TMP_NOVA/nova.db" transfer --root . --out site/nova/index.html
+          test -s site/nova/index.html
+          grep -q 'PT-RIO ORBIT · Nova Central' site/nova/index.html
+          grep -q 'Índices independentes' site/nova/index.html
+          grep -q 'Federal oficial' site/nova/index.html
+          echo "Nova Central gerada: site/nova/index.html ($(wc -c < site/nova/index.html) bytes)"
       - name: Publicar copia dos documentos no GitHub Actions
         if: ${{ success() && env.MODO == 'auto' }}
         uses: actions/upload-artifact@v4

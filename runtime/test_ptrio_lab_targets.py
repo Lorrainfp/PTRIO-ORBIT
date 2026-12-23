@@ -66,6 +66,8 @@ class TargetSemanticsTests(unittest.TestCase):
             con.execute("INSERT INTO outcomes VALUES(1,1,?)", (actual,))
             con.execute("INSERT INTO preds VALUES(2,'LIVE','freq_all_v1','TODOS',2,'2026-12-23','21:00','[1,6]')")
             con.execute("INSERT INTO outcomes VALUES(2,0,?)", (actual,))
+            con.execute("INSERT INTO preds VALUES(3,'LIVE','freq_all_v1','TODOS',3,'2026-12-22','21:00','[1,2,3]')")
+            con.execute("INSERT INTO outcomes VALUES(3,1,?)", (actual,))
             con.commit()
             con.close()
             reader = LabRead()
@@ -96,8 +98,8 @@ class TargetSemanticsTests(unittest.TestCase):
                 draw_date TEXT,draw_slot TEXT);
               CREATE TABLE outcomes(pred_id INTEGER,hit INTEGER,actual TEXT);
               INSERT INTO preds VALUES
-                (1,'BACKTEST','freq','TODOS',3,'2026-12-20','09:00'),
-                (2,'BACKTEST','freq','TODOS',3,'2026-12-21','09:00');
+                (1,'BACKTEST','freq','TODOS',2,'2026-12-20','09:00'),
+                (2,'BACKTEST','freq','TODOS',2,'2026-12-21','09:00');
               INSERT INTO outcomes VALUES
                 (1,1,'[1]'),
                 (2,1,'[1,2,3,4,5]');
@@ -107,7 +109,8 @@ class TargetSemanticsTests(unittest.TestCase):
             lab = LabRead()
             lab.db = path
             row = next(x for x in lab.summary() if x["target"] == "TODOS")
-            p1, p5 = .12, 1 - .88 ** 5
+            p1 = 0.0
+            p5 = 1 - 2 * (24/25) ** 5 + (23/25) ** 5
             self.assertAlmostEqual(row["chance"], (p1 + p5) / 2)
             self.assertAlmostEqual(row["p"], p1 * p5)
 

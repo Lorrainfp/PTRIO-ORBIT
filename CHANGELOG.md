@@ -1,8 +1,8 @@
 # CHANGELOG
 
 ## 0055 — ChatGPT (GPT-6) — 2026-12-23
-- Visualização ativa: quando existe um registro TODOS k=2 para a mesma data, horário, estratégia e modo, a linha legada k=3 deixa de aparecer na tabela, nos resumos e no CSV. O livro-razão histórico permanece intacto.
-- Exportações LIVE aplicam a mesma deduplicação lógica: a dupla nova é a única previsão ativa para o alvo; registros k=3 de datas sem dupla correspondente continuam consultáveis como histórico legado.
+- Visualização histórica: registros TODOS k=3 sem substituição são identificados em cinza como LEGADO · REGRA ANTERIOR; nunca recebem verde de dupla completa nem status de parcial da nova regra.
+- Métricas, séries ativas e exportações LIVE excluem TODOS k=3 para não misturar a regra antiga com a dupla k=2. O livro-razão e a tabela histórica preservam esses registros para auditoria.
 - Ordem operacional corrigida para gerar BACKTEST antes de pontuar, garantindo que as novas previsões k=2 recebam seus resultados no mesmo ciclo.
 - Testes adicionais cobrem supressão de trincas legadas na tabela, nos resumos e no CSV.
 - A publicação desta revisão depende de nova validação e deploy; a versão anterior já está publicada, mas ainda mostrava as linhas legadas lado a lado.

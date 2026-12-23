@@ -20,6 +20,12 @@ on:
     - cron: "10,30,50 3 * * *"
     - cron: "10 4 * * *"
     - cron: "0 5 * * 0"
+  pull_request:
+    branches: [main]
+    paths:
+      - 'orbit/**'
+      - 'runtime/**'
+      - '.github/workflows/orbit.yml'
   workflow_dispatch:
     inputs:
       modo:
@@ -35,8 +41,16 @@ concurrency:
   group: ptrio-orbit
   cancel-in-progress: false
 jobs:
+  validar_pr:
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Testes de homologacao e auditoria forense
+        run: python3 -m unittest orbit/test_homologacao.py orbit/test_forense.py
   rotina:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'push' || vars.ORBIT_ATIVO == 'true' }}
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'push' || (github.event_name == 'schedule' && vars.ORBIT_ATIVO == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:

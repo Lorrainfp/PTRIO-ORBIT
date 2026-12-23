@@ -26,7 +26,7 @@ class WorkspaceUXTests(unittest.TestCase):
         self.assertIn('label:"Estratégias"', painel_ux.SCRIPT)
         self.assertIn('label:"Dados e Auditoria"', painel_ux.SCRIPT)
         self.assertIn('label:"Ajuda"', painel_ux.SCRIPT)
-        self.assertIn("sempre entre dois grupos", painel_ux.SCRIPT)
+        self.assertIn("comparações pareadas", painel_ux.SCRIPT)
         self.assertIn("Os filtros são aplicados dentro do universo", painel_ux.SCRIPT)
         self.assertIn("g.button.hidden=false", painel_ux.SCRIPT)
         self.assertIn('root.dataset.orbitWorkspace="2"', painel_ux.SCRIPT)

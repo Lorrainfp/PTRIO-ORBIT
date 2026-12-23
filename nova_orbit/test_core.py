@@ -27,7 +27,7 @@ class NewOrbitTests(unittest.TestCase):
  def test_dashboard_exposes_all_comparators_and_missing_as_pending(self):
   page=render(self.con,self.root/"nova.db")
   self.assertIn("Comparador pareado",page); self.assertIn("AGUARDANDO TRANSFERÊNCIA",page)
-  self.assertIn("Histórico deste quadro",page)
+  self.assertIn("Quadros comparativos e seus históricos",page)
  def test_lab_backtest_live_and_targets_stay_separate(self):
   sid=self.con.execute("insert into sources(kind,label,source_path,sha256,imported_at,status,row_count,details_json) values('fixture','fixture','fixture','x','now','OK',2,'{}')").lastrowid
   preds=[

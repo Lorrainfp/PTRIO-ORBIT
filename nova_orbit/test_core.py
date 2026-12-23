@@ -55,4 +55,23 @@ class NewOrbitTests(unittest.TestCase):
   keys={r[0] for r in self.con.execute("select comparison_key from comparison_runs")}
   self.assertTrue({"positions_g1","positions_g2","positions_g3","positions_g4","positions_g5","positions_todos","calendar_slots","cooccurrence"}.issubset(keys))
 
+ def test_auxiliary_history_keeps_h1_stability_overlap_and_calendar(self):
+  sid=self.con.execute("insert into sources(kind,label,source_path,sha256,imported_at,status,row_count,details_json) values('fixture','aux','aux','z','now','OK',3,'{}')").lastrowid
+  lab={"event":"HIPOTESE","event_time":1000}
+  self.con.execute("insert into records(source_id,domain,record_key,event_at,payload_json) values(?,?,?,?,?)",(sid,"lab_log","1",None,__import__("json").dumps(lab)))
+  preds=[
+   {"id":10,"mode":"LIVE","predictor":"gap_v1","target":"G1","k":3,"draw_date":"2026-01-10","draw_slot":"09:00","picks":"[1,2,3]","created_at":2000},
+   {"id":11,"mode":"LIVE","predictor":"freq_all_v1","target":"G1","k":3,"draw_date":"2026-01-10","draw_slot":"09:00","picks":"[2,3,4]","created_at":2001}]
+  outs=[{"pred_id":10,"hit":1,"actual":"[2]"},{"pred_id":11,"hit":0,"actual":"[8]"}]
+  for i,p in enumerate(preds):
+   self.con.execute("insert into records(source_id,domain,record_key,event_at,payload_json) values(?,?,?,?,?)",(sid,"preds",str(i),p["draw_date"],__import__("json").dumps(p)))
+  for i,o in enumerate(outs):
+   self.con.execute("insert into records(source_id,domain,record_key,event_at,payload_json) values(?,?,?,?,?)",(sid,"outcomes",str(i),None,__import__("json").dumps(o)))
+  self.con.commit()
+  from nova_orbit.core import calculate_lab_auxiliary
+  result=calculate_lab_auxiliary(self.con)
+  self.assertEqual(result["h1_n"],1)
+  keys={r[0] for r in self.con.execute("select comparison_key from comparison_runs")}
+  self.assertTrue({"h1_cohort","prediction_stability","strategy_overlap","prediction_calendar"}.issubset(keys))
+
 if __name__=="__main__": unittest.main()

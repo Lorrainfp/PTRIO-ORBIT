@@ -743,6 +743,9 @@ class ApuracaoAndCollectionAttemptTests(unittest.TestCase):
         self.assertEqual(painel_inst.classificar_apuracao("2026-12-23", "18:00"), "NÃO IDENTIFICADA · 18:00")
         self.assertEqual(painel_inst.classificar_apuracao("2026-12-26", "19:00"), "PTN · 19:00")
         self.assertEqual(painel_inst.classificar_apuracao("2026-12-27", "14:00"), "PT · 14:00")
+        self.assertEqual(painel_inst.classificar_apuracao("2026-12-23", "20:00"), "FED · 20:00")
+        self.assertEqual(painel_inst.classificar_apuracao("2026-12-27", "11:00"), "FED · 11:00")
+        self.assertEqual(painel_inst.classificar_apuracao("2026-12-26", "20:00"), "NÃO IDENTIFICADA · 20:00")
 
     def test_collection_attempt_is_visible_without_result_rows(self):
         day = "2026-12-23"

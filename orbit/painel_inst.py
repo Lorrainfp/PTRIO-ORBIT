@@ -265,6 +265,8 @@ def secao_frequencia_posicional(st, janela=107):
         return "".join(f'<option value="{E(v)}">{E(v)}</option>' for v in values)
     body = f"""
       <p class=n>Frequência observada em sorteios completos, sem misturar LIVE com BACKTEST. O fim da janela é móvel: arraste o controle da direita para a esquerda para recuar no histórico. A janela usa os últimos N eventos até o ponto escolhido. G1–G5 contam a posição correspondente; TODOS conta as cinco posições.</p>
+      <span id=premio-1></span><span id=premio-2></span><span id=premio-3></span>
+      <span id=premio-4></span><span id=premio-5></span><span id=premio-todos></span>
       <div class="g freq-controls">
         <label>Alvo <select id=freq-alvo>{alvos}</select></label>
         <label>Janela <select id=freq-janela>
@@ -357,6 +359,9 @@ def secao_frequencia_posicional(st, janela=107):
         }}
         [TARGET,SIZE,BANKS,MODS,SOURCES,WEEK,MONTH,FROM,TO].forEach(el=>el.addEventListener("change",()=>render(true)));
         END.addEventListener("input",()=>render(false));
+        document.querySelectorAll(".orbit-menu a[href^='#premio-']").forEach(a=>a.addEventListener("click",()=>{{
+          const id=a.getAttribute("href").slice(8);TARGET.value=id==="todos"?"TODOS":"G"+id;render(true);
+        }}));
         render(true);
       }})();
       </script>"""

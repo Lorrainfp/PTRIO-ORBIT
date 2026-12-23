@@ -247,13 +247,13 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertAlmostEqual(pair["delta"], -0.5)
         self.assertEqual(len(data["rows"]), 24)
         html = painel_inst.secao_coocorrencia(con)
-        for control in ("co-a", "co-pct", "co-fim", "co-bancas", "co-modalidades",
+        for control in ("co-a", "co-pct", "co-fim", "co-apuracoes", "co-modalidades",
                         "co-fontes", "co-semana", "co-mes", "co-de", "co-ate",
                         "co-resumo", "co-tabela"):
             self.assertIn(f"id={control}", html)
         self.assertIn("direita para a esquerda", html)
-        self.assertIn("PT-RIO é fonte", html)
-        self.assertIn("máximo 3", html)
+        self.assertIn("PT-RIO é a banca", html)
+        self.assertNotIn("máximo 3", html)
         with self.assertRaises(ValueError):
             painel_inst.calcular_coocorrencia(events, 26, 3, 4)
         with self.assertRaises(ValueError):
@@ -310,6 +310,7 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertEqual(events[0]["source"], "PT-RIO")
         self.assertEqual(events[0]["modality"], "PTN")
         self.assertEqual(events[0]["bank"], "09:00")
+        self.assertEqual(events[0]["apuracao"], "PPT · 09:00")
         self.assertEqual(events[0]["original_banks"], ["[VAZIA]"])
         self.assertEqual(events[0]["positions"], [8, 24, 1, 2, 3])
         freq = painel_inst.secao_frequencia_posicional(con)

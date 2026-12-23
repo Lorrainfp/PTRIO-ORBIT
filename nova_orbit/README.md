@@ -11,6 +11,9 @@ Transferir dados e cálculos dos painéis/fontes legados para um banco próprio,
 - `cli.py`: execução local.
 - `test_core.py`: testes de isolamento, idempotência, append-only e separação LIVE/BACKTEST.
 - `universes.py`: classificação append-only de PT-RIO regular, Federal oficial, extração desconhecida e não classificada.
+- `federal.py`: coleta concurso a concurso do endpoint público do Portal CAIXA, guarda JSON bruto por SHA-256 e deriva os cinco milhares/grupos.
+- `strategies.py`: cinco estratégias walk-forward independentes para cada universo, alvos G1–G5/TODOS, tabela de previsões append-only e preservação da captura legada.
+- `test_strategies.py`: valida calendário, transformação dos cinco prêmios, isolamento e conflitos.
 - `test_universes.py`: testes de separação, proveniência, quarentena e integridade do índice Federal.
 
 ## Preparação no repositório
@@ -20,6 +23,7 @@ python -m nova_orbit.cli init
 python -m nova_orbit.cli import-sqlite data/store/data.db --label "Banco histórico de resultados" --tables v_clean_results
 python -m nova_orbit.cli import-sqlite data/lab/lab.db --label "Livro-razão do motor" --tables preds outcomes runs lab_log
 python -m nova_orbit.cli calculate-lab
+python -m nova_orbit.federal --start 5728 --out nova_orbit/data/federal_caixa_dataset.jsonl --raw-dir nova_orbit/data/raw_federal_caixa
 python -m nova_orbit.cli classify-universes
 python -m nova_orbit.cli reclassify-record 123 --universe DESCONHECIDA --status QUARENTENA --basis "fonte terceirizada sem confirmação"
 python -m nova_orbit.cli dashboard --out site-novo/index.html
@@ -93,5 +97,12 @@ Cada quadro tem chave independente, versões append-only, fingerprint das fontes
 
 ## Testes
 ```bash
-python -m unittest nova_orbit.test_core nova_orbit.test_universes -v
+python -m unittest nova_orbit.test_core nova_orbit.test_universes nova_orbit.test_strategies -v
 ```
+
+
+## Estratégias por universo e histórico Federal CAIXA
+
+Cada universo possui seu próprio fingerprint, histórico, cobertura por horário, conflitos e avaliação walk-forward. O motor executa `freq_all_v1`, `freq_recent20_v1`, `gap_v1`, `random_v1` e `repeat_prev_v1` separadamente em PT-RIO regular, Federal oficial e Desconhecida. Nenhum resultado/frequência/atraso atravessa universos. O mínimo inicial é 20 eventos anteriores, k=3; alvos G1–G5 e TODOS. A transcrição de 23/12/2026 é preservada como evidência com estado truncado e não entra no treino.
+
+Para obter os resultados Federal, execute `python -m nova_orbit.federal --start 5728`. O coletor consulta o portal público da CAIXA, arquiva as respostas JSON brutas com SHA-256 e grava um registro por prêmio/série. A cobertura inicial é a partir do concurso 5728 (2023), não a série histórica completa desde 1962. Horários seguem as vigências oficiais; datas especiais sem calendário explícito ficam `HORARIO_NAO_HOMOLOGADO`, nunca recebem hora presumida. O estudo completo está em `docs/FEDERAL_CAIXA_ESTRATEGIA_ESTUDO.md`.

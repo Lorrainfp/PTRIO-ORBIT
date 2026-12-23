@@ -83,8 +83,8 @@ jobs:
           rm -rf "$OUT"
           mkdir -p "$OUT"
           python3 -m nova_orbit.cli --db "$OUT/nova.db" transfer --root . --out "$OUT/index.html"
-          grep -q "Resultados e conferências por universo/horário" "$OUT/index.html"
-          grep -q "Estratégias independentes por universo" "$OUT/index.html"
+          grep -q "Resultados do jogo do bicho" "$OUT/index.html"
+          grep -q "Estratégias do jogo do bicho por origem histórica" "$OUT/index.html"
           grep -q "Federal oficial" "$OUT/index.html"
           grep -q "394" "$OUT/index.html" || true
           echo "Prévia gerada com dados de origem e auditoria."

@@ -270,7 +270,7 @@ class DashboardPairAudit(unittest.TestCase):
             self.assertIn(f"id={control}", html)
         self.assertIn("Janela histórica única", html)
         self.assertIn("limite inicial e o final", html)
-        self.assertIn("Federal não é fundida", html)
+        self.assertIn("seus eventos nunca são fundidos", html)
         self.assertNotIn("máximo 3", html)
         with self.assertRaises(ValueError):
             painel_inst.calcular_coocorrencia(events, 26, 3, 4)

@@ -235,7 +235,7 @@ def inventory(con: sqlite3.Connection) -> dict:
     for c in con.execute("SELECT * FROM comparisons ORDER BY comparison_key"):
         item=dict(c)
         item["runs"]=[dict(r) for r in con.execute(
-          "SELECT id,version,started_at,sample_n,verdict,source_fingerprint FROM comparison_runs WHERE comparison_key=? ORDER BY version",
+          "SELECT id,version,started_at,sample_n,verdict,source_fingerprint,result_json FROM comparison_runs WHERE comparison_key=? ORDER BY version",
           (c["comparison_key"],))]
         comps.append(item)
     return {"sources":sources,"comparisons":comps,

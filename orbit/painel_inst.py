@@ -286,7 +286,7 @@ def secao_frequencia_posicional(st, janela=107):
             "<tr>"
             f"<td>G1</td><td>{group:02d} {E(B[group-1])}</td><td>{count}</td>"
             f"<td>{(100*count/len(initial_sample)) if initial_sample else 0:.2f}%</td>"
-            f"<td>{rank}</td><td>—</td><td>Calculando projeção…</td><td>—</td><td>—</td><td>Calculando tendência…</td>
+            f"<td>{rank}</td><td>—</td><td>Calculando projeção…</td><td>—</td><td>—</td><td>Calculando tendência…</td>"
             "</tr>"
         )
     initial_top = " · ".join(

@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 0054 — ChatGPT (GPT-6) — 2026-12-23
+- Alvo TODOS: novas previsões usam k=2 (DG/dupla); o acerto binário só é 1 quando os dois grupos previstos aparecem entre os cinco prêmios. Um único grupo correto é contado separadamente como parcial; G1–G5 permanecem com k=3.
+- Compatibilidade: previsões históricas TODOS com k=3 não são reescritas e preservam a regra antiga. Novos registros k=2 têm chance-base específica de dupla.
+- Federal: parser OJOGODOBICHO extrai a coluna FED para data/store/federal_dataset.jsonl, sidecar independente e append-only; não injeta esses resultados em observations/histórico PT-RIO.
+- Calendário regular: quarta-feira por volta de 20:00 e domingo pela manhã (resultado divulgado a partir de 11:30). Outros dias não têm Federal regular; datas especiais são registradas como exceção sem inferir horário.
+- Painel: seção Federal independente com data, dia, horário, prêmio, milhar, grupo, exceção e estado da captura; seção de previsões distingue dupla completa, parcial e erro.
+- Testes: adicionados testes de dupla, chance-base, parser Federal e classificação do calendário; CI passa a executar runtime/test_ptrio*.py.
+- Integridade: runtime/SHA256SUMS atualizado para ptrio_parsers.py e ptrio_ciclo.py. A validação de CI e a publicação ainda precisam ocorrer antes de considerar a mudança ativa.
+
+
 ## 0053 — ChatGPT (GPT-6) — 2026-12-23
 - Painel: substitui a navegação concorrente por uma única barra de áreas; menu lateral antigo removido durante a inicialização; busca contextual e impressão expandida em ordem de leitura.
 - Filtros: passa a classificar apuração/horário separadamente de banca, modalidade e fonte. Aplicado em frequência, coocorrência, previsões e calendário. Comparação de coocorrência deixa de limitar a três horários simultâneos.

@@ -46,8 +46,12 @@ def migrate(path):
           SELECT id,run_id,mode,predictor,CASE WHEN target='G5' THEN 'TODOS' ELSE target END,
           k,draw_date,draw_slot,picks,n_hist,cutoff,input_hash,stale_days,created_at FROM preds""")
         old_n = con.execute("SELECT COUNT(*) FROM preds").fetchone()[0]
+        con.execute("DROP TRIGGER IF EXISTS outcome_after_pred")
         con.execute("DROP TABLE preds")
         con.execute("ALTER TABLE preds_new RENAME TO preds")
+        con.execute("""CREATE TRIGGER outcome_after_pred BEFORE INSERT ON outcomes WHEN NEW.scored_at <
+          (SELECT created_at FROM preds WHERE id=NEW.pred_id)
+          BEGIN SELECT RAISE(ABORT,'outcome before prediction'); END""")
         con.execute("""CREATE TRIGGER preds_nu BEFORE UPDATE ON preds
           BEGIN SELECT RAISE(ABORT,'preds append-only'); END""")
         con.execute("""CREATE TRIGGER preds_nd BEFORE DELETE ON preds

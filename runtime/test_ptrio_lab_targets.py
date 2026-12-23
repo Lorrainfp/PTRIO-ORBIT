@@ -43,6 +43,9 @@ class TargetSemanticsTests(unittest.TestCase):
                 UNIQUE(mode,predictor,target,k,draw_date,draw_slot));
               CREATE TABLE outcomes(pred_id INTEGER PRIMARY KEY REFERENCES preds(id),run_id INTEGER NOT NULL REFERENCES runs(id),
                 actual TEXT NOT NULL,hit INTEGER NOT NULL,scored_at INTEGER NOT NULL);
+              CREATE TRIGGER outcome_after_pred BEFORE INSERT ON outcomes WHEN NEW.scored_at <
+                (SELECT created_at FROM preds WHERE id=NEW.pred_id)
+                BEGIN SELECT RAISE(ABORT,'outcome before prediction'); END;
               INSERT INTO preds VALUES(1,1,'BACKTEST','freq','G5',3,'2026-12-20','09:00','[1,2,3]',12,'2026-12-19','abc',0,2);
               INSERT INTO outcomes VALUES(1,1,'[1,2]',1,3);
             """)

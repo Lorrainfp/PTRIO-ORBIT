@@ -83,3 +83,29 @@ O painel deve ser gerado sobre os bancos reais da cópia de trabalho. A geraçã
 A arquitetura mantém um único painel web oficial em `site/index.html`. A crítica técnica (`site/critica.html`) e a auditoria forense (`site/forense.html`) são relatórios complementares, não cópias concorrentes do overview. Os três usam agora o tema compartilhado de `orbit/painel_tema.py`: largura máxima, cabeçalho, cores claras/escuras, cartões, tabelas, espaçamento e comportamento móvel. O estudo 0049 e as ferramentas 0048 continuam dentro do overview institucional. O PDF do sistema incorpora o conteúdo dos três HTMLs; o ZIP integral inclui também este dossiê, a passagem IA e o changelog.
 
 A consistência visual é verificada por teste estrutural automatizado; recomenda-se ainda abrir os três HTMLs no celular após gerar para revisão visual humana, pois teste de CSS não substitui inspeção de renderização.
+
+
+## 8. Auditoria operacional e de interface — 23/12/2026
+
+**Última execução consultada:** GitHub Actions 51319822570, concluída com sucesso às 08:22 BRT. O estado versionado informa 124 sorteios completos até 22/12/2026 às 21:00. Portanto, o último resultado completo gravado continua sendo 22/12 às 21:00; não confundir isso com a grade de 23/12.
+
+No COLETA_LOG.jsonl de 23/12:
+- PIXNOBICHO: página salva às 08:22:26 BRT.
+- OJOGODOBICHO: página salva às 08:22:32 BRT.
+- RESULTADO_FACIL: consulta pulada porque robots.txt estava indisponível.
+
+A captura do PixNoBicho informava atualização às 08:18 e grade de quarta-feira com 09:20, 11:20, 14:20, 16:00 e 21:20. A captura ocorreu antes desses horários; não havia sorteio completo de 23/12 no banco limpo naquele estado. O painel deve mostrar a consulta e a ausência de resultado, sem fabricar apuração ou esconder tentativa.
+
+### Falhas estruturais encontradas no painel
+
+1. A navegação de sete áreas adicionada na rodada anterior coexistia com o menu lateral escuro; havia dois menus para a mesma função.
+2. A busca era textual e não organizava a arquitetura do conteúdo.
+3. O modo de impressão expandia painéis, mas não estruturava o relatório nem retirava corretamente o menu antigo.
+4. O campo interno bank era preenchido com o horário; PT-RIO é a banca, source é o site coletor e modality PT/PTN é outra dimensão. Faltava a classificação de apuração PPT/PTM/PT/PTV/PTN/COR.
+
+### Correção proposta na branch fix/painel-apuracoes-atualizacao-20261223
+
+A branch remove o menu lateral duplicado durante a inicialização do painel, mantém uma única navegação de áreas, melhora a impressão, adiciona classificação derivada de apuração/horário nos filtros e registra tentativas por fonte e apuração. A classificação é somente de apresentação e não reescreve data/.
+
+O estado de PR, CI e revisão visual precisa ser atualizado após os testes. Não declarar publicação em main antes do merge autorizado e da confirmação do workflow de Pages.
+

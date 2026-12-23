@@ -360,6 +360,12 @@ def main():
     lines += ["","### Modalidades classificadas"]
     for x in s.get("modalities",[]):
         lines.append(f"- {x['modalidade']} ({x['status']}): {x['observacoes']} observacoes")
+    lines += ["","### Ocorrencias por horario e modalidade"]
+    for x in s.get("occurrences_by_slot_modality",[]):
+        lines.append(f"- {x['horario']} / {x['modalidade']} ({x['status']}): {x['observacoes']} observacoes")
+    lines += ["","### Cobertura por dia da semana e horario"]
+    for x in s["occurrences_by_weekday_slot"]:
+        lines.append(f"- dia {x['weekday_sun0']} / {x['horario']}: {x['eventos']} eventos; {x['observacoes']} observacoes")
     lines += ["","### Revisao das LIVE sem resultado"]
     lines.append(f"- Pendentes: {l['unscored_live']}")
     lines.append(f"- Com resultado unico e valido para pontuacao: {l['safe_score_candidates']}")

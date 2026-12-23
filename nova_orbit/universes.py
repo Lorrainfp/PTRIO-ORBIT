@@ -10,7 +10,7 @@ from .core import canonical, now_utc, sha256_file
 
 UNIVERSES = {
     "PT_RIO_REGULAR": "PT-RIO regular",
-    "FEDERAL_OFICIAL": "Loteria Federal oficial (CAIXA)",
+    "FEDERAL_OFICIAL": "Jogo do Bicho · resultados derivados da Federal (origem CAIXA)",
     "DESCONHECIDA": "Extração desconhecida / sem oficialidade comprovada",
     "NAO_CLASSIFICADA": "Ainda não classificada",
 }

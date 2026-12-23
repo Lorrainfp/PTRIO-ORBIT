@@ -44,12 +44,12 @@ def salvar_dataset_desconhecida(raw_id, source, path, rows):
         for line in dest.read_text(encoding="utf-8").splitlines():
             try:
                 old = json.loads(line)
-                seen.add((old.get("data"), old.get("posicao"), old.get("milhar"), old.get("grupo")))
+                seen.add((old.get("data"), old.get("posicao"), old.get("milhar"), old.get("grupo"), old.get("source_name", old.get("source"))))
             except (ValueError, TypeError):
                 continue
     novos = []
     for row in rows:
-        key = (row.get("data"), row.get("posicao"), row.get("milhar"), row.get("grupo"))
+        key = (row.get("data"), row.get("posicao"), row.get("milhar"), row.get("grupo"), str(source))
         if key in seen:
             continue
         item = dict(row)

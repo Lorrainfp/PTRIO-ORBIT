@@ -4,7 +4,7 @@ from pathlib import Path
 from nova_orbit.core import connect
 from nova_orbit.universes import classify_records, import_federal_caixa_jsonl
 from nova_orbit.federal import parse_caixa_response, parse_secondary_csv, build_recent_web_supplement
-from nova_orbit.strategies import calculate_universe_strategies, import_legacy_predictions
+from nova_orbit.strategies import calculate_universe_strategies, import_legacy_predictions, set_universe_strategy_config, current_universe_configs
 
 class UniverseStrategyTests(unittest.TestCase):
     def setUp(self):
@@ -155,6 +155,25 @@ class UniverseStrategyTests(unittest.TestCase):
         fed_keys=[r[0] for r in self.con.execute("SELECT DISTINCT event_key FROM universe_strategy_predictions WHERE universe_id='FEDERAL_OFICIAL'")]
         self.assertTrue(fed_keys and all("|SERIE_1" in key for key in fed_keys))
         self.assertEqual(self.con.execute("SELECT COUNT(*) FROM universe_strategy_predictions WHERE universe_id='FEDERAL_OFICIAL' AND event_key LIKE '2026-%'").fetchone()[0],0)
+
+    def test_each_world_has_its_own_versioned_strategy_configuration(self):
+        self.seed_worlds()
+        before=current_universe_configs(self.con)
+        changed=set_universe_strategy_config(self.con,"FEDERAL_OFICIAL",
+          {"k":2,"min_history":18,"recent_window":12,"strategies":["freq_all_v1"],"targets":["G1"]},
+          "teste de configuração exclusiva Federal")
+        after=current_universe_configs(self.con)
+        self.assertEqual(changed["version"],2)
+        self.assertEqual(after["FEDERAL_OFICIAL"]["config"]["k"],2)
+        self.assertEqual(after["PT_RIO_REGULAR"]["version"],before["PT_RIO_REGULAR"]["version"])
+        self.assertEqual(after["DESCONHECIDA"]["version"],before["DESCONHECIDA"]["version"])
+        result=calculate_universe_strategies(self.con)
+        fed=result["universes"]["FEDERAL_OFICIAL"]
+        self.assertEqual(fed["evaluated_events"],7)
+        self.assertEqual(fed["config_version"],2)
+        self.assertEqual(fed["config"]["recent_window"],12)
+        self.assertEqual(len(fed["results"]),1)
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM universe_strategy_predictions WHERE universe_id='FEDERAL_OFICIAL'").fetchone()[0],7)
 
     def test_legacy_capture_is_evidence_only_and_not_training(self):
         p=self.root/"legacy.jsonl"

@@ -72,11 +72,11 @@ def import_federal_caixa_jsonl(con: sqlite3.Connection, path: Path) -> dict:
             rejected.append({"line":line_no,"reason":"data ou grupo derivado inválido"}); continue
         rows.append(x)
     grouped={}
-    for x in rows: grouped.setdefault(int(x["concurso"]),[]).append(x)
-    incomplete={n for n,items in grouped.items() if {int(v["posicao"]) for v in items}!={1,2,3,4,5} or len(items)!=5}
+    for x in rows: grouped.setdefault((int(x["concurso"]),str(x.get("serie","SERIE_1"))),[]).append(x)
+    incomplete={key for key,items in grouped.items() if {int(v["posicao"]) for v in items}!={1,2,3,4,5} or len(items)!=5}
     if incomplete:
-        rejected.extend({"contest":n,"reason":"concurso não contém exatamente cinco posições únicas"} for n in sorted(incomplete))
-        rows=[x for x in rows if int(x["concurso"]) not in incomplete]
+        rejected.extend({"contest":key[0],"serie":key[1],"reason":"série não contém exatamente cinco posições únicas"} for key in sorted(incomplete))
+        rows=[x for x in rows if (int(x["concurso"]),str(x.get("serie","SERIE_1"))) not in incomplete]
     source_id=None
     if rows:
         con.execute(

@@ -5,6 +5,7 @@ históricas por comparativo. Não altera bancos legados.
 """
 from __future__ import annotations
 
+import base64
 import csv
 import hashlib
 import json
@@ -106,8 +107,13 @@ def sha256_file(path: Path) -> str:
             h.update(block)
     return h.hexdigest()
 
+def _json_default(value: Any):
+    if isinstance(value, bytes):
+        return {"__bytes_base64__":base64.b64encode(value).decode("ascii")}
+    return str(value)
+
 def canonical(value: Any) -> str:
-    return json.dumps(value, ensure_ascii=False, sort_keys=True, default=str, separators=(",", ":"))
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, default=_json_default, separators=(",", ":"))
 
 def connect(path: Path) -> sqlite3.Connection:
     path.parent.mkdir(parents=True, exist_ok=True)

@@ -28,7 +28,7 @@ class NewOrbitTests(unittest.TestCase):
   add_comparison_run(self.con,"forensic_audit",{"summary":{"divergent_events":2,"same_source_conflicts":1,"quarantined_observations":4,"temporal_quarantined_observations":1,"raw_missing_files":0,"hash_mismatch_files":0,"parse_rows_rejected":0}},{},4,"FORENSE","fixture")
   page=render(self.con,self.root/"nova.db")
   self.assertIn("Comparador pareado",page); self.assertIn("AGUARDANDO TRANSFERÊNCIA",page)
-  self.assertIn("Índices independentes",page); self.assertIn("Federal oficial",page); self.assertIn("Desconhecida",page)
+  self.assertIn("Índices independentes",page); self.assertIn("Jogo do Bicho · origem Federal",page); self.assertIn("Desconhecida",page)
   self.assertIn("Os conflitos continuam em quarentena",page); self.assertIn("não representam sorteios únicos",page)
   self.assertIn("Palpites antigos pertencem ao PT-RIO regular",page)
   self.assertIn("Resultados do jogo do bicho · Federal e extrações regulares",page)

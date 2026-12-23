@@ -7,6 +7,7 @@ fossem equivalentes e não transforma ausência de dado em zero.
 from __future__ import annotations
 
 import html
+import json
 import math
 import sqlite3
 

@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS universe_assignments(
   basis TEXT NOT NULL,
   evidence_json TEXT NOT NULL,
   assigned_at TEXT NOT NULL,
-  UNIQUE(record_id, id)
+  UNIQUE(record_id)
 );
 CREATE INDEX IF NOT EXISTS idx_universe_assignments_universe ON universe_assignments(universe_id,classification_status);
 CREATE TRIGGER IF NOT EXISTS universe_assignments_no_update BEFORE UPDATE ON universe_assignments
@@ -59,7 +59,22 @@ def import_federal_caixa_jsonl(con: sqlite3.Connection, path: Path) -> dict:
         except (TypeError,ValueError): valid=False
         if not valid:
             rejected.append({"line":line_no,"reason":"não atende ao contrato mínimo CAIXA"}); continue
+        try:
+            from datetime import datetime
+            datetime.strptime(str(x.get("data","")), "%Y-%m-%d")
+            dezena=int(ticket[-2:])
+            grupo=25 if dezena==0 else (dezena-1)//4+1
+            if int(x.get("grupo_derivado",0)) != grupo:
+                raise ValueError("grupo derivado incompatível")
+        except (TypeError,ValueError):
+            rejected.append({"line":line_no,"reason":"data ou grupo derivado inválido"}); continue
         rows.append(x)
+    grouped={}
+    for x in rows: grouped.setdefault(int(x["concurso"]),[]).append(x)
+    incomplete={n for n,items in grouped.items() if {int(v["posicao"]) for v in items}!={1,2,3,4,5} or len(items)!=5}
+    if incomplete:
+        rejected.extend({"contest":n,"reason":"concurso não contém exatamente cinco posições únicas"} for n in sorted(incomplete))
+        rows=[x for x in rows if int(x["concurso"]) not in incomplete]
     source_id=None
     if rows:
         source_id=con.execute(

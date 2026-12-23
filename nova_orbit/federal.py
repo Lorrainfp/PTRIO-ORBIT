@@ -68,10 +68,10 @@ def _official_schedule(day_iso: str) -> dict:
     wd = d.weekday()  # Monday=0
     if d < date(2025, 11, 3):
         if wd in (2, 5):
-            return {"horario_oficial": "19:00", "agenda_status": "REGRA_CAIXA_VIGENTE", "horario_source_url": "https://www.caixa.gov.br/Downloads/caixa-loterias/Cronograma_10_outubro_2024.pdf"}
+            return {"horario_oficial": "19:00", "agenda_status": "REGRA_CAIXA_VIGENTE", "horario_source_url": None}
     elif d < date(2026, 7, 19):
         if wd in (2, 5):
-            return {"horario_oficial": "20:00", "agenda_status": "REGRA_CAIXA_VIGENTE", "horario_source_url": "https://www.caixa.gov.br/Downloads/caixa-loterias/Cronograma_11_Novembro_2025.pdf"}
+            return {"horario_oficial": "20:00", "agenda_status": "REGRA_CAIXA_VIGENTE", "horario_source_url": None}
     else:
         if wd == 2:
             return {"horario_oficial": "20:00", "agenda_status": "REGRA_CAIXA_VIGENTE"}

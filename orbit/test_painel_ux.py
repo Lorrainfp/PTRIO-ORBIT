@@ -57,7 +57,7 @@ class WorkspaceUXTests(unittest.TestCase):
         source = inspect.getsource(painel_inst.secao_frequencia_posicional)
         self.assertIn("Walk-forward", source)
         self.assertIn("origin+w<=currentStart", source)
-        self.assertIn("x.origin+w<=origin", source)
+        self.assertIn("x.origin+horizon<=origin", source)
         self.assertIn("wilson", source)
         self.assertIn('"EXIT"', source)
         self.assertIn('"STAY"', source)

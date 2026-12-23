@@ -38,7 +38,8 @@ class HomologacaoTest(unittest.TestCase):
         report = {"events": [{
             "banca": "PT-RIO", "draw_date": "2026-12-20", "draw_time": "09:00", "position": 1,
             "observations": [
-                {"milhar": "1086", "source_name": "OJOGODOBICHO", "is_quarantined": True},
+                {"milhar": "1086", "source_name": "OJOGODOBICHO", "is_quarantined": False,
+                 "is_temporally_quarantined": True},
                 {"milhar": "8374", "source_name": "PIXNOBICHO", "is_quarantined": False},
             ],
         }]}

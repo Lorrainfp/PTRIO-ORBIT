@@ -63,7 +63,14 @@ def export_csv(root,store,lab,outdir):
     try:
         with open(p,"w",newline="",encoding="utf-8-sig") as f:
             w=csv.writer(f,delimiter=";");w.writerow(["data","horario","estrategia","alvo","k","grupos","criado_em","hit"])
-            for x in c.execute("SELECT p.draw_date,p.draw_slot,p.predictor,p.target,p.k,p.picks,p.created_at,o.hit FROM preds p LEFT JOIN outcomes o ON o.pred_id=p.id WHERE p.mode='LIVE' ORDER BY p.draw_date,p.draw_slot,p.predictor,p.target"):w.writerow(x)
+            for x in c.execute(
+                "SELECT p.draw_date,p.draw_slot,p.predictor,p.target,p.k,p.picks,p.created_at,o.hit "
+                "FROM preds p LEFT JOIN outcomes o ON o.pred_id=p.id WHERE p.mode='LIVE' "
+                "AND NOT (p.target='TODOS' AND p.k=3 AND EXISTS ("
+                "SELECT 1 FROM preds p2 WHERE p2.mode=p.mode AND p2.draw_date=p.draw_date "
+                "AND p2.draw_slot=p.draw_slot AND p2.predictor=p.predictor AND p2.target='TODOS' AND p2.k=2)) "
+                "ORDER BY p.draw_date,p.draw_slot,p.predictor,p.target"
+            ):w.writerow(x)
     finally:c.close()
     c=ro(store)
     try:

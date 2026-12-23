@@ -1142,11 +1142,17 @@ def secao_previsoes(lab):
             continue
         if mode not in ("LIVE", "BACKTEST") or target not in ("G1", "G2", "G3", "G4", "G5", "TODOS") or not groups:
             continue
+        partial = 0
+        evaluated_hit = None if hit is None else int(hit)
+        if evaluated_hit is not None and target == "TODOS" and int(k) == 2:
+            found = len(set(groups) & set(actual_groups))
+            evaluated_hit = int(len(set(groups)) == 2 and found == 2)
+            partial = int(found == 1)
         rows.append({
             "mode": str(mode), "date": str(d), "slot": str(slot), "apuracao": classificar_apuracao(d, slot), "day": dia.day,
             "weekday": (dia.weekday() + 1) % 7, "strategy": str(predictor),
             "target": str(target), "k": int(k), "picks": groups,
-            "actual": actual_groups, "hit": None if hit is None else int(hit),
+            "actual": actual_groups, "hit": evaluated_hit, "partial": partial,
         })
     payload = json.dumps(rows, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     weekdays = ["Domingo", "Segunda-feira", "Terça-feira", "Quarta-feira",
@@ -1159,6 +1165,7 @@ def secao_previsoes(lab):
         "repeat_prev_v1": "Repetição + frequência",
     }
     body = """
+      <p class=n>Na linha TODOS, a nova regra DG usa dois grupos: verde somente quando os dois aparecem; um grupo correto é ACERTO PARCIAL. G1–G5 continuam com três grupos previstos e sua regra individual. Registros antigos com k=3 preservam a regra histórica e não são reescritos.</p>
       <p class=n>Esta tabela reúne o histórico e o acompanhamento atual, mas nunca mistura os significados:
       <b>BACKTEST</b> é uma reconstrução histórica walk-forward, calculada com dados anteriores a cada sorteio;
       não significa que o palpite tenha sido registrado ao vivo naquela época. <b>LIVE</b> é uma previsão
@@ -1222,8 +1229,9 @@ def secao_previsoes(lab):
           if(!rows.length){$("pf-tabela").innerHTML='<p class=n>Nenhum registro corresponde aos filtros. Não são criadas previsões retroativas.</p>';return;}
           $("pf-tabela").innerHTML='<table><thead><tr><th>Data</th><th>Apuração / horário</th><th>Modo</th><th>Dia</th><th>Estratégia</th><th>Prêmio / alvo</th><th>Previsto</th><th>Resultado real</th><th>Apuração</th></tr></thead><tbody>'+
             rows.map(r=>{
-              const cls=r.hit===1?"prediction-hit":(r.hit===0?"prediction-miss":"prediction-pending");
-              const status=r.hit===1?"ACERTOU":(r.hit===0?"NÃO ACERTOU":"AGUARDANDO");
+              const cls=r.hit===1?"prediction-hit":(r.partial===1?"prediction-partial":(r.hit===0?"prediction-miss":"prediction-pending"));
+              const status=r.hit===1?(r.target==="TODOS"&&r.k===2?"ACERTOU TOTAL · DUPLA":"ACERTOU"):
+                (r.partial===1?"ACERTO PARCIAL · 1/2":(r.hit===0?"NÃO ACERTOU":"AGUARDANDO"));
               const actual=r.actual.length?r.actual.map(g=>String(g).padStart(2,"0")).join(" · "):"—";
               return '<tr class="'+cls+'"><td>'+r.date.split("-").reverse().join("/")+'</td><td>'+esc(r.apuracao)+'</td><td class=prediction-mode>'+esc(modes[r.mode])+'</td><td>'+DAYS[r.weekday]+'</td><td>'+esc(NAMES[r.strategy]||r.strategy)+'</td><td>'+esc(targets[r.target]||r.target)+'</td><td><b>'+r.picks.map(g=>String(g).padStart(2,"0")).join(" · ")+'</b></td><td>'+actual+'</td><td><b>'+status+'</b></td></tr>';
             }).join("")+

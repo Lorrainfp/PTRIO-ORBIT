@@ -237,12 +237,16 @@ def _events_for_universe(con, universe):
             groups.append(next(iter(derived))); milhares.append(next(iter(milhars)))
         if bad:
             conflict+=1; conflict_details.append({"event_key":key,"event_date":event["event_date"],"event_time":event["event_time"],"positions":bad_positions}); continue
+        agenda_status=next(iter(event["agenda_statuses"])) if len(event["agenda_statuses"])==1 else ("HORARIO_CONFLITANTE" if event["agenda_statuses"] else None)
+        time_unmapped=(universe=="FEDERAL_OFICIAL" and event["event_time"]=="HORARIO_NAO_HOMOLOGADO")
         complete.append({"event_key":key,"event_date":event["event_date"],
             "event_time":event["event_time"],"groups":groups,"milhares":milhares,
             "classification_status":"CONFIRMADA" if event["statuses"]=={"CONFIRMADA"} else "PROVISORIA",
-            "agenda_status":next(iter(event["agenda_statuses"])) if len(event["agenda_statuses"])==1 else ("HORARIO_CONFLITANTE" if event["agenda_statuses"] else None),
-            "horario_source_urls":sorted(event["schedule_sources"])})
+            "agenda_status":agenda_status,"horario_source_urls":sorted(event["schedule_sources"]),
+            "training_eligible":not time_unmapped})
+    unmapped_time=sum(1 for e in complete if not e.get("training_eligible",True))
     return complete,{"candidate_events":len(grouped),"complete_events":len(complete),
+        "training_events":len(complete)-unmapped_time,"unmapped_time_events":unmapped_time,
         "incomplete_events":incomplete,"conflict_events":conflict,
         "quarantined_records":excluded_quarantine,"time_slots":dict(Counter(e["event_time"] for e in complete)),"conflict_details":conflict_details[:100],"conflict_observations":sum(len(x["positions"]) for x in conflict_details)}
 
@@ -315,7 +319,11 @@ def calculate_universe_strategies(con: sqlite3.Connection, min_history: int | No
         strategies=tuple(config["strategies"]); targets=tuple(config["targets"])
         if universe_min<1 or universe_k<1 or universe_k>25 or recent_window<1:
             raise ValueError(f"parâmetros inválidos para {universe}")
-        events,quality=_events_for_universe(con,universe)
+        all_events,quality=_events_for_universe(con,universe)
+        # Resultados com horário Federal não homologado continuam visíveis no painel,
+        # mas não entram na ordem temporal nem no walk-forward.
+        events=[event for event in all_events if event.get("training_eligible",True)]
+        quality["training_events"]=len(events)
         fingerprint=_fingerprint(universe,events)
         predictions=[]; summaries={}
         for target in targets:
@@ -355,7 +363,7 @@ def calculate_universe_strategies(con: sqlite3.Connection, min_history: int | No
            excluded_incomplete,excluded_conflict,excluded_quarantine,parameters_json,summary_json)
           VALUES(?,?,?,?,?,?,?,?,?,?)""",
           (universe,now_utc(),fingerprint,len(events),max(0,len(events)-universe_min),
-           quality["incomplete_events"],quality["conflict_events"],quality["quarantined_records"],
+           quality["incomplete_events"]+quality.get("unmapped_time_events",0),quality["conflict_events"],quality["quarantined_records"],
            canonical(parameters),canonical({"quality":quality,"results":summaries})))
         run_id=int(cur.lastrowid)
         for event,target,strategy,history_n,picks,actual,hit,chance in predictions:

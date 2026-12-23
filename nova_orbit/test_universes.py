@@ -79,7 +79,7 @@ class UniverseIsolationTests(unittest.TestCase):
         self.assertEqual(result["inserted"],0)
 
     def test_assignments_are_append_only_and_reclassification_is_versioned(self):
-        rid=self.add_record("unrelated",{})
+        rid=self.add_record("v_clean_results",{"banca":"PT-RIO"})
         classify_records(self.con)
         first=self.con.execute("SELECT * FROM universe_assignments WHERE record_id=?",(rid,)).fetchone()
         second_id=reclassify_record(self.con,rid,"DESCONHECIDA","QUARENTENA","revisão com evidência",{"ticket":"12345"})

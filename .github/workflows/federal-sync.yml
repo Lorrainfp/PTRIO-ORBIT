@@ -1,6 +1,11 @@
 name: Sincronizar histórico Federal CAIXA
 
 on:
+  push:
+    branches: [feat/estrategias-isoladas-por-universo-20261223]
+    paths:
+      - ".github/workflows/federal-sync.yml"
+      - "nova_orbit/federal.py"
   workflow_dispatch:
     inputs:
       start:
@@ -73,7 +78,7 @@ jobs:
             echo "Federal CAIXA já está atualizado."
             exit 0
           fi
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "${{ github.event_name }}" = "push" ]; then
             git commit -m "data: atualizar histórico Federal CAIXA"
             git push origin "HEAD:${GITHUB_REF_NAME}"
           else

@@ -817,10 +817,10 @@ class ApuracaoAndCollectionAttemptTests(unittest.TestCase):
                 "grupo":25,"calendario":"REGULAR","source_name":"OJOGODOBICHO","raw_id":10,
             }
             (base / "federal_caixa_dataset.jsonl").write_text(
-                json.dumps(official, ensure_ascii=False) + "\\n", encoding="utf-8"
+                json.dumps(official, ensure_ascii=False) + "\n", encoding="utf-8"
             )
             (base / "federal_dataset.jsonl").write_text(
-                json.dumps(unknown, ensure_ascii=False) + "\\n", encoding="utf-8"
+                json.dumps(unknown, ensure_ascii=False) + "\n", encoding="utf-8"
             )
             federal_html = painel_inst.secao_dataset_federal(tmp)
             unknown_html = painel_inst.secao_dataset_desconhecida(tmp)

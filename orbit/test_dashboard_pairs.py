@@ -226,6 +226,8 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertIn('par-grafico', html)
         self.assertIn('par-inicio type=range', html)
         self.assertIn('par-fim type=range', html)
+        self.assertIn('id=par-window-track', html)
+        self.assertIn('TRACK.style.setProperty("--start"', html)
         self.assertIn('par-federal', html)
         self.assertIn('function sampleEvents()', html)
         self.assertIn('function build(target,sample)', html)
@@ -269,6 +271,8 @@ class DashboardPairAudit(unittest.TestCase):
                         "co-ate", "co-resumo", "co-tabela"):
             self.assertIn(f"id={control}", html)
         self.assertIn("Janela histórica única", html)
+        self.assertIn('id=co-window-track', html)
+        self.assertIn('TRACK.style.setProperty("--start"', html)
         self.assertIn("limite inicial e o final", html)
         self.assertIn("seus eventos nunca são fundidos", html)
         self.assertNotIn("máximo 3", html)

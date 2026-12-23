@@ -28,3 +28,34 @@ class TargetSemanticsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_legacy_migration_preserves_and_relabels_old_aggregate(self):
+        import os, sqlite3, tempfile
+        from ptrio_lab_migrate import migrate
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "lab.db")
+            con = sqlite3.connect(path)
+            con.executescript("""
+              CREATE TABLE runs(id INTEGER PRIMARY KEY,kind TEXT NOT NULL,params TEXT NOT NULL,started_at INTEGER NOT NULL);
+              INSERT INTO runs VALUES(1,'BACKTEST','{}',1);
+              CREATE TABLE preds(id INTEGER PRIMARY KEY,run_id INTEGER NOT NULL REFERENCES runs(id),
+                mode TEXT NOT NULL CHECK(mode IN('BACKTEST','LIVE')),predictor TEXT NOT NULL,
+                target TEXT NOT NULL CHECK(target IN('G1','G5')),k INTEGER NOT NULL CHECK(k BETWEEN 1 AND 24),
+                draw_date TEXT NOT NULL,draw_slot TEXT NOT NULL,picks TEXT NOT NULL,n_hist INTEGER NOT NULL,
+                cutoff TEXT NOT NULL,input_hash TEXT NOT NULL,stale_days INTEGER NOT NULL,created_at INTEGER NOT NULL,
+                UNIQUE(mode,predictor,target,k,draw_date,draw_slot));
+              CREATE TABLE outcomes(pred_id INTEGER PRIMARY KEY REFERENCES preds(id),run_id INTEGER NOT NULL REFERENCES runs(id),
+                actual TEXT NOT NULL,hit INTEGER NOT NULL,scored_at INTEGER NOT NULL);
+              INSERT INTO preds VALUES(1,1,'BACKTEST','freq','G5',3,'2026-12-20','09:00','[1,2,3]',12,'2026-12-19','abc',0,2);
+              INSERT INTO outcomes VALUES(1,1,'[1,2]',1,3);
+            """)
+            con.commit(); con.close()
+            result = migrate(path)
+            con = sqlite3.connect(path)
+            target = con.execute("SELECT target FROM preds WHERE id=1").fetchone()[0]
+            count = con.execute("SELECT COUNT(*) FROM outcomes").fetchone()[0]
+            con.close()
+            self.assertEqual(result["status"], "migrado")
+            self.assertEqual(target, "TODOS")
+            self.assertEqual(count, 1)
+            self.assertTrue(os.path.isfile(path + ".pre_targets.bak"))

@@ -11,6 +11,7 @@ from datetime import date, datetime
 from pathlib import Path
 
 from ptrio_lab_read import LabRead, _chain
+from ptrio_lab_migrate import migrate as migrate_legacy_targets
 from ptrio_lab_core import (GENESIS, SLOTS, TARGETS, DEFAULT_K, MIN_HIST, MAX_STALE_DAYS, NTESTS, PREDICTORS,
                             LabRefusal, groups_of, is_hit, chance, wilson, binom_sf, mde, load_draws, rolling)
 
@@ -46,6 +47,8 @@ class Lab(LabRead):
     def __init__(self, root, clock=None, now=None):
         self.root = Path(root)
         self.db = self.root / "lab.db"
+        if self.db.is_file() and not self.db.is_symlink():
+            migrate_legacy_targets(self.db)
         self._clock = clock or (lambda: int(time.time()))
         self._now = now or datetime.now
 

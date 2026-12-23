@@ -47,6 +47,21 @@ def epoch_utc(value):
         return None
 
 
+def is_temporally_quarantined(row):
+    captured = row.get("captured_at_utc")
+    if not captured:
+        return False
+    try:
+        local_tz = timezone(timedelta(hours=-3))
+        capture_dt = datetime.fromisoformat(captured).astimezone(local_tz)
+        event_dt = datetime.strptime(
+            f"{row['draw_date']} {row['draw_time']}", "%Y-%m-%d %H:%M"
+        ).replace(tzinfo=local_tz)
+        return capture_dt < event_dt
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
 def rejected_is_placeholder(row):
     try:
         value = json.loads(row.get("row_json") or "{}")
@@ -276,6 +291,7 @@ def audit(root):
                                      else "ingested_at_only" if row["ingested_at_utc"]
                                      else "unavailable")
         row["is_quarantined"] = int(row["observation_id"]) in quarantine_ids
+        row["is_temporally_quarantined"] = is_temporally_quarantined(row)
         row.update(inspect_raw(root, row, raw_cache))
         key = (row["banca"], row["draw_date"], row["draw_time"], int(row["position"]))
         groups[key].append(row)
@@ -334,6 +350,7 @@ def audit(root):
             "hash_ok": info["hash_ok"], "read_error": info["read_error"],
             "observation_count": obs_count.get(raw["id"], 0),
             "quarantined_observations": sum(1 for x in rows if x["raw_id"] == raw["id"] and x["is_quarantined"]),
+            "temporal_quarantined_observations": sum(1 for x in rows if x["raw_id"] == raw["id"] and x["is_temporally_quarantined"]),
             "parse_runs": stats["runs"], "rows_ok": stats["ok"], "rows_rejected": stats["rejected"],
             "captured_at_utc": captured_at(raw["original_name"]),
             "ingested_at_utc": epoch_utc(raw.get("ingested_at")),
@@ -353,6 +370,7 @@ def audit(root):
     summary = {
         "observations": total,
         "quarantined_observations": sum(bool(x["is_quarantined"]) for x in rows),
+        "temporal_quarantined_observations": sum(bool(x["is_temporally_quarantined"]) for x in rows),
         "events": len(events),
         "divergent_events": sum(e["distinct_value_count"] > 1 for e in events),
         "same_source_conflicts": len(source_conflicts),
@@ -423,6 +441,7 @@ def render_html(report):
                 esc(str(x.get("ingested_at_utc") or "-")) + "</td><td>" +
                 esc(str(x.get("capture_time_basis") or "-")) + "</td><td>" +
                 ("SIM" if x.get("is_quarantined") else "NAO") + "</td><td>" +
+                ("SIM" if x.get("is_temporally_quarantined") else "NAO") + "</td><td>" +
                 ("OK" if x["hash_ok"] else ("FALHA" if x["hash_ok"] is False else "AUSENTE")) +
                 "</td><td>" + ("SIM" if x["html_contains_milhar"] else ("NAO" if x["html_contains_milhar"] is False else "-")) +
                 "</td><td>" + esc(x.get("html_context", "")) + "</td><td>" +
@@ -445,6 +464,7 @@ def render_html(report):
             "</td><td>" + esc(x["original_name"]) + "</td><td>" + esc(x["stored_rel"]) +
             "</td><td>" + estado + "</td><td>" + sha + "</td><td>" +
             str(x["observation_count"]) + "</td><td>" + str(x["quarantined_observations"]) +
+            "</td><td>" + str(x["temporal_quarantined_observations"]) +
             "</td><td>" + str(x["parse_runs"]) +
             "</td><td>" + str(x["rows_ok"]) + "</td><td>" + str(x["rows_rejected"]) +
             "</td><td>" + esc((x.get("zero_row_diagnostic") or {}).get("classification", "—")) +
@@ -461,7 +481,7 @@ def render_html(report):
 <div class="grid">""" + cards + """</div>
 <section><h2>Posicoes divergentes</h2><p class="note">Contagem de coletas mede repeticao, nao independencia estatistica. Fontes podem compartilhar o mesmo fornecedor.</p>
 <table><tr><th>Banca</th><th>Sorteio</th><th>Horario</th><th>Pos.</th><th>Valores e fontes</th><th>Primeiro → ultimo</th></tr>""" + "".join(trs) + """</table></section>
-<section><h2>Evidencias por observacao</h2><table><tr><th>Banca</th><th>Sorteio</th><th>Pos.</th><th>Milhar</th><th>Fonte</th><th>Run</th><th>Raw</th><th>Captura UTC</th><th>Ingestão UTC</th><th>Base temporal</th><th>Quarentena</th><th>SHA</th><th>Milhar no HTML</th><th>Trecho HTML</th><th>Grupo</th></tr>""" + "".join(detail) + """</table></section>
+<section><h2>Evidencias por observacao</h2><table><tr><th>Banca</th><th>Sorteio</th><th>Pos.</th><th>Milhar</th><th>Fonte</th><th>Run</th><th>Raw</th><th>Captura UTC</th><th>Ingestão UTC</th><th>Base temporal</th><th>Quarentena</th><th>Quarentena temporal</th><th>SHA</th><th>Milhar no HTML</th><th>Trecho HTML</th><th>Grupo</th></tr>""" + "".join(detail) + """</table></section>
 <section><h2>Inventario completo de arquivos brutos</h2><table><tr><th>Raw ID</th><th>Fonte</th><th>Arquivo original</th><th>Caminho</th><th>Arquivo</th><th>SHA</th><th>Observacoes</th><th>Em quarentena</th><th>Execucoes parser</th><th>Linhas validas</th><th>Rejeitadas</th><th>Diagnostico zero linhas</th><th>Rotulos</th><th>Tabelas ignoradas</th><th>Evidência</th></tr>""" + "".join(raw_trs) + """</table></section>
 <section><h2>Linhas rejeitadas pelo parser</h2><table><tr><th>Raw ID</th><th>Fonte</th><th>Arquivo</th><th>Parser</th><th>Linha</th><th>Motivo</th><th>Dados</th></tr>""" + "".join(rejected_trs) + """</table></section>
 <section><h2>Conflitos dentro da mesma fonte</h2><ul>""" + "".join(

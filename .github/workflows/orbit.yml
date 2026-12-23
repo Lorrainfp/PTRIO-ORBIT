@@ -77,7 +77,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m unittest orbit/test_homologacao.py orbit/test_forense.py
+          python3 -m unittest orbit/test_homologacao.py orbit/test_forense.py orbit/test_painel_ux.py
           python3 orbit/homologacao.py . site/homologacao.json
           test -s site/homologacao.json
       - name: Backup semanal e teste de restauracao (domingos)

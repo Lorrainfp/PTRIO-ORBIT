@@ -19,9 +19,10 @@ def render(con: sqlite3.Connection, db_path: Path) -> str:
             strategy_cards.append(f'<article class="comparison"><h3>{esc(label)}</h3><p class="pending">Aguardando histórico elegível deste universo. Nenhuma estratégia será alimentada por outro mundo.</p></article>')
             continue
         payload=json.loads(run["summary_json"]); quality=payload.get("quality",{}); results=payload.get("results",{})
+        parameters=json.loads(run["parameters_json"])
         result_rows=[]
-        for target in STRATEGY_TARGETS:
-            for strategy in STRATEGY_NAMES:
+        for target in parameters.get("targets",STRATEGY_TARGETS):
+            for strategy in parameters.get("strategies",STRATEGY_NAMES):
                 item=results.get(f"{target}|{strategy}",{})
                 rate=item.get("rate"); delta=item.get("delta_pp")
                 rate_s=f"{rate:.1%}" if isinstance(rate,(int,float)) else "—"
@@ -31,7 +32,7 @@ def render(con: sqlite3.Connection, db_path: Path) -> str:
 <p>Eventos completos: {run["event_count"]} · avaliados: {run["evaluated_events"]} · incompletos: {run["excluded_incomplete"]} · conflitantes: {run["excluded_conflict"]} · registros em quarentena/pendentes: {run["excluded_quarantine"]}</p><p>Eventos por horário: {esc(" · ".join(f"{slot}: {count}" for slot,count in quality.get("time_slots",{}).items()) or "sem horário identificado")}</p>
 <p class="meta">Fingerprint exclusivo do universo: <code>{esc(run["source_fingerprint"])}</code></p>
 <div class="scroll"><table><thead><tr><th>Alvo</th><th>Estratégia</th><th>Amostra</th><th>Acertos</th><th>Taxa</th><th>Δ vs acaso (p.p.)</th></tr></thead><tbody>{''.join(result_rows)}</tbody></table></div>
-<p class="meta">Parâmetros: k={json.loads(run["parameters_json"]).get("k")} · histórico mínimo={json.loads(run["parameters_json"]).get("min_history")} · janela recente={json.loads(run["parameters_json"]).get("recent_window")}. O teste é walk-forward: cada previsão usa somente eventos anteriores do mesmo universo.</p></article>""")
+<p class="meta">Configuração v{parameters.get("config_version",1)} · k={parameters.get("k")} · histórico mínimo={parameters.get("min_history")} · janela recente={parameters.get("recent_window")}. O teste é walk-forward: cada previsão usa somente eventos anteriores do mesmo universo.</p></article>""")
     manual_rows=con.execute("SELECT * FROM manual_predictions ORDER BY event_date,event_time,id").fetchall()
     manual_html="".join(f'<tr><td>{esc(r["event_date"])}</td><td>{esc(r["event_time"])}</td><td>{esc(r["universe_id"])}</td><td>{esc(r["target"])}</td><td>{esc(" · ".join(f"{int(x):02d}" for x in json.loads(r["picks_json"])))}</td><td>{esc(r["status"])}</td><td>{esc(r["note"])}</td></tr>' for r in manual_rows)
     result_cards=[]

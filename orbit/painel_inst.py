@@ -302,7 +302,7 @@ def secao_frequencia_posicional(st, janela=107):
     )
     initial_table = (
         '<table><thead><tr><th>Posição</th><th>Grupo</th><th>Ocorrências</th>'
-        '<th>Participação</th><th>Ranking</th><th>Seta · movimento</th><th>SAIR / NÃO SAIR</th><th>Contagem por recorte</th>'
+        '<th>Participação</th><th>Ranking</th><th>Seta · movimento</th><th>SAIR / NÃO SAIR · recente</th><th>Contagem por recorte</th>'
         '<th>Posição por recorte</th><th>Tendência geral / recente</th></tr></thead><tbody>'
         + "".join(initial_rows)
         + "</tbody></table>"
@@ -447,7 +447,7 @@ def secao_frequencia_posicional(st, janela=107):
           const wilson=(h,n)=>{{const z=1.96,p=h/n,d=1+z*z/n,c=p+z*z/(2*n),a=z*Math.sqrt(p*(1-p)/n+z*z/(4*n));return [(c-a)/d,(c+a)/d];}};
           const decisions=Array.from({{length:26}},(_,g)=>{{if(!g||current.rank[g]>topN)return null;const cases=train[g].filter(x=>x.band===band(current.rank[g])&&x.dir===current.dir[g]),n=cases.length,h=cases.filter(x=>x.exit).length;if(n<20)return {{state:"BASE",n,rate:n?h/n:null}};const ci=wilson(h,n);return {{state:ci[0]>.5?"EXIT":ci[1]<.5?"STAY":"UNCERTAIN",n,rate:h/n,lo:ci[0],hi:ci[1]}};}});
           let wfN=0,wfHits=0;
-          for(let origin=w*2;origin+w<=currentStart;origin+=step){{const feat=features(sample.slice(origin-w,origin)),future=rankOf(sample.slice(origin,origin+w)),fp=Array(26).fill(0);future.forEach((g,i)=>fp[g]=i+1);for(let g=1;g<=25;g++)if(feat.rank[g]<=topN){{const prior=train[g].filter(x=>x.origin+horizon<=origin&&x.band===band(feat.rank[g])&&x.dir===feat.dir[g]),n=prior.length,h=prior.filter(x=>x.exit).length;if(n<20)continue;const ci=wilson(h,n);if(ci[0]<=.5&&ci[1]>=.5)continue;wfN++;if((ci[0]>.5)===(fp[g]>topN))wfHits++;}}}}
+          for(let origin=w*2;origin+horizon<=currentStart;origin+=step){{const feat=features(sample.slice(origin-w,origin)),future=rankOf(sample.slice(origin,origin+horizon)),fp=Array(26).fill(0);future.forEach((g,i)=>fp[g]=i+1);for(let g=1;g<=25;g++)if(feat.rank[g]<=topN){{const prior=train[g].filter(x=>x.origin+horizon<=origin&&x.band===band(feat.rank[g])&&x.dir===feat.dir[g]),n=prior.length,h=prior.filter(x=>x.exit).length;if(n<20)continue;const ci=wilson(h,n);if(ci[0]<=.5&&ci[1]>=.5)continue;wfN++;if((ci[0]>.5)===(fp[g]>topN))wfHits++;}}}}
 
           const trendSpark=t=>{{
             if(t.all.length<2)return '—';

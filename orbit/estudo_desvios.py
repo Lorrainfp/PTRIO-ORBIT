@@ -1,6 +1,6 @@
 """Comparativo dos desvios do estudo legado com o laboratório posicional atual.
 
-Somente leitura. O estudo antigo tinha G1 individual e G5 agregado; o G5 novo
+Somente leitura. O estudo antigo tinha G1 individual e o rótulo legado TODOS (então chamado G5 agregado); o G5 novo
 é exclusivamente o quinto prêmio. Não compara métricas incompatíveis como se
 fossem equivalentes e não transforma ausência de dado em zero.
 """

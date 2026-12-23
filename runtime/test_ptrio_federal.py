@@ -31,14 +31,14 @@ class FederalParserTests(unittest.TestCase):
     def test_sunday_federal_is_separate_and_uses_morning_slot(self):
         out = parse_ojogodobicho(page(
             "27 de Dezembro de 2026", "Domingo",
-            ["8019-25", "3506-02", "6462-16", "1478-20", "6823-06"],
+            ["8019-05", "3506-02", "6462-16", "1478-20", "6823-06"],
         ))
         self.assertEqual({x["hora"] for x in out["federal_rows"]}, {"11:00"})
 
     def test_special_calendar_day_is_not_guessed_as_regular(self):
         out = parse_ojogodobicho(page(
             "26 de Dezembro de 2026", "Sábado",
-            ["8019-25", "3506-02", "6462-16", "1478-20", "6823-06"],
+            ["8019-05", "3506-02", "6462-16", "1478-20", "6823-06"],
         ))
         self.assertEqual({x["hora"] for x in out["federal_rows"]}, {None})
         self.assertEqual({x["calendario"] for x in out["federal_rows"]}, {"EXCECAO_CALENDARIO"})

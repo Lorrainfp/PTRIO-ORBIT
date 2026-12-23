@@ -287,7 +287,7 @@ def secao_frequencia_posicional(st, janela=107):
           <select id=freq-apuracoes multiple size=4>{options(apuracoes)}</select></label>
         <label>Modalidade PT/PTN (vazio = todas)
           <select id=freq-modalidades multiple size=3>{options(modalidades)}</select></label>
-        <label>Fonte (vazio = todas)
+        <label>Origem do registro (vazio = todas)
           <select id=freq-fontes multiple size=3>{options(fontes)}</select></label>
         <label>Dia da semana (vazio = todos)
           <select id=freq-semana multiple size=3>{options(dias)}</select></label>
@@ -368,7 +368,7 @@ def secao_frequencia_posicional(st, janela=107):
       }})();
       </script>"""
     return sec("Rankings de frequência · G1–G5 e TODOS", body,
-               "Fonte, modalidade e horário são dimensões distintas. Eventos sem banca original continuam na amostra; modalidade sem evidência fica como não identificada.")
+               "Origem do registro, modalidade e apuração/horário são dimensões distintas. Eventos sem banca original continuam na amostra; modalidade sem evidência fica como não identificada.")
 
 def secao_mapa_propagacao(st):
     data = dados_mapa_propagacao(st)
@@ -761,7 +761,7 @@ def secao_coocorrencia(st):
           <select id=co-apuracoes multiple size=4>{options(apuracoes)}</select></label>
         <label>Modalidade PT/PTN (vazio = todas)
           <select id=co-modalidades multiple size=3>{options(modalidades)}</select></label>
-        <label>Fonte (vazio = todas)
+        <label>Origem do registro (vazio = todas)
           <select id=co-fontes multiple size=3>{options(fontes)}</select></label>
         <label>Dias da semana (vazio = todos)
           <select id=co-semana multiple size=3>{options(weekday_names)}</select></label>
@@ -843,7 +843,7 @@ def secao_coocorrencia(st):
           TABLE.innerHTML='<table><thead><tr><th>Bicho B</th><th>B apareceu</th><th>A e B juntos</th><th>P(B | A)</th><th>P(B | não A)</th><th>Diferença</th><th>Lift</th></tr></thead><tbody>'+
             rows.map(r=>'<tr><td>'+String(r.id).padStart(2,"0")+' '+r.name+'</td><td>'+r.count+'/'+sample.length+'</td><td><b>'+r.both+'</b></td><td>'+pct(r.condA)+'</td><td>'+pct(r.condNot)+'</td><td class="'+(r.delta===null?"":r.delta<0?"no":"ok")+'">'+pp(r.delta)+'</td><td>'+(r.lift===null?"—":r.lift.toFixed(2)+"×")+'</td></tr>').join("")+
             '</tbody></table>';
-          NOTE.textContent="Par analisado: "+String(a).padStart(2,"0")+" "+NAMES[a-1]+". Cada linha é um par independente; nunca há comparação simultânea de três bichos. Fonte e modalidade são filtros separados. Fontes concordantes são deduplicadas; conflitos entre fontes ficam fora da associação consolidada. Amostra: "+first.date+" "+first.time+" até "+last.date+" "+last.time+". Associação histórica não é previsão.";
+          NOTE.textContent="Par analisado: "+String(a).padStart(2,"0")+" "+NAMES[a-1]+". Cada linha é um par independente; nunca há comparação simultânea de três bichos. Origem do registro e modalidade são filtros separados. Fontes concordantes são deduplicadas; conflitos entre fontes ficam fora da associação consolidada. Amostra: "+first.date+" "+first.time+" até "+last.date+" "+last.time+". Associação histórica não é previsão.";
         }}
         [A,PCT,MODS,SOURCES,WEEK,MONTH,FROM,TO].forEach(el=>el.addEventListener("change",()=>render(true)));
         APURACOES.addEventListener("change",()=>render(true));

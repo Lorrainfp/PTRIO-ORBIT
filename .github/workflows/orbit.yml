@@ -143,7 +143,7 @@ jobs:
           test -s site/plots/draws.png
           ls -lh site/plots/ site/relatorio.pdf
       - name: Salvar estado no repositorio
-        if: ${{ always() && env.MODO == 'auto' }}
+        if: ${{ success() && env.MODO == 'auto' }}
         shell: bash
         run: |
           set -euo pipefail

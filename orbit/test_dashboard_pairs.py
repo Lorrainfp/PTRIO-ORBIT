@@ -244,11 +244,13 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertAlmostEqual(pair["delta"], -0.5)
         self.assertEqual(len(data["rows"]), 24)
         html = painel_inst.secao_coocorrencia(con)
-        for control in ("co-a", "co-pct", "co-fim", "co-bancas", "co-horas",
-                        "co-semana", "co-mes", "co-resumo", "co-tabela"):
+        for control in ("co-a", "co-pct", "co-fim", "co-bancas", "co-modalidades",
+                        "co-fontes", "co-semana", "co-mes", "co-de", "co-ate",
+                        "co-resumo", "co-tabela"):
             self.assertIn(f"id={control}", html)
+        self.assertIn("direita para a esquerda", html)
+        self.assertIn("PT-RIO é fonte", html)
         self.assertIn("máximo 3", html)
-        self.assertIn("100% usa todo o histórico filtrado", html)
         with self.assertRaises(ValueError):
             painel_inst.calcular_coocorrencia(events, 26, 3, 4)
         with self.assertRaises(ValueError):
@@ -282,7 +284,74 @@ class DashboardPairAudit(unittest.TestCase):
         html_map = painel_inst.secao_mapa_propagacao(con)
         self.assertIn('id=mp-janela type=range', html_map)
         self.assertIn('addEventListener("input",render)', html_map)
-        self.assertIn('windows[String(size)]', html_map)
+        self.assertIn('id=mp-posicao type=range', html_map)
+        self.assertIn('d.events.slice(pos-size,pos)', html_map)
+        con.close()
+
+    def test_source_modality_and_empty_legacy_bank_are_preserved(self):
+        con = sqlite3.connect(":memory:")
+        con.executescript("""
+            CREATE TABLE raw_sources(id INTEGER PRIMARY KEY, source_name TEXT, original_name TEXT);
+            CREATE TABLE observations(
+                id INTEGER PRIMARY KEY, raw_id INTEGER, banca TEXT, draw_date TEXT,
+                draw_time TEXT, position INTEGER, milhar TEXT, grupo INTEGER
+            );
+            CREATE VIEW v_clean_results AS SELECT * FROM observations;
+        """)
+        con.execute("INSERT INTO raw_sources VALUES(1,'PT-RIO','20261223T035439Z_PTN.html')")
+        for pos, group in enumerate([8, 24, 1, 2, 3], 1):
+            con.execute("INSERT INTO observations VALUES(?,?,?,?,?,?,?,?)",
+                        (pos, 1, "", "2026-12-22", "09:00", pos, f"{group:04d}", group))
+        events = painel_inst.eventos_coocorrencia(con)
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["source"], "PT-RIO")
+        self.assertEqual(events[0]["modality"], "PTN")
+        self.assertEqual(events[0]["bank"], "09:00")
+        self.assertEqual(events[0]["original_banks"], ["[VAZIA]"])
+        self.assertEqual(events[0]["positions"], [8, 24, 1, 2, 3])
+        freq = painel_inst.secao_frequencia_posicional(con)
+        self.assertIn("freq-fim", freq)
+        self.assertIn("freq-modalidades", freq)
+        self.assertIn("freq-fontes", freq)
+        self.assertIn("freq-mes", freq)
+        self.assertIn("G1–G5 e TODOS", freq)
+        con.close()
+
+    def test_temporal_windows_are_movable_in_both_historical_sections(self):
+        con = sqlite3.connect(":memory:")
+        con.executescript("""
+            CREATE TABLE observations(draw_date TEXT,draw_time TEXT,position INTEGER,milhar TEXT,grupo INTEGER);
+            CREATE VIEW v_clean_results AS SELECT * FROM observations;
+            CREATE TABLE preds(id INTEGER PRIMARY KEY,mode TEXT,predictor TEXT,target TEXT,k INTEGER,
+                               draw_date TEXT,draw_slot TEXT,picks TEXT);
+            CREATE TABLE outcomes(pred_id INTEGER PRIMARY KEY,actual TEXT,hit INTEGER);
+        """)
+        for day in range(1, 13):
+            for pos, group in enumerate([8, 24, 1, 2, 3], 1):
+                con.execute("INSERT INTO observations VALUES(?,?,?,?,?)",
+                            (f"2026-12-{day:02d}", "09:00", pos, f"{group:04d}", group))
+        predictors = ("freq_all_v1", "freq_recent20_v1", "gap_v1", "repeat_prev_v1")
+        pid = 1
+        for day in range(1, 13):
+            for target in ("G1", "TODOS"):
+                for j, pred in enumerate(predictors):
+                    picks = json.dumps([((day + j + k) % 25) + 1 for k in range(3)])
+                    con.execute("INSERT INTO preds VALUES(?,?,?,?,?,?,?,?)",
+                                (pid, "BACKTEST", pred, target, 3,
+                                 f"2026-12-{day:02d}", "09:00", picks))
+                    con.execute("INSERT INTO outcomes VALUES(?,?,?)",
+                                (pid, json.dumps([day % 25 + 1]), 0))
+                    pid += 1
+        html_co = painel_inst.secao_coocorrencia(con)
+        self.assertIn('id=co-fim type=range', html_co)
+        self.assertIn("direita para a esquerda", html_co)
+        html_freq = painel_inst.secao_frequencia_posicional(con)
+        self.assertIn('id=freq-fim type=range', html_freq)
+        html_map = painel_inst.secao_mapa_propagacao(con)
+        self.assertIn('id=mp-posicao type=range', html_map)
+        self.assertIn("d.events.slice(pos-size,pos)", html_map)
+        panel_source = (ROOT / "orbit/painel_inst.py").read_text(encoding="utf-8")
+        self.assertNotIn('detalhe("Evolução acumulada por combinação"', panel_source)
         con.close()
 
     def test_orphan_raw_file_is_reused_only_when_hash_matches(self):

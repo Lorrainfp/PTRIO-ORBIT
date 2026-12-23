@@ -55,11 +55,11 @@ jobs:
           ARGS=(--start "$START" --out nova_orbit/data/ptrio_federal_dataset.jsonl --raw-dir nova_orbit/data/raw_ptrio_federal --pause 0.18)
           if [ -n "$END" ]; then ARGS+=(--end "$END"); fi
           python3 -m nova_orbit.federal "${ARGS[@]}"
-          test -s nova_orbit/data/federal_caixa_dataset.jsonl
+          test -s nova_orbit/data/ptrio_federal_dataset.jsonl
           python3 - <<'PY'
           import json
           from collections import defaultdict
-          p="nova_orbit/data/federal_caixa_dataset.jsonl"
+          p="nova_orbit/data/ptrio_federal_dataset.jsonl"
           groups=defaultdict(list)
           with open(p,encoding="utf-8") as f:
               for line in f:
@@ -93,7 +93,7 @@ jobs:
           import json
           from collections import defaultdict
           grouped=defaultdict(bool)
-          with open("nova_orbit/data/federal_caixa_dataset.jsonl",encoding="utf-8") as f:
+          with open("nova_orbit/data/ptrio_federal_dataset.jsonl",encoding="utf-8") as f:
               for line in f:
                   x=json.loads(line)
                   if x.get("horario_oficial") is None:
@@ -145,8 +145,8 @@ jobs:
         with:
           name: ptrio-federal-resultados
           path: |
-            nova_orbit/data/federal_caixa_dataset.jsonl
-            nova_orbit/data/raw_federal_caixa/
+            nova_orbit/data/ptrio_federal_dataset.jsonl
+            nova_orbit/data/raw_ptrio_federal/
           if-no-files-found: error
           retention-days: 30
       - name: Salvar dados no branch solicitado ou abrir PR automático
@@ -155,7 +155,7 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add nova_orbit/data/federal_caixa_dataset.jsonl nova_orbit/data/raw_federal_caixa
+          git add nova_orbit/data/ptrio_federal_dataset.jsonl nova_orbit/data/raw_ptrio_federal
           if git diff --cached --quiet; then
             echo "Federal PT-RIO já está atualizado."
             exit 0
@@ -167,11 +167,11 @@ jobs:
             git push origin "HEAD:${GITHUB_REF_NAME}"
           else
             git commit -m "data: sincronizar histórico Federal PT-RIO"
-            git push origin "HEAD:refs/heads/automation/federal-caixa-history" --force
-            gh pr create --base main --head automation/federal-caixa-history \
+            git push origin "HEAD:refs/heads/automation/ptrio-federal-history" --force
+            gh pr create --base main --head automation/ptrio-federal-history \
               --title "Dados: atualizar resultados Federal publicados pelo PT-RIO" \
-              --body "Atualização baseada exclusivamente na página de resultados Federal do PT-RIO. Não consulta CAIXA nem feeds de terceiros. Não altera os bancos legados em data/." \
-              || gh pr view automation/federal-caixa-history --json url
+              --body "Atualização baseada exclusivamente na página de resultados Federal do PT-RIO. Não consulta PT-RIO nem feeds de terceiros. Não altera os bancos legados em data/." \
+              || gh pr view automation/ptrio-federal-history --json url
           fi
         env:
           GH_TOKEN: ${{ github.token }}

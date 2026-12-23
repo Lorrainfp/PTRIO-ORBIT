@@ -234,6 +234,42 @@ class DashboardPairAudit(unittest.TestCase):
         con.close()
 
 
+    def test_comparator_splits_regular_and_federal_into_distinct_universes(self):
+        con = sqlite3.connect(":memory:")
+        con.executescript("""
+            CREATE TABLE observations(
+                id INTEGER PRIMARY KEY, banca TEXT, draw_date TEXT, draw_time TEXT,
+                position INTEGER, milhar TEXT, grupo INTEGER, raw_id INTEGER
+            );
+            CREATE VIEW v_clean_results AS SELECT * FROM observations;
+            CREATE TABLE raw_sources(id INTEGER PRIMARY KEY, source_name TEXT, original_name TEXT);
+            INSERT INTO raw_sources VALUES(1, 'OJOGODOBICHO', 'PT-RIO');
+            INSERT INTO raw_sources VALUES(2, 'FEDERAL', 'Federal');
+        """)
+        regular_groups = [8, 24, 1, 2, 3]
+        federal_groups = [7, 9, 10, 11, 12]
+        for raw_id, day, hour, groups in (
+            (1, "2026-12-22", "09:00", regular_groups),
+            (2, "2026-12-23", "20:00", federal_groups),
+        ):
+            for pos, group in enumerate(groups, 1):
+                con.execute(
+                    "INSERT INTO observations VALUES(?,?,?,?,?,?,?,?)",
+                    (None, "", day, hour, pos, f"{group:02d}00", group, raw_id),
+                )
+        html = painel_inst.secao_comparador(con)
+        payload = re.search(r"const DATA=(\\{.*?\\}),\\$=id", html, re.S)
+        self.assertIsNotNone(payload)
+        data = json.loads(payload.group(1))
+        self.assertEqual(len(data["regular"]), 1)
+        self.assertEqual(len(data["federal"]), 1)
+        self.assertEqual(data["regular"][0]["origin"], "OUTRAS")
+        self.assertEqual(data["federal"][0]["origin"], "FEDERAL")
+        self.assertEqual(data["regular"][0]["groups"], regular_groups)
+        self.assertEqual(data["federal"][0]["groups"], federal_groups)
+        con.close()
+
+
     def test_cooccurrence_pairwise_window_and_reference_end(self):
         con = sqlite3.connect(":memory:")
         con.execute("CREATE TABLE observations(draw_date TEXT,draw_time TEXT,position INTEGER,milhar TEXT,grupo INTEGER)")

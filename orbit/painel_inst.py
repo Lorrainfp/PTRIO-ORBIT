@@ -613,7 +613,7 @@ def secao_comparador(st):
         motor_relacoes.normalizar_evento(ev)["origin"] == "NAO_IDENTIFICADA"
         for ev in eventos
     )
-    if not regular and not federal:
+    if not eventos:
         return sec("Comparação independente · Jogo do Bicho × Federal",
                    "<p>Sem eventos completos e classificados para comparar.</p>")
     payload = json.dumps(

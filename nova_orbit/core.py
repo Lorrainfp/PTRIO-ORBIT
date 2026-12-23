@@ -963,3 +963,148 @@ def calculate_legacy_engine_comparison(con: sqlite3.Connection) -> dict:
       periods,paired,"PAREADO · não chamar cópia semântica de melhora estatística",
       fingerprint_sources(con))
     return {"status":"CALCULADO","paired":paired,"unmatched_old":missing,"pending":pending,"runs":1}
+
+
+def calculate_forensic_audit(con: sqlite3.Connection, root: Path) -> dict:
+    """Recria auditoria de observações contra os HTMLs brutos, sem alterar a origem."""
+    import re
+    from collections import Counter, defaultdict
+    base=root.resolve()
+    def rows(domain):
+        return [json.loads(r["payload_json"]) for r in con.execute(
+            "SELECT payload_json FROM records WHERE domain=?",(domain,))]
+    raw_sources=rows("raw_sources"); observations=rows("observations")
+    quarantined={int(x.get("observation_id")) for x in rows("quarantine") if x.get("observation_id") is not None}
+    parse_stats={}
+    for x in rows("parse_runs"):
+        rid=x.get("raw_id")
+        stat=parse_stats.setdefault(rid,{"runs":0,"ok":0,"rejected":0})
+        stat["runs"]+=1; stat["ok"]+=int(x.get("rows_ok") or 0); stat["rejected"]+=int(x.get("rows_rejected") or 0)
+    parse_by_id={x.get("id"):x for x in rows("parse_runs")}
+    rejected=[]
+    for x in rows("rejected_rows"):
+        run=parse_by_id.get(x.get("run_id"),{})
+        rejected.append({**x,"raw_id":run.get("raw_id"),"parser_name":run.get("parser_name"),
+                         "parser_version":run.get("parser_version"),"run_at":run.get("run_at")})
+    def captured(name):
+        match=re.search(r"(20\d{6}T\d{6}Z)",str(name or ""))
+        if not match:return None
+        try:return datetime.strptime(match.group(1),"%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
+        except ValueError:return None
+    def epoch(value):
+        try:return datetime.fromtimestamp(int(value),timezone.utc)
+        except (TypeError,ValueError,OverflowError,OSError):return None
+    raw_info={}
+    for raw in raw_sources:
+        rel=str(raw.get("stored_rel") or "")
+        candidate=base/rel
+        symlink=candidate.is_symlink()
+        resolved=candidate.resolve() if not symlink else candidate
+        exists=bool(not symlink and resolved.is_relative_to(base) and resolved.is_file())
+        actual=None; text_value=None; read_error=None
+        if exists:
+            try:
+                data=resolved.read_bytes(); actual=hashlib.sha256(data).hexdigest()
+                text_value=data.decode("utf-8","replace")
+            except Exception as exc:read_error=type(exc).__name__+": "+str(exc)
+        raw_info[raw.get("id")]={"path":str(resolved),"exists":exists,"symlink":symlink,
+          "actual":actual,"hash_ok":actual.lower()==str(raw.get("sha256") or "").lower() if actual else None,
+          "text":text_value,"read_error":read_error}
+    obs_by_raw=Counter(); groups=defaultdict(list); source_values=defaultdict(lambda:defaultdict(set))
+    group_bad=html_missing=temporal_bad=quarantined_n=repeated=0
+    normalized=[]
+    for row in observations:
+        x=dict(row); rid=x.get("raw_id"); obs_by_raw[rid]+=1
+        milhar=str(x.get("milhar") or "").strip().zfill(4)
+        x["milhar"]=milhar
+        try:
+            last=int(milhar[-2:]); calculated=25 if last==0 else ((last-1)//4)+1
+        except (ValueError,TypeError):calculated=None
+        x["grupo_calculado"]=calculated
+        x["grupo_confere"]=calculated is not None and int(x.get("grupo") or -1)==calculated
+        group_bad+=int(not x["grupo_confere"])
+        raw=next((r for r in raw_sources if r.get("id")==rid),{})
+        cap=captured(raw.get("original_name")); ing=epoch(raw.get("ingested_at"))
+        evidence=cap or ing
+        x["captured_at_utc"]=cap.isoformat() if cap else None
+        x["ingested_at_utc"]=ing.isoformat() if ing else None
+        x["is_quarantined"]=int(x.get("id") or x.get("observation_id") or -1) in quarantined
+        quarantined_n+=int(x["is_quarantined"])
+        temporal=False
+        if cap:
+            try:
+                local=timezone(timedelta(hours=-3))
+                capture_local=cap.astimezone(local)
+                event=datetime.strptime(f"{x['draw_date']} {x['draw_time']}","%Y-%m-%d %H:%M").replace(tzinfo=local)
+                temporal=capture_local<event
+            except (KeyError,TypeError,ValueError):pass
+        x["is_temporally_quarantined"]=temporal; temporal_bad+=int(temporal)
+        info=raw_info.get(rid,{})
+        if info.get("exists") and info.get("text") is not None:
+            x["html_contains_milhar"]=bool(re.search(re.escape(milhar),info["text"]))
+            html_missing+=int(not x["html_contains_milhar"])
+        else:x["html_contains_milhar"]=None
+        key=(x.get("banca"),x.get("draw_date"),x.get("draw_time"),int(x.get("position") or 0))
+        groups[key].append(x)
+        source_values[(raw.get("source_name"),key)][milhar].add(rid)
+        normalized.append(x)
+    events=[]
+    for key,items in sorted(groups.items()):
+        vals=defaultdict(list)
+        for x in items:vals[x["milhar"]].append(x)
+        ordered=sorted(items,key=lambda x:(x.get("captured_at_utc") or x.get("ingested_at_utc") or "",x.get("raw_id") or 0))
+        events.append({"banca":key[0],"draw_date":key[1],"draw_time":key[2],"position":key[3],
+          "distinct_values":sorted(vals),"distinct_value_count":len(vals),"capture_count":len(items),
+          "distinct_source_count":len({x.get("source_name") for x in items}),
+          "earliest_value":ordered[0]["milhar"] if ordered else None,
+          "latest_value":ordered[-1]["milhar"] if ordered else None,
+          "status":"DIVERGENCIA" if len(vals)>1 else "CONVERGENTE_NAS_COLETAS"})
+        repeated+=max(0,len(items)-len(vals))
+    conflicts=[]
+    for (source,key),values in source_values.items():
+        if len(values)>1:
+            conflicts.append({"source_name":source,"banca":key[0],"draw_date":key[1],
+              "draw_time":key[2],"position":key[3],"values":sorted(values)})
+    raw_details=[]
+    for raw in raw_sources:
+        info=raw_info.get(raw.get("id"),{}); stats=parse_stats.get(raw.get("id"),{"runs":0,"ok":0,"rejected":0})
+        raw_details.append({"raw_id":raw.get("id"),"source_name":raw.get("source_name"),
+          "original_name":raw.get("original_name"),"stored_rel":raw.get("stored_rel"),
+          "sha256_expected":raw.get("sha256"),"sha256_actual":info.get("actual"),
+          "raw_exists":info.get("exists",False),"raw_symlink":info.get("symlink",False),
+          "hash_ok":info.get("hash_ok"),"read_error":info.get("read_error"),
+          "observation_count":obs_by_raw.get(raw.get("id"),0),
+          "quarantined_observations":sum(1 for x in normalized if x.get("raw_id")==raw.get("id") and x["is_quarantined"]),
+          "temporal_quarantined_observations":sum(1 for x in normalized if x.get("raw_id")==raw.get("id") and x["is_temporally_quarantined"]),
+          "parse_runs":stats["runs"],"rows_ok":stats["ok"],"rows_rejected":stats["rejected"]})
+    summary={"observations":len(observations),"quarantined_observations":quarantined_n,
+      "temporal_quarantined_observations":temporal_bad,"events":len(events),
+      "divergent_events":sum(x["distinct_value_count"]>1 for x in events),
+      "same_source_conflicts":len(conflicts),"raw_files":len(raw_sources),
+      "raw_missing_files":sum(not x["raw_exists"] and not x["raw_symlink"] for x in raw_details),
+      "raw_symlink_files":sum(x["raw_symlink"] for x in raw_details),
+      "raw_unreferenced_files":sum(x["observation_count"]==0 for x in raw_details),
+      "raw_without_parse_run":sum(x["parse_runs"]==0 for x in raw_details),
+      "raw_unparsed_ids":[x["raw_id"] for x in raw_details if x["parse_runs"]==0],
+      "raw_parsed_zero_rows":sum(x["parse_runs"]>0 and x["rows_ok"]==0 for x in raw_details),
+      "parse_rows_rejected":sum(x["rows_rejected"] for x in raw_details),
+      "repeated_observations":repeated,"hash_mismatch_files":sum(x["hash_ok"] is False for x in raw_details),
+      "milhar_not_found_observations":html_missing,"group_mismatch_observations":group_bad,
+      "sources":sorted({str(x.get("source_name")) for x in raw_sources}),"read_only":True}
+    monthly={}
+    for event in events:
+        month=str(event.get("draw_date") or "")[:7] or "SEM_DATA"
+        v=monthly.setdefault(month,{"sample_n":0,"events":0,"divergent_events":0})
+        v["sample_n"]+=event["capture_count"];v["events"]+=1
+        v["divergent_events"]+=int(event["distinct_value_count"]>1)
+    for month in monthly:
+        month_obs=[x for x in normalized if str(x.get("draw_date") or "").startswith(month)]
+        monthly[month].update({"quarantined":sum(x["is_quarantined"] for x in month_obs),
+          "temporal_quarantined":sum(x["is_temporally_quarantined"] for x in month_obs),
+          "group_mismatch":sum(not x["grupo_confere"] for x in month_obs)})
+    add_comparison_run(con,"forensic_audit",{"summary":summary,"source_conflicts":conflicts,
+      "raw_file_details":raw_details,"rejected_rows":rejected},monthly,len(observations),
+      "FORENSE · divergências, quarentena e hashes são preservados; nada é normalizado automaticamente",
+      fingerprint_sources(con))
+    return {"status":"CALCULADO","summary":summary,"events":len(events),
+            "source_conflicts":len(conflicts),"raw_files":len(raw_sources)}

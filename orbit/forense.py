@@ -47,6 +47,14 @@ def epoch_utc(value):
         return None
 
 
+def rejected_is_placeholder(row):
+    try:
+        value = json.loads(row.get("row_json") or "{}")
+    except (TypeError, ValueError):
+        return False
+    return str(value.get("milhar", "")).strip() == "0000"
+
+
 def diagnose_zero_rows(root, source_name, text, original_name=None):
     """Distingue ausência de resultado atual de falha de extração."""
     if not text:
@@ -306,9 +314,7 @@ def audit(root):
         zero_diag = (diagnose_zero_rows(root, raw["source_name"], info["text"], raw["original_name"])
                      if stats["runs"] > 0 and stats["ok"] == 0 else None)
         raw_rejected = [x for x in rejected_rows if x["raw_id"] == raw["id"]]
-        if zero_diag and raw_rejected and all(
-                str(json.loads(x["row_json"] or "{}").get("milhar", "")).strip() == "0000"
-                for x in raw_rejected):
+        if zero_diag and raw_rejected and all(rejected_is_placeholder(x) for x in raw_rejected):
             zero_diag["classification"] = "PLACEHOLDERS_0000_SEM_RESULTADO"
             zero_diag["evidence"] = f"{len(raw_rejected)} linhas rejeitadas; todas são placeholders 0000"
         raw_file_details.append({

@@ -76,7 +76,9 @@ jobs:
           grep -q "Quadros comparativos e seus históricos" "$OUT/index.html"
           grep -q "Banco completo do sistema" "$OUT/index.html"
           grep -q "Banco completo do motor" "$OUT/index.html"
-          echo "OK: transferência real executada sem gravar nos bancos de origem"
+          grep -q "Índices independentes" "$OUT/index.html"
+          grep -q "Federal oficial" "$OUT/index.html"
+          echo "OK: transferência real executada sem gravar nos bancos de origem e com universos separados"
       - name: Validar build exato da Cloudflare Workers
         shell: bash
         run: |

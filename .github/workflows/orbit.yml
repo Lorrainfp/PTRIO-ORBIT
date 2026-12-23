@@ -191,6 +191,18 @@ jobs:
           python3 orbit/artefatos_documentos.py . check
           test -s site/ptrio_documentos.zip
           test -s site/manifesto_artefatos.json
+      - name: Preparar portal e preservar painel oficial
+        if: ${{ success() && env.MODO == 'auto' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s site/index.html
+          test -s web/index.html
+          mv site/index.html site/painel.html
+          cp web/index.html site/index.html
+          sed -i "s/__BUILD_TIME__/$(date '+%d\/%m\/%Y %H:%M:%S')/" site/index.html
+          test -s site/index.html
+          test -s site/painel.html
       - name: Publicar copia dos documentos no GitHub Actions
         if: ${{ success() && env.MODO == 'auto' }}
         uses: actions/upload-artifact@v4
@@ -201,6 +213,7 @@ jobs:
             site/ptrio_sistema.pdf
             site/relatorio.pdf
             site/index.html
+            site/painel.html
             site/critica.html
             site/forense.html
             site/forense.json
@@ -211,6 +224,25 @@ jobs:
             site/exports/*.csv
           if-no-files-found: error
           retention-days: 90
+      - name: Preparar artefato do GitHub Pages
+        if: ${{ success() && env.MODO == 'auto' }}
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  publicar:
+    needs: rotina
+    if: ${{ needs.rotina.result == 'success' && (github.event_name != 'workflow_dispatch' || github.event.inputs.modo == 'auto') }}
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publicar portal no GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
       - name: Ping healthchecks (sucesso)
         if: ${{ success() && env.MODO == 'auto' }}
         shell: bash

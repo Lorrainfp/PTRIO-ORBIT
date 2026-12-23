@@ -87,7 +87,7 @@ class UniverseIsolationTests(unittest.TestCase):
         self.assertEqual(first["assignment_version"],1)
         self.assertEqual(second["assignment_version"],2)
         self.assertEqual(second["supersedes_id"],first["id"])
-        self.assertEqual(first["universe_id"],"NAO_CLASSIFICADA")
+        self.assertEqual(first["universe_id"],"PT_RIO_REGULAR")
         self.assertEqual(second["universe_id"],"DESCONHECIDA")
         with self.assertRaises(sqlite3.IntegrityError):
             self.con.execute("UPDATE universe_assignments SET universe_id='FEDERAL_OFICIAL' WHERE id=?",(first["id"],))

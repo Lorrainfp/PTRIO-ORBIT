@@ -43,4 +43,16 @@ class NewOrbitTests(unittest.TestCase):
   self.assertEqual(self.con.execute("select count(*) from comparison_runs where comparison_key='predictions_backtest'").fetchone()[0],2)
   self.assertEqual(self.con.execute("select count(*) from comparison_runs where comparison_key='predictions_live'").fetchone()[0],1)
 
+ def test_store_transfer_builds_independent_target_histories(self):
+  sid=self.con.execute("insert into sources(kind,label,source_path,sha256,imported_at,status,row_count,details_json) values('fixture','store','store','y','now','OK',5,'{}')").lastrowid
+  for pos,g in enumerate([1,2,3,4,5],1):
+   payload={"draw_date":"2026-01-01","draw_time":"09:00","position":pos,"milhar":f"{g:04d}","grupo":g}
+   self.con.execute("insert into records(source_id,domain,record_key,event_at,payload_json) values(?,?,?,?,?)",(sid,"v_clean_results",str(pos),"2026-01-01",__import__("json").dumps(payload)))
+  self.con.commit()
+  from nova_orbit.core import calculate_store_history
+  result=calculate_store_history(self.con)
+  self.assertEqual(result["status"],"CALCULADO")
+  keys={r[0] for r in self.con.execute("select comparison_key from comparison_runs")}
+  self.assertTrue({"positions_g1","positions_g2","positions_g3","positions_g4","positions_g5","positions_todos","calendar_slots","cooccurrence"}.issubset(keys))
+
 if __name__=="__main__": unittest.main()

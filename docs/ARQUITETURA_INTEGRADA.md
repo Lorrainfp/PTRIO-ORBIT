@@ -44,7 +44,7 @@
 O painel deve ter uma única navegação principal. A barra lateral antiga não pode coexistir com as abas de áreas de trabalho. A busca contextual deve revelar o bloco encontrado sem criar uma segunda navegação. Na impressão, os controles de navegação desaparecem e todas as áreas de conteúdo são expandidas em ordem de leitura.
 
 Dimensões que precisam permanecer distintas:
-- banca: PT-RIO;
+- origem/sistema: PT-RIO quando registrado em raw_sources.source_name; não confundir com observations.banca, que pode estar vazio;
 - apuração: PPT, PTM, PT, PTV, PTN, COR/Corujinha; FED quando o calendário excepcional exigir;
 - horário operacional: horário normalizado pelo parser;
 - modalidade: classificação PT/PTN;

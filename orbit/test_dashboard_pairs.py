@@ -230,7 +230,7 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertIn('function sampleEvents()', html)
         self.assertIn('function build(target,sample)', html)
         self.assertIn('P(B | A)', html)
-        self.assertIn('Federal permanece em universo próprio', html)
+        self.assertIn("Os prêmios da Federal são independentes", html)
         con.close()
 
 

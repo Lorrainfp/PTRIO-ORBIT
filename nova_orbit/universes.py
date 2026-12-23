@@ -51,12 +51,12 @@ def import_federal_caixa_jsonl(con: sqlite3.Connection, path: Path) -> dict:
         try: x=json.loads(line)
         except ValueError:
             rejected.append({"line":line_no,"reason":"JSON inválido"}); continue
-        ticket=str(x.get("bilhete",""))
+        ticket=str(x.get("bilhete") or x.get("milhar") or "")
         try:
             valid=(x.get("modalidade")=="LOTERIA_FEDERAL_OFICIAL"
               and x.get("fonte_primaria")=="CAIXA_PORTAL_LOTERIAS"
               and int(x.get("concurso",0))>0 and int(x.get("posicao",0)) in range(1,6)
-              and len(ticket) in (5,6) and ticket.isdigit()
+              and len(ticket) in (4,5,6) and ticket.isdigit()
               and str(x.get("raw_sha256","")) and len(str(x.get("raw_sha256"))) == 64)
         except (TypeError,ValueError): valid=False
         if not valid:
@@ -64,7 +64,7 @@ def import_federal_caixa_jsonl(con: sqlite3.Connection, path: Path) -> dict:
         try:
             from datetime import datetime
             datetime.strptime(str(x.get("data","")), "%Y-%m-%d")
-            dezena=int(ticket[-2:])
+            dezena=int(str(x.get("milhar") or ticket)[-2:])
             grupo=25 if dezena==0 else (dezena-1)//4+1
             if int(x.get("grupo_derivado",0)) != grupo:
                 raise ValueError("grupo derivado incompatível")
@@ -92,7 +92,7 @@ def import_federal_caixa_jsonl(con: sqlite3.Connection, path: Path) -> dict:
             old=con.execute("SELECT payload_json FROM records WHERE domain='federal_caixa' AND record_key=? ORDER BY id LIMIT 1",(key,)).fetchone()
             if old:
                 old_payload=json.loads(old["payload_json"])
-                semantic_fields=("modalidade","concurso","data","posicao","bilhete","milhar","centena","dezena","grupo_derivado")
+                semantic_fields=("modalidade","concurso","data","serie","posicao","bilhete","milhar","centena","dezena","grupo_derivado","horario_oficial")
                 if any(old_payload.get(field)!=x.get(field) for field in semantic_fields):
                     raise ValueError(f"conflito imutável no concurso {x['concurso']} posição {x['posicao']}")
                 continue
@@ -133,8 +133,8 @@ def classify_records(con: sqlite3.Connection) -> dict:
         elif domain=="federal_caixa" and p.get("modalidade")=="LOTERIA_FEDERAL_OFICIAL" and p.get("fonte_primaria")=="CAIXA_PORTAL_LOTERIAS":
             universe="FEDERAL_OFICIAL"; status="PROVISORIA"
             basis="payload CAIXA com concurso, prêmio e hash bruto; API interna não documentada, falta confronto independente com portal oficial"
-            evidence.update({"concurso":p.get("concurso"),"posicao":p.get("posicao"),
-                             "raw_sha256":p.get("raw_sha256"),"bilhete":p.get("bilhete")})
+            evidence.update({"concurso":p.get("concurso"),"serie":p.get("serie"),"posicao":p.get("posicao"),
+                             "raw_sha256":p.get("raw_sha256"),"bilhete":p.get("bilhete"),"milhar":p.get("milhar"),"horario_oficial":p.get("horario_oficial"),"agenda_status":p.get("agenda_status")})
         con.execute("INSERT INTO universe_assignments(record_id,assignment_version,supersedes_id,universe_id,classification_status,basis,evidence_json,assigned_at) VALUES(?,1,NULL,?,?,?,?,?)",
                     (rid,universe,status,basis,canonical(evidence),now_utc()))
         counts[universe]+=1

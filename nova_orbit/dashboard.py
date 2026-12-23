@@ -14,15 +14,19 @@ def render(con: sqlite3.Connection, db_path: Path) -> str:
         runs=comp["runs"]; blocks=[]
         for run in reversed(runs):
             rows=con.execute("SELECT period_key,sample_n,result_json FROM comparison_history WHERE run_id=? ORDER BY period_key",(run["id"],)).fetchall()
-            hist=[]
+            hist=[]; period_details=[]
             for row in rows:
-                val=json.loads(row["result_json"]); rate=val.get("rate"); delta=val.get("delta_pp")
+                val=json.loads(row["result_json"]); rate=val.get("rate",val.get("top_rate")); delta=val.get("delta_pp",val.get("top_delta_pp"))
                 rate_s=f"{rate:.1%}" if isinstance(rate,(int,float)) else "—"
                 delta_s=f"{delta:+.2f} p.p." if isinstance(delta,(int,float)) else "—"
                 hist.append(f"<tr><td>{esc(row['period_key'])}</td><td>{row['sample_n']}</td><td>{rate_s}</td><td>{delta_s}</td></tr>")
+                pretty_period=json.dumps(val,ensure_ascii=False,indent=2)
+                period_details.append(f'<details><summary>Dados completos · {esc(row["period_key"])}</summary><pre>{esc(pretty_period[:200000])}</pre></details>')
+            pretty_result=json.dumps(json.loads(run["result_json"]),ensure_ascii=False,indent=2)
             blocks.append(f"""<details><summary>Versão {run['version']} · {esc(run['started_at'])} · n={run['sample_n']}</summary>
 <p>{esc(run['verdict'])}</p><p class="meta">Fingerprint: <code>{esc(run['source_fingerprint'])}</code></p>
-<div class="scroll"><table><thead><tr><th>Período</th><th>Amostra</th><th>Taxa</th><th>Diferença vs acaso</th></tr></thead><tbody>{''.join(hist) or '<tr><td colspan="4">Sem recorte histórico nesta execução.</td></tr>'}</tbody></table></div></details>""")
+<div class="scroll"><table><thead><tr><th>Período</th><th>Amostra</th><th>Taxa</th><th>Diferença vs acaso</th></tr></thead><tbody>{''.join(hist) or '<tr><td colspan="4">Sem recorte histórico nesta execução.</td></tr>'}</tbody></table></div>
+<details><summary>Resultado completo desta versão</summary><pre>{esc(pretty_result[:200000])}</pre></details>{''.join(period_details)}</details>""")
         latest=runs[-1] if runs else None
         status="COM HISTÓRICO" if runs else "AGUARDANDO TRANSFERÊNCIA"
         cards.append(f"""<article class="comparison" id="{esc(comp['comparison_key'])}">

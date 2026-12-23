@@ -279,8 +279,17 @@ def secao_frequencia_posicional(st, janela=107):
     for ev in initial_sample:
         initial_counts[ev["positions"][0]] += 1
     initial_ranked = sorted(range(1, 26), key=lambda g: (-initial_counts[g], g))
+    initial_positions = {}
+    last_count = None
+    current_position = 0
+    for index, group in enumerate(initial_ranked, 1):
+        if initial_counts[group] != last_count:
+            current_position = index
+            last_count = initial_counts[group]
+        initial_positions[group] = current_position
     initial_rows = []
-    for rank, group in enumerate(initial_ranked, 1):
+    for group in initial_ranked:
+        rank = initial_positions[group]
         count = initial_counts[group]
         initial_rows.append(
             "<tr>"
@@ -420,6 +429,8 @@ def secao_frequencia_posicional(st, janela=107):
           const den=target==="TODOS"?sample.length*5:sample.length;
           const ranked=Array.from({{length:25}},(_,i)=>({{id:i+1,count:counts[i+1],rate:den?counts[i+1]/den:0}}))
             .sort((a,b)=>b.count-a.count||a.id-b.id);
+          let lastCount=null,displayRank=0;
+          ranked.forEach((r,i)=>{{if(i===0||r.count!==lastCount)displayRank=i+1;r.rank=displayRank;lastCount=r.count;}});
           const empty=sample.filter(e=>e.original_banks.includes("[VAZIA]")).length;
           // Tendência de posição calculada em recortes cronológicos do intervalo filtrado.
           const trendN=Math.min(10,sample.length), trendRanks=[],trendCounts=[];
@@ -454,7 +465,7 @@ def secao_frequencia_posicional(st, janela=107):
             '<div class=k><span>Banca original vazia preservada</span><b>'+empty+'</b><span>eventos; não foram excluídos</span></div>'
           ].join("");
           TABLE.innerHTML=sample.length?'<table><thead><tr><th>Posição</th><th>Grupo</th><th>Ocorrências</th><th>Participação</th><th>Ranking</th><th>Contagem por recorte</th><th>Posição por recorte</th><th>Tendência geral / recente</th></tr></thead><tbody>'+
-            ranked.map((r,i)=>{{const t=trendMap[r.id];return '<tr><td>'+(target==="TODOS"?"1º–5º":target)+'</td><td>'+String(r.id).padStart(2,"0")+' '+EMOJIS[r.id-1]+' '+NAMES[r.id-1]+'</td><td>'+r.count+'</td><td>'+(100*r.rate).toFixed(2)+'%</td><td>'+(i+1)+'</td><td>'+countSpark(t)+'</td><td>'+trendSpark(t)+'</td><td>'+trendIcon(t.general)+' '+t.general+'<br><small>G '+slopeText(t.generalSlope)+' · R '+slopeText(t.recentSlope)+'</small> / '+trendIcon(t.recent)+' '+t.recent+'</td></tr>';}}).join("")+
+            ranked.map((r,i)=>{{const t=trendMap[r.id];return '<tr><td>'+(target==="TODOS"?"1º–5º":target)+'</td><td>'+String(r.id).padStart(2,"0")+' '+EMOJIS[r.id-1]+' '+NAMES[r.id-1]+'</td><td>'+r.count+'</td><td>'+(100*r.rate).toFixed(2)+'%</td><td>'+r.rank+'</td><td>'+countSpark(t)+'</td><td>'+trendSpark(t)+'</td><td>'+trendIcon(t.general)+' '+t.general+'<br><small>G '+slopeText(t.generalSlope)+' · R '+slopeText(t.recentSlope)+'</small> / '+trendIcon(t.recent)+' '+t.recent+'</td></tr>';}}).join("")+
             '</tbody></table>':'<p class=n>Sem eventos completos para os filtros e o corte temporal escolhidos.</p>';
         }}
         [TARGET,APURACOES,MODS,SOURCES,WEEK,MONTH].forEach(el=>el.addEventListener("change",()=>render(true)));
@@ -514,6 +525,8 @@ def secao_mapa_propagacao(st):
             rank.push({id:g,strong,total:vec.reduce((a,b)=>a+b,0),methods:preds.filter(p=>matrix[p].top.has(g))});
           }
           rank.sort((a,b)=>b.strong-a.strong||b.total-a.total||a.id-b.id);
+          let lastKey=null,displayRank=0;
+          rank.forEach((r,i)=>{const key=r.strong+"|"+r.total;if(i===0||key!==lastKey)displayRank=i+1;r.rank=displayRank;lastKey=key;});
           return {matrix,profiles,rank};
         }
         function render(){
@@ -534,7 +547,7 @@ def secao_mapa_propagacao(st):
             ["Força do líder",top[0].strong+"/4"]
           ].map(x=>'<div class=k><span>'+x[0]+'</span><b style="font-size:15px">'+esc(x[1])+'</b></div>').join("");
           $("mp-ranking").innerHTML='<div class=n>0 a 4 = número de estratégias em que o grupo ficou entre os seis mais selecionados.</div><div style="overflow-x:auto"><table><thead><tr><th>Pos.</th><th>Grupo</th><th>Força</th><th>Estratégias</th><th>Média de inclusão</th></tr></thead><tbody>'+
-            current.rank.slice(0,25).map((r,i)=>'<tr><td>'+(i+1)+'</td><td>'+String(r.id).padStart(2,"0")+' '+esc(bichos[r.id-1])+'</td><td><b>'+r.strong+'/4</b></td><td>'+r.methods.map(p=>esc(NAMES[p])).join(", ")+'</td><td>'+fmt(r.total/4)+'</td></tr>').join("")+'</tbody></table></div>';
+            current.rank.slice(0,25).map((r,i)=>'<tr><td>'+r.rank+'</td><td>'+String(r.id).padStart(2,"0")+' '+esc(bichos[r.id-1])+'</td><td><b>'+r.strong+'/4</b></td><td>'+r.methods.map(p=>esc(NAMES[p])).join(", ")+'</td><td>'+fmt(r.total/4)+'</td></tr>').join("")+'</tbody></table></div>';
           const previous=pos>size?profile(d.events.slice(pos-size-1,pos-1)):null;
           if(previous&&previous.rank.length>1){
             const source=previous.rank[1].id,leader=previous.rank[0].id,reference=previous.profiles[leader];
@@ -571,7 +584,7 @@ def secao_mapa_propagacao(st):
     return sec("Propagação temporal · janela móvel bidirecional no histórico", body)
 
 def secao_comparador(st):
-    """Comparacao estritamente pareada: exatamente dois grupos por analise, no universo G5."""
+    """Comparação estritamente pareada: exatamente dois grupos por análise, no universo selecionado."""
     data = {target: comparar_grupos(st, target) for target in ("G1", "G2", "G3", "G4", "G5", "TODOS")}
     if not data["TODOS"]["n"]:
         return sec("Comparador pareado de dois grupos",
@@ -582,7 +595,7 @@ def secao_comparador(st):
         for g in range(1, 26)
     )
     body = f"""
-      <p class=n><b>Como ler:</b> A é a referência; B é o grupo comparado. G1–G5 verificam B nas outras quatro posições quando A aparece na posição selecionada. TODOS considera os cinco prêmios nos dois lados. Cada análise usa exatamente dois grupos. Cada análise usa exatamente dois grupos. São associações históricas, não chances do próximo sorteio.</p>
+      <p class=n><b>Como ler:</b> A é a referência; B é o grupo comparado. G1–G5 verificam B nas outras quatro posições quando A aparece na posição selecionada. TODOS considera os cinco prêmios nos dois lados. Cada análise usa exatamente dois grupos. São associações históricas, não chances do próximo sorteio.</p>
       <div class=g>
         <label>Universo <select id=par-alvo><option value=TODOS>TODOS · cinco prêmios</option><option value=G1>G1 · 1º prêmio</option><option value=G2>G2 · 2º prêmio</option><option value=G3>G3 · 3º prêmio</option><option value=G4>G4 · 4º prêmio</option><option value=G5>G5 · 5º prêmio</option></select></label>
         <label>Grupo A (referencia)
@@ -643,16 +656,16 @@ def secao_comparador(st):
                 '<div style="height:8px;background:#e5e7eb;border-radius:8px;overflow:hidden"><div style="height:8px;width:'+(100*(r.cond_not||0))+'%;background:#94a3b8"></div></div>'+
                 '</div></div>';
             }}).join('');
-          const signal=rb.delta===null?'sem denominador':(rb.delta>0?'associacao positiva observada':(rb.delta<0?'associacao negativa observada':'sem diferenca observada'));
+          const signal=rb.delta===null?'sem denominador':(rb.delta>0?'associação positiva observada':(rb.delta<0?'associação negativa observada':'sem diferença observada'));
           resumo.innerHTML=[
             card('Sorteios validos',String(n),'mesmo universo para todo o par'),
             card('P(A) historica',pct(ga.rate),ga.count+' ocorrencias de A'),
             card('P(B) historica',pct(rb.rate),rb.count+' ocorrencias de B'),
             card('P(A e B) conjunta',pct(rb.joint),both+' sorteios com os dois'),
             card('P(B | A)',pct(rb.cond_a),'Denominador: '+ga.count+' sorteios com A; '+ci(ciA)),
-            card('P(B | nao A)',pct(rb.cond_not),'Denominador: '+(n-ga.count)+' sorteios sem A; '+ci(ciNot)),
+            card('P(B | não A)',pct(rb.cond_not),'Denominador: '+(n-ga.count)+' sorteios sem A; '+ci(ciNot)),
             card('Diferenca condicional',pp(rb.delta),signal),
-            card('Phi',rb.phi===null?'—':rb.phi.toFixed(3),'associacao entre -1 e +1')
+            card('Phi',rb.phi===null?'—':rb.phi.toFixed(3),'associação entre -1 e +1')
           ].join('');
           matriz.innerHTML='<p><b>Tabela de conferência:</b> a linha A presente é o denominador de P(B | A); a linha A ausente é o denominador de P(B | não A).</p><table><thead><tr><th>Condição do grupo A</th><th>B presente</th><th>B ausente</th><th>Total (denominador)</th></tr></thead><tbody>'+
             '<tr><td>Grupo A presente</td><td><b>'+both+'</b></td><td>'+aOnly+'</td><td>'+ga.count+'</td></tr>'+
@@ -684,7 +697,7 @@ def secao_comparador(st):
         A.addEventListener('change',draw);B.addEventListener('change',draw);updateTarget();
       }})();
       </script>"""
-    return sec("Probabilidades historicas | comparacao pareada A x B", body)
+    return sec("Probabilidades históricas | comparação pareada A × B", body)
 
 
 
@@ -708,13 +721,28 @@ def modalidade_evento(source_name, original_name, classified=None):
 
 
 
+def normalizar_horario(valor):
+    """Normaliza apenas formatos inequívocos; horários inválidos permanecem literais."""
+    raw = str(valor or "").strip()
+    if not raw:
+        return ""
+    match = re.fullmatch(r"(\d{1,2})\s*[:hH]\s*(\d{2})(?::(\d{2}))?", raw)
+    if not match:
+        return raw
+    hh, mm = int(match.group(1)), int(match.group(2))
+    ss = int(match.group(3) or 0)
+    if not (0 <= hh <= 23 and 0 <= mm <= 59 and 0 <= ss <= 59):
+        return raw
+    return f"{hh:02d}:{mm:02d}" + (f":{ss:02d}" if ss else "")
+
+
 def classificar_apuracao(dia, hora):
-    """Classificação derivada por data e horário operacional; não altera o histórico."""
+    """Classifica somente horários presentes no mapa; demais ficam não identificados."""
     try:
         weekday = date.fromisoformat(str(dia)).weekday()
     except (TypeError, ValueError):
-        return "NÃO IDENTIFICADA · " + str(hora or "horário ausente")
-    slot = str(hora or "").strip()[:5]
+        return "NÃO IDENTIFICADA · " + (normalizar_horario(hora) or "horário ausente")
+    slot = normalizar_horario(hora)
     if weekday == 6:
         mapa = {"11:00": "FED", "11:30": "FED", "14:00": "PT",
                 "14:30": "PT", "16:00": "PTV", "16:30": "PTV"}
@@ -762,8 +790,11 @@ def eventos_coocorrencia(st):
     for ident, banca_original, dia, hora, posicao, milhar, grupo, source, original, classified in st.execute(query):
         source = str(source or "FONTE NÃO IDENTIFICADA").strip() or "FONTE NÃO IDENTIFICADA"
         modality = modalidade_evento(source, original, classified)
-        key = (str(dia or ""), str(hora or ""), modality, source)
-        item = buckets.setdefault(key, {"positions": {}, "original_banks": set()})
+        horario_original = str(hora or "").strip()
+        horario = normalizar_horario(horario_original)
+        key = (str(dia or ""), horario, modality, source)
+        item = buckets.setdefault(key, {"positions": {}, "original_banks": set(), "times_original": set()})
+        item["times_original"].add(horario_original or "[VAZIO]")
         item["positions"].setdefault(int(posicao), set()).add((str(milhar), int(grupo)))
         item["original_banks"].add(str(banca_original or "").strip() or "[VAZIA]")
 
@@ -779,6 +810,7 @@ def eventos_coocorrencia(st):
             continue
         completos.append({
             "date": dia, "time": hora,
+            "time_original": sorted(item["times_original"]),
             "bank": hora if hora else "[HORÁRIO NÃO IDENTIFICADO]",
             "apuracao": classificar_apuracao(dia, hora),
             "source": source, "modality": modality,
@@ -1098,8 +1130,8 @@ def secao_previsoes(lab):
             }).join("")+
             '</tbody></table>';
         }
-        $("pf-todos").addEventListener("click",()=>{specs.forEach(([id])=>$(id).querySelectorAll("input").forEach(x=>x.checked=true));render();});
-        $("pf-limpar").addEventListener("click",()=>{specs.forEach(([id])=>$(id).querySelectorAll("input").forEach(x=>x.checked=false));render();});
+        $("pf-todos").addEventListener("click",()=>{specs.forEach(([id])=>$(id).querySelectorAll("input").forEach(x=>x.checked=true));if(!window.__ORBIT_FILTER_STAGING)render();});
+        $("pf-limpar").addEventListener("click",()=>{specs.forEach(([id])=>$(id).querySelectorAll("input").forEach(x=>x.checked=false));if(!window.__ORBIT_FILTER_STAGING)render();});
         render();
       })();
       </script>""".replace("__DATA__", payload).replace("__DAYS__", json.dumps(weekdays, ensure_ascii=False)).replace("__NAMES__", json.dumps(strategies, ensure_ascii=False))
@@ -1137,8 +1169,8 @@ def secao_filtros_calendario(lab):
         })
     payload = json.dumps(rows, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     body = r"""
-      <p class=n>Analise dos palpites pontuados, com filtros combinaveis de calendario. Os resultados sao historicos e descritivos; nao representam previsao.</p>
-      <div class=g>
+      <p class=n>Análise dos palpites pontuados, com filtros combináveis de calendário. Os resultados são históricos e descritivos; não representam previsão.</p>
+      <div class="g calendar-filters">
         <label>Estratégia<select id=cal-estrategia></select></label>
         <label>Modo<select id=cal-modo><option value="">LIVE + BACKTEST</option><option value="LIVE">LIVE</option><option value="BACKTEST">BACKTEST</option></select></label>
         <label>Apuração / horário<select id=cal-horario></select></label>
@@ -1272,7 +1304,7 @@ def secao_tentativas_atualizacao(raiz, hoje, sorteios, agora=None):
         atualizado = up.group(1) if up else ""
         for divulgado in tempos:
             hh, mm = [int(x) for x in divulgado.split(":")]
-            slot = f"{hh:02d}:00"
+            slot = f"{hh:02d}:{mm:02d}"
             qtd = len(sorteios.get((hoje, slot), {}))
             if qtd == 5:
                 status = "Resultado completo confirmado no banco"
@@ -1337,19 +1369,32 @@ def render(D, raiz, g_h1, g_dias, g_horas):
         f'<div class="insight"><b>{g:02d} {EMOJI[g-1]}</b><span>{freq50[g]} ocorrencias em ate {n_freq50} sorteios completos</span></div>'
         for g in top_freq50 if freq50[g] > 0) + '</div>') if n_freq50 else '<p>Sem amostra recente completa.</p>'
     ultimo = f"{comp[-1][0][8:]}/{comp[-1][0][5:7]} {comp[-1][1]}" if comp else "sem dados"
-    series, acertos, dia = {}, [], []
+    series, acertos, dia, proximos = {}, [], [], []
     for d, s, pr, tg, picks, actual, hit in lab.execute("""SELECT p.draw_date,p.draw_slot,p.predictor,p.target,p.picks,o.actual,o.hit
         FROM preds p LEFT JOIN outcomes o ON o.pred_id=p.id WHERE p.mode='LIVE' ORDER BY p.draw_date,p.draw_slot,p.predictor,p.target"""):
         esc = json.loads(picks)
-        if d == hoje:
-            alvo = datetime.strptime(str(d) + " " + str(s), "%Y-%m-%d %H:%M").replace(tzinfo=D["generated"].tzinfo)
+        if d >= hoje or (hit is None and d < hoje):
+            slot = normalizar_horario(s)
+            try:
+                try:
+                    alvo = datetime.strptime(str(d) + " " + slot, "%Y-%m-%d %H:%M")
+                except ValueError:
+                    alvo = datetime.strptime(str(d) + " " + slot, "%Y-%m-%d %H:%M:%S")
+                alvo = alvo.replace(tzinfo=D["generated"].tzinfo)
+            except (TypeError, ValueError):
+                alvo = None
             if hit is not None:
                 estado = "<span class=ok>resultado confirmado · acertou</span>" if hit else "<span class=no>resultado confirmado · não acertou</span>"
-            elif alvo > D["generated"]:
-                estado = "<span class=tag warn>futuro · não sorteado</span>"
+            elif d < hoje:
+                estado = "<span class=tag danger>ATRASADO · sem resultado vinculado</span>"
+            elif alvo is not None and alvo > D["generated"]:
+                proximos.append((alvo, slot))
+                estado = "<span class=tag warn>FUTURO · não sorteado</span>"
+            elif alvo is not None:
+                estado = "<span class=tag muted>AGUARDANDO resultado</span>"
             else:
-                estado = "<span class=tag muted>aguardando resultado</span>"
-            dia.append((s, E(pr), tg, grupos_curto(esc), estado))
+                estado = "<span class=tag muted>HORÁRIO NÃO IDENTIFICADO</span>"
+            dia.append((slot or str(s), E(pr), tg, grupos_curto(esc), estado))
         if hit is None:
             continue
         series.setdefault((pr, tg), []).append(hit)
@@ -1476,16 +1521,18 @@ def render(D, raiz, g_h1, g_dias, g_horas):
     ok = integridade(raiz)
     mde = f"{100 * 2.487 * math.sqrt(.12 * .88 / h1['n']):.1f} p.p." if h1["n"] else "-"
     veredito = (f"{acima} combinacao(oes) acima do acaso apos correcao: confirmar antes de concluir." if acima
-                else "Nenhuma estrategia demonstrou superar o acaso ate agora.")
+                else "Nenhuma estratégia demonstrou superar o acaso até agora.")
     kpis = [("Amostra H1", f"{h1['n']} / {h1['goal']}", f"{100 * h1['n'] / h1['goal']:.0f}% da meta"),
             ("Taxa H1", f"{100 * h1['hits'] / h1['n']:.1f}%" if h1["n"] else "-", f"{h1['hits']} acertos; acaso 12%"),
-            ("Efeito detectavel", mde, "com a amostra atual"), ("Ultimo sorteio", ultimo, f"{len(comp)} completos"),
-            ("Divergencias", au["div"], f"{au['quar']} em quarentena"), ("Aguardando", D["pending"] - antigos, f"+ {antigos} antigos sem resultado")]
+            ("Efeito detectável", mde, "com a amostra atual"), ("Último sorteio", ultimo, f"{len(comp)} completos"),
+            ("Divergências", au["div"], f"{au['quar']} em quarentena"), ("Aguardando hoje", sum(1 for row in dia if "AGUARDANDO" in row[4]), "horário passado, sem outcome"),
+            ("Futuros", sum(1 for row in dia if "FUTURO" in row[4]), "horários ainda não sorteados"),
+            ("Atrasados", sum(1 for row in dia if "ATRASADO" in row[4]), "dias anteriores sem outcome")]
     nav = '<nav aria-label="Navegação do painel"><a href="#hoje">Visão geral</a><a href="#rankings">Prêmios</a><a href="#previsoes-apuracao">Previsões</a><a href="#comparador">Comparador</a><a href="#coocorrencia">Coocorrência</a><a href="#estrategias">Estratégias</a><a href="#auditoria">Auditoria</a></nav>'
     palpites_hoje_secao = (
-        sec("Palpites de hoje · passados, aguardando e próximos",
+        sec("Palpites LIVE · futuros, aguardando e atrasados",
             tab(["Horário-alvo", "Estratégia", "Alvo", "Grupos", "Situação"], dia),
-            "Quadro operacional fixo: mantém juntos os horários já ocorridos, os que aguardam conferência e os próximos horários do dia. O estado é temporal e não presume resultado.")
+            "Futuros = horário ainda não ocorrido; aguardando = horário de hoje já passado sem resultado vinculado; atrasado = data anterior sem resultado vinculado. Resultado confirmado aparece separado. Nenhum resultado é inferido.")
         .replace("<section>", '<section class="orbit-pinned-today">', 1)
     )
     hoje_secao = (
@@ -1496,9 +1543,11 @@ def render(D, raiz, g_h1, g_dias, g_horas):
             resumo_freq50,
             "Indicador dos últimos até 50 sorteios completos; frequência passada e atraso não tornam um grupo mais provável no próximo sorteio.")
     )
+    proximo_label = (proximos[0][0].strftime("%d/%m/%Y %H:%M") if proximos else "não identificado nas previsões LIVE")
+    qualidade = "REVISAR" if (not ok or au["div"] > 0) else "OK"
     partes = [f"<header><h1>PT-RIO ORBIT</h1><p class=sub>Central de monitoramento e inteligência · posição em {D['generated'].strftime('%d/%m/%Y %H:%M')} (Brasília)</p>"
-              f"<p><span class=tag>PAINEL PUBLICADO</span> <span class=tag>H1 em avaliação · {h1['n']}/{h1['goal']}</span> <span class=tag>Integridade {'OK' if ok else 'REVISAR'}</span></p>"
-              f"<p><b>{E(veredito)}</b></p></header>",
+              f"<p><span class=tag>PAINEL PUBLICADO</span> <span class=tag>H1 em avaliação · {h1['n']}/{h1['goal']}</span> <span class=tag>Qualidade dos dados: {qualidade}</span></p>"
+              f"<p><b>Conclusão:</b> {E(veredito)}</p><p><b>Próximo sorteio:</b> {E(proximo_label)} · <b>Alertas:</b> {len(D['alerts'])} · <b>Integridade:</b> {'OK' if ok else 'REVISAR'}</p></header>",
         nav,
         '<div class="g">' + "".join(f'<div class=k><span>{a}</span><b>{b}</b><span>{c}</span></div>' for a, b, c in kpis) + '</div>',
         palpites_hoje_secao,
@@ -1530,9 +1579,11 @@ def render(D, raiz, g_h1, g_dias, g_horas):
         sec("Auditoria forense detalhada", '<iframe title="Auditoria forense detalhada" src="forense.html" loading="lazy" style="width:100%;min-height:1050px;border:1px solid var(--line);border-radius:12px;background:var(--surface)"></iframe>',
             "Conteúdo gerado pela mesma execução e incorporado nesta interface; a página não cria um painel concorrente."),
         dobra("Perguntas para revisão técnica", "<ol>" + "".join(f"<li>{E(q)}</li>" for q in D["questions"]) + "</ol>"),
+        '<div id="ajuda"></div>' + sec("Ajuda · como interpretar os indicadores",
+            "<ul><li><b>H1:</b> hipótese principal pré-registrada para Gap/G1 com três grupos por palpite. A meta n=250 é o tamanho planejado da amostra; antes disso, o resultado permanece em avaliação.</li><li><b>p ajustado:</b> valor de p corrigido para várias comparações (Bonferroni). A correção reduz falsos alarmes quando muitos métodos e alvos são testados; não transforma associação em previsão.</li><li><b>IC 95%:</b> intervalo de confiança de Wilson para a taxa observada. Ele mostra a incerteza da estimativa, não promete que 95% dos próximos resultados ficarão dentro do intervalo.</li><li><b>LIVE:</b> palpite registrado antes do horário-alvo. <b>BACKTEST:</b> reconstrução histórica walk-forward usando somente dados anteriores ao evento testado. BACKTEST não é registro ao vivo do passado.</li></ul><p>Frequência, tendências e comparações descrevem o histórico. Nenhum indicador garante resultado futuro.</p>") ,
         "<footer>PT-RIO ORBIT · leitura humana, pesquisa e revisão · não é recomendação de aposta</footer>"]
     import pacote_0048
-    partes.append(pacote_0048.render(raiz, D))
+    partes.append('<div id="dados-auditoria"></div>' + pacote_0048.render(raiz, D))
     import painel_estudo
     partes.append(painel_estudo.render(raiz, D))
     import estudo_desvios

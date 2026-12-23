@@ -8,6 +8,10 @@ import tempfile
 import unittest
 from datetime import datetime
 import json
+import inspect
+import re
+import shutil
+import subprocess
 import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -18,6 +22,7 @@ import dashboard
 import painel_inst
 import painel_ux
 import artefatos_documentos
+import pacote_0048
 from ptrio_lab_core import binom_sf
 from ptrio_data import DataStore
 
@@ -120,7 +125,10 @@ class DashboardPairAudit(unittest.TestCase):
                   (4,'BACKTEST','gap_v1','G3',3,98,'2026-12-19','09:00','[1,2,3]'),
                   (5,'BACKTEST','gap_v1','G4',3,98,'2026-12-19','09:00','[1,2,3]'),
                   (6,'BACKTEST','gap_v1','G5',3,98,'2026-12-19','09:00','[1,2,3]'),
-                  (7,'BACKTEST','gap_v1','TODOS',3,98,'2026-12-19','09:00','[1,2,3]');
+                  (7,'BACKTEST','gap_v1','TODOS',3,98,'2026-12-19','09:00','[1,2,3]'),
+                  (8,'LIVE','gap_v1','G1',3,102,'2026-12-19','09:00','[1,2,3]'),
+                  (9,'LIVE','gap_v1','G1',3,103,'2026-12-23','00:00','[1,2,3]'),
+                  (10,'LIVE','gap_v1','G1',3,104,'2026-12-24','09:00','[1,2,3]');
                 INSERT INTO outcomes VALUES
                   (1,0,'[1]'),(2,1,'[2]'),(3,0,'[2]'),(4,0,'[3]'),
                   (5,0,'[4]'),(6,0,'[5]'),(7,1,'[1,2,3,4,5]');
@@ -161,6 +169,10 @@ class DashboardPairAudit(unittest.TestCase):
             self.assertEqual(data["draws_per_day"], [("2026-12-20", 1)])
             self.assertEqual(data["hourly"][("2026-12-20", "09:00")], 5)
             self.assertEqual(data["hourly"][("2026-12-20", "11:00")], 2)
+            statuses = {row["status"] for row in data["today_predictions"]}
+            self.assertIn("ATRASADO · SEM RESULTADO VINCULADO", statuses)
+            self.assertIn("AGUARDANDO RESULTADO", statuses)
+            self.assertIn("FUTURO · NÃO SORTEADO", statuses)
 
     def test_pair_metrics_use_only_complete_five_prize_draws(self):
         con = sqlite3.connect(":memory:")
@@ -207,7 +219,7 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertIn('id=par-b', html)
         self.assertNotIn('id=par-c', html)
         self.assertIn('P(A e B) conjunta', html)
-        self.assertIn('P(B | nao A)', html)
+        self.assertIn('P(B | não A)', html)
         self.assertIn('par-alvo', html)
         self.assertIn('G1–G5 verificam B', html)
         self.assertIn('CURRENT=DATA.TODOS', html)
@@ -259,6 +271,66 @@ class DashboardPairAudit(unittest.TestCase):
             painel_inst.calcular_coocorrencia(events, 26, 3, 4)
         with self.assertRaises(ValueError):
             painel_inst.calcular_coocorrencia(events, 8, 3, 6)
+        con.close()
+
+    def test_generated_panel_scripts_filters_charts_and_buttons_parse(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("Node.js não está disponível neste executor")
+        con = sqlite3.connect(":memory:")
+        con.executescript("""
+            CREATE TABLE observations(draw_date TEXT,draw_time TEXT,position INTEGER,milhar TEXT,grupo INTEGER);
+            CREATE VIEW v_clean_results AS SELECT * FROM observations;
+            CREATE TABLE preds(
+                id INTEGER PRIMARY KEY,draw_date TEXT,draw_slot TEXT,predictor TEXT,target TEXT,
+                k INTEGER,picks TEXT,mode TEXT,created_at INTEGER
+            );
+            CREATE TABLE outcomes(pred_id INTEGER PRIMARY KEY,hit INTEGER,actual TEXT);
+        """)
+        predictors = ("freq_all_v1", "freq_recent20_v1", "gap_v1", "repeat_prev_v1")
+        pid = 1
+        for day in range(1, 13):
+            groups = [8, 24, (day % 25) + 1, ((day + 1) % 25) + 1, ((day + 2) % 25) + 1]
+            for pos, group in enumerate(groups, 1):
+                con.execute("INSERT INTO observations VALUES(?,?,?,?,?)",
+                            (f"2026-12-{day:02d}", "09:00", pos, f"{group:04d}", group))
+            for target in ("G1", "TODOS"):
+                for method in predictors:
+                    picks = json.dumps([((day + j) % 25) + 1 for j in range(3)])
+                    con.execute("INSERT INTO preds VALUES(?,?,?,?,?,?,?,?,?)",
+                                (pid, f"2026-12-{day:02d}", "09:00", method, target, 3,
+                                 picks, "BACKTEST", 100 + pid))
+                    con.execute("INSERT INTO outcomes VALUES(?,?,?)",
+                                (pid, 0, json.dumps([groups[0]] if target == "G1" else groups)))
+                    pid += 1
+        html_sections = [
+            painel_inst.secao_frequencia_posicional(con),
+            painel_inst.secao_coocorrencia(con),
+            painel_inst.secao_comparador(con),
+            painel_inst.secao_mapa_propagacao(con),
+            painel_inst.secao_previsoes(con),
+            painel_inst.secao_filtros_calendario(con),
+        ]
+        freq, co, pair, propagation, predictions, calendar = html_sections
+        self.assertIn("Calculando tendência…", freq)
+        self.assertIn("countSpark", freq)
+        self.assertIn("trendSpark", freq)
+        for control in ("freq-alvo", "freq-apuracoes", "freq-modalidades", "freq-fontes", "freq-semana", "freq-mes"):
+            self.assertIn(f"id={control}", freq)
+        self.assertIn("par-grafico", pair)
+        self.assertIn("pf-todos", predictions)
+        self.assertIn("pf-limpar", predictions)
+        self.assertIn("addEventListener", predictions)
+        self.assertIn("cal-ranking", calendar)
+        scripts = [painel_ux.SCRIPT]
+        for html in html_sections:
+            scripts.extend(re.findall(r"<script>(.*?)</script>", html, re.S))
+        with tempfile.TemporaryDirectory() as tmp:
+            for index, script in enumerate(scripts):
+                path = pathlib.Path(tmp) / f"script_{index}.js"
+                path.write_text(script, encoding="utf-8")
+                result = subprocess.run([node, "--check", str(path)], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, f"JavaScript inválido em {path.name}: {result.stderr}")
         con.close()
 
     def test_propagation_windows_cover_every_available_size(self):
@@ -391,8 +463,11 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertIn("FUTURO · NÃO SORTEADO", dashboard_source)
         self.assertIn("AGUARDANDO RESULTADO", dashboard_source)
         panel_source = (ROOT / "orbit/painel_inst.py").read_text(encoding="utf-8")
-        self.assertIn("futuro · não sorteado", panel_source)
-        self.assertIn("Palpites de hoje · passados, aguardando e próximos", panel_source)
+        self.assertIn("FUTURO · não sorteado", panel_source)
+        self.assertIn("Palpites LIVE · futuros, aguardando e atrasados", panel_source)
+        self.assertIn("ATRASADO · sem resultado vinculado", panel_source)
+        self.assertIn("FUTURO · não sorteado", panel_source)
+        self.assertIn("AGUARDANDO resultado", panel_source)
         self.assertIn("orbit-pinned-today", panel_source)
 
     def test_predictions_filter_is_multiselect_and_separates_live_from_backtest(self):
@@ -514,6 +589,80 @@ class ApuracaoAndCollectionAttemptTests(unittest.TestCase):
         self.assertIn('root.dataset.orbitWorkspace="2"', rendered)
         self.assertEqual(painel_ux.enhance(rendered), rendered)
 
+    def test_event_grouping_normalizes_equivalent_time_formats_and_keeps_raw_values(self):
+        con = sqlite3.connect(":memory:")
+        con.executescript("""
+            CREATE TABLE observations(
+                id INTEGER PRIMARY KEY, banca TEXT, draw_date TEXT, draw_time TEXT,
+                position INTEGER, milhar TEXT, grupo INTEGER
+            );
+            CREATE VIEW v_clean_results AS SELECT * FROM observations;
+        """)
+        for pos, group in enumerate([8, 24, 1, 2, 3], 1):
+            slot = "9:00" if pos == 1 else "09:00"
+            con.execute("INSERT INTO observations VALUES(?,?,?,?,?,?,?)",
+                        (pos, "", "2026-12-22", slot, pos, f"{group:04d}", group))
+        events = painel_inst.eventos_coocorrencia(con)
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["time"], "09:00")
+        self.assertEqual(events[0]["time_original"], ["09:00", "9:00"])
+        self.assertEqual(events[0]["apuracao"], "PPT · 09:00")
+        con.close()
+
+    def test_time_normalization_is_format_only_and_never_guesses_an_apuracao(self):
+        self.assertEqual(painel_inst.normalizar_horario("9:00"), "09:00")
+        self.assertEqual(painel_inst.normalizar_horario("09h20"), "09:20")
+        self.assertEqual(painel_inst.normalizar_horario("09:20:00"), "09:20")
+        self.assertEqual(painel_inst.normalizar_horario("25:00"), "25:00")
+        self.assertEqual(painel_inst.normalizar_horario("hora incerta"), "hora incerta")
+        self.assertEqual(
+            painel_inst.classificar_apuracao("2026-12-23", "09:20"),
+            "NÃO IDENTIFICADA · 09:20",
+        )
+
+    def test_frequency_initial_table_assigns_the_same_competition_rank_to_ties(self):
+        con = sqlite3.connect(":memory:")
+        con.execute("CREATE TABLE observations(draw_date TEXT,draw_time TEXT,position INTEGER,milhar TEXT,grupo INTEGER)")
+        con.execute("CREATE VIEW v_clean_results AS SELECT * FROM observations")
+        for pos, group in enumerate([8, 24, 1, 2, 3], 1):
+            con.execute("INSERT INTO observations VALUES(?,?,?,?,?)",
+                        ("2026-12-22", "09:00", pos, f"{group:04d}", group))
+        html = painel_inst.secao_frequencia_posicional(con)
+        rows = re.findall(r"<tr><td>G1</td><td>.*?</td><td>(\d+)</td><td>.*?</td><td>(\d+)</td>", html)
+        tied = [rank for count, rank in rows if count == "0"]
+        self.assertEqual(len(tied), 24)
+        self.assertEqual(set(tied), {"2"})
+        con.close()
+
+    def test_frequency_ranks_share_position_when_counts_tie(self):
+        source = inspect.getsource(painel_inst.secao_frequencia_posicional)
+        self.assertIn("initial_positions[group] = current_position", source)
+        self.assertIn("r.rank=displayRank", source)
+        self.assertIn("r.rank+'</td>", source)
+
+    def test_health_reads_epoch_ts_and_reports_captures_separately(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            (root / "data/raw_in/COLETA_AUTOMATICA").mkdir(parents=True)
+            now = 1_800_000_000
+            from datetime import timezone
+            captured = datetime.fromtimestamp(now - 1800, timezone.utc).isoformat().replace("+00:00", "Z")
+            (root / "data/runs.jsonl").write_text(
+                json.dumps({"ts": now - 3600, "modo": "auto", "rc": 0, "seg": 120}) + "\n"
+                + json.dumps({"ts": now - 90000, "modo": "auto", "rc": 0, "seg": 60}) + "\n",
+                encoding="utf-8",
+            )
+            (root / "data/raw_in/COLETA_AUTOMATICA/COLETA_LOG.jsonl").write_text(
+                json.dumps({"ts": captured, "site": "PIXNOBICHO", "resultado": "salvo"}) + "\n"
+                + json.dumps({"ts": captured, "site": "RESULTADO_FACIL", "resultado": "robots.txt indisponivel: pulado"}) + "\n",
+                encoding="utf-8",
+            )
+            health = pacote_0048.health(str(root), now=now)
+            self.assertEqual(health["runs24"], 1)
+            self.assertEqual(health["attempts24"], 2)
+            self.assertEqual(health["captures24"], 1)
+            self.assertAlmostEqual(health["minutes24"], 2.0)
+
     def test_apuracao_names_are_derived_from_day_and_slot(self):
         self.assertEqual(painel_inst.classificar_apuracao("2026-12-23", "09:00"), "PPT · 09:00")
         self.assertEqual(painel_inst.classificar_apuracao("2026-12-23", "21:00"), "COR/Corujinha · 21:00")
@@ -554,8 +703,8 @@ class ApuracaoAndCollectionAttemptTests(unittest.TestCase):
             self.assertIn("Horário futuro", view)
             self.assertIn("08:22:26", view)
             self.assertIn("08:18", view)
-            self.assertIn("PPT · 09:00", view)
-            self.assertIn("COR/Corujinha · 21:00", view)
+            self.assertIn("NÃO IDENTIFICADA · 09:20", view)
+            self.assertIn("COR/Corujinha · 21:20", view)
             self.assertIn("Horário futuro", view)
             self.assertIn("Bloqueado: robots.txt indisponível", view)
             self.assertIn("Página capturada", view)

@@ -21,9 +21,12 @@ class WorkspaceUXTests(unittest.TestCase):
         self.assertIn("sidebar.remove()", painel_ux.SCRIPT)
         self.assertIn("@media print", painel_ux.CSS)
         self.assertIn('id="orbit-quick-search"', painel_ux.SCRIPT)
-        self.assertIn("Visão geral", painel_ux.SCRIPT)
-        self.assertIn("Resultados", painel_ux.SCRIPT)
-        self.assertIn("sempre entre dois grupos", painel_ux.SCRIPT)
+        self.assertIn('label:"Hoje"', painel_ux.SCRIPT)
+        self.assertIn('label:"Análise"', painel_ux.SCRIPT)
+        self.assertIn('label:"Estratégias"', painel_ux.SCRIPT)
+        self.assertIn('label:"Dados e Auditoria"', painel_ux.SCRIPT)
+        self.assertIn('label:"Ajuda"', painel_ux.SCRIPT)
+        self.assertIn("comparações pareadas", painel_ux.SCRIPT)
         self.assertIn("Os filtros são aplicados dentro do universo", painel_ux.SCRIPT)
         self.assertIn("g.button.hidden=false", painel_ux.SCRIPT)
         self.assertIn('root.dataset.orbitWorkspace="2"', painel_ux.SCRIPT)
@@ -35,7 +38,7 @@ class WorkspaceUXTests(unittest.TestCase):
 
     def test_daily_prediction_table_is_pinned_outside_workspace_tabs(self):
         source = inspect.getsource(painel_inst.render)
-        self.assertIn("Palpites de hoje · passados, aguardando e próximos", source)
+        self.assertIn("Palpites LIVE · futuros, aguardando e atrasados", source)
         self.assertIn('class="orbit-pinned-today"', source)
         self.assertIn("orbit-pinned-today", painel_ux.SCRIPT)
         self.assertIn("...masthead,...pinned,nav", painel_ux.SCRIPT)
@@ -49,6 +52,23 @@ class WorkspaceUXTests(unittest.TestCase):
         self.assertIn("freq-window-periodo", source)
         self.assertNotIn('id=freq-de', source)
         self.assertNotIn('id=freq-ate', source)
+
+    def test_filter_drawer_is_transactional_and_contains_existing_module_filters(self):
+        script = painel_ux.SCRIPT
+        for marker in (
+            "orbit-filter-drawer", "orbit-filter-apply", "orbit-filter-restore",
+            "analysis-frequency", "analysis-pairs", "strategy-live",
+            "strategy-calendar", "stopImmediatePropagation", "appliedState",
+        ):
+            self.assertIn(marker, script)
+        self.assertIn("root.replaceChildren(...masthead,...pinned,nav,tools,status,scope,drawer", script)
+
+    def test_mobile_tables_are_converted_to_labeled_cards_and_details_start_collapsed(self):
+        self.assertIn("orbit-mobile-cards", painel_ux.SCRIPT)
+        self.assertIn("cell.dataset.label=labels[i]", painel_ux.SCRIPT)
+        self.assertIn('matchMedia("(max-width:650px)")', painel_ux.SCRIPT)
+        self.assertIn("el.open=false", painel_ux.SCRIPT)
+        self.assertIn(".orbit-content table.orbit-mobile-cards td:before", painel_ux.CSS)
 
     def test_enhance_is_idempotent(self):
         source = "<html><head></head><body><main></main></body></html>"

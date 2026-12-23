@@ -424,9 +424,9 @@ def collect(raiz):
             today_rows = con.execute(
                 "SELECT p.draw_date, p.draw_slot, p.predictor, p.target, p.k, p.picks, p.created_at, o.hit "
                 "FROM preds p LEFT JOIN outcomes o ON o.pred_id=p.id "
-                "WHERE p.mode='LIVE' AND p.draw_date=? "
-                "ORDER BY p.draw_slot, p.predictor, CASE p.target WHEN 'G1' THEN 1 WHEN 'G2' THEN 2 WHEN 'G3' THEN 3 WHEN 'G4' THEN 4 WHEN 'G5' THEN 5 ELSE 6 END",
-                (hoje,)
+                "WHERE p.mode='LIVE' AND (p.draw_date>=? OR (p.draw_date<? AND o.pred_id IS NULL)) "
+                "ORDER BY p.draw_date, p.draw_slot, p.predictor, CASE p.target WHEN 'G1' THEN 1 WHEN 'G2' THEN 2 WHEN 'G3' THEN 3 WHEN 'G4' THEN 4 WHEN 'G5' THEN 5 ELSE 6 END",
+                (hoje, hoje)
             ).fetchall()
             bichos = ("Avestruz", "Aguia", "Burro", "Borboleta", "Cachorro", "Cabra", "Carneiro",
                       "Camelo", "Cobra", "Coelho", "Cavalo", "Elefante", "Galo", "Gato", "Jacare",
@@ -438,17 +438,27 @@ def collect(raiz):
                 "random_v1": "Aleatorio de controle",
                 "repeat_prev_v1": "Repete grupos do sorteio anterior + frequentes",
             }
+            def prediction_status(r):
+                if r["hit"] is not None:
+                    return "RESULTADO CONFIRMADO"
+                if str(r["draw_date"]) < hoje:
+                    return "ATRASADO · SEM RESULTADO VINCULADO"
+                try:
+                    target_dt = datetime.strptime(
+                        str(r["draw_date"]) + " " + str(r["draw_slot"]), "%Y-%m-%d %H:%M"
+                    ).replace(tzinfo=SP)
+                except (TypeError, ValueError):
+                    return "HORÁRIO NÃO IDENTIFICADO"
+                return "FUTURO · NÃO SORTEADO" if target_dt > D["generated"] else "AGUARDANDO RESULTADO"
+
             D["today_predictions"] = [{
                 "slot": r["draw_slot"], "predictor": r["predictor"],
                 "strategy": nomes.get(r["predictor"], r["predictor"]),
                 "target": r["target"], "k": r["k"],
                 "picks": ", ".join(f"{int(g):02d} {bichos[int(g)-1]}" for g in __import__("json").loads(r["picks"])),
+                "date": r["draw_date"],
                 "created": r["created_at"],
-                "status": (
-                    "RESULTADO CONFIRMADO" if r["hit"] is not None else
-                    "FUTURO · NÃO SORTEADO" if datetime.strptime(r["draw_date"] + " " + r["draw_slot"], "%Y-%m-%d %H:%M").replace(tzinfo=SP) > D["generated"] else
-                    "AGUARDANDO RESULTADO"
-                ),
+                "status": prediction_status(r),
             } for r in today_rows]
             D["pending"] = con.execute(
                 "SELECT COUNT(*) FROM preds p LEFT JOIN outcomes o ON o.pred_id=p.id "

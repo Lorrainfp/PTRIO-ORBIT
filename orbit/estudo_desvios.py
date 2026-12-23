@@ -1,7 +1,6 @@
 """Comparativo dos desvios do estudo legado com o laboratório posicional atual.
 
-Somente leitura. O estudo antigo tinha G1 individual e G5 agregado; o G5 novo
-é exclusivamente o quinto prêmio. Não compara métricas incompatíveis como se
+Somente leitura. O estudo antigo tinha G1 individual e um alvo consolidado dos cinco prêmios, agora identificado como TODOS. G5 é exclusivamente o quinto prêmio. Não compara métricas incompatíveis como se
 fossem equivalentes e não transforma ausência de dado em zero.
 """
 from __future__ import annotations
@@ -159,7 +158,7 @@ def render(store, lab):
         "com posições independentes e amostra móvel dos últimos até 107 horários com dados. "
         "O desvio de frequência é a diferença entre a participação do grupo mais frequente e a referência uniforme de 4%.</p>"
         + table(["Alvo novo", "Referência do estudo antigo", "Cálculo atual (janela até 107)"], rows)
-        + "<p><b>Leitura importante:</b> o antigo G5 era o consolidado dos cinco prêmios. No novo, G5 é somente o quinto prêmio; "
+        + "<p><b>Leitura importante:</b> o estudo antigo consolidava os cinco prêmios, universo agora identificado como TODOS. No painel atual, G5 é somente o quinto prêmio; "
         "por isso a comparação histórica de G5 foi transferida semanticamente para TODOS. G2, G3, G4 e o G5 individual "
         "não recebem números antigos inventados. P-valores de uniformidade são descritivos e não provam previsibilidade.</p>"
         "<h3>Desempenho das estratégias por posição</h3>"

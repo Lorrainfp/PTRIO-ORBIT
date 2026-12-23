@@ -275,3 +275,30 @@ O código foi adicionado em branch de reconstrução, não em `main`. A geraçã
 5. Importar a planilha atual e os prints/snapshots do motor, ainda ausentes no processo de transferência.
 6. Executar testes de integração e validar o HTML gerado pela nova central antes do merge/publicação.
 7. Só depois habilitar palpites novos por universo. A dupla 07 + 24 continua registrada como palpite manual da Federal do dia, sem atribuição retroativa ao motor e sem validade automática para outros universos.
+
+
+## 14. Homologação da Nova Central com o acervo real
+
+Após integrar a implementação, o PR #87 foi aprovado pelos workflows e mesclado em `main` no commit `ef1392bd52dce7681ab5929bff2be4026ab93bc6`.
+
+Execução de integração real: PR Check **51429489630**, conclusão `success`. A etapa transferiu os dois bancos em modo de leitura, registrou os brutos, gerou HTML e validou a build do pacote. Artefato de prévia: `nova-central-html-preview`, ID `17703662280`, SHA-256 `ad10e3c2bda81ce638ec8689d5fb17dea0ac39d135e5791d04e4fc4924bf168d`.
+
+Contagem efetivamente gerada:
+- PT-RIO regular: 3.730 observações provisórias.
+- Federal oficial CAIXA: 0 observações importadas; não há dataset oficial CAIXA homologado no acervo transferido.
+- Desconhecida: 5 observações em quarentena, originadas do sidecar legado de fonte terceirizada.
+- Não classificada: 0 registros dentro dos domínios de resultado elegíveis. Metadados internos e registros do laboratório não são contados como resultados.
+
+Auditoria forense recalculada na transferência:
+- 4.085 observações, 660 eventos.
+- 350 observações em quarentena, das quais 25 temporais.
+- 20 eventos divergentes e 20 conflitos na mesma fonte, ainda sem resolução de conteúdo.
+- 224 arquivos brutos presentes; 0 ausentes, 0 links simbólicos, 0 divergências de SHA-256.
+- 41 brutos sem linhas parseadas, classificados como páginas sem resultado; 30 linhas rejeitadas por placeholder.
+- 3.405 repetições de observações preservadas na origem; a camada de estudo trabalha por evento/posição e não deve ponderar repetição de captura como novo sorteio.
+
+A Nova Central exibe as quatro categorias separadas, identifica as contagens como observações e informa que as previsões antigas pertencem ao universo PT-RIO regular. Não transfere previsões antigas para Federal ou Desconhecida.
+
+A dupla **07 + 24** permanece apenas como palpite manual associado à Federal de 23/12/2026, sem atribuição ao motor e sem validade automática para outros universos. O resultado dessa apuração deverá ser conferido na fonte CAIXA antes de qualquer avaliação.
+
+**Estado de publicação:** a integração em `main` foi concluída. A rota pública `/nova/` depende da execução bem-sucedida do workflow de Pages após o merge; não considerar publicada até conferir o deploy e abrir a URL real.

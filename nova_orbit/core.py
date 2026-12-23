@@ -142,9 +142,14 @@ def import_sqlite(target: sqlite3.Connection, source_path: Path, label: str,
     src.row_factory=sqlite3.Row
     inserted=0
     try:
-        available=[r[0] for r in src.execute(
-          "SELECT name FROM sqlite_master WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' ORDER BY name")]
-        chosen=tables or available
+        objects=[(r[0],r[1]) for r in src.execute(
+          "SELECT name,type FROM sqlite_master WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' ORDER BY name")]
+        available=[name for name,_kind in objects]
+        if tables is None:
+            chosen=[name for name,kind in objects if kind=="table"]
+            chosen += [name for name,kind in objects if kind=="view" and name=="v_clean_results"]
+        else:
+            chosen=list(tables)
         missing=sorted(set(chosen)-set(available))
         if missing:
             raise ValueError(f"Tabelas solicitadas ausentes em {source_path.name}: {missing}")

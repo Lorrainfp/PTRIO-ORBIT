@@ -171,6 +171,16 @@ class ForenseTest(unittest.TestCase):
             )
         self.assertEqual(result["classification"], "SEM_RESULTADO_ATUAL_NO_CAPTURA")
 
+    def test_capture_before_draw_is_temporally_quarantined(self):
+        row = {
+            "captured_at_utc": "2026-12-20T05:29:25+00:00",
+            "draw_date": "2026-12-20",
+            "draw_time": "18:00",
+        }
+        self.assertTrue(forense.is_temporally_quarantined(row))
+        row["captured_at_utc"] = "2026-12-20T21:30:00+00:00"
+        self.assertFalse(forense.is_temporally_quarantined(row))
+
     def test_zero_row_diagnostic_distinguishes_result_label_without_rows(self):
         with tempfile.TemporaryDirectory() as root:
             runtime = os.path.join(root, "runtime")

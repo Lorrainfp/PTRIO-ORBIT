@@ -83,6 +83,29 @@ class WorkspaceUXTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             painel_ux.enhance("texto comum")
 
+    def test_reading_mode_is_persistent_and_accessible(self):
+        script = painel_ux.SCRIPT
+        for marker in (
+            "orbit-reading-toggle", "ptrio-orbit-reading-mode-v1",
+            "localStorage.getItem", "localStorage.setItem",
+            "aria-pressed", "orbit-reading-mode",
+        ):
+            self.assertIn(marker, script)
+        self.assertIn("min-height:44px", painel_ux.CSS)
+        self.assertIn("@media(prefers-reduced-motion:reduce)", painel_ux.CSS)
+
+    def test_overview_separates_data_publication_and_statistics_states(self):
+        source = inspect.getsource(painel_inst.render)
+        for marker in (
+            "Dados observados", "Último resultado completo",
+            "Painel", "HTML gerado às",
+            "Publicação externa: não verificada nesta execução",
+            "Estatísticas", "Cálculos executados nesta geração",
+        ):
+            self.assertIn(marker, source)
+        self.assertIn("PAINEL GERADO", source)
+        self.assertNotIn("PAINEL PUBLICADO", source)
+
     def test_navigation_groups_cover_existing_panel_sections(self):
         for marker in (
             "hoje", "h1", "estrategias", "rankings", "coocorrencia",

@@ -95,7 +95,7 @@ def current_universe_configs(con):
 
 def set_universe_strategy_config(con, universe: str, changes: dict, reason: str) -> dict:
     if universe not in UNIVERSES: raise ValueError("universo inválido")
-    if not isinstance(changes,dict) or not reason.strip(): raise ValueError("configuração/justificativa inválida")
+    if not isinstance(changes,dict) or not changes or not reason.strip(): raise ValueError("configuração/justificativa inválida")
     allowed={"k","min_history","recent_window","strategies","targets"}
     if set(changes)-allowed: raise ValueError("configuração contém campos desconhecidos")
     current=current_universe_configs(con)[universe]

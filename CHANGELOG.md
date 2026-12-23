@@ -337,3 +337,5 @@
 - Atualizados arquitetura, inventário, passagem, protocolo, estado e pendências.
 - Preservados bancos, previsões, resultados, raws e histórico de auditoria.
 - CI do PR #48: PR Check, documentos CI e testes forenses aprovados em 22/12/2026 no commit a3b3dbd03bb463373d73c744a9f3256995f9507a. A abertura local no Termux e a aplicação na main ainda aguardam validação; não houve merge.
+
+- PR #73 aberto para revisão: https://github.com/Lorrainfp/PTRIO-ORBIT/pull/73. Não mesclado; publicação em main pendente de aprovação.

@@ -526,6 +526,26 @@ class ApuracaoAndCollectionAttemptTests(unittest.TestCase):
         self.assertIn('root.dataset.orbitWorkspace="2"', rendered)
         self.assertEqual(painel_ux.enhance(rendered), rendered)
 
+    def test_event_grouping_normalizes_equivalent_time_formats_and_keeps_raw_values(self):
+        con = sqlite3.connect(":memory:")
+        con.executescript("""
+            CREATE TABLE observations(
+                id INTEGER PRIMARY KEY, banca TEXT, draw_date TEXT, draw_time TEXT,
+                position INTEGER, milhar TEXT, grupo INTEGER
+            );
+            CREATE VIEW v_clean_results AS SELECT * FROM observations;
+        """)
+        for pos, group in enumerate([8, 24, 1, 2, 3], 1):
+            slot = "9:00" if pos == 1 else "09:00"
+            con.execute("INSERT INTO observations VALUES(?,?,?,?,?,?,?)",
+                        (pos, "", "2026-12-22", slot, pos, f"{group:04d}", group))
+        events = painel_inst.eventos_coocorrencia(con)
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["time"], "09:00")
+        self.assertEqual(events[0]["time_original"], ["09:00", "9:00"])
+        self.assertEqual(events[0]["apuracao"], "PPT · 09:00")
+        con.close()
+
     def test_time_normalization_is_format_only_and_never_guesses_an_apuracao(self):
         self.assertEqual(painel_inst.normalizar_horario("9:00"), "09:00")
         self.assertEqual(painel_inst.normalizar_horario("09h20"), "09:20")

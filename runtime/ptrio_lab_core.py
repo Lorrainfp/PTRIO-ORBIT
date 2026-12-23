@@ -115,14 +115,20 @@ def is_hit(draw, target, picks):
     return int(any(g in picks for g in groups_of(draw, target)))
 
 
-def chance(target, k):
-    """Chance-base sob cinco posições independentes; não presume grupos distintos."""
+def chance(target, k, positions=5):
+    """Chance-base; TODOS considera somente as posições válidas daquela apuração."""
+    k = int(k)
+    if not 1 <= k <= 24:
+        raise ValueError("k deve estar entre 1 e 24")
     if target not in TARGETS:
         raise ValueError(f"alvo desconhecido: {target}")
     p = k / 25
     if target != "TODOS":
         return p
-    return 1 - (1 - p) ** 5
+    positions = int(positions)
+    if not 0 <= positions <= 5:
+        raise ValueError("positions deve estar entre 0 e 5")
+    return 1 - (1 - p) ** positions
 
 
 # ---------------- estatistica ----------------
@@ -149,6 +155,28 @@ def binom_sf(x, n, p):
     return min(1.0, math.exp(m) * sum(math.exp(v - m) for v in t))
 
 
+def poisson_binomial_sf(x, probabilities):
+    """P(X >= x) exata para Bernoulli independentes com probabilidades diferentes."""
+    probs = [float(p) for p in probabilities]
+    n = len(probs)
+    if x <= 0:
+        return 1.0
+    if x > n:
+        return 0.0
+    if any(p < 0 or p > 1 for p in probs):
+        raise ValueError("probabilidades devem estar entre 0 e 1")
+    # d[j] guarda P(X=j) para j < x; a cauda acumula X >= x.
+    d = [0.0] * x
+    d[0] = 1.0
+    tail = 0.0
+    for p in probs:
+        tail += d[x - 1] * p
+        for j in range(x - 1, 0, -1):
+            d[j] = d[j] * (1 - p) + d[j - 1] * p
+        d[0] *= 1 - p
+    return min(1.0, max(0.0, tail))
+
+
 def mde(n, p0):
     """Menor vantagem detectavel (alfa 5% unilateral, poder 80%), aproximada."""
     return 2.485 * math.sqrt(p0 * (1 - p0) / n) if n else float("nan")
@@ -156,7 +184,7 @@ def mde(n, p0):
 
 # ---------------- dados ----------------
 def load_draws(store_db):
-    """Sorteios completos (posicoes 1..5, sem quarentena), em ordem cronologica."""
+    """Apurações cronológicas com ao menos uma posição válida; lacunas ficam como None."""
     con = sqlite3.connect(f"file:{store_db}?mode=ro", uri=True)
     con.row_factory = sqlite3.Row
     by = {}

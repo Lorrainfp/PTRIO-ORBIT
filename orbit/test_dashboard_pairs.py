@@ -490,5 +490,52 @@ class DashboardPairAudit(unittest.TestCase):
 
 
 
+
+class ApuracaoAndCollectionAttemptTests(unittest.TestCase):
+    def test_apuracao_names_are_derived_from_day_and_slot(self):
+        self.assertEqual(painel_inst.classificar_apuracao("2026-12-23", "09:00"), "PPT · 09:00")
+        self.assertEqual(painel_inst.classificar_apuracao("2026-12-23", "21:00"), "COR/Corujinha · 21:00")
+        self.assertEqual(painel_inst.classificar_apuracao("2026-12-23", "18:00"), "NÃO IDENTIFICADA · 18:00")
+        self.assertEqual(painel_inst.classificar_apuracao("2026-12-26", "19:00"), "PTN · 19:00")
+        self.assertEqual(painel_inst.classificar_apuracao("2026-12-27", "14:00"), "PT · 14:00")
+
+    def test_collection_attempt_is_visible_without_result_rows(self):
+        day = "2026-12-23"
+        with tempfile.TemporaryDirectory() as tmp:
+            base = pathlib.Path(tmp) / "data/raw_in/COLETA_AUTOMATICA"
+            pix_dir = base / "PIXNOBICHO" / day
+            pix_dir.mkdir(parents=True)
+            raw_name = "20261223T112226Z.html"
+            (pix_dir / raw_name).write_text(
+                "<html><body><p>Hoje (quarta-feira, 23 de dezembro de 2026), "
+                "a PT Rio sorteia às 09:20, 11:20, 14:20, 16:00 e 21:20.</p>"
+                "<p>atualizado às 08:18</p></body></html>",
+                encoding="utf-8",
+            )
+            records = [
+                {"site":"PIXNOBICHO","data":day,"resultado":"salvo","bytes":2000,
+                 "arquivo":"/runner/data/raw_in/COLETA_AUTOMATICA/PIXNOBICHO/"+day+"/"+raw_name,
+                 "ts":"2026-12-23T11:22:26Z"},
+                {"site":"OJOGODOBICHO","data":day,"resultado":"salvo","bytes":1000,
+                 "arquivo":"/runner/data/raw_in/COLETA_AUTOMATICA/OJOGODOBICHO/"+day+"/x.html",
+                 "ts":"2026-12-23T11:22:32Z"},
+                {"site":"RESULTADO_FACIL","data":day,"resultado":"robots.txt indisponivel: pulado",
+                 "ts":"2026-12-23T11:22:25Z"},
+            ]
+            (base / "COLETA_LOG.jsonl").write_text(
+                "\n".join(json.dumps(x, ensure_ascii=False) for x in records) + "\n",
+                encoding="utf-8",
+            )
+            view = painel_inst.secao_tentativas_atualizacao(tmp, day, {})
+            self.assertIn("Última captura PixNoBicho", view)
+            self.assertIn("08:22:26", view)
+            self.assertIn("08:18", view)
+            self.assertIn("PPT · 09:00", view)
+            self.assertIn("COR/Corujinha · 21:00", view)
+            self.assertIn("Consulta registrada antes do horário", view)
+            self.assertIn("Bloqueado: robots.txt indisponível", view)
+            self.assertIn("Página capturada", view)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

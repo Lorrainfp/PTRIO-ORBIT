@@ -88,8 +88,8 @@ jobs:
         with:
           name: nova-central-federal-preview
           path: |
-            \${{ env.NOVA_PREVIEW_OUT }}/index.html
-            \${{ env.NOVA_PREVIEW_OUT }}/nova.db
+            nova_orbit_preview/index.html
+            nova_orbit_preview/nova.db
           if-no-files-found: error
           retention-days: 30
       - name: Disponibilizar pacote Federal para auditoria

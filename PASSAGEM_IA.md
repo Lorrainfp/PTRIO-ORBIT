@@ -64,7 +64,7 @@ A branch contém:
 - testes de regressão;
 - dossiê de transferência e script Termux de download do PDF e do arquivo de código/dados.
 
-**Ainda não considerar concluída:** revisar diff, CI, HTML gerado, navegador real e impressão. A branch não deve ser mesclada sem autorização.
+**Ainda não considerar concluída:** CI do PR #73 passou (PR Check, documentos, testes forenses e validação ORBIT). O HTML gerado foi inspecionado estaticamente; a tentativa Chromium headless expirou, então a revisão visual/impressão real permanece pendente. A branch não deve ser mesclada sem autorização.
 
 ## Antes de encerrar uma rodada
 

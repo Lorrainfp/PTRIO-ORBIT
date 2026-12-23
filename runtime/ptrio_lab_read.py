@@ -6,7 +6,7 @@ import json
 import sqlite3
 import time
 
-from ptrio_lab_core import GENESIS, NTESTS, chance, wilson, binom_sf, mde
+from ptrio_lab_core import GENESIS, NTESTS, chance, wilson, poisson_binomial_sf, mde
 
 
 def _chain(ev):

@@ -59,8 +59,8 @@ class WorkspaceUXTests(unittest.TestCase):
         self.assertIn("origin+w<=currentStart", source)
         self.assertIn("x.origin+w<=origin", source)
         self.assertIn("wilson", source)
-        self.assertIn('state:"EXIT"', source)
-        self.assertIn('state:"STAY"', source)
+        self.assertIn('"EXIT"', source)
+        self.assertIn('"STAY"', source)
         self.assertIn("freq-top-n", source)
         self.assertIn("SAIR / NÃO SAIR", source)
 

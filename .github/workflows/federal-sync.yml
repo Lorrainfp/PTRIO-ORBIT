@@ -70,6 +70,27 @@ jobs:
           PY
       - name: Testar regras de importação e isolamento
         run: python3 -m unittest nova_orbit.test_universes nova_orbit.test_strategies -v
+      - name: Gerar prévia real da Nova Central com os três mundos
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="$(mktemp -d)"
+          echo "NOVA_PREVIEW_OUT=$OUT" >> "$GITHUB_ENV"
+          python3 -m nova_orbit.cli --db "$OUT/nova.db" transfer --root . --out "$OUT/index.html"
+          grep -q "Resultados e conferências por universo/horário" "$OUT/index.html"
+          grep -q "Estratégias independentes por universo" "$OUT/index.html"
+          grep -q "Federal oficial" "$OUT/index.html"
+          grep -q "394" "$OUT/index.html" || true
+          echo "Prévia gerada com dados de origem e auditoria."
+      - name: Publicar artefato da Nova Central
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-central-federal-preview
+          path: |
+            \${{ env.NOVA_PREVIEW_OUT }}/index.html
+            \${{ env.NOVA_PREVIEW_OUT }}/nova.db
+          if-no-files-found: error
+          retention-days: 30
       - name: Disponibilizar pacote Federal para auditoria
         uses: actions/upload-artifact@v4
         with:

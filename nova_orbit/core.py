@@ -133,8 +133,9 @@ def _source(con, kind: str, label: str, path: Path, digest: str, status: str,
 def import_sqlite(target: sqlite3.Connection, source_path: Path, label: str,
                   tables: list[str] | None = None) -> dict:
     """Copia tabelas selecionadas como registros JSON; abre a origem read-only."""
+    if source_path.is_symlink(): raise ValueError(f"Fonte simbólica recusada: {source_path}")
     source_path=source_path.resolve()
-    if not source_path.is_file() or source_path.is_symlink():
+    if not source_path.is_file():
         raise FileNotFoundError(f"Fonte SQLite ausente ou simbólica: {source_path}")
     digest=sha256_file(source_path)
     src=sqlite3.connect(f"file:{source_path}?mode=ro",uri=True)
@@ -168,8 +169,9 @@ def import_sqlite(target: sqlite3.Connection, source_path: Path, label: str,
 
 def import_csv(target: sqlite3.Connection, source_path: Path, label: str,
                domain: str, delimiter: str | None = None) -> dict:
+    if source_path.is_symlink(): raise ValueError(f"Fonte simbólica recusada: {source_path}")
     source_path=source_path.resolve()
-    if not source_path.is_file() or source_path.is_symlink():
+    if not source_path.is_file():
         raise FileNotFoundError(f"CSV ausente ou simbólico: {source_path}")
     digest=sha256_file(source_path)
     with source_path.open("r",encoding="utf-8-sig",newline="") as f:
@@ -194,8 +196,9 @@ def register_evidence(target: sqlite3.Connection, evidence_path: Path, label: st
                       evidence_type: str, captured_at: str | None = None,
                       transcription: str = "") -> dict:
     """Registra imagem/print sem alterar nem recomprimir o original."""
+    if evidence_path.is_symlink(): raise ValueError(f"Evidência simbólica recusada: {evidence_path}")
     p=evidence_path.resolve()
-    if not p.is_file() or p.is_symlink(): raise FileNotFoundError(p)
+    if not p.is_file(): raise FileNotFoundError(p)
     digest=sha256_file(p)
     sid=_source(target,"evidence",label,p,digest,"REFERENCIADO",1,{"type":evidence_type})
     cur=target.execute(
@@ -247,8 +250,9 @@ def import_xlsx(target: sqlite3.Connection, source_path: Path, label: str) -> di
     except ImportError as exc:
         raise RuntimeError("Para XLSX, instale openpyxl no ambiente de execução.") from exc
     import unicodedata
+    if source_path.is_symlink(): raise ValueError(f"Fonte simbólica recusada: {source_path}")
     p=source_path.resolve()
-    if not p.is_file() or p.is_symlink(): raise FileNotFoundError(p)
+    if not p.is_file(): raise FileNotFoundError(p)
     digest=sha256_file(p); wb=load_workbook(p,read_only=True,data_only=True)
     inserted=0; normalized=0; sheets=[]
     aliases={
@@ -759,8 +763,9 @@ def calculate_lab_auxiliary(con: sqlite3.Connection) -> dict:
 
 def register_panel_snapshot(target: sqlite3.Connection, panel_key: str, json_path: Path) -> dict:
     """Preserva uma exportação JSON de painel como snapshot imutável."""
+    if json_path.is_symlink(): raise ValueError(f"Snapshot simbólico recusado: {json_path}")
     p=json_path.resolve()
-    if not p.is_file() or p.is_symlink(): raise FileNotFoundError(p)
+    if not p.is_file(): raise FileNotFoundError(p)
     digest=sha256_file(p)
     payload=json.loads(p.read_text(encoding="utf-8"))
     if not isinstance(payload,(dict,list)): raise ValueError("Snapshot do painel precisa ser objeto ou lista JSON.")

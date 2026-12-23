@@ -801,26 +801,36 @@ class ApuracaoAndCollectionAttemptTests(unittest.TestCase):
         self.assertIn('"legacy":true', html)
         self.assertIn("LEGADO · REGRA ANTERIOR", html)
 
-    def test_federal_dataset_is_rendered_separately_from_regular_draws(self):
+    def test_federal_dataset_is_rendered_separately_from_unknown_third_party_draws(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = pathlib.Path(tmp) / "data/store"
             base.mkdir(parents=True)
-            rows = [
-                {"data":"23/12/2026","hora":"20:00","posicao":1,"milhar":"8019",
-                 "grupo":25,"calendario":"REGULAR","source_name":"OJOGODOBICHO","raw_id":10},
-                {"data":"23/12/2026","hora":"20:00","posicao":2,"milhar":"3506",
-                 "grupo":2,"calendario":"REGULAR","source_name":"OJOGODOBICHO","raw_id":10},
-            ]
-            (base / "federal_dataset.jsonl").write_text(
-                "\n".join(json.dumps(x, ensure_ascii=False) for x in rows) + "\n",
-                encoding="utf-8",
+            official = {
+                "modalidade":"LOTERIA_FEDERAL_OFICIAL",
+                "fonte_primaria":"CAIXA_PORTAL_LOTERIAS",
+                "concurso":6109,"data":"2026-10-14","posicao":1,
+                "bilhete":"087637","milhar":"7637","grupo_derivado":10,
+                "raw_sha256":"a"*64,
+            }
+            unknown = {
+                "data":"23/12/2026","hora":"20:00","posicao":1,"milhar":"8019",
+                "grupo":25,"calendario":"REGULAR","source_name":"OJOGODOBICHO","raw_id":10,
+            }
+            (base / "federal_caixa_dataset.jsonl").write_text(
+                json.dumps(official, ensure_ascii=False) + "\\n", encoding="utf-8"
             )
-            html = painel_inst.secao_dataset_federal(tmp)
-            self.assertIn("Federal · dataset independente", html)
-            self.assertIn("quarta-feira", html)
-            self.assertIn("20:00", html)
-            self.assertIn("CAPTURA REGISTRADA", html)
-            self.assertIn("não entra no histórico das apurações", html)
+            (base / "federal_dataset.jsonl").write_text(
+                json.dumps(unknown, ensure_ascii=False) + "\\n", encoding="utf-8"
+            )
+            federal_html = painel_inst.secao_dataset_federal(tmp)
+            unknown_html = painel_inst.secao_dataset_desconhecida(tmp)
+            self.assertIn("Pesquisa Federal · Loteria Federal oficial", federal_html)
+            self.assertIn("6109", federal_html)
+            self.assertIn("087637", federal_html)
+            self.assertNotIn("8019", federal_html)
+            self.assertIn("Pesquisa desconhecida", unknown_html)
+            self.assertIn("8019", unknown_html)
+            self.assertNotIn("087637", unknown_html)
 
     def test_collection_attempt_is_visible_without_result_rows(self):
         day = "2026-12-23"

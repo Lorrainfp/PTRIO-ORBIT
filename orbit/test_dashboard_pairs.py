@@ -320,20 +320,26 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertIn("futuro · não sorteado", panel_source)
         self.assertIn("resultados consolidados", panel_source)
 
-    def test_predictions_filter_is_multiselect_and_uses_only_live_predictions(self):
+    def test_predictions_filter_is_multiselect_and_separates_live_from_backtest(self):
         con = sqlite3.connect(":memory:")
-        con.execute("""CREATE TABLE preds(
-            draw_date TEXT, draw_slot TEXT, predictor TEXT, target TEXT,
+        con.executescript("""CREATE TABLE preds(
+            id INTEGER PRIMARY KEY, draw_date TEXT, draw_slot TEXT, predictor TEXT, target TEXT,
             k INTEGER, picks TEXT, mode TEXT
-        )""")
-        con.executemany("INSERT INTO preds VALUES(?,?,?,?,?,?,?)", [
-            ("2026-12-21", "18:00", "gap_v1", "G1", 3, "[1,2,3]", "LIVE"),
-            ("2026-12-22", "09:00", "freq_all_v1", "G5", 3, "[4,5,6]", "LIVE"),
-            ("2026-12-22", "11:00", "gap_v1", "G2", 3, "[7,8,9]", "LIVE"),
-            ("2026-12-22", "14:00", "gap_v1", "G3", 3, "[10,11,12]", "LIVE"),
-            ("2026-12-22", "16:00", "gap_v1", "G4", 3, "[13,14,15]", "LIVE"),
-            ("2026-12-22", "18:00", "gap_v1", "TODOS", 3, "[16,17,18]", "LIVE"),
-            ("2026-12-23", "11:00", "gap_v1", "G1", 3, "[7,8,9]", "BACKTEST"),
+        );
+        CREATE TABLE outcomes(pred_id INTEGER PRIMARY KEY, hit INTEGER, actual TEXT);""")
+        con.executemany("INSERT INTO preds VALUES(?,?,?,?,?,?,?,?)", [
+            (1, "2026-12-21", "18:00", "gap_v1", "G1", 3, "[1,2,3]", "LIVE"),
+            (2, "2026-12-22", "09:00", "freq_all_v1", "G5", 3, "[4,5,6]", "LIVE"),
+            (3, "2026-12-22", "11:00", "gap_v1", "G2", 3, "[7,8,9]", "LIVE"),
+            (4, "2026-12-22", "14:00", "gap_v1", "G3", 3, "[10,11,12]", "LIVE"),
+            (5, "2026-12-22", "16:00", "gap_v1", "G4", 3, "[13,14,15]", "LIVE"),
+            (6, "2026-12-22", "18:00", "gap_v1", "TODOS", 3, "[16,17,18]", "LIVE"),
+            (7, "2026-12-23", "11:00", "gap_v1", "G1", 3, "[7,8,9]", "BACKTEST"),
+        ])
+        con.executemany("INSERT INTO outcomes VALUES(?,?,?)", [
+            (1, 1, "[2]"), (2, 0, "[9]"), (3, 1, "[8]"),
+            (4, 0, "[14]"), (5, 1, "[13]"), (6, 1, "[1,2,3,4,5]"),
+            (7, 0, "[11]")
         ])
         html = painel_inst.secao_previsoes(con)
         for control in ("pf-apuracao", "pf-dia", "pf-semana", "pf-premio", "pf-estrategia"):
@@ -361,10 +367,14 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertIn("Todos os prêmios · 1º ao 5º", html)
         self.assertIn("TODOS é o alvo agregado", html)
 
-        # O backtest nao pode ser exibido como previsao LIVE.
+        # BACKTEST aparece como reconstrução histórica, nunca como previsão LIVE.
         self.assertIn('"date":"2026-12-21"', html)
         self.assertIn('"date":"2026-12-22"', html)
-        self.assertNotIn('"date":"2026-12-23"', html)
+        self.assertIn('"date":"2026-12-23"', html)
+        self.assertIn("BACKTEST · histórico", html)
+        self.assertIn("LIVE · pré-registrada", html)
+        self.assertIn("ACERTOU", html)
+        self.assertIn("NÃO ACERTOU", html)
         con.close()
 
 

@@ -44,22 +44,38 @@ def _date_iso(value: str) -> str:
             pass
     raise ValueError(f"dataApuracao inválida: {value!r}")
 
+SCHEDULE_OVERRIDES = {
+    "2023-11-16": ("19:00","EXCECAO_CONFERIDA_FONTE_SECUNDARIA","https://www.loterias.com.br/global/noticias/2023/11/13/proclamaco-da-republica-como-vai-afetar-os-sorteios-desta-semana-16616/"),
+    "2024-05-02": ("19:00","EXCECAO_CONFERIDA_FONTE_SECUNDARIA","https://diariodonordeste.verdesmares.com.br/loterias/resultado-da-loteria-federal-5862-de-hoje-0205-1.3507791"),
+    "2024-09-06": ("19:00","EXCECAO_CONFERIDA_FONTE_SECUNDARIA","https://www.dci.com.br/financas/loterias/loteria-federal/e-hoje-que-horas-sai-o-resultado-da-loteria-federal-5899/"),
+    "2024-10-11": ("19:00","CRONOGRAMA_CAIXA_OFICIAL","https://www.caixa.gov.br/Downloads/caixa-loterias/Cronograma_10_outubro_2024.pdf"),
+    "2024-11-01": ("19:00","EXCECAO_CONFERIDA_FONTE_SECUNDARIA","https://www.dci.com.br/financas/loterias/loteria-federal/resultado-da-loteria-federal-5915-de-sexta-feira-01-11-24/"),
+    "2024-11-21": ("19:00","EXCECAO_CONFERIDA_FONTE_SECUNDARIA","https://www.dci.com.br/financas/loterias/loteria-federal/hoje-tem-loteria-federal-que-horas-sai-o-concurso-5920/"),
+    "2025-11-14": ("20:00","EXCECAO_CONFERIDA_FONTE_SECUNDARIA","https://maisminas.com.br/loterias/resultado-da-loteria-federal-6018/"),
+    "2026-06-14": ("11:00","EXCECAO_CONFERIDA_FONTE_SECUNDARIA","https://www.dci.com.br/financas/loterias/loteria-federal/que-horas-sai-o-resultado-da-loteria-federal-6074-neste-domingo/"),
+    "2026-10-03": ("21:00","CRONOGRAMA_CAIXA_OFICIAL","https://www.caixa.gov.br/loterias/comunicados-importantes/Paginas/default.aspx"),
+    "2026-10-24": ("20:00","EXCECAO_CONFERIDA_FONTE_SECUNDARIA","https://correiodoestado.com.br/economia/2026/10/25/resultado-da-loteria-federal-6112-3-de-hoje-sabado-2410.html"),
+}
+
 def _official_schedule(day_iso: str) -> dict:
     """Horário oficial conhecido por vigência; exceções ficam sem horário presumido."""
+    if day_iso in SCHEDULE_OVERRIDES:
+        hora,status,source=SCHEDULE_OVERRIDES[day_iso]
+        return {"horario_oficial":hora,"agenda_status":status,"horario_source_url":source}
     d = date.fromisoformat(day_iso)
     wd = d.weekday()  # Monday=0
     if d < date(2025, 11, 3):
         if wd in (2, 5):
-            return {"horario_oficial": "19:00", "agenda_status": "REGRA_CAIXA_VIGENTE"}
+            return {"horario_oficial": "19:00", "agenda_status": "REGRA_CAIXA_VIGENTE", "horario_source_url": "https://www.caixa.gov.br/Downloads/caixa-loterias/Cronograma_10_outubro_2024.pdf"}
     elif d < date(2026, 7, 19):
         if wd in (2, 5):
-            return {"horario_oficial": "20:00", "agenda_status": "REGRA_CAIXA_VIGENTE"}
+            return {"horario_oficial": "20:00", "agenda_status": "REGRA_CAIXA_VIGENTE", "horario_source_url": "https://www.caixa.gov.br/Downloads/caixa-loterias/Cronograma_11_Novembro_2025.pdf"}
     else:
         if wd == 2:
             return {"horario_oficial": "20:00", "agenda_status": "REGRA_CAIXA_VIGENTE"}
         if wd == 6:
-            return {"horario_oficial": "11:00", "agenda_status": "REGRA_CAIXA_VIGENTE"}
-    return {"horario_oficial": None, "agenda_status": "EXCECAO_OU_CALENDARIO_NAO_HOMOLOGADO"}
+            return {"horario_oficial": "11:00", "agenda_status": "REGRA_CAIXA_VIGENTE", "horario_source_url": "https://www.caixa.gov.br/loterias/comunicados-importantes/Paginas/default.aspx"}
+    return {"horario_oficial": None, "agenda_status": "EXCECAO_OU_CALENDARIO_NAO_HOMOLOGADO", "horario_source_url": None}
 
 def _prize_lists(data: dict) -> list[tuple[str, list[str]]]:
     candidates = [
@@ -116,7 +132,7 @@ def parse_caixa_response(data: dict, raw: bytes, expected_contest: int, source_u
                 "centena": milhar[-3:], "dezena": f"{dezena:02d}",
                 "grupo_derivado": group, "raw_sha256": digest,
                 "horario_oficial": schedule["horario_oficial"],
-                "agenda_status": schedule["agenda_status"],
+                "agenda_status": schedule["agenda_status"],"horario_source_url":schedule.get("horario_source_url"),
                 "horario_pt_rio": "FEDERAL" if schedule["horario_oficial"] else None,
                 "horario_tipo": "SORTEIO_CAIXA",
             })
@@ -154,7 +170,7 @@ def parse_secondary_csv(raw: bytes, source_url: str = SECONDARY_CSV_URL) -> list
                 "bilhete":None,"milhar":milhar,"centena":milhar[-3:],
                 "dezena":f"{dezena:02d}","grupo_derivado":group,
                 "raw_sha256":digest,"horario_oficial":schedule["horario_oficial"],
-                "agenda_status":schedule["agenda_status"],
+                "agenda_status":schedule["agenda_status"],"horario_source_url":schedule.get("horario_source_url"),
                 "horario_pt_rio":"FEDERAL" if schedule["horario_oficial"] else None,
                 "horario_tipo":"SORTEIO_CAIXA",
             })

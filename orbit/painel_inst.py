@@ -266,20 +266,18 @@ def secao_frequencia_posicional(st, janela=107):
     def options(values):
         return "".join(f'<option value="{E(v)}">{E(v)}</option>' for v in values)
     body = f"""
-      <p class=n>Frequência observada em sorteios completos, sem misturar LIVE com BACKTEST. O fim da janela é móvel: arraste o controle da direita para a esquerda para recuar no histórico. A janela usa os últimos N eventos até o ponto escolhido. G1–G5 contam a posição correspondente; TODOS conta as cinco posições.</p>
+      <p class=n>Frequência observada em sorteios completos. Defina livremente o início e o fim da janela: os dois limites percorrem todo o histórico, inclusive períodos intermediários. O ranking é recalculado somente com os eventos entre esses limites. G1–G5 contam a posição correspondente; TODOS conta as cinco posições.</p>
       <span id=premio-1></span><span id=premio-2></span><span id=premio-3></span>
       <span id=premio-4></span><span id=premio-5></span><span id=premio-todos></span>
       <div class="g freq-controls"><div class=orbit-filter-set><h3>Janela e período</h3><div class=orbit-filter-grid>
         <label>Alvo <select id=freq-alvo>{alvos}</select></label>
-        <label>Janela <select id=freq-janela>
-          <option value=10>10 sorteios</option><option value=20>20 sorteios</option>
-          <option value=40 selected>40 sorteios</option><option value=60>60 sorteios</option>
-          <option value=80>80 sorteios</option><option value=100>100 sorteios</option>
-          <option value=all>Todo o histórico filtrado</option>
-        </select></label>
-        <label>Fim do histórico · direita → esquerda
+        <label>Início da janela · mova livremente no histórico
+          <input id=freq-inicio type=range min=1 max={len(eventos)} value=1>
+          <output id=freq-inicio-valor>1 · {E(eventos[0]["date"])} {E(eventos[0]["time"])}</output>
+        </label>
+        <label>Fim da janela · mova livremente no histórico
           <input id=freq-fim type=range min=1 max={len(eventos)} value={len(eventos)}>
-          <output id=freq-fim-valor>Último evento · {E(eventos[-1]["date"])} {E(eventos[-1]["time"])}</output>
+          <output id=freq-fim-valor>{len(eventos)} · {E(eventos[-1]["date"])} {E(eventos[-1]["time"])}</output>
         </label>
         <label>De <input id=freq-de type=date></label>
         <label>Até <input id=freq-ate type=date></label>
@@ -300,7 +298,12 @@ def secao_frequencia_posicional(st, janela=107):
       <div id=freq-ranking style="overflow-x:auto"></div>
       <style>
         .freq-controls{{grid-template-columns:1fr;gap:10px}}
-        .freq-controls label{{display:flex;flex-direction:column;gap:6px;min-width:0}}\n        .freq-controls .orbit-filter-set,.co-controls .orbit-filter-set{{border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--surface-2);min-width:0}}\n        .orbit-filter-set h3{{font-size:11px;margin:0 0 9px;color:var(--muted);letter-spacing:.04em}}\n        .orbit-filter-grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;align-items:end}}
+        .freq-controls label{{display:flex;flex-direction:column;gap:6px;min-width:0}}
+        .freq-controls .orbit-filter-set,.co-controls .orbit-filter-set{{border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--surface-2);min-width:0}}
+        .orbit-filter-set h3{{font-size:11px;margin:0 0 9px;color:var(--muted);letter-spacing:.04em}}
+        .orbit-filter-grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;align-items:end}}
+        .freq-controls input[type=range]{{padding:5px 0;accent-color:var(--accent)}}
+        .freq-controls output{{display:block;min-height:18px;font-variant-numeric:tabular-nums}}
         .freq-controls select,.freq-controls input{{width:100%;min-width:0}}
         .freq-controls select[multiple]{{min-height:76px}}
         .freq-controls output{{font-size:11px;color:var(--accent);font-weight:700}}
@@ -309,7 +312,7 @@ def secao_frequencia_posicional(st, janela=107):
       <script>
       (function(){{
         const DATA={payload},$=id=>document.getElementById(id);
-        const TARGET=$("freq-alvo"),SIZE=$("freq-janela"),END=$("freq-fim"),ENDVAL=$("freq-fim-valor");
+        const TARGET=$("freq-alvo"),START=$("freq-inicio"),STARTVAL=$("freq-inicio-valor"),END=$("freq-fim"),ENDVAL=$("freq-fim-valor");
         const APURACOES=$("freq-apuracoes"),MODS=$("freq-modalidades"),SOURCES=$("freq-fontes"),WEEK=$("freq-semana"),MONTH=$("freq-mes");
         const FROM=$("freq-de"),TO=$("freq-ate"),SUMMARY=$("freq-resumo"),TABLE=$("freq-ranking");
         const NAMES={json.dumps(B,ensure_ascii=False)},EMOJIS={json.dumps(list(EMOJI),ensure_ascii=False)};
@@ -330,17 +333,27 @@ def secao_frequencia_posicional(st, janela=107):
           }});
           return Array.from(map.values()).filter(e=>!e.conflict).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
         }}
-        function render(reset=false){{
-          const list=scoped();
-          END.max=String(Math.max(1,list.length));
-          if(reset||!END.dataset.ready)END.value=String(list.length||1);
-          END.value=String(Math.max(1,Math.min(list.length||1,Number(END.value)||1)));
-          END.disabled=list.length===0;END.dataset.ready="1";
-          const end=Number(END.value)||0,cut=list.slice(0,end);
-          const wanted=SIZE.value==="all"?cut.length:Number(SIZE.value);
-          const n=Math.min(cut.length,wanted||cut.length),sample=n?cut.slice(-n):[];
-          if(end>0&&list[end-1])ENDVAL.textContent=(end)+"/"+list.length+" · "+list[end-1].date+" "+list[end-1].time;
-          else ENDVAL.textContent="Sem eventos";
+        function render(reset=false,changed=""){{
+          const list=scoped(),total=list.length;
+          START.max=String(Math.max(1,total));END.max=String(Math.max(1,total));
+          if(reset||!START.dataset.ready)START.value="1";
+          if(reset||!END.dataset.ready)END.value=String(total||1);
+          let start=Math.max(1,Math.min(total||1,Number(START.value)||1));
+          let end=Math.max(1,Math.min(total||1,Number(END.value)||1));
+          if(start>end){{
+            if(changed==="start")end=start;
+            else start=end;
+          }}
+          START.value=String(start);END.value=String(end);
+          START.disabled=END.disabled=total===0;
+          START.dataset.ready=END.dataset.ready="1";
+          const sample=total?list.slice(start-1,end):[];
+          if(sample.length){{
+            STARTVAL.textContent=start+"/"+total+" · "+sample[0].date+" "+sample[0].time;
+            ENDVAL.textContent=end+"/"+total+" · "+sample[sample.length-1].date+" "+sample[sample.length-1].time;
+          }}else{{
+            STARTVAL.textContent=ENDVAL.textContent="Sem eventos para os filtros";
+          }}
           const target=TARGET.value,counts=Array(26).fill(0);
           sample.forEach(e=>{{
             if(target==="TODOS")e.positions.forEach(g=>counts[g]++);
@@ -361,8 +374,9 @@ def secao_frequencia_posicional(st, janela=107):
             ranked.map((r,i)=>'<tr><td>'+(target==="TODOS"?"1º–5º":target)+'</td><td>'+String(r.id).padStart(2,"0")+' '+EMOJIS[r.id-1]+' '+NAMES[r.id-1]+'</td><td>'+r.count+'</td><td>'+ (100*r.rate).toFixed(2)+'%</td><td>'+(i+1)+'</td></tr>').join("")+
             '</tbody></table>':'<p class=n>Sem eventos completos para os filtros e o corte temporal escolhidos.</p>';
         }}
-        [TARGET,SIZE,APURACOES,MODS,SOURCES,WEEK,MONTH,FROM,TO].forEach(el=>el.addEventListener("change",()=>render(true)));
-        END.addEventListener("input",()=>render(false));
+        [TARGET,APURACOES,MODS,SOURCES,WEEK,MONTH,FROM,TO].forEach(el=>el.addEventListener("change",()=>render(true)));
+        START.addEventListener("input",()=>render(false,"start"));
+        END.addEventListener("input",()=>render(false,"end"));
         document.querySelectorAll(".orbit-menu a[href^='#premio-']").forEach(a=>a.addEventListener("click",()=>{{
           const id=a.getAttribute("href").slice(8);TARGET.value=id==="todos"?"TODOS":"G"+id;render(true);
         }}));

@@ -1484,6 +1484,52 @@ def secao_tentativas_atualizacao(raiz, hoje, sorteios, agora=None):
                "Ausência de resultado permanece visível como pendência. Não se criam resultados, não se pontuam previsões e não se contornam bloqueios de robots.txt.")
 
 
+def secao_dataset_federal(raiz):
+    """Apresenta a FED em universo próprio, sem misturar com as seis apurações do Rio."""
+    path = os.path.join(raiz, "data", "store", "federal_dataset.jsonl")
+    records = []
+    if os.path.isfile(path) and not os.path.islink(path):
+        with open(path, encoding="utf-8") as fh:
+            for line in fh:
+                try:
+                    row = json.loads(line)
+                    if (row.get("data") and 1 <= int(row.get("posicao", 0)) <= 5
+                            and re.fullmatch(r"\\d{4}", str(row.get("milhar", "")))
+                            and 1 <= int(row.get("grupo", 0)) <= 25):
+                        records.append(row)
+                except (ValueError, TypeError, json.JSONDecodeError):
+                    continue
+    grouped = {}
+    for row in records:
+        grouped.setdefault((row["data"], int(row["posicao"])), []).append(row)
+    rows = []
+    for (day, pos), values in sorted(grouped.items(), reverse=True):
+        numbers = sorted({str(x["milhar"]) for x in values})
+        groups = sorted({int(x["grupo"]) for x in values})
+        try:
+            day_label = datetime.strptime(day, "%d/%m/%Y").strftime("%d/%m/%Y")
+            weekday = ["segunda-feira", "terça-feira", "quarta-feira", "quinta-feira",
+                       "sexta-feira", "sábado", "domingo"][datetime.strptime(day, "%d/%m/%Y").weekday()]
+        except ValueError:
+            day_label, weekday = day, "dia não identificado"
+        conflict = len(numbers) > 1 or len(groups) > 1
+        status = "DIVERGÊNCIA ENTRE CAPTURAS" if conflict else "CAPTURA REGISTRADA · FONTE ÚNICA"
+        number = " / ".join(E(x) for x in numbers)
+        group = " / ".join(f"{g:02d} {E(B[g-1])}" for g in groups)
+        rows.append((day_label, weekday, pos, number, group, status,
+                     ", ".join(sorted({str(x.get("source_name", "—")) for x in values}))))
+    body = (
+        "<p class=n>A Federal é um conjunto independente: não entra no histórico das apurações PPT, PTM, PT, PTV, PTN e COR. "
+        "O dataset separado guarda a milhar/grupo por prêmio e mantém referência ao arquivo bruto que originou cada captura.</p>"
+        + tab(["Data", "Dia", "Prêmio", "Milhar", "Grupo", "Estado", "Fonte"], rows)
+        + "<p class=n>Calendário regular do Rio: quarta-feira, FED por volta das 20h; domingo, FED pela manhã (saída divulgada a partir de 11h30). "
+          "Nos demais dias não há FED regular. Feriados e calendários especiais podem alterar a grade; nesses casos, só registrar como exceção quando a própria fonte trouxer a coluna FED preenchida. "
+          "Ausência de linha no dataset significa dado não coletado, não resultado negativo. Captura de uma única fonte não equivale a confirmação independente.</p>"
+    )
+    return sec("Federal · dataset independente", body,
+               "Separado das apurações regulares do PT-RIO; quarta e domingo são os dias regulares, sujeitos a exceções oficiais.")
+
+
 def render(D, raiz, g_h1, g_dias, g_horas):
     hoje = D["generated"].strftime("%Y-%m-%d")
     lab = sqlite3.connect(f"file:{raiz}/data/lab/lab.db?mode=ro", uri=True)
@@ -1705,6 +1751,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
         '<div id="calendario"></div>' + secao_filtros_calendario(lab),
         '<div id="propagacao"></div>' + secao_mapa_propagacao(lab),
         '<div id="operacao"></div>' + dobra("Últimos resultados · grupos 01–25", tab(["Sorteio", "1º", "2º", "3º", "4º", "5º"], res)),
+        '<div id="federal"></div>' + secao_dataset_federal(raiz),
         dobra("Sorteios por dia", g_dias),
         sec("Cobertura por hora", calor(sorteios), "Cada célula representa posições observadas no sorteio; 5 = completo."),
         dobra("Fontes e cobertura independente", tab(["Fonte", "Páginas", "Registros", "De", "Até", "Sozinha"], [(E(k), *[E(str(v)) for v in t], au["unica"].get(k, 0)) for k, t in D["sources"].items()]),

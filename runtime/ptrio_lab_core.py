@@ -112,7 +112,18 @@ NTESTS = len(PREDICTORS) * len(TARGETS)
 
 
 def is_hit(draw, target, picks):
-    return int(any(g in picks for g in groups_of(draw, target)))
+    actual = set(groups_of(draw, target))
+    selected = set(int(g) for g in picks)
+    # TODOS com k=2 representa uma DG: os dois grupos precisam aparecer.
+    # Registros antigos k=3 preservam a regra histórica de pelo menos um.
+    if target == "TODOS" and len(selected) == 2:
+        return int(selected.issubset(actual))
+    return int(bool(selected & actual))
+
+
+def hit_count(draw, target, picks):
+    """Quantidade de grupos previstos encontrados; permite identificar acerto parcial."""
+    return len(set(int(g) for g in picks) & set(groups_of(draw, target)))
 
 
 def chance(target, k, positions=5):
@@ -128,6 +139,9 @@ def chance(target, k, positions=5):
     positions = int(positions)
     if not 0 <= positions <= 5:
         raise ValueError("positions deve estar entre 0 e 5")
+    if k == 2:
+        # DG: ambos os grupos escolhidos precisam aparecer entre as posições válidas.
+        return 1 - 2 * (1 - 1/25) ** positions + (1 - 2/25) ** positions
     return 1 - (1 - p) ** positions
 
 

@@ -119,3 +119,38 @@ O titular decidiu suspender a integração Telegram por recorrência de falhas. 
 - Preservados bancos, resultados, previsões, capturas brutas e registros históricos.
 - O painel passa a ser aberto localmente pelo Termux; CI e pacote documental permanecem no GitHub.
 - Não reativar mensageria sem nova decisão expressa do titular e nova homologação ponta a ponta.
+
+
+## 17. Painel integrado — arquitetura única, filtros e impressão (23/12/2026)
+- [EM CORREÇÃO] Branch: fix/painel-apuracoes-atualizacao-20261223.
+- Remover a duplicidade menu lateral + abas; validar pesquisa, responsividade e impressão em navegador real.
+- Conferir que todos os blocos originais continuam acessíveis e que nenhum módulo desapareceu após a reorganização.
+- Executar CI e inspecionar o HTML final. Não mesclar sem aprovação do titular.
+
+## 18. Filtros por apuração — validar mapeamento em todas as exceções
+- [EM VALIDAÇÃO] Separar banca PT-RIO, apuração, horário, modalidade PT/PTN e fonte coletora.
+- Confirmar PPT, PTM, PT, PTV, PTN e COR/Corujinha por dia da semana, incluindo quarta sem PTN, sábado PTN às 19:00 normalizado e domingo com grade reduzida/Federal.
+- Qualquer horário sem evidência deve aparecer como NÃO IDENTIFICADA; não adivinhar classificação.
+- Verificar filtros de frequência, coocorrência, previsões e calendário com amostras reais e vazias.
+
+## 19. Tentativas de atualização sem resultado
+- [EM VALIDAÇÃO] Nova seção lê COLETA_LOG.jsonl e a última página PixNoBicho capturada.
+- Conferir parsing do horário de atualização, horários divulgados, bloqueios robots.txt, resultados parciais e completos.
+- A captura de uma página não equivale a resultado publicado; manter os estados separados.
+- Não contornar robots.txt e não pontuar previsões sem outcome.
+
+## 20. Termux local — reconciliar antes de sincronizar
+- [PENDENTE] A cópia local do telefone não foi inspecionada nesta rodada.
+- Antes de atualizar, preservar backups e comparar git status, branches, commits, diffs e arquivos não versionados.
+- Não usar reset --hard nem sobrescrever branches locais divergentes.
+
+## 21. Telegram — confirmar estado antes de prometer integração
+- [PENDENTE] A documentação de main informa que Telegram foi removido do caminho ativo; referências históricas a /sistema não provam funcionamento atual.
+- Inspecionar o estado local/remoto e só então decidir, com o titular, a restauração do adaptador sobre o motor comum.
+- Nenhum token deve ser copiado para o repositório ou conversa; nenhum envio deve ser feito sem autorização.
+
+## 22. Transferência para outra IA
+- [EM IMPLEMENTAÇÃO] Dossiê em docs/DOSSIE_TRANSFERENCIA_IA.md e passagem atualizada em PASSAGEM_IA.md.
+- Script Termux orbit/baixar_passagem_ia.sh baixa o PDF publicado e o ZIP do código/dados versionados, conferindo o commit.
+- Validar o script no Termux após a atualização autorizada de main e conferir os hashes.
+

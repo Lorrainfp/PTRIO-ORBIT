@@ -139,6 +139,41 @@ main.orbit-layout, main.orbit-layout.orbit-layout-single {
  iframe{display:none!important}
  a{color:#111!important;text-decoration:none!important}
 }
+
+/* Acessibilidade e leitura confortável — preferência visual, sem alterar dados. */
+.orbit-reading-toggle{min-height:44px!important;min-width:44px;padding:9px 13px;
+  border:1px solid var(--line);border-radius:10px;background:var(--surface);
+  color:var(--fg);font-weight:800}
+.orbit-reading-toggle[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+.orbit-workspace-nav button{min-height:44px}
+.orbit-workspace-tools button,.orbit-drawer-actions button,.orbit-drawer-head button{min-height:44px}
+.orbit-content input,.orbit-content select,.orbit-content textarea{min-height:44px}
+.orbit-state-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;
+  margin:16px 0 4px;position:relative;z-index:1}
+.orbit-state-strip article{min-width:0;padding:11px 13px;border:1px solid rgba(255,255,255,.2);
+  border-radius:12px;background:rgba(255,255,255,.09);display:flex;flex-direction:column;gap:4px}
+.orbit-state-strip span{font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:rgba(255,255,255,.78)}
+.orbit-state-strip strong{font-size:14px;line-height:1.35;color:#fff}
+.orbit-state-strip small{font-size:11px;line-height:1.45;color:rgba(255,255,255,.78)}
+html.orbit-reading-mode{font-size:112.5%}
+html.orbit-reading-mode body{font-size:1.08rem;line-height:1.72}
+html.orbit-reading-mode .orbit-content{padding-left:clamp(16px,3vw,38px);padding-right:clamp(16px,3vw,38px)}
+html.orbit-reading-mode .orbit-content p,
+html.orbit-reading-mode .orbit-content li,
+html.orbit-reading-mode .orbit-content td,
+html.orbit-reading-mode .orbit-content th{font-size:1.04em;line-height:1.65}
+html.orbit-reading-mode .orbit-content h1{font-size:clamp(27px,4.5vw,38px)}
+html.orbit-reading-mode .orbit-content h2{font-size:1.22em}
+html.orbit-reading-mode .orbit-content button,
+html.orbit-reading-mode .orbit-content input,
+html.orbit-reading-mode .orbit-content select,
+html.orbit-reading-mode .orbit-content textarea{min-height:48px}
+html.orbit-reading-mode .orbit-content .k{padding:18px}
+@media(max-width:760px){.orbit-state-strip{grid-template-columns:1fr}.orbit-state-strip article{padding:12px 14px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto!important}
+  *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;
+  animation-iteration-count:1!important;transition-duration:.01ms!important}}
+
 """
 
 SCRIPT = r"""
@@ -209,7 +244,22 @@ SCRIPT = r"""
 
     const tools=document.createElement("div");
     tools.className="orbit-workspace-tools";
-    tools.innerHTML='<label class="orbit-workspace-search"><span aria-hidden="true">⌕</span><input type="search" id="orbit-quick-search" placeholder="Buscar módulo, apuração, grupo, fonte ou indicador…" autocomplete="off" aria-label="Buscar no painel"></label><button type="button" id="orbit-filter-open" class="orbit-filter-open">Filtros e configurações</button><span class="orbit-workspace-hint">/ buscar · Esc limpar</span>';
+    tools.innerHTML='<label class="orbit-workspace-search"><span aria-hidden="true">⌕</span><input type="search" id="orbit-quick-search" placeholder="Buscar módulo, apuração, grupo, fonte ou indicador…" autocomplete="off" aria-label="Buscar no painel"></label><button type="button" id="orbit-filter-open" class="orbit-filter-open">Filtros e configurações</button><button type="button" id="orbit-reading-toggle" class="orbit-reading-toggle" aria-pressed="false" aria-label="Alternar leitura confortável">A+ Leitura</button><span class="orbit-workspace-hint">/ buscar · Esc limpar</span>';
+    const readingToggle=tools.querySelector("#orbit-reading-toggle");
+    const readingStorageKey="ptrio-orbit-reading-mode-v1";
+    let readingEnabled=false;
+    try{readingEnabled=localStorage.getItem(readingStorageKey)==="on";}catch(_){}
+    function applyReadingMode(enabled){
+      document.documentElement.classList.toggle("orbit-reading-mode",enabled);
+      readingToggle.setAttribute("aria-pressed",enabled?"true":"false");
+      readingToggle.textContent=enabled?"A− Leitura":"A+ Leitura";
+    }
+    applyReadingMode(readingEnabled);
+    readingToggle.addEventListener("click",()=>{
+      readingEnabled=!readingEnabled;
+      applyReadingMode(readingEnabled);
+      try{localStorage.setItem(readingStorageKey,readingEnabled?"on":"off");}catch(_){}
+    });
     const status=document.createElement("div");
     status.className="orbit-search-status";
     status.setAttribute("aria-live","polite");

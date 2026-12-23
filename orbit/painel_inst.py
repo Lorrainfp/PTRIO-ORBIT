@@ -708,13 +708,28 @@ def modalidade_evento(source_name, original_name, classified=None):
 
 
 
+def normalizar_horario(valor):
+    """Normaliza apenas formatos inequívocos; horários inválidos permanecem literais."""
+    raw = str(valor or "").strip()
+    if not raw:
+        return ""
+    match = re.fullmatch(r"(\\d{1,2})\\s*[:hH]\\s*(\\d{2})(?::(\\d{2}))?", raw)
+    if not match:
+        return raw
+    hh, mm = int(match.group(1)), int(match.group(2))
+    ss = int(match.group(3) or 0)
+    if not (0 <= hh <= 23 and 0 <= mm <= 59 and 0 <= ss <= 59):
+        return raw
+    return f"{hh:02d}:{mm:02d}" + (f":{ss:02d}" if ss else "")
+
+
 def classificar_apuracao(dia, hora):
-    """Classificação derivada por data e horário operacional; não altera o histórico."""
+    """Classifica somente horários presentes no mapa; demais ficam não identificados."""
     try:
         weekday = date.fromisoformat(str(dia)).weekday()
     except (TypeError, ValueError):
-        return "NÃO IDENTIFICADA · " + str(hora or "horário ausente")
-    slot = str(hora or "").strip()[:5]
+        return "NÃO IDENTIFICADA · " + (normalizar_horario(hora) or "horário ausente")
+    slot = normalizar_horario(hora)
     if weekday == 6:
         mapa = {"11:00": "FED", "11:30": "FED", "14:00": "PT",
                 "14:30": "PT", "16:00": "PTV", "16:30": "PTV"}
@@ -762,8 +777,11 @@ def eventos_coocorrencia(st):
     for ident, banca_original, dia, hora, posicao, milhar, grupo, source, original, classified in st.execute(query):
         source = str(source or "FONTE NÃO IDENTIFICADA").strip() or "FONTE NÃO IDENTIFICADA"
         modality = modalidade_evento(source, original, classified)
-        key = (str(dia or ""), str(hora or ""), modality, source)
-        item = buckets.setdefault(key, {"positions": {}, "original_banks": set()})
+        horario_original = str(hora or "").strip()
+        horario = normalizar_horario(horario_original)
+        key = (str(dia or ""), horario, modality, source)
+        item = buckets.setdefault(key, {"positions": {}, "original_banks": set(), "times_original": set()})
+        item["times_original"].add(horario_original or "[VAZIO]")
         item["positions"].setdefault(int(posicao), set()).add((str(milhar), int(grupo)))
         item["original_banks"].add(str(banca_original or "").strip() or "[VAZIA]")
 
@@ -779,6 +797,7 @@ def eventos_coocorrencia(st):
             continue
         completos.append({
             "date": dia, "time": hora,
+            "time_original": sorted(item["times_original"]),
             "bank": hora if hora else "[HORÁRIO NÃO IDENTIFICADO]",
             "apuracao": classificar_apuracao(dia, hora),
             "source": source, "modality": modality,
@@ -1272,7 +1291,7 @@ def secao_tentativas_atualizacao(raiz, hoje, sorteios, agora=None):
         atualizado = up.group(1) if up else ""
         for divulgado in tempos:
             hh, mm = [int(x) for x in divulgado.split(":")]
-            slot = f"{hh:02d}:00"
+            slot = f"{hh:02d}:{mm:02d}"
             qtd = len(sorteios.get((hoje, slot), {}))
             if qtd == 5:
                 status = "Resultado completo confirmado no banco"
@@ -1341,15 +1360,23 @@ def render(D, raiz, g_h1, g_dias, g_horas):
     for d, s, pr, tg, picks, actual, hit in lab.execute("""SELECT p.draw_date,p.draw_slot,p.predictor,p.target,p.picks,o.actual,o.hit
         FROM preds p LEFT JOIN outcomes o ON o.pred_id=p.id WHERE p.mode='LIVE' ORDER BY p.draw_date,p.draw_slot,p.predictor,p.target"""):
         esc = json.loads(picks)
-        if d == hoje:
-            alvo = datetime.strptime(str(d) + " " + str(s), "%Y-%m-%d %H:%M").replace(tzinfo=D["generated"].tzinfo)
+        if d == hoje or (hit is None and d < hoje):
+            slot = normalizar_horario(s)
+            try:
+                alvo = datetime.strptime(str(d) + " " + slot, "%Y-%m-%d %H:%M").replace(tzinfo=D["generated"].tzinfo)
+            except (TypeError, ValueError):
+                alvo = None
             if hit is not None:
                 estado = "<span class=ok>resultado confirmado · acertou</span>" if hit else "<span class=no>resultado confirmado · não acertou</span>"
-            elif alvo > D["generated"]:
-                estado = "<span class=tag warn>futuro · não sorteado</span>"
+            elif d < hoje:
+                estado = "<span class=tag danger>ATRASADO · sem resultado vinculado</span>"
+            elif alvo is not None and alvo > D["generated"]:
+                estado = "<span class=tag warn>FUTURO · não sorteado</span>"
+            elif alvo is not None:
+                estado = "<span class=tag muted>AGUARDANDO resultado</span>"
             else:
-                estado = "<span class=tag muted>aguardando resultado</span>"
-            dia.append((s, E(pr), tg, grupos_curto(esc), estado))
+                estado = "<span class=tag muted>HORÁRIO NÃO IDENTIFICADO</span>"
+            dia.append((slot or str(s), E(pr), tg, grupos_curto(esc), estado))
         if hit is None:
             continue
         series.setdefault((pr, tg), []).append(hit)
@@ -1480,12 +1507,14 @@ def render(D, raiz, g_h1, g_dias, g_horas):
     kpis = [("Amostra H1", f"{h1['n']} / {h1['goal']}", f"{100 * h1['n'] / h1['goal']:.0f}% da meta"),
             ("Taxa H1", f"{100 * h1['hits'] / h1['n']:.1f}%" if h1["n"] else "-", f"{h1['hits']} acertos; acaso 12%"),
             ("Efeito detectavel", mde, "com a amostra atual"), ("Ultimo sorteio", ultimo, f"{len(comp)} completos"),
-            ("Divergencias", au["div"], f"{au['quar']} em quarentena"), ("Aguardando", D["pending"] - antigos, f"+ {antigos} antigos sem resultado")]
+            ("Divergências", au["div"], f"{au['quar']} em quarentena"), ("Aguardando hoje", sum(1 for row in dia if "AGUARDANDO" in row[4]), "horário passado, sem outcome"),
+            ("Futuros", sum(1 for row in dia if "FUTURO" in row[4]), "horários ainda não sorteados"),
+            ("Atrasados", sum(1 for row in dia if "ATRASADO" in row[4]), "dias anteriores sem outcome")]
     nav = '<nav aria-label="Navegação do painel"><a href="#hoje">Visão geral</a><a href="#rankings">Prêmios</a><a href="#previsoes-apuracao">Previsões</a><a href="#comparador">Comparador</a><a href="#coocorrencia">Coocorrência</a><a href="#estrategias">Estratégias</a><a href="#auditoria">Auditoria</a></nav>'
     palpites_hoje_secao = (
-        sec("Palpites de hoje · passados, aguardando e próximos",
+        sec("Palpites LIVE · futuros, aguardando e atrasados",
             tab(["Horário-alvo", "Estratégia", "Alvo", "Grupos", "Situação"], dia),
-            "Quadro operacional fixo: mantém juntos os horários já ocorridos, os que aguardam conferência e os próximos horários do dia. O estado é temporal e não presume resultado.")
+            "Futuros = horário ainda não ocorrido; aguardando = horário de hoje já passado sem resultado vinculado; atrasado = data anterior sem resultado vinculado. Resultado confirmado aparece separado. Nenhum resultado é inferido.")
         .replace("<section>", '<section class="orbit-pinned-today">', 1)
     )
     hoje_secao = (

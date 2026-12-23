@@ -3,7 +3,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from nova_orbit.core import connect
 from nova_orbit.universes import classify_records
-from nova_orbit.federal import parse_caixa_response
+from nova_orbit.federal import parse_caixa_response, parse_secondary_csv
 from nova_orbit.strategies import calculate_universe_strategies, import_legacy_predictions
 
 class UniverseStrategyTests(unittest.TestCase):
@@ -63,6 +63,21 @@ class UniverseStrategyTests(unittest.TestCase):
         self.assertEqual(rows[0]["horario_oficial"],"20:00")
         self.assertEqual(rows[0]["fonte_primaria"],"CAIXA_PORTAL_LOTERIAS")
         self.assertEqual(len(rows[0]["raw_sha256"]),64)
+
+    def test_secondary_federal_csv_is_explicitly_provisional_and_not_direct_caixa(self):
+        lines=["concurso,data,dia_semana,posicao,premio,dezena,grupo,animal"]
+        for contest,day in [(5728,"2023-01-04"),(5729,"2023-01-07")]:
+            for pos in range(1,6):
+                milhar=f"12{pos:02d}"
+                dezena=int(milhar[-2:])
+                group=25 if dezena==0 else (dezena-1)//4+1
+                lines.append(f"{contest},{day},quarta-feira,{pos},{milhar},{dezena:02d},{group},Animal")
+        rows=parse_secondary_csv(("\n".join(lines)+"\n").encode())
+        self.assertEqual(len(rows),10)
+        self.assertEqual(rows[0]["fonte_primaria"],"NAO_ACESSADA_DIRETAMENTE")
+        self.assertEqual(rows[0]["fonte_secundaria"],"JOGOBICHOSORTE_CSV")
+        self.assertIsNone(rows[0]["bilhete"])
+        self.assertEqual(rows[0]["milhar"],"1201")
 
     def test_exceptional_weekday_is_not_assigned_a_guessed_time(self):
         rows=parse_caixa_response({"numero":6127,"dataApuracao":"19/12/2026",

@@ -15,18 +15,18 @@ Grupos atualmente fora do Top N não recebem uma classificação de permanência
 
 ## Modelo walk-forward
 
-1. A janela de referência do modelo é calculada a partir da própria amostra selecionada: w = max(5, min(30, floor(n/5))).
+1. A janela de referência do modelo é calculada a partir da própria amostra selecionada: w = max(5, min(30, floor(n/5))). O horizonte futuro é de 10 eventos e as origens avançam em blocos de 10 para não sobrepor os resultados usados como rótulos.
 2. Cada origem histórica usa apenas os w eventos anteriores para obter posição e direção recente do ranking.
 3. O resultado é medido nos w eventos seguintes: o grupo saiu ou permaneceu no Top N.
 4. Os casos de treino são comparados por faixa de posição (interior, borda, próximo ou distante) e direção (subindo, caindo ou estável).
 5. Para a previsão atual, somente casos cujo resultado futuro já terminou antes do início da janela atual são elegíveis.
-6. São exigidos pelo menos 20 casos comparáveis. O semáforo vermelho só é emitido quando todo o intervalo de Wilson de 95% para a taxa de saída está acima de 50%; o verde só quando todo o intervalo está abaixo de 50%. Caso contrário, a saída é SEM BASE ou SEM DECISÃO.
+6. São exigidos pelo menos 20 casos comparáveis. O semáforo considera a posição e a direção do grupo na janela recente de referência, não confundir com a posição geral calculada em todo o recorte. O semáforo vermelho só é emitido quando todo o intervalo de Wilson de 95% para a taxa de saída está acima de 50%; o verde só quando todo o intervalo está abaixo de 50%. Caso contrário, a saída é SEM BASE ou SEM DECISÃO.
 
 ## Validação
 
 A avaliação walk-forward percorre origens históricas em ordem temporal. Em cada origem, o treino só pode conter casos cujo horizonte futuro já tenha terminado antes daquela origem. São contabilizadas apenas decisões cujo intervalo de Wilson ficou inteiramente de um lado de 50%.
 
-A taxa de acerto exibida é descritiva e depende do tamanho e da composição do recorte. Ela não é promessa de desempenho futuro nem prova de vantagem estatística. O horizonte equivale a w eventos do recorte filtrado.
+A taxa de acerto exibida é descritiva e depende do tamanho e da composição do recorte. Ela não é promessa de desempenho futuro nem prova de vantagem estatística. A janela de referência usa os últimos w eventos do recorte selecionado (w entre 5 e 30). O horizonte de previsão e validação é fixo em 10 eventos. Os blocos de resultado são não sobrepostos para reduzir dependência entre rótulos.
 
 ## Limitações explícitas
 

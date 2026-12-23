@@ -125,6 +125,52 @@ class ForenseTest(unittest.TestCase):
             self.assertEqual(before, after)
 
 
+    def test_pixnobicho_previous_day_last_result_is_no_result_capture(self):
+        html = r"""<script>self.__next_f.push([1,
+        "\"pt-rio\":{\"prizes\":{},\"lastResult\":{\"time\":\"21:20\",\"date\":\"19-12-26\"}}"
+        ])</script>"""
+        with tempfile.TemporaryDirectory() as root:
+            runtime = os.path.join(root, "runtime")
+            os.makedirs(runtime)
+            source_parser = os.path.join(os.path.dirname(__file__), "..", "runtime", "ptrio_parsers.py")
+            with open(source_parser, encoding="utf-8") as src, open(
+                    os.path.join(runtime, "ptrio_parsers.py"), "w", encoding="utf-8") as dst:
+                dst.write(src.read())
+            result = forense.diagnose_zero_rows(
+                root, "PIXNOBICHO", html, "20261220T052925Z.html"
+            )
+        self.assertEqual(result["classification"], "SEM_RESULTADO_ATUAL_NO_CAPTURA")
+        self.assertEqual(result["source_last_result_date"], "2026-12-19")
+
+    def test_pixnobicho_current_day_result_without_rows_stays_blocked(self):
+        html = r"""<script>"pt-rio":{"prizes":{},"lastResult":{"time":"09:20","date":"20-12-26"}}</script>"""
+        with tempfile.TemporaryDirectory() as root:
+            runtime = os.path.join(root, "runtime")
+            os.makedirs(runtime)
+            source_parser = os.path.join(os.path.dirname(__file__), "..", "runtime", "ptrio_parsers.py")
+            with open(source_parser, encoding="utf-8") as src, open(
+                    os.path.join(runtime, "ptrio_parsers.py"), "w", encoding="utf-8") as dst:
+                dst.write(src.read())
+            result = forense.diagnose_zero_rows(
+                root, "PIXNOBICHO", html, "20261220T052925Z.html"
+            )
+        self.assertEqual(result["classification"], "RESULTADO_ATUAL_EMBEDDED_NAO_PARSEADO")
+
+    def test_resultado_facil_explicit_no_result_is_classified(self):
+        with tempfile.TemporaryDirectory() as root:
+            runtime = os.path.join(root, "runtime")
+            os.makedirs(runtime)
+            source_parser = os.path.join(os.path.dirname(__file__), "..", "runtime", "ptrio_parsers.py")
+            with open(source_parser, encoding="utf-8") as src, open(
+                    os.path.join(runtime, "ptrio_parsers.py"), "w", encoding="utf-8") as dst:
+                dst.write(src.read())
+            result = forense.diagnose_zero_rows(
+                root, "RESULTADO_FACIL",
+                '<html><img alt="Nenhum Resultado Encontrado"></html>',
+                "20261221T100300Z.html"
+            )
+        self.assertEqual(result["classification"], "SEM_RESULTADO_ATUAL_NO_CAPTURA")
+
     def test_zero_row_diagnostic_distinguishes_result_label_without_rows(self):
         with tempfile.TemporaryDirectory() as root:
             runtime = os.path.join(root, "runtime")

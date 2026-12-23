@@ -1165,9 +1165,9 @@ def secao_tentativas_atualizacao(raiz, hoje, sorteios):
             pass
     grade, atualizado = [], ""
     if html:
-        m = re.search(r"sorteia\\s+às\\s+([^.<]+)", html, re.I | re.S)
-        tempos = re.findall(r"\\b(\\d{1,2}:\\d{2})\\b", m.group(1)) if m else []
-        up = re.search(r"atualizado\\s+às\\s+(\\d{1,2}:\\d{2})", html, re.I)
+        m = re.search(r"sorteia\s+às\s+([^.<]+)", html, re.I | re.S)
+        tempos = re.findall(r"\b(\d{1,2}:\d{2})\b", m.group(1)) if m else []
+        up = re.search(r"atualizado\s+às\s+(\d{1,2}:\d{2})", html, re.I)
         atualizado = up.group(1) if up else ""
         for divulgado in tempos:
             hh, mm = [int(x) for x in divulgado.split(":")]

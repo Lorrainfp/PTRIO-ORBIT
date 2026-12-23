@@ -74,4 +74,18 @@ class NewOrbitTests(unittest.TestCase):
   keys={r[0] for r in self.con.execute("select comparison_key from comparison_runs")}
   self.assertTrue({"h1_cohort","prediction_stability","strategy_overlap","prediction_calendar"}.issubset(keys))
 
+ def test_operational_and_uniformity_panels_are_historized(self):
+  sid=self.con.execute("insert into sources(kind,label,source_path,sha256,imported_at,status,row_count,details_json) values('fixture','ops','ops','ops','now','OK',6,'{}')").lastrowid
+  for pos,g in enumerate([1,2,3,4,5],1):
+   payload={"draw_date":"2026-02-01","draw_time":"09:00","position":pos,"milhar":f"{g:04d}","grupo":g}
+   self.con.execute("insert into records(source_id,domain,record_key,event_at,payload_json) values(?,?,?,?,?)",(sid,"v_clean_results",str(pos),"2026-02-01",__import__("json").dumps(payload)))
+  run={"created_at":"2026-02-01T12:00:00+00:00","duration_minutes":2.5}
+  self.con.execute("insert into records(source_id,domain,record_key,event_at,payload_json) values(?,?,?,?,?)",(sid,"runs","run1",None,__import__("json").dumps(run)))
+  self.con.commit()
+  from nova_orbit.core import calculate_operational_panels
+  result=calculate_operational_panels(self.con)
+  self.assertEqual(result["uniformity_draws"],1)
+  keys={r[0] for r in self.con.execute("select comparison_key from comparison_runs")}
+  self.assertTrue({"uniformity_analysis","collection_health"}.issubset(keys))
+
 if __name__=="__main__": unittest.main()

@@ -811,53 +811,6 @@ def render(D):
     return page
 
 
-def integrated_navigation():
-    """Hub institucional: liga os modulos gerados pela mesma execucao."""
-    groups = [
-        ("Painel e revisão", [
-            ("Painel institucional", "Visão consolidada e indicadores do sistema.", "#"),
-            ("Crítica técnica", "Revisão dos dados, hipóteses e alertas.", "critica.html"),
-            ("Auditoria forense", "Originais, hashes, divergências e consistência.", "forense.html"),
-            ("Resumo forense", "Resumo textual da auditoria.", "forense_resumo.txt"),
-        ]),
-        ("Relatórios e evidências", [
-            ("PDF do sistema", "Documento consolidado com painel, crítica e forense.", "ptrio_sistema.pdf"),
-            ("Relatório estatístico", "Relatório estatístico em PDF.", "relatorio.pdf"),
-            ("Pacote integral", "ZIP com HTML, PDF, PNG, JSON e governança.", "ptrio_documentos.zip"),
-            ("Manifesto e hashes", "Inventário de artefatos, fontes e SHA-256.", "manifesto_artefatos.json"),
-        ]),
-        ("Gráficos", [
-            ("H1", "Evolução da hipótese principal.", "plots/h1.png"),
-            ("Estratégias", "Desempenho comparado das estratégias.", "plots/strategies.png"),
-            ("Cobertura", "Mapa de calor por horário.", "plots/heatmap.png"),
-            ("Sorteios", "Volume de sorteios por dia.", "plots/draws.png"),
-        ]),
-    ]
-    sections = []
-    for title, items in groups:
-        cards = "".join(
-            f'<a class="orbit-module" href="{href}"><b>{label}</b><span>{description}</span></a>'
-            for label, description, href in items
-        )
-        sections.append(f'<section class="orbit-module-group"><h3>{title}</h3><div class="orbit-module-grid">{cards}</div></section>')
-    return (
-        '<style>.orbit-hub{margin:28px 0 18px;padding:20px;border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--fg)}.orbit-hub-head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;flex-wrap:wrap}.orbit-hub h2{margin:4px 0 6px;font-size:22px}.orbit-hub p{margin:0;color:var(--muted)}.orbit-kicker{font-size:11px;font-weight:800;letter-spacing:.12em;color:#175cd3}.orbit-hub-status{border:1px solid var(--line);border-radius:999px;padding:6px 10px;color:var(--accent);font-size:10px;font-weight:800}.orbit-module-group{margin-top:20px}.orbit-module-group h3{font-size:14px;margin:0 0 10px}.orbit-module-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}.orbit-module,.orbit-ops>div{display:flex;flex-direction:column;gap:6px;padding:13px;border:1px solid var(--line);border-radius:12px;text-decoration:none;color:var(--fg);background:var(--surface-2)}.orbit-module:hover{border-color:var(--accent);background:var(--surface)}.orbit-module span,.orbit-ops span{font-size:12px;color:var(--muted)}.orbit-ops{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}.orbit-code{font:11px ui-monospace,monospace;color:#344054!important;overflow-wrap:anywhere}.orbit-module b,.orbit-ops b{font-size:13px}</style>'
-        + '<section id="modulos-integrados" class="orbit-hub" aria-label="Módulos integrados">'
-        '<div class="orbit-hub-head"><div><span class="orbit-kicker">CENTRAL INSTITUCIONAL</span>'
-        '<h2>PT-RIO ORBIT · módulos integrados</h2>'
-        '<p>Uma entrada oficial; cada módulo mantém sua função, seus dados e sua evidência.</p></div>'
-        '<span class="orbit-hub-status">MESMA EXECUÇÃO / MESMO COMMIT</span></div>'
-        + "".join(sections) +
-        '<section class="orbit-module-group"><h3>Acesso e operação</h3>'
-        '<div class="orbit-ops"><div><b>Termux</b><span>Menu local para abrir este painel, consultar o estado e executar tarefas autorizadas no GitHub Actions.</span></div>'
-        '<div><b>Painel institucional</b><span>Esta é a interface web oficial; as telas de terminal são ferramentas auxiliares, não painéis concorrentes.</span>'
-        '<span class="orbit-code">python3 orbit/tela.py</span></div>'
-        '<div><b>Coleta, dados e laboratório</b><span>Camada operacional e bases SQLite consumidas em modo somente leitura pelo painel.</span>'
-        '<span class="orbit-code">runtime/ · data/store/ · data/lab/</span></div></div></section>'
-        '</section>'
-    )
-
-
 def main(raiz, saida=None):
     D = collect(raiz)
     pasta = saida or os.environ.get("PTRIO_SITE") or os.path.join(raiz, "site")
@@ -888,12 +841,8 @@ def main(raiz, saida=None):
         1,
     )
     os.makedirs(pasta, exist_ok=True)
-    link_forense = '<section class="card"><h2>Auditoria forense</h2><p>Verificacao dos HTMLs originais, hashes SHA-256, divergencias por posicao e consistencia dos grupos.</p><p><a href="forense.html">Abrir auditoria forense</a></p></section>' if FORENSE is not None else ""
-    hub = integrated_navigation()
     if "</main>" not in page:
-        raise RuntimeError("painel institucional sem ponto de montagem para a central integrada")
-    page = page.replace("</main>", hub + "</main>", 1)
-    page = page.replace("</body>", link_forense + "</body>")
+        raise RuntimeError("painel institucional sem estrutura principal válida")
     arq = os.path.join(pasta, "index.html")
     with open(arq, "w", encoding="utf-8") as f:
         f.write(page)

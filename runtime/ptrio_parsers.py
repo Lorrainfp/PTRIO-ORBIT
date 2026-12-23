@@ -284,7 +284,7 @@ PARSERS = {
     "RESULTADO_FACIL": ("rf_v1", parse_resultado_facil),
     "JB_PREMIADO": ("jb_v1", parse_jbpremiado),
     "PIXNOBICHO": ("pix_v1", parse_pixnobicho),
-    "OJOGODOBICHO": ("ojogo_v1", parse_ojogodobicho),
+    "OJOGODOBICHO": ("ojogo_v2_federal", parse_ojogodobicho),
 }
 
 

@@ -39,6 +39,7 @@ CONTEST_OVERRIDES = {
     6077: {"data":"2026-06-25","hora":"08:30","fonte":"EXCECAO_INFORMADA_PELO_OPERADOR: jogo do Brasil"},
     6118: {"data":"2026-11-16","hora":"20:00","fonte":"EXCECAO_INFORMADA_PELO_OPERADOR: feriado"},
     6127: {"data":"2026-12-19","hora":"21:00","fonte":"https://sbtnews.sbt.com.br/noticia/brasil/loteria-federal-6127-veja-os-bilhetes-sorteados-neste-sabado-19"},
+    6128: {"data":"2026-12-23","hora":"20:00","fonte":"INFORMADO_PELO_OPERADOR: Federal de Natal no jogo do bicho; quarta-feira, 23/12/2026, às 20h; 18h não é horário deste evento."},
 }
 
 WEEKDAY_NAMES = ("segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado","domingo")

@@ -68,18 +68,14 @@ class DashboardPairAudit(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "plots/h1.png"):
                 artefatos_documentos.validate_navigation_links(root)
 
-    def test_institutional_hub_exposes_integrated_modules(self):
-        html = dashboard.integrated_navigation()
-        self.assertIn('id="modulos-integrados"', html)
-        for target in (
-            "critica.html", "forense.html", "forense_resumo.txt",
-            "ptrio_sistema.pdf", "relatorio.pdf", "ptrio_documentos.zip",
-            "manifesto_artefatos.json", "plots/h1.png",
-            "plots/strategies.png", "plots/heatmap.png", "plots/draws.png",
-            "python3 orbit/tela.py",
-        ):
-            self.assertIn(target, html)
-        self.assertIn("não painéis concorrentes", html)
+    def test_official_panel_is_single_page_and_not_a_portal_hub(self):
+        dashboard_source = (ROOT / "orbit/dashboard.py").read_text(encoding="utf-8")
+        panel_source = (ROOT / "orbit/painel_inst.py").read_text(encoding="utf-8")
+        self.assertNotIn("hub = integrated_navigation()", dashboard_source)
+        self.assertIn('class="orbit-layout"', panel_source)
+        self.assertIn('class="orbit-sidebar"', panel_source)
+        self.assertIn('href="#previsoes-apuracao"', panel_source)
+        self.assertIn('href="#comparador"', panel_source)
 
     def test_binomial_tail_is_stable_and_matches_lab(self):
         for h, n, p in ((3, 20, .12), (200, 1000, .12), (60, 500, .472)):
@@ -328,6 +324,10 @@ class DashboardPairAudit(unittest.TestCase):
         con.executemany("INSERT INTO preds VALUES(?,?,?,?,?,?,?)", [
             ("2026-12-21", "18:00", "gap_v1", "G1", 3, "[1,2,3]", "LIVE"),
             ("2026-12-22", "09:00", "freq_all_v1", "G5", 3, "[4,5,6]", "LIVE"),
+            ("2026-12-22", "11:00", "gap_v1", "G2", 3, "[7,8,9]", "LIVE"),
+            ("2026-12-22", "14:00", "gap_v1", "G3", 3, "[10,11,12]", "LIVE"),
+            ("2026-12-22", "16:00", "gap_v1", "G4", 3, "[13,14,15]", "LIVE"),
+            ("2026-12-22", "18:00", "gap_v1", "TODOS", 3, "[16,17,18]", "LIVE"),
             ("2026-12-23", "11:00", "gap_v1", "G1", 3, "[7,8,9]", "BACKTEST"),
         ])
         html = painel_inst.secao_previsoes(con)
@@ -346,7 +346,16 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertIn("set.has(String(r[key]))", html)
         self.assertNotIn("id=pf-data", html)
         self.assertNotIn("Data mais recente", html)
-        self.assertIn("banco atual não separa previsões específicas", html)
+        for target in ("G1", "G2", "G3", "G4", "G5", "TODOS"):
+            self.assertIn(target, html)
+        self.assertIn("1º prêmio · G1", html)
+        self.assertIn("2º prêmio · G2", html)
+        self.assertIn("3º prêmio · G3", html)
+        self.assertIn("4º prêmio · G4", html)
+        self.assertIn("5º prêmio · G5", html)
+        self.assertIn("Todos os prêmios · 1º ao 5º", html)
+        self.assertIn("TODOS é o alvo agregado", html)
+
         # O backtest nao pode ser exibido como previsao LIVE.
         self.assertIn('"date":"2026-12-21"', html)
         self.assertIn('"date":"2026-12-22"', html)

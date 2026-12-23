@@ -256,7 +256,7 @@ class DashboardPairAudit(unittest.TestCase):
                     (None, "", day, hour, pos, f"{group:02d}00", group, raw_id),
                 )
         events_debug = painel_inst.eventos_coocorrencia(con)
-        print("DEBUG_ORIGINS", [(x["date"], x["origin"], x["apuracao"], x["source"]) for x in events_debug])
+        print("DEBUG_ORIGINS", [(x["date"], x["origin"], x["apuracao"], x["source"], x["original_name"], motor_relacoes.classificar_origem_federal(x["apuracao"], x["source"], x["original_name"])) for x in events_debug])
         filtered_debug = motor_relacoes.filtrar_eventos(events_debug, federal="COM_FEDERAL")
         print("DEBUG_FILTERED", [(x["date"], x["origin"]) for x in filtered_debug])
         html = painel_inst.secao_comparador(con)

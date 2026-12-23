@@ -44,9 +44,15 @@ def render(con: sqlite3.Connection, db_path: Path) -> str:
             rows.append(f'<tr><td>{esc(event["event_date"])}</td><td>{esc(event["event_time"])}</td><td>{esc(event.get("agenda_status") or "—")}</td><td>{esc(event["classification_status"])}</td><td>{positions}</td></tr>')
         conflicts=[]
         for item in quality.get("conflict_details",[]):
-            details="; ".join(f'P{p["position"]}: milhares={",".join(p["milhares"])} grupos={p["groups"]} informados={p["reported_groups"]}' for p in item["positions"])
+            detail_parts=[]
+            for p in item["positions"]:
+                if p.get("values"):
+                    detail_parts.append(f'P{p["position"]}: valores={",".join(p["values"])} · fonte={p.get("source_name","")}')
+                else:
+                    detail_parts.append(f'P{p["position"]}: milhares={",".join(p.get("milhares",[]))} grupos={p.get("groups",[])} informados={p.get("reported_groups",[])}')
+            details="; ".join(detail_parts)
             conflicts.append(f'<li><b>{esc(item["event_date"])} · {esc(item["event_time"])}</b> · {esc(item["event_key"])} — {esc(details)}</li>')
-        result_cards.append(f"""<article class="comparison"><h3>{esc(label)}</h3><p>Eventos válidos: {quality["complete_events"]} · incompletos: {quality["incomplete_events"]} · conflitantes excluídos: {quality["conflict_events"]} · registros em quarentena/pendentes: {quality["quarantined_records"]}</p>
+        result_cards.append(f"""<article class="comparison"><h3>{esc(label)}</h3><p>Eventos válidos: {quality["complete_events"]} · incompletos: {quality["incomplete_events"]} · eventos conflitantes excluídos: {quality["conflict_events"]} ({quality.get("conflict_observations",0)} posições conflitantes) · registros em quarentena/pendentes: {quality["quarantined_records"]}</p>
 <div class="scroll"><table><thead><tr><th>Data</th><th>Horário</th><th>Fonte do horário</th><th>Conferência</th><th>G1 a G5 · milhar → grupo</th></tr></thead><tbody>{''.join(rows) or '<tr><td colspan="5">Nenhum evento completo e elegível neste universo.</td></tr>'}</tbody></table></div>
 <details><summary>Conflitos excluídos do cálculo · {quality["conflict_events"]}</summary><ul>{''.join(conflicts) or '<li>Nenhum conflito identificado nesta execução.</li>'}</ul></details></article>""")
     legacy_rows=con.execute("SELECT * FROM legacy_prediction_evidence ORDER BY row_number").fetchall()

@@ -34,13 +34,13 @@ No painel PT-RIO, a Federal de quarta-feira ocupa o espaço de apuração noturn
 
 ## 3. Cobertura da coleta
 
-O coletor começa no concurso 5728 (04/01/2023) e consulta o número mais recente informado pelo endpoint público do Portal CAIXA. Portanto, cobre a série recente, não a história completa da Federal desde sua criação. A execução informa o primeiro/último concurso, quantidade de concursos/séries, quantidade de prêmios, falhas e horários sem calendário homologado.
+O coletor começa no concurso 5728 (04/01/2023). Quando a consulta direta CAIXA funciona, consulta concurso a concurso e arquiva cada JSON bruto. Quando a CAIXA responde 403, baixa o espelho público de dados abertos do Jogo Bicho Sorte: 394 concursos e 1.970 prêmios, concursos 5728 a 6121, período 04/01/2023 a 29/11/2026, série fechada em 30/11/2026. Esse espelho declara que consultou a API pública da CAIXA concurso a concurso, mas o ORBIT não conseguiu verificar diretamente essas respostas nesta execução; por isso todos esses registros permanecem PROVISÓRIOS. O CSV fornece somente os quatro dígitos finais, não o bilhete completo. Portanto, o campo bilhete fica vazio e a milhar é preservada como fornecida pelo espelho. O fallback não acrescenta concursos de dezembro/2026 que não estejam no arquivo.
 
 Endpoint público usado, não documentado como API estável:
 `https://servicebus2.caixa.gov.br/portaldeloterias/api/federal`
 `https://servicebus2.caixa.gov.br/portaldeloterias/api/federal/{concurso}`
 
-Cada resposta JSON bruta é arquivada por concurso e SHA-256. O JSONL analítico contém uma linha por prêmio, com concurso, data, série, posição, bilhete, milhar, dezena, grupo derivado, horário e hash da resposta. Reimportar o mesmo concurso é idempotente. Divergência semântica no mesmo concurso/série/posição interrompe a importação; o registro antigo não é sobrescrito.
+Cada resposta JSON direta é arquivada por concurso e SHA-256. No fallback, o CSV integral é arquivado por SHA-256 e cada linha conserva a URL e a identificação da fonte secundária. O JSONL analítico contém uma linha por prêmio, com concurso, data, série, posição, bilhete (quando a fonte o fornece), milhar, dezena, grupo derivado, horário e hash da captura. Reimportar a mesma fonte é idempotente. Capturas diretas e secundárias permanecem como observações de origem distintas; se houver divergência no mesmo concurso/série/posição, o evento inteiro fica fora do motor e é mostrado como conflito. O registro antigo nunca é sobrescrito.
 
 O arquivo público independente de conferência `jogobichosorte.com/dados-abertos` documenta uma série de 394 concursos/1.970 prêmios entre 04/01/2023 e 29/11/2026, com derivação dos quatro últimos dígitos e grupo. Ele é referência de confronto, não substitui a CAIXA nem é aceito como fonte primária do índice Federal:
 https://jogobichosorte.com/dados-abertos/
@@ -89,4 +89,4 @@ python3 -m unittest nova_orbit.test_core nova_orbit.test_universes nova_orbit.te
 
 ## 7. Limites
 
-A API CAIXA é um endpoint público do portal, mas não é documentado como contrato estável. O coletor usa timeout, tentativas, validação do concurso, cinco posições por série e hashes. Se a CAIXA alterar o formato ou bloquear consultas, a coleta falha sem substituir o JSONL válido anterior. A série não é considerada homologada apenas por ter sido baixada: continua provisória até confronto com a página/cronograma oficial e conferência de eventuais exceções.
+A API CAIXA é um endpoint público do portal, mas não é documentado como contrato estável e respondeu HTTP 403 no runner. O coletor usa timeout, tentativas, validação do concurso, cinco posições por série e hashes. Se o endpoint direto falhar com 403, o fallback secundário é marcado como PROVISÓRIO; se o CSV secundário também falhar, a coleta falha sem substituir o JSONL válido anterior. A série não é considerada homologada apenas por ter sido baixada: continua provisória até confronto com a página/cronograma oficial e conferência de eventuais exceções.

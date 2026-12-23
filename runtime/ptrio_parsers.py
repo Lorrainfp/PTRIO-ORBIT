@@ -271,12 +271,15 @@ def parse_ojogodobicho(html: str) -> dict:
             if fed_col is not None and fed_col < len(r):
                 fm = OJOGO_CELL.match(r[fed_col])
                 if fm and fm.group(1) != "0000":
-                    federal_rows.append({
-                        "data": dt, "hora": fed_slot, "posicao": pos,
-                        "milhar": fm.group(1), "grupo": int(fm.group(2)),
-                        "calendario": "REGULAR" if fed_slot else "EXCECAO_CALENDARIO",
-                        "source": "OJOGODOBICHO",
-                    })
+                    dezena = int(fm.group(1)[-2:])
+                    grupo_derivado = 25 if dezena == 0 else (dezena - 1) // 4 + 1
+                    if int(fm.group(2)) == grupo_derivado:
+                        federal_rows.append({
+                            "data": dt, "hora": fed_slot, "posicao": pos,
+                            "milhar": fm.group(1), "grupo": grupo_derivado,
+                            "calendario": "REGULAR" if fed_slot else "EXCECAO_CALENDARIO",
+                            "source": "OJOGODOBICHO",
+                        })
     return {"rows": rows, "federal_rows": federal_rows, "derived": [], "labels": labels, "ignored_tables": ignored}
 
 

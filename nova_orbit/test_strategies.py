@@ -6,6 +6,7 @@ from nova_orbit.universes import classify_records, import_federal_caixa_jsonl
 from nova_orbit.federal import parse_secondary_csv, build_recent_web_supplement, fetch_federal_history, _game_bicho_schedule
 from unittest.mock import patch
 from nova_orbit.strategies import calculate_universe_strategies, import_legacy_predictions, set_universe_strategy_config, current_universe_configs, universe_event_preview
+from nova_orbit.dashboard import render
 
 class UniverseStrategyTests(unittest.TestCase):
     def setUp(self):
@@ -146,6 +147,16 @@ class UniverseStrategyTests(unittest.TestCase):
         assignments=self.con.execute("SELECT universe_id,classification_status FROM universe_assignments").fetchall()
         self.assertEqual(len(assignments),5)
         self.assertTrue(all(r["universe_id"]=="FEDERAL_OFICIAL" and r["classification_status"]=="PROVISORIA" for r in assignments))
+
+    def test_dashboard_calendar_marks_actual_federal_dates_and_weekday_slots(self):
+        self.seed_worlds()
+        calculate_universe_strategies(self.con,min_history=20,k=3)
+        page=render(self.con,self.root/"nova.db")
+        self.assertIn("Federal · calendário mensal",page)
+        self.assertIn("calendar-federal",page)
+        self.assertIn("2026-01",page)
+        self.assertIn("quarta-feira",page)
+        self.assertIn("20:00",page)
 
     def test_each_world_has_independent_walk_forward_strategies_and_conflict_filter(self):
         self.seed_worlds()

@@ -79,9 +79,9 @@ def diagnose_zero_rows(root, source_name, text, original_name=None):
         if source == "PIXNOBICHO":
             normalized = text.replace("\\", "")
             m = re.search(
-                r'"pt-rio"\\s*:\\s*\\{\\s*"prizes"\\s*:\\s*\\{[\\s\\S]{0,5000}?'
-                r'"lastResult"\\s*:\\s*\\{\\s*"time"\\s*:\\s*"([^"]+)"\\s*,\\s*'
-                r'"date"\\s*:\\s*"([^"]+)"',
+                r'"pt-rio"\s*:\s*\{\s*"prizes"\s*:\s*\{[\s\S]{0,5000}?'
+                r'"lastResult"\s*:\s*\{\s*"time"\s*:\s*"([^"]+)"\s*,\s*'
+                r'"date"\s*:\s*"([^"]+)"',
                 normalized, re.I
             )
             capture = captured_at(original_name)
@@ -105,7 +105,7 @@ def diagnose_zero_rows(root, source_name, text, original_name=None):
                 except ValueError:
                     result["evidence"] = "data do último resultado PT-RIO não pôde ser validada"
         elif source == "RESULTADO_FACIL" and re.search(
-                r'Nenhum\\s+Resultado\\s+Encontrado', text, re.I):
+                r'Nenhum\s+Resultado\s+Encontrado', text, re.I):
             result["classification"] = "SEM_RESULTADO_ATUAL_NO_CAPTURA"
             result["evidence"] = "HTML exibe explicitamente Nenhum Resultado Encontrado"
         return result

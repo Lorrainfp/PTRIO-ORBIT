@@ -594,6 +594,7 @@ def secao_comparador(st):
     if not eventos:
         return sec("Comparador pareado de dois grupos",
                    "<p>Sem eventos completos e sem conflitos para comparar.</p>")
+    eventos = motor_relacoes.filtrar_eventos(eventos, federal="COM_FEDERAL")
     inicial = motor_relacoes.executar_motor(eventos, 8, alvo="TODOS",
                                              inicio_pct=0, fim_pct=100)
     payload = json.dumps(eventos, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")

@@ -384,7 +384,7 @@ def main():
       "- PT/PTN so sao atribuídos quando aparecem explicitamente nos metadados do arquivo; demais casos ficam pendentes.",
       "- LIVE sem resultado so pode ser pontuada quando o mesmo algoritmo encontra uma unica milhar valida por posicao em v_clean_results.",
       "- BACKTEST e LIVE permanecem separados; G5 posicional e distinto de TODOS legado."]
-    mp.write_text("\\n".join(lines)+"\\n",encoding="utf-8")
+    mp.write_text("\n".join(lines)+"\n",encoding="utf-8")
     print("Auditoria:",jp)
     print("Relatorio:",mp)
     if applied:

@@ -5,6 +5,12 @@ permissions:
   pull-requests: write
 
 on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'data/**'
+      - 'ESTADO.md'
+      - 'RELATORIO_H1_N250.md'
   schedule:
     # Janela de maior movimento: a cada 10 min, 07:00-12:50 (Brasilia).
     - cron: "*/10 10-15 * * *"
@@ -30,7 +36,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   rotina:
-    if: ${{ github.event_name == 'workflow_dispatch' || vars.ORBIT_ATIVO == 'true' }}
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'push' || vars.ORBIT_ATIVO == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:

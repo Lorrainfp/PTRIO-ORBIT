@@ -90,6 +90,9 @@ def _prize_lists(data: dict) -> list[tuple[str, list[str]]]:
     return out
 
 def parse_caixa_response(data: dict, raw: bytes, expected_contest: int, source_url: str) -> list[dict]:
+    kind=str(data.get("tipoJogo") or "").upper()
+    if kind and kind not in ("FEDERAL","LOTERIA_FEDERAL"):
+        raise ValueError(f"tipoJogo inesperado no endpoint Federal: {kind}")
     contest = int(data.get("numero") or data.get("concurso") or 0)
     if contest != int(expected_contest):
         raise ValueError(f"Concurso divergente: solicitado {expected_contest}, recebido {contest}")
@@ -139,9 +142,7 @@ def fetch_federal_history(start: int, end: int | None, out: Path, raw_dir: Path,
             else:
                 raw, data = _get_json(url)
             digest=hashlib.sha256(raw).hexdigest()
-            raw_path=raw_dir/f"{contest}.json"
-            if raw_path.exists() and hashlib.sha256(raw_path.read_bytes()).hexdigest()!=digest:
-                raise RuntimeError(f"Resposta histórica mudou para o concurso {contest}; original preservado")
+            raw_path=raw_dir/f"{contest}-{digest[:12]}.json"
             if not raw_path.exists():
                 raw_path.write_bytes(raw)
             raw_count += 1

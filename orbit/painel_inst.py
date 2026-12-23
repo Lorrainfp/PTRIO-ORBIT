@@ -363,6 +363,19 @@ def secao_frequencia_posicional(st, janela=107):
           const ranked=Array.from({{length:25}},(_,i)=>({{id:i+1,count:counts[i+1],rate:den?counts[i+1]/den:0}}))
             .sort((a,b)=>b.count-a.count||a.id-b.id);
           const empty=sample.filter(e=>e.original_banks.includes("[VAZIA]")).length;
+          // Tendência de posição calculada em recortes cronológicos do intervalo filtrado.
+          const trendN=Math.min(10,sample.length), trendRanks=[];
+          for(let k=0;k<trendN;k++){
+            const a=Math.floor(k*sample.length/trendN),b=Math.floor((k+1)*sample.length/trendN),sub=sample.slice(a,b),f=Array(26).fill(0);
+            sub.forEach(e=>{if(target==='TODOS')e.positions.forEach(g=>f[g]++);else f[e.positions[Number(target.slice(1))-1]]++;});
+            const order=Array.from({length:25},(_,i)=>i+1).sort((x,y)=>f[y]-f[x]||x-y),r=Array(26).fill(0);
+            order.forEach((g,i)=>r[g]=i+1);trendRanks.push(r);
+          }
+          const trendSlope=vals=>{if(vals.length<2)return null;const mx=(vals.length-1)/2,my=vals.reduce((a,b)=>a+b,0)/vals.length;let n=0,d=0;vals.forEach((v,i)=>{n+=(i-mx)*(v-my);d+=(i-mx)*(i-mx);});return d?n/d:null;};
+          const trendLabel=v=>v===null?'SEM BASE':v<-.12?'SUBINDO':v>.12?'CAINDO':'ESTÁVEL';
+          const trendData=Array.from({length:25},(_,i)=>{const all=trendRanks.map(r=>r[i+1]);return {id:i+1,all,general:trendLabel(trendSlope(all)),recent:trendLabel(trendSlope(all.slice(-Math.min(4,all.length))))};});
+          const trendMap=Object.fromEntries(trendData.map(t=>[t.id,t]));
+          const trendIcon=v=>v==='SUBINDO'?'⬆️':v==='CAINDO'?'⬇️':v==='ESTÁVEL'?'⏹️':'·';
           const first=sample[0],last=sample[sample.length-1];
           SUMMARY.innerHTML=[
             '<div class=k><span>Sorteios na janela</span><b>'+sample.length+'</b><span>de '+list.length+' eventos filtrados</span></div>',
@@ -370,8 +383,8 @@ def secao_frequencia_posicional(st, janela=107):
             '<div class=k><span>Período</span><b style="font-size:14px">'+(first?first.date:"—")+'</b><span>até '+(last?last.date:"—")+'</span></div>',
             '<div class=k><span>Banca original vazia preservada</span><b>'+empty+'</b><span>eventos; não foram excluídos</span></div>'
           ].join("");
-          TABLE.innerHTML=sample.length?'<table><thead><tr><th>Posição</th><th>Grupo</th><th>Ocorrências</th><th>Participação</th><th>Ranking</th></tr></thead><tbody>'+
-            ranked.map((r,i)=>'<tr><td>'+(target==="TODOS"?"1º–5º":target)+'</td><td>'+String(r.id).padStart(2,"0")+' '+EMOJIS[r.id-1]+' '+NAMES[r.id-1]+'</td><td>'+r.count+'</td><td>'+ (100*r.rate).toFixed(2)+'%</td><td>'+(i+1)+'</td></tr>').join("")+
+          TABLE.innerHTML=sample.length?'<table><thead><tr><th>Posição</th><th>Grupo</th><th>Ocorrências</th><th>Participação</th><th>Ranking</th><th>Tendência geral / recente</th></tr></thead><tbody>'+
+            ranked.map((r,i)=>{const t=trendMap[r.id];return '<tr><td>'+(target==="TODOS"?"1º–5º":target)+'</td><td>'+String(r.id).padStart(2,"0")+' '+EMOJIS[r.id-1]+' '+NAMES[r.id-1]+'</td><td>'+r.count+'</td><td>'+(100*r.rate).toFixed(2)+'%</td><td>'+(i+1)+'</td><td>'+trendIcon(t.general)+' '+t.general+' / '+trendIcon(t.recent)+' '+t.recent+'</td></tr>';}).join("")+
             '</tbody></table>':'<p class=n>Sem eventos completos para os filtros e o corte temporal escolhidos.</p>';
         }}
         [TARGET,APURACOES,MODS,SOURCES,WEEK,MONTH,FROM,TO].forEach(el=>el.addEventListener("change",()=>render(true)));

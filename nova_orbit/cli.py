@@ -4,7 +4,7 @@ from __future__ import annotations
 import argparse, json
 from pathlib import Path
 from .core import (connect, import_sqlite, import_csv, import_xlsx, register_evidence,
-                   calculate_lab_history, calculate_store_history, inventory)
+                   calculate_lab_history, calculate_store_history, calculate_lab_auxiliary, inventory)
 from .dashboard import render
 
 def transfer(con, root: Path, spreadsheet: str | None, evidence_dir: str | None, out: str):
@@ -27,7 +27,8 @@ def transfer(con, root: Path, spreadsheet: str | None, evidence_dir: str | None,
         for path in sorted(folder.rglob("*")):
             if path.is_file() and path.suffix.lower() in {".png",".jpg",".jpeg",".webp"}:
                 actions.append({"evidence":register_evidence(con,path,path.name,"screenshot")})
-    calculations={"motor":calculate_lab_history(con),"historico":calculate_store_history(con)}
+    calculations={"motor":calculate_lab_history(con),"historico":calculate_store_history(con),
+                   "auxiliary":calculate_lab_auxiliary(con)}
     output=Path(out); output.parent.mkdir(parents=True,exist_ok=True)
     output.write_text(render(con,Path("data/nova_orbit/nova.db")),encoding="utf-8")
     return {"actions":actions,"calculations":calculations,"dashboard":str(output),"inventory":inventory(con)}
@@ -53,7 +54,8 @@ def main():
         elif a.cmd=="import-xlsx": result=import_xlsx(con,Path(a.path),a.label)
         elif a.cmd=="evidence": result=register_evidence(con,Path(a.path),a.label,a.type,a.captured_at,a.transcription)
         elif a.cmd=="calculate-lab":
-            result={"lab":calculate_lab_history(con),"store":calculate_store_history(con)}
+            result={"lab":calculate_lab_history(con),"store":calculate_store_history(con),
+                    "auxiliary":calculate_lab_auxiliary(con)}
         elif a.cmd=="transfer": result=transfer(con,Path(a.root),a.spreadsheet,a.evidence_dir,a.out)
         elif a.cmd=="dashboard":
             out=Path(a.out); out.parent.mkdir(parents=True,exist_ok=True)

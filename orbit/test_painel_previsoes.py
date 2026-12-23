@@ -34,6 +34,25 @@ class PredictionRenderingTests(unittest.TestCase):
         for target in ('"G1"', '"G2"', '"G3"', '"G4"', '"G5"', '"TODOS"'):
             self.assertIn(target, html)
 
+    def test_committed_database_has_historical_backtest_for_all_six_targets(self):
+        import sqlite3
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parents[1]
+        db_path = root / "data" / "lab" / "lab.db"
+        self.assertTrue(db_path.is_file(), "Banco histórico do laboratório ausente")
+        con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+        try:
+            rows = con.execute(
+                "SELECT target,COUNT(*) FROM preds WHERE mode='BACKTEST' GROUP BY target"
+            ).fetchall()
+        finally:
+            con.close()
+        counts = dict(rows)
+        expected = {"G1", "G2", "G3", "G4", "G5", "TODOS"}
+        self.assertEqual(set(counts), expected, f"Cobertura BACKTEST incompleta: {counts}")
+        self.assertTrue(all(counts[target] > 0 for target in expected), counts)
+
     def test_live_and_backtest_are_explicitly_distinguished(self):
         html = secao_previsoes(FakeLab())
         self.assertIn("não significa que o palpite tenha sido registrado ao vivo", html)

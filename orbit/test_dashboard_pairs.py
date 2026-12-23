@@ -395,7 +395,12 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertIn("Melhores cortes", html)
         self.assertIn("Sorteios incluídos no filtro", html)
         self.assertIn("gap_v1 G1", html)
+        self.assertIn("gap_v1 G2", html)
+        self.assertIn("freq_all_v1 G3", html)
+        self.assertIn("freq_all_v1 G4", html)
         self.assertIn("freq_all_v1 G5", html)
+        self.assertIn("freq_all_v1 TODOS", html)
+        self.assertIn('"chance":0.12', html)
         self.assertIn("somente leitura", html.lower())
         con.close()
 

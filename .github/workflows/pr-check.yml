@@ -49,6 +49,18 @@ jobs:
           python3 -m unittest orbit.test_integracao_sistema -v
           python3 -m unittest orbit.test_dashboard_pairs -v
           python3 -m unittest orbit.test_estudo_desvios -v
+      - name: Gerar painel com bancos reais e conferir comparativo
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="$(mktemp -d)"
+          python3 orbit/dashboard.py . "$OUT"
+          test -s "$OUT/index.html"
+          grep -q "Comparação dos desvios do estudo antigo com o novo" "$OUT/index.html"
+          for alvo in G1 G2 G3 G4 G5 TODOS; do
+            grep -q "$alvo" "$OUT/index.html"
+          done
+          echo "OK: painel real gerado e seção comparativa presente para os seis alvos"
       - name: Testes dos alvos posicionais e migração histórica
         shell: bash
         run: |

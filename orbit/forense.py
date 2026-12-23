@@ -40,6 +40,39 @@ def captured_at(name):
         return None
 
 
+def diagnose_zero_rows(root, source_name, text):
+    """Diagnostico heuristico do HTML; ausencia de linhas nunca vira resultado valido."""
+    if not text:
+        return {"classification": "HTML_INDISPONIVEL", "parsed_rows": 0,
+                "labels": 0, "ignored_tables": 0}
+    runtime = os.path.join(root, "runtime")
+    if runtime not in sys.path:
+        sys.path.insert(0, runtime)
+    try:
+        from ptrio_parsers import PARSERS
+        entry = PARSERS.get(str(source_name or "").strip().upper())
+        if not entry:
+            return {"classification": "FONTE_SEM_PARSER_REGISTRADO", "parsed_rows": 0,
+                    "labels": 0, "ignored_tables": 0}
+        parsed = entry[1](text)
+        rows = len(parsed.get("rows", []))
+        labels = len(parsed.get("labels", []))
+        ignored = int(parsed.get("ignored_tables", 0))
+        if rows:
+            kind = "PARSER_REPROCESSA_LINHAS_VALIDAS"
+        elif labels:
+            kind = "ROTULO_DE_RESULTADO_SEM_LINHAS_VALIDAS"
+        elif ignored:
+            kind = "TABELAS_PRESENTES_SEM_RECONHECIMENTO"
+        else:
+            kind = "SEM_RESULTADO_PT_RIO_RECONHECIDO"
+        return {"classification": kind, "parsed_rows": rows,
+                "labels": labels, "ignored_tables": ignored}
+    except Exception as exc:
+        return {"classification": "ERRO_NO_DIAGNOSTICO_" + type(exc).__name__,
+                "parsed_rows": 0, "labels": 0, "ignored_tables": 0}
+
+
 def resolve_raw(root, stored_rel):
     rel = str(stored_rel or "")
     if not rel:
@@ -213,8 +246,11 @@ def audit(root):
     for raw in raw_sources:
         info = raw_cache[raw["id"]]
         stats = parse_stats.get(raw["id"], {"runs": 0, "ok": 0, "rejected": 0})
+        zero_diag = (diagnose_zero_rows(root, raw["source_name"], info["text"])
+                     if stats["runs"] > 0 and stats["ok"] == 0 else None)
         raw_file_details.append({
             "raw_id": raw["id"], "source_name": raw["source_name"],
+            "zero_row_diagnostic": zero_diag,
             "original_name": raw["original_name"], "stored_rel": raw["stored_rel"],
             "sha256_expected": raw["sha256"], "sha256_actual": info["sha256_actual"],
             "raw_exists": info["raw_exists"], "raw_symlink": info["raw_symlink"],
@@ -323,6 +359,9 @@ def render_html(report):
             "</td><td>" + estado + "</td><td>" + sha + "</td><td>" +
             str(x["observation_count"]) + "</td><td>" + str(x["parse_runs"]) +
             "</td><td>" + str(x["rows_ok"]) + "</td><td>" + str(x["rows_rejected"]) +
+            "</td><td>" + esc((x.get("zero_row_diagnostic") or {}).get("classification", "—")) +
+            "</td><td>" + str((x.get("zero_row_diagnostic") or {}).get("labels", "—")) +
+            "</td><td>" + str((x.get("zero_row_diagnostic") or {}).get("ignored_tables", "—")) +
             "</td></tr>"
         )
     from painel_tema import CSS_DOCUMENTOS
@@ -334,7 +373,7 @@ def render_html(report):
 <section><h2>Posicoes divergentes</h2><p class="note">Contagem de coletas mede repeticao, nao independencia estatistica. Fontes podem compartilhar o mesmo fornecedor.</p>
 <table><tr><th>Banca</th><th>Sorteio</th><th>Horario</th><th>Pos.</th><th>Valores e fontes</th><th>Primeiro → ultimo</th></tr>""" + "".join(trs) + """</table></section>
 <section><h2>Evidencias por observacao</h2><table><tr><th>Banca</th><th>Sorteio</th><th>Pos.</th><th>Milhar</th><th>Fonte</th><th>Run</th><th>Raw</th><th>Captura UTC</th><th>SHA</th><th>Milhar no HTML</th><th>Trecho HTML</th><th>Grupo</th></tr>""" + "".join(detail) + """</table></section>
-<section><h2>Inventario completo de arquivos brutos</h2><table><tr><th>Raw ID</th><th>Fonte</th><th>Arquivo original</th><th>Caminho</th><th>Arquivo</th><th>SHA</th><th>Observacoes</th><th>Execucoes parser</th><th>Linhas validas</th><th>Rejeitadas</th></tr>""" + "".join(raw_trs) + """</table></section>
+<section><h2>Inventario completo de arquivos brutos</h2><table><tr><th>Raw ID</th><th>Fonte</th><th>Arquivo original</th><th>Caminho</th><th>Arquivo</th><th>SHA</th><th>Observacoes</th><th>Execucoes parser</th><th>Linhas validas</th><th>Rejeitadas</th><th>Diagnostico zero linhas</th><th>Rotulos</th><th>Tabelas ignoradas</th></tr>""" + "".join(raw_trs) + """</table></section>
 <section><h2>Linhas rejeitadas pelo parser</h2><table><tr><th>Raw ID</th><th>Fonte</th><th>Arquivo</th><th>Parser</th><th>Linha</th><th>Motivo</th><th>Dados</th></tr>""" + "".join(rejected_trs) + """</table></section>
 <section><h2>Conflitos dentro da mesma fonte</h2><ul>""" + "".join(
         "<li>" + esc(x["source_name"]) + " — " + esc(x["banca"]) + " — " + esc(x["draw_date"]) + " " +

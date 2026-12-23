@@ -116,5 +116,22 @@ class ForenseTest(unittest.TestCase):
             self.assertEqual(before, after)
 
 
+    def test_zero_row_diagnostic_distinguishes_result_label_without_rows(self):
+        with tempfile.TemporaryDirectory() as root:
+            runtime = os.path.join(root, "runtime")
+            os.makedirs(runtime)
+            source_parser = os.path.join(os.path.dirname(__file__), "..", "runtime", "ptrio_parsers.py")
+            with open(source_parser, encoding="utf-8") as src, open(
+                    os.path.join(runtime, "ptrio_parsers.py"), "w", encoding="utf-8") as dst:
+                dst.write(src.read())
+            html = """<html><body><p>Deu no poste das 9 h PT Rio 20/12/2026</p>
+            <table><tr><th>Posição</th><th>Milhar</th><th>Grupo</th></tr></table>
+            </body></html>"""
+            result = forense.diagnose_zero_rows(root, "PIXNOBICHO", html)
+            self.assertEqual(result["classification"], "ROTULO_DE_RESULTADO_SEM_LINHAS_VALIDAS")
+            self.assertEqual(result["labels"], 1)
+            self.assertEqual(result["parsed_rows"], 0)
+
+
 if __name__ == "__main__":
     unittest.main()

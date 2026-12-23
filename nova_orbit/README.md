@@ -54,6 +54,7 @@ python -m nova_orbit.cli transfer \
   --spreadsheet "/caminho/planilha_atual.xlsx" \
   --evidence-dir "/caminho/prints_motor" \
   --snapshots-dir "/caminho/exports_json_dos_paineis" \
+  --raw-dir "/caminho/pasta_raw" \
   --out "site-novo/index.html"
 ```
 

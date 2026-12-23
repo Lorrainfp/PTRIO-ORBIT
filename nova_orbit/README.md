@@ -21,6 +21,7 @@ python -m nova_orbit.cli import-sqlite data/store/data.db --label "Banco histór
 python -m nova_orbit.cli import-sqlite data/lab/lab.db --label "Livro-razão do motor" --tables preds outcomes runs lab_log
 python -m nova_orbit.cli calculate-lab
 python -m nova_orbit.cli classify-universes
+python -m nova_orbit.cli reclassify-record 123 --universe DESCONHECIDA --status QUARENTENA --basis "fonte terceirizada sem confirmação"
 python -m nova_orbit.cli dashboard --out site-novo/index.html
 ```
 

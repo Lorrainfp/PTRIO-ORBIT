@@ -371,16 +371,20 @@ class DashboardPairAudit(unittest.TestCase):
                 id INTEGER PRIMARY KEY, draw_date TEXT, draw_slot TEXT,
                 predictor TEXT, target TEXT, mode TEXT, picks TEXT
             );
-            CREATE TABLE outcomes(pred_id INTEGER PRIMARY KEY, hit INTEGER);
+            CREATE TABLE outcomes(pred_id INTEGER PRIMARY KEY, hit INTEGER, actual TEXT);
         """)
         rows = [
             (1, "2026-12-01", "09:00", "gap_v1", "G1", "BACKTEST", "[1,2,3]"),
-            (2, "2026-12-02", "11:00", "gap_v1", "G1", "LIVE", "[1,2,3]"),
-            (3, "2026-12-03", "09:00", "freq_all_v1", "G5", "BACKTEST", "[4,5,6]"),
+            (2, "2026-12-02", "11:00", "gap_v1", "G2", "LIVE", "[1,2,3]"),
+            (3, "2026-12-03", "09:00", "freq_all_v1", "G3", "BACKTEST", "[4,5,6]"),
+            (4, "2026-12-04", "09:00", "freq_all_v1", "G4", "BACKTEST", "[4,5,6]"),
+            (5, "2026-12-05", "09:00", "freq_all_v1", "G5", "BACKTEST", "[4,5,6]"),
+            (6, "2026-12-06", "09:00", "freq_all_v1", "TODOS", "BACKTEST", "[4,5,6]"),
         ]
-        for row in rows:
+        actuals = ("[1]", "[2]", "[3]", "[4]", "[5]", "[1,2,3,4,5]")
+        for row, actual in zip(rows, actuals):
             con.execute("INSERT INTO preds VALUES(?,?,?,?,?,?,?)", row)
-            con.execute("INSERT INTO outcomes VALUES(?,?)", (row[0], row[0] % 2))
+            con.execute("INSERT INTO outcomes VALUES(?,?,?)", (row[0], row[0] % 2, actual))
         html = painel_inst.secao_filtros_calendario(con)
         for control in (
             "cal-estrategia", "cal-modo", "cal-horario",

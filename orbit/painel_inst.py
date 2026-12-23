@@ -322,8 +322,8 @@ def secao_frequencia_posicional(st, janela=107):
           <div class="freq-window-track" aria-label="Janela flutuante com dois puxadores independentes"><div id="freq-window-fill" class="freq-window-fill"></div>
             <input id=freq-inicio type=range min=0 max=100 step=1 value=20 aria-label="Mover início da janela entre zero e cem por cento">
             <input id=freq-fim type=range min=0 max=100 step=1 value=100 aria-label="Mover fim da janela entre zero e cem por cento">
-          <div class="freq-window-presets"><button type="button" data-range="0,100">Tudo</button><button type="button" data-range="20,100">20–100%</button><button type="button" data-range="30,99">30–99%</button><button type="button" data-range="30,70">30–70%</button><button type="button" data-range="32,71">32–71%</button></div>
           </div>
+          <div class="freq-window-presets"><button type="button" data-range="0,100">Tudo</button><button type="button" data-range="20,100">20–100%</button><button type="button" data-range="30,99">30–99%</button><button type="button" data-range="30,70">30–70%</button><button type="button" data-range="32,71">32–71%</button></div>
           <p class=n id=freq-window-periodo>Todo o histórico disponível</p>
           <p class=n>As duas alças movem os limites da mesma janela. A área entre elas é o intervalo analisado.</p>
         </div>

@@ -57,10 +57,73 @@ class UniverseStrategyTests(unittest.TestCase):
     def test_game_bicho_calendar_uses_weekday_and_historical_hours(self):
         self.assertEqual(_game_bicho_schedule("2023-01-04")["horario_oficial"],"19:00")
         self.assertEqual(_game_bicho_schedule("2023-01-07")["horario_oficial"],"19:00")
+        self.assertEqual(_game_bicho_schedule("2025-11-01")["horario_oficial"],"19:00")
+        self.assertEqual(_game_bicho_schedule("2025-11-05")["horario_oficial"],"20:00")
+        self.assertEqual(_game_bicho_schedule("2026-07-19")["horario_oficial"],"11:00")
         self.assertEqual(_game_bicho_schedule("2026-12-09")["horario_oficial"],"20:00")
         self.assertEqual(_game_bicho_schedule("2026-12-13")["horario_oficial"],"11:00")
         self.assertIsNone(_game_bicho_schedule("2026-12-14")["horario_oficial"])
         self.assertEqual(_game_bicho_schedule("2026-12-19")["horario_oficial"],"21:00")
+
+    def test_contest_overrides_correct_date_and_exception_times(self):
+        lines=["concurso,data,dia_semana,posicao,premio,dezena,grupo,animal"]
+        fixtures=[
+            (6074,"2026-06-13","sábado","11:00"),
+            (6077,"2026-06-25","quinta-feira","08:30"),
+            (6118,"2026-11-16","segunda-feira","20:00"),
+            (6127,"2026-12-19","sábado","21:00"),
+        ]
+        for contest,day,weekday,_ in fixtures:
+            for pos in range(1,6):
+                milhar=f"12{pos:02d}"; dezena=int(milhar[-2:])
+                group=25 if dezena==0 else (dezena-1)//4+1
+                lines.append(f"{contest},{day},{weekday},{pos},{milhar},{dezena:02d},{group},Animal")
+        rows=parse_secondary_csv(("\n".join(lines)+"\n").encode())
+        by_contest={n:[r for r in rows if r["concurso"]==n] for n,_,_,_ in fixtures}
+        self.assertEqual(by_contest[6074][0]["data_fonte"],"2026-06-13")
+        self.assertEqual(by_contest[6074][0]["data"],"2026-06-14")
+        self.assertEqual(by_contest[6074][0]["dia_semana"],"domingo")
+        self.assertTrue(by_contest[6074][0]["data_corrigida_por_concurso"])
+        self.assertEqual(by_contest[6074][0]["horario_oficial"],"11:00")
+        self.assertEqual(by_contest[6077][0]["horario_oficial"],"08:30")
+        self.assertEqual(by_contest[6118][0]["horario_oficial"],"20:00")
+        self.assertEqual(by_contest[6127][0]["horario_oficial"],"21:00")
+
+    def test_two_federal_series_collapse_to_five_distinct_prizes(self):
+        lines=["concurso,data,dia_semana,serie,posicao,premio,dezena,grupo,animal"]
+        for series in ("A","B"):
+            for pos in range(1,6):
+                milhar=f"12{pos:02d}"; dezena=int(milhar[-2:])
+                group=25 if dezena==0 else (dezena-1)//4+1
+                lines.append(f"6128,2026-12-23,quarta-feira,{series},{pos},{milhar},{dezena:02d},{group},Animal")
+        rows=parse_secondary_csv(("\n".join(lines)+"\n").encode())
+        self.assertEqual(len(rows),5)
+        self.assertEqual({r["concurso"] for r in rows},{6128})
+        self.assertTrue(all(r["serie"]=="SERIES_AGREGADAS" for r in rows))
+        self.assertTrue(all(r["series_fonte"]==["A","B"] for r in rows))
+        self.assertEqual(sorted(r["posicao"] for r in rows),[1,2,3,4,5])
+
+    def test_append_only_calendar_revision_supersedes_old_schedule_without_false_conflict(self):
+        lines=["concurso,data,dia_semana,posicao,premio,dezena,grupo,animal"]
+        for pos in range(1,6):
+            milhar=f"12{pos:02d}"; dezena=int(milhar[-2:])
+            group=25 if dezena==0 else (dezena-1)//4+1
+            lines.append(f"6077,2026-06-25,quinta-feira,{pos},{milhar},{dezena:02d},{group},Animal")
+        rows=parse_secondary_csv(("\n".join(lines)+"\n").encode())
+        old_rows=[dict(r,horario_oficial=None,horario_jogo_bicho=None,
+                       agenda_status="DIA_FORA_DA_REGRA_SEMANAL; HORARIO_PENDENTE") for r in rows]
+        p1=self.root/"old.jsonl"; p1.write_text("\n".join(json.dumps(x) for x in old_rows)+"\n",encoding="utf-8")
+        p2=self.root/"new.jsonl"; p2.write_text("\n".join(json.dumps(x) for x in rows)+"\n",encoding="utf-8")
+        import_federal_caixa_jsonl(self.con,p1)
+        revised=import_federal_caixa_jsonl(self.con,p2)
+        self.assertEqual(revised["inserted"],5)
+        classify_records(self.con)
+        calculate_universe_strategies(self.con,min_history=20,k=3)
+        preview=universe_event_preview(self.con,"FEDERAL_OFICIAL",100)
+        event=[e for e in preview["events"] if e["event_key"]=="6077|SERIE_1"]
+        self.assertEqual(len(event),1)
+        self.assertEqual(event[0]["event_time"],"08:30")
+        self.assertTrue(event[0]["training_eligible"])
 
     def test_federal_sync_uses_only_game_bicho_feed(self):
         expected={"source":"JOGO_BICHO_SORTE_CSV_E_COMPLEMENTOS","status":"PROVISORIO_FONTE_SECUNDARIA"}

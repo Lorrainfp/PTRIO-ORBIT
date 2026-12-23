@@ -24,6 +24,8 @@ def classificar_origem_federal(apuracao="", source="", original=""):
         return "FEDERAL"
     if ap and not ap.startswith("NÃO IDENTIFICADA") and not ap.startswith("NAO IDENTIFICADA"):
         return "OUTRAS"
+    if re.search(r"NAO\s+IDENTIFICADA|NÃO\s+IDENTIFICADA", raw):
+        return "NAO_IDENTIFICADA"
     if raw.strip():
         return "OUTRAS"
     return "NAO_IDENTIFICADA"

@@ -88,8 +88,8 @@ class UniverseStrategyTests(unittest.TestCase):
         self.assertEqual(self.con.execute("SELECT COUNT(*) FROM universe_strategy_runs").fetchone()[0],3)
         self.assertGreater(self.con.execute("SELECT COUNT(*) FROM universe_strategy_predictions").fetchone()[0],0)
         # O resultado Federal não pode conter eventos nem previsões de PT-RIO.
-        row=self.con.execute("SELECT summary_json FROM universe_strategy_runs WHERE universe_id='FEDERAL_OFICIAL'").fetchone()
-        self.assertIn("FEDERAL_OFICIAL",json.dumps(result["universes"]["FEDERAL_OFICIAL"]))
+        fed_keys=[r[0] for r in self.con.execute("SELECT DISTINCT event_key FROM universe_strategy_predictions WHERE universe_id='FEDERAL_OFICIAL'")]
+        self.assertTrue(fed_keys and all("|SERIE_1" in key for key in fed_keys))
         self.assertEqual(self.con.execute("SELECT COUNT(*) FROM universe_strategy_predictions WHERE universe_id='FEDERAL_OFICIAL' AND event_key LIKE '2026-%'").fetchone()[0],0)
 
     def test_legacy_capture_is_evidence_only_and_not_training(self):

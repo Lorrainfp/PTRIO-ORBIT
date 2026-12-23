@@ -96,12 +96,16 @@ def current_universe_configs(con):
 def set_universe_strategy_config(con, universe: str, changes: dict, reason: str) -> dict:
     if universe not in UNIVERSES: raise ValueError("universo inválido")
     if not isinstance(changes,dict) or not reason.strip(): raise ValueError("configuração/justificativa inválida")
+    allowed={"k","min_history","recent_window","strategies","targets"}
+    if set(changes)-allowed: raise ValueError("configuração contém campos desconhecidos")
     current=current_universe_configs(con)[universe]
     config=dict(current["config"]); config.update(changes)
     if not 1<=int(config["k"])<=25 or int(config["min_history"])<1 or int(config["recent_window"])<1:
         raise ValueError("k, histórico mínimo ou janela recente inválidos")
     if not set(config["strategies"]).issubset(STRATEGIES) or not set(config["targets"]).issubset(TARGETS):
         raise ValueError("estratégias ou alvos desconhecidos")
+    if "freq_recent20_v1" in config["strategies"] and int(config["recent_window"])!=20:
+        raise ValueError("freq_recent20_v1 exige janela exatamente 20; mantenha a nomenclatura fiel")
     version=current["version"]+1
     con.execute("INSERT INTO universe_strategy_config_history(universe_id,version,config_json,created_at,reason) VALUES(?,?,?,?,?)",
         (universe,version,canonical(config),now_utc(),reason))

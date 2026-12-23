@@ -1112,7 +1112,7 @@ def secao_filtros_calendario(lab):
 
 
 
-def secao_tentativas_atualizacao(raiz, hoje, sorteios):
+def secao_tentativas_atualizacao(raiz, hoje, sorteios, agora=None):
     """Mostra tentativas de consulta e o estado das apurações sem inventar resultados."""
     log_path = os.path.join(raiz, "data", "raw_in", "COLETA_AUTOMATICA", "COLETA_LOG.jsonl")
     latest = {}
@@ -1177,10 +1177,22 @@ def secao_tentativas_atualizacao(raiz, hoje, sorteios):
                 status = "Resultado completo confirmado no banco"
             elif qtd:
                 status = f"Resultado parcial · {qtd}/5 posições"
-            elif captura and hh * 60 + mm > captura.hour * 60 + captura.minute:
-                status = "Consulta registrada antes do horário · aguardando apuração"
             else:
-                status = "Consulta registrada · resultado ainda não identificado"
+                try:
+                    momento = agora.astimezone(ZoneInfo("America/Sao_Paulo")) if agora else datetime.now(ZoneInfo("America/Sao_Paulo"))
+                except (AttributeError, ValueError):
+                    momento = datetime.now(ZoneInfo("America/Sao_Paulo"))
+                horario_min = hh * 60 + mm
+                agora_min = momento.hour * 60 + momento.minute
+                captura_min = captura.hour * 60 + captura.minute if captura else None
+                if horario_min > agora_min:
+                    status = "Horário futuro · aguardando apuração"
+                elif captura_min is not None and captura_min < horario_min:
+                    status = "Horário já passou; última captura foi antes dele · falta consulta posterior"
+                elif captura_min is not None:
+                    status = "Consulta posterior ao horário · resultado ainda não identificado"
+                else:
+                    status = "Horário já passou · sem captura da fonte para confirmar resultado"
             grade.append([classificar_apuracao(hoje, slot), divulgado, status])
     if not grade:
         grade = [["Grade não identificada", "—", "A captura não permitiu extrair horários; nenhum horário foi presumido."]]
@@ -1306,7 +1318,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
     hoje_secao = (
         sec("Resultados de hoje · grupos 01–25", hoje_table,
             "Somente resultados observados e limpos do dia. Parcial significa que nem todas as cinco posições foram observadas.")
-        + secao_tentativas_atualizacao(raiz, hoje, sorteios)
+        + secao_tentativas_atualizacao(raiz, hoje, sorteios, D["generated"])
         + sec("Palpites de hoje · grupos 01–25",
             tab(["Horário-alvo", "Estratégia", "Alvo", "Grupos", "Situação"], dia),
             "Inclui os palpites futuros do dia, os horários já ocorridos aguardando resultado e os resultados consolidados. Horários futuros são gerados antecipadamente; nenhum palpite é criado retroativamente.")

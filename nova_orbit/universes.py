@@ -1,6 +1,6 @@
 """Classificação explícita e isolada dos universos do PT-RIO ORBIT.
 
-Nenhum registro é promovido a Federal oficial por nome de arquivo ou fonte de terceiro.
+Resultados Federais são reconhecidos pela modalidade e pela proveniência explícita do feed do jogo do bicho; fontes não comprovadas permanecem desconhecidas.
 As atribuições são append-only; correções exigem nova versão de classificação.
 """
 from __future__ import annotations
@@ -10,7 +10,7 @@ from .core import canonical, now_utc, sha256_file
 
 UNIVERSES = {
     "PT_RIO_REGULAR": "PT-RIO regular",
-    "FEDERAL_OFICIAL": "Jogo do Bicho · resultados derivados da Federal (origem CAIXA)",
+    "FEDERAL_OFICIAL": "Jogo do Bicho · resultados derivados da Federal",
     "DESCONHECIDA": "Extração desconhecida / sem oficialidade comprovada",
     "NAO_CLASSIFICADA": "Ainda não classificada",
 }

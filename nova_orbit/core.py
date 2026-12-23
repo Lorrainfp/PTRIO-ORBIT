@@ -232,3 +232,87 @@ def inventory(con: sqlite3.Connection) -> dict:
     return {"sources":sources,"comparisons":comps,
             "records":con.execute("SELECT COUNT(*) FROM records").fetchone()[0],
             "evidence":con.execute("SELECT COUNT(*) FROM evidence").fetchone()[0]}
+
+
+def import_xlsx(target: sqlite3.Connection, source_path: Path, label: str) -> dict:
+    """Importa cada aba de uma planilha como domínio separado; arquivo original fica intacto."""
+    try:
+        from openpyxl import load_workbook
+    except ImportError as exc:
+        raise RuntimeError("Para XLSX, instale openpyxl no ambiente de execução.") from exc
+    p=source_path.resolve()
+    if not p.is_file() or p.is_symlink(): raise FileNotFoundError(p)
+    digest=sha256_file(p)
+    wb=load_workbook(p,read_only=True,data_only=True)
+    inserted=0; sheets=[]
+    try:
+        for ws in wb.worksheets:
+            rows=ws.iter_rows(values_only=True)
+            header=next(rows,None)
+            if not header: continue
+            columns=[str(v).strip() if v is not None else f"col_{i+1}" for i,v in enumerate(header)]
+            sid=_source(target,"xlsx",f"{label} · {ws.title}",p,digest,"IMPORTADO",0,
+                        {"sheet":ws.title,"columns":columns})
+            count=0
+            for i,values in enumerate(rows,1):
+                if not any(v is not None for v in values): continue
+                payload={columns[j]:values[j] if j<len(values) else None for j in range(len(columns))}
+                key=str(payload.get("id") or payload.get("ID") or payload.get("concurso") or payload.get("data") or i)
+                event_at=next((str(payload[k]) for k in ("data","date","draw_date") if payload.get(k) is not None),None)
+                count+=target.execute(
+                  "INSERT OR IGNORE INTO records(source_id,domain,record_key,event_at,payload_json) VALUES(?,?,?,?,?)",
+                  (sid,ws.title,key,event_at,canonical(payload))).rowcount
+            target.execute("UPDATE sources SET row_count=? WHERE id=?",(count,sid))
+            inserted+=count; sheets.append({"sheet":ws.title,"rows":count,"columns":columns})
+        target.commit()
+    finally:
+        wb.close()
+    return {"sha256":digest,"inserted":inserted,"sheets":sheets}
+
+def calculate_lab_history(con: sqlite3.Connection) -> dict:
+    """Reconstrói desempenho de cada alvo/estratégia a partir de preds + outcomes importados."""
+    pred_rows=con.execute("SELECT payload_json FROM records WHERE domain='preds'").fetchall()
+    outcome_rows=con.execute("SELECT payload_json FROM records WHERE domain='outcomes'").fetchall()
+    if not pred_rows or not outcome_rows:
+        return {"status":"SEM_DADOS","predictions":len(pred_rows),"outcomes":len(outcome_rows),"runs":0}
+    outcomes={}
+    for row in outcome_rows:
+        o=json.loads(row["payload_json"])
+        outcomes[str(o.get("pred_id"))]=o
+    groups={}
+    for row in pred_rows:
+        p=json.loads(row["payload_json"])
+        outcome=outcomes.get(str(p.get("id")))
+        if not outcome or outcome.get("hit") is None: continue
+        target=str(p.get("target")); mode=str(p.get("mode")); predictor=str(p.get("predictor"))
+        if target not in ("G1","G2","G3","G4","G5","TODOS") or mode not in ("LIVE","BACKTEST"): continue
+        try:
+            hit=int(outcome["hit"])
+            actual=json.loads(outcome["actual"]) if isinstance(outcome["actual"],str) else outcome["actual"]
+            exposure=len(actual) if target=="TODOS" else 5
+            chance=1-(1-3/25)**exposure if target=="TODOS" else 3/25
+        except (ValueError,TypeError,KeyError): continue
+        key=(mode,target,predictor)
+        date=str(p.get("draw_date") or "")
+        period=date[:7] if len(date)>=7 else "SEM_DATA"
+        groups.setdefault(key,[]).append({"hit":hit,"chance":chance,"period":period,"date":date})
+    fingerprint=fingerprint_sources(con)
+    total_runs=0
+    for (mode,target,predictor),obs in sorted(groups.items()):
+        n=len(obs); hits=sum(x["hit"] for x in obs); expected=sum(x["chance"] for x in obs)
+        result={"mode":mode,"target":target,"predictor":predictor,"n":n,"hits":hits,
+                "rate":hits/n,"expected_hits":expected,"chance_mean":expected/n,
+                "delta_pp":100*(hits-expected)/n}
+        periods={}
+        by_period={}
+        for x in obs: by_period.setdefault(x["period"],[]).append(x)
+        for period,items in by_period.items():
+            pn=len(items); ph=sum(x["hit"] for x in items); pe=sum(x["chance"] for x in items)
+            periods[period]={"sample_n":pn,"hits":ph,"rate":ph/pn,"expected_hits":pe,
+                             "chance_mean":pe/pn,"delta_pp":100*(ph-pe)/pn}
+        key="predictions_backtest" if mode=="BACKTEST" else "predictions_live"
+        add_comparison_run(con,key,result,periods,n,
+            "DESCRITIVO · não prova vantagem preditiva",fingerprint)
+        total_runs+=1
+    return {"status":"CALCULADO","groups":len(groups),"runs":total_runs,
+            "observations":sum(len(v) for v in groups.values()),"source_fingerprint":fingerprint}

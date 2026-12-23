@@ -51,7 +51,9 @@ jobs:
         with:
           node-version: 20
       - name: Testes de homologacao, auditoria, painel e JavaScript
-        run: python3 -m unittest orbit/test_homologacao.py orbit/test_forense.py orbit/test_painel_ux.py orbit/test_dashboard_pairs.py
+        run: |
+          python3 -m unittest orbit/test_homologacao.py orbit/test_forense.py orbit/test_painel_ux.py orbit/test_dashboard_pairs.py
+          python3 -m unittest discover -s runtime -p 'test_ptrio*.py'
   rotina:
     if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'push' || (github.event_name == 'schedule' && vars.ORBIT_ATIVO == 'true') }}
     runs-on: ubuntu-latest
@@ -81,6 +83,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m unittest orbit/test_homologacao.py orbit/test_forense.py orbit/test_painel_ux.py orbit/test_dashboard_pairs.py
+          python3 -m unittest discover -s runtime -p 'test_ptrio*.py'
           python3 orbit/homologacao.py . site/homologacao.json
           test -s site/homologacao.json
       - name: Backup semanal e teste de restauracao (domingos)

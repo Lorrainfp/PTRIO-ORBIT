@@ -1189,6 +1189,7 @@ def secao_previsoes(lab):
         .prediction-options label{display:flex;align-items:center;gap:6px;padding:5px;border-radius:7px;background:var(--surface);font-size:11px;cursor:pointer}
         .prediction-options input{width:16px;height:16px;flex:0 0 auto;padding:0}
         .prediction-hit td{background:color-mix(in srgb,var(--ok) 10%,var(--surface))}
+        .prediction-partial td{background:color-mix(in srgb,var(--warn) 16%,var(--surface))}
         .prediction-miss td{background:color-mix(in srgb,var(--danger) 7%,var(--surface))}
         .prediction-pending td{background:color-mix(in srgb,var(--warn) 7%,var(--surface))}
         .prediction-mode{font-size:10px;font-weight:750;white-space:nowrap}
@@ -1782,7 +1783,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
         '<a href="#premio-3">3º prêmio · G3</a><a href="#premio-4">4º prêmio · G4</a>'
         '<a href="#premio-5">5º prêmio · G5</a><a href="#premio-todos">Todos · 1º ao 5º</a>'
         '<span class="menu-label">Investigação</span>'
-        '<a href="#previsoes-apuracao">Previsões e apuração</a><a href="#calendario">Calendário e filtros</a><a href="#comparador">Comparador de dois grupos</a>'
+        '<a href="#previsoes-apuracao">Previsões e apuração</a><a href="#federal">Dataset Federal</a><a href="#calendario">Calendário e filtros</a><a href="#comparador">Comparador de dois grupos</a>'
         '<a href="#coocorrencia">Coocorrência</a><a href="#propagacao">Propagação</a>'
         '<a href="#estrategias">Desempenho das estratégias</a><a href="#auditoria">Auditoria e alertas</a>'
         '<a href="#operacao">Operação e histórico</a><a href="#documentos">Documentos e evidências</a></nav>'

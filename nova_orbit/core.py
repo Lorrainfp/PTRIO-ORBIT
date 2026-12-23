@@ -94,6 +94,7 @@ CATALOG = [
  ("collection_health", "Saúde da coleta e rotina", "Execuções, logs, registros inválidos, frescor e lacunas candidatas.", "pacote_0048.py"),
  ("calendar_slots", "Calendário e horários", "Cobertura, lacunas, bloqueios e resultados por horário.", "painel_inst.py"),
  ("legacy_deviations", "Desvios do estudo antigo", "G1 antigo ↔ G1 novo; G5 legado agregado ↔ TODOS novo.", "estudo_desvios.py"),
+ ("legacy_engine_transfer", "Transferência do motor antigo para o novo", "Comparação pareada das linhas preservadas antes/depois da migração semântica.", "ptrio_lab_migrate.py"),
  ("predictions_live", "Previsões LIVE", "Somente previsões pré-registradas antes do evento.", "ptrio_lab.py"),
  ("predictions_backtest", "Reconstrução BACKTEST", "Walk-forward retroativo, separado de LIVE.", "ptrio_lab.py"),
  ("forensic_audit", "Auditoria forense", "Divergências, quarentena, origem e integridade dos registros.", "forense.py"),
@@ -905,3 +906,60 @@ def calculate_operational_panels(con: sqlite3.Connection) -> dict:
         fingerprint_sources(con))
     return {"uniformity_draws":len(complete),"runs":len(runs),"collection_logs":len(logs),
             "invalid_jsonl_lines":invalid}
+
+def calculate_legacy_engine_comparison(con: sqlite3.Connection) -> dict:
+    """Compara o ledger legado com o atual por evento, estratégia e alvo compatível."""
+    old_rows=[json.loads(r["payload_json"]) for r in con.execute("SELECT payload_json FROM records WHERE domain='preds_legacy'")]
+    new_rows=[json.loads(r["payload_json"]) for r in con.execute("SELECT payload_json FROM records WHERE domain='preds'")]
+    if not old_rows:
+        return {"status":"SEM_LEDGER_LEGADO","paired":0,"runs":0}
+    outcomes={str(x["pred_id"]):x for x in
+      (json.loads(r["payload_json"]) for r in con.execute("SELECT payload_json FROM records WHERE domain='outcomes'"))}
+    current={}
+    for p in new_rows:
+        key=(p.get("mode"),p.get("predictor"),p.get("k"),p.get("draw_date"),p.get("draw_slot"),p.get("target"))
+        current[key]=p
+    groups={}; missing=0; pending=0
+    for old in old_rows:
+        target_old=str(old.get("target"))
+        target_new={"G1":"G1","G5":"TODOS"}.get(target_old)
+        if target_new is None: continue
+        key=(old.get("mode"),old.get("predictor"),old.get("k"),old.get("draw_date"),old.get("draw_slot"),target_new)
+        new=current.get(key)
+        if new is None:
+            missing+=1; continue
+        oo=outcomes.get(str(old.get("id"))); no=outcomes.get(str(new.get("id")))
+        if not oo or not no or oo.get("hit") is None or no.get("hit") is None:
+            pending+=1; continue
+        try:
+            old_picks=sorted({int(x) for x in json.loads(old.get("picks","[]"))})
+            new_picks=sorted({int(x) for x in json.loads(new.get("picks","[]"))})
+            old_hit=int(oo["hit"]); new_hit=int(no["hit"])
+        except (ValueError,TypeError,KeyError): continue
+        month=str(old.get("draw_date",""))[:7] or "SEM_DATA"
+        key_group=(str(old.get("mode")),target_old,str(old.get("predictor")))
+        groups.setdefault(key_group,[]).append({"month":month,"old_hit":old_hit,"new_hit":new_hit,
+            "same_picks":old_picks==new_picks,"old_picks":old_picks,"new_picks":new_picks})
+    result={}; periods={}
+    for key,items in sorted(groups.items()):
+        name="|".join(key); n=len(items); old_hits=sum(x["old_hit"] for x in items); new_hits=sum(x["new_hit"] for x in items)
+        result[name]={"mode":key[0],"legacy_target":key[1],"new_target":"G1" if key[1]=="G1" else "TODOS",
+          "predictor":key[2],"n_paired":n,"old_hits":old_hits,"new_hits":new_hits,
+          "old_rate":old_hits/n,"new_rate":new_hits/n,"delta_pp":100*(new_hits-old_hits)/n,
+          "same_picks":sum(x["same_picks"] for x in items)}
+        for month in sorted({x["month"] for x in items}):
+            vals=[x for x in items if x["month"]==month]; pn=len(vals)
+            oh=sum(x["old_hit"] for x in vals); nh=sum(x["new_hit"] for x in vals)
+            periods.setdefault(month,{"sample_n":0,"comparisons":{}})
+            periods[month]["sample_n"]+=pn
+            periods[month]["comparisons"][name]={"n_paired":pn,"old_hits":oh,"new_hits":nh,
+              "old_rate":oh/pn,"new_rate":nh/pn,"delta_pp":100*(nh-oh)/pn,
+              "same_picks":sum(x["same_picks"] for x in vals)}
+    paired=sum(x["n_paired"] for x in result.values())
+    add_comparison_run(con,"legacy_engine_transfer",{"comparisons":result,"paired":paired,
+      "unmatched_old":missing,"pending_outcome":pending,
+      "mapping":{"legacy_G1":"new_G1","legacy_G5_aggregate":"new_TODOS",
+        "new_G5":"no_legacy_baseline","G2_G3_G4":"no_legacy_baseline"}},
+      periods,paired,"PAREADO · não chamar cópia semântica de melhora estatística",
+      fingerprint_sources(con))
+    return {"status":"CALCULADO","paired":paired,"unmatched_old":missing,"pending":pending,"runs":1}

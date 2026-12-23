@@ -143,7 +143,7 @@ def classify_records(con: sqlite3.Connection) -> dict:
             basis=("captura direta do portal CAIXA; pendente confronto do concurso" if p.get("fonte_primaria")=="CAIXA_PORTAL_LOTERIAS" else "espelho secundário declara derivação da API CAIXA; sem acesso direto nesta execução, manter provisório")
             evidence.update({"concurso":p.get("concurso"),"serie":p.get("serie"),"posicao":p.get("posicao"),
                              "fonte_primaria":p.get("fonte_primaria"),"fonte_secundaria":p.get("fonte_secundaria"),
-                             "raw_sha256":p.get("raw_sha256"),"bilhete":p.get("bilhete"),"milhar":p.get("milhar"),"horario_oficial":p.get("horario_oficial"),"agenda_status":p.get("agenda_status")})
+                             "raw_sha256":p.get("raw_sha256"),"bilhete":p.get("bilhete"),"milhar":p.get("milhar"),"horario_oficial":p.get("horario_oficial"),"agenda_status":p.get("agenda_status"),"horario_source_url":p.get("horario_source_url")})
         con.execute("INSERT INTO universe_assignments(record_id,assignment_version,supersedes_id,universe_id,classification_status,basis,evidence_json,assigned_at) VALUES(?,1,NULL,?,?,?,?,?)",
                     (rid,universe,status,basis,canonical(evidence),now_utc()))
         counts[universe]+=1

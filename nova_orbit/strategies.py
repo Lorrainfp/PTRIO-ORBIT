@@ -235,25 +235,25 @@ def _rank_gap(history):
     n=len(history)
     return sorted(range(1,26),key=lambda g:(last.get(g,-1),g))
 
-def _picks(strategy, history, event_key, universe, target):
+def _picks(strategy, history, event_key, universe, target, k, recent_window):
     if strategy=="freq_all_v1":
-        return _rank_frequency(history)[:K]
+        return _rank_frequency(history)[:k]
     if strategy=="freq_recent20_v1":
-        return _rank_frequency(history[-RECENT_WINDOW:])[:K]
+        return _rank_frequency(history[-recent_window:])[:k]
     if strategy=="gap_v1":
-        return _rank_gap(history)[:K]
+        return _rank_gap(history)[:k]
     if strategy=="random_v1":
         seed=hashlib.sha256(f"{universe}|{target}|{event_key}|{len(history)}".encode()).digest()
         state=int.from_bytes(seed[:8],"big")
         values=list(range(1,26)); chosen=[]
-        for _ in range(K):
+        for _ in range(k):
             state=(1103515245*state+12345)%(2**31)
             index=state%len(values); chosen.append(values.pop(index))
         return chosen
     if strategy=="repeat_prev_v1":
         previous=list(dict.fromkeys(history[-1])) if history else []
         fill=[g for g in _rank_frequency(history) if g not in previous]
-        return (previous+fill)[:K]
+        return (previous+fill)[:k]
     raise ValueError(strategy)
 
 def _wilson(hits,n,z=1.96):
@@ -267,26 +267,34 @@ def _fingerprint(universe,events):
     payload=[universe,[(e["event_key"],e["event_date"],e["event_time"],e["milhares"],e["groups"],e["classification_status"]) for e in events]]
     return hashlib.sha256(canonical(payload).encode()).hexdigest()
 
-def calculate_universe_strategies(con: sqlite3.Connection, min_history: int = MIN_HISTORY,
-                                  k: int = K) -> dict:
+def calculate_universe_strategies(con: sqlite3.Connection, min_history: int | None = None,
+                                  k: int | None = None) -> dict:
     ensure_schema(con)
-    if min_history<1 or k<1 or k>25: raise ValueError("parâmetros inválidos")
+    configs=current_universe_configs(con)
     outputs={}
     for universe in UNIVERSES:
+        config_version=configs[universe]["version"]
+        config=configs[universe]["config"]
+        universe_min=int(min_history if min_history is not None else config["min_history"])
+        universe_k=int(k if k is not None else config["k"])
+        recent_window=int(config["recent_window"])
+        strategies=tuple(config["strategies"]); targets=tuple(config["targets"])
+        if universe_min<1 or universe_k<1 or universe_k>25 or recent_window<1:
+            raise ValueError(f"parâmetros inválidos para {universe}")
         events,quality=_events_for_universe(con,universe)
         fingerprint=_fingerprint(universe,events)
         predictions=[]; summaries={}
-        for target in TARGETS:
+        for target in targets:
             history_events=_history_for_target(events,target)
-            for strategy in STRATEGIES:
+            for strategy in strategies:
                 observations=[]; periods={}
-                for idx in range(min_history,len(events)):
+                for idx in range(universe_min,len(events)):
                     prior=history_events[:idx]
                     event=events[idx]
-                    picks=_picks(strategy,prior,event["event_key"],universe,target)[:k]
+                    picks=_picks(strategy,prior,event["event_key"],universe,target,universe_k,recent_window)[:universe_k]
                     actual=event["groups"] if target=="TODOS" else [event["groups"][int(target[1:])-1]]
                     hit=int(bool(set(picks)&set(actual)))
-                    chance=(1-(1-k/25)**5) if target=="TODOS" else k/25
+                    chance=(1-(1-universe_k/25)**5) if target=="TODOS" else universe_k/25
                     obs={"event":event,"picks":picks,"actual":actual,"hit":hit,
                          "chance":chance,"history_n":idx}
                     observations.append(obs)
@@ -305,15 +313,16 @@ def calculate_universe_strategies(con: sqlite3.Connection, min_history: int = MI
                            "rate":sum(x["hit"] for x in items)/len(items),
                            "delta_pp":100*(sum(x["hit"] for x in items)-sum(x["chance"] for x in items))/len(items)}
                         for m,items in sorted(periods.items())}}
+        parameters={"config_version":config_version,"k":universe_k,"min_history":universe_min,
+            "recent_window":recent_window,"strategies":strategies,"targets":targets,
+            "walk_forward":"somente passado antes de cada evento","universe_id":universe}
         cur=con.execute("""INSERT INTO universe_strategy_runs
           (universe_id,started_at,source_fingerprint,event_count,evaluated_events,
            excluded_incomplete,excluded_conflict,excluded_quarantine,parameters_json,summary_json)
           VALUES(?,?,?,?,?,?,?,?,?,?)""",
-          (universe,now_utc(),fingerprint,len(events),max(0,len(events)-min_history),
+          (universe,now_utc(),fingerprint,len(events),max(0,len(events)-universe_min),
            quality["incomplete_events"],quality["conflict_events"],quality["quarantined_records"],
-           canonical({"k":k,"min_history":min_history,"recent_window":RECENT_WINDOW,
-             "strategies":STRATEGIES,"targets":TARGETS,"walk_forward":"somente passado antes de cada evento"}),
-           canonical({"quality":quality,"results":summaries})))
+           canonical(parameters),canonical({"quality":quality,"results":summaries})))
         run_id=int(cur.lastrowid)
         for event,target,strategy,history_n,picks,actual,hit,chance in predictions:
             con.execute("""INSERT INTO universe_strategy_predictions
@@ -323,12 +332,13 @@ def calculate_universe_strategies(con: sqlite3.Connection, min_history: int = MI
               (run_id,universe,event["event_key"],event["event_date"],event["event_time"],
                target,strategy,history_n,canonical(picks),canonical(actual),hit,chance))
         outputs[universe]={"run_id":run_id,"events":len(events),
-            "evaluated_events":max(0,len(events)-min_history),"quality":quality,
-            "source_fingerprint":fingerprint,"results":summaries}
+            "evaluated_events":max(0,len(events)-universe_min),"quality":quality,
+            "source_fingerprint":fingerprint,"config_version":config_version,
+            "config":config,"results":summaries}
     con.commit()
     return {"status":"CALCULADO","universes":outputs,
-        "rules":{"min_history":min_history,"k":k,"recent_window":RECENT_WINDOW,
-        "walk_forward":True,"cross_universe_data_sharing":False}}
+        "rules":{"walk_forward":True,"cross_universe_data_sharing":False,
+        "per_universe_config":{u:{"version":configs[u]["version"],**configs[u]["config"]} for u in UNIVERSES}}}
 
 
 def register_manual_prediction(con: sqlite3.Connection, universe: str, event_key: str,

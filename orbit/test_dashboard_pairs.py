@@ -347,7 +347,7 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertIn("type=checkbox", html)
         self.assertIn("Marcar todos", html)
         self.assertIn("Limpar seleções", html)
-        self.assertIn("Previsões por apuração", html)
+        self.assertIn("Previsões e apuração · histórico + ao vivo", html)
         self.assertIn("2026-12-21", html)
         self.assertIn("18:00", html)
         self.assertIn("gap_v1", html)

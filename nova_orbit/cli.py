@@ -8,7 +8,7 @@ from .core import (connect, import_sqlite, import_csv, import_xlsx, import_jsonl
 from .dashboard import render
 from .universes import classify_records, import_federal_caixa_jsonl, universe_summary, reclassify_record
 from .federal import fetch_federal_history
-from .strategies import calculate_universe_strategies, import_legacy_predictions, register_manual_prediction
+from .strategies import calculate_universe_strategies, import_legacy_predictions, register_manual_prediction, set_universe_strategy_config, UNIVERSES as STRATEGY_UNIVERSES
 
 def transfer(con, root: Path, spreadsheet: str | None, evidence_dir: str | None, snapshots_dir: str | None, raw_dir: str | None, out: str):
     root=root.resolve(); actions=[]
@@ -96,6 +96,7 @@ def main():
     x=sub.add_parser("transfer"); x.add_argument("--root",default="."); x.add_argument("--spreadsheet"); x.add_argument("--evidence-dir"); x.add_argument("--snapshots-dir"); x.add_argument("--raw-dir"); x.add_argument("--out",default="site-novo/index.html")
     sub.add_parser("status")
     x=sub.add_parser("sync-federal"); x.add_argument("--start",type=int,default=5728); x.add_argument("--end",type=int); x.add_argument("--out",default="nova_orbit/data/federal_caixa_dataset.jsonl"); x.add_argument("--raw-dir",default="nova_orbit/data/raw_federal_caixa"); x.add_argument("--pause",type=float,default=.18)
+    x=sub.add_parser("set-strategy-config"); x.add_argument("--universe",choices=STRATEGY_UNIVERSES,required=True); x.add_argument("--k",type=int); x.add_argument("--min-history",type=int); x.add_argument("--recent-window",type=int); x.add_argument("--strategies"); x.add_argument("--targets"); x.add_argument("--reason",required=True)
     sub.add_parser("classify-universes")
     x=sub.add_parser("reclassify-record"); x.add_argument("record_id",type=int); x.add_argument("--universe",choices=["PT_RIO_REGULAR","FEDERAL_OFICIAL","DESCONHECIDA","NAO_CLASSIFICADA"],required=True); x.add_argument("--status",choices=["PROVISORIA","AGUARDANDO_CONFERENCIA","CONFIRMADA","QUARENTENA"],required=True); x.add_argument("--basis",required=True); x.add_argument("--evidence",default="{}")
     a=p.parse_args(); db=Path(a.db); con=connect(db)
@@ -116,6 +117,11 @@ def main():
             classified=classify_records(con)
             strategies=calculate_universe_strategies(con)
             result={"sync":sync,"import":imported,"classification":classified,"universes":universe_summary(con),"strategies":strategies}
+        elif a.cmd=="set-strategy-config":
+            changes={k:v for k,v in {"k":a.k,"min_history":a.min_history,"recent_window":a.recent_window}.items() if v is not None}
+            if a.strategies is not None: changes["strategies"]=[x.strip() for x in a.strategies.split(",") if x.strip()]
+            if a.targets is not None: changes["targets"]=[x.strip() for x in a.targets.split(",") if x.strip()]
+            result={"config":set_universe_strategy_config(con,a.universe,changes,a.reason)}
         elif a.cmd=="classify-universes": result={"classification":classify_records(con),"universes":universe_summary(con)}
         elif a.cmd=="reclassify-record": result={"assignment_id":reclassify_record(con,a.record_id,a.universe,a.status,a.basis,json.loads(a.evidence))}
         elif a.cmd=="dashboard":

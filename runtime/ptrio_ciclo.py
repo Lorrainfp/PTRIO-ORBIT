@@ -209,8 +209,8 @@ elif cmd == "ciclo":
     print("atualizar:", resultado)
     if resultado["falhas_parser"]:
         sys.exit(1)
-    print("pontuar:", lab.pontuar(store.db))
     print("backtest:", lab.backtest(store.db))
+    print("pontuar:", lab.pontuar(store.db))
     write_report(args[0])
     status()
     rows = lab.summary()

@@ -218,21 +218,54 @@ class DashboardPairAudit(unittest.TestCase):
         html = painel_inst.secao_comparador(con)
         self.assertIn('id=par-a', html)
         self.assertIn('id=par-b', html)
-        self.assertNotIn('id=par-c', html)
-        self.assertIn('P(A e B) conjunta', html)
-        self.assertIn('P(B | não A)', html)
+        self.assertIn('Painel A · Jogo do bicho regular', html)
+        self.assertIn('Painel B · Somente Federal', html)
         self.assertIn('par-alvo', html)
-        self.assertIn('G1–G5 verificam B', html)
         self.assertIn('par-grafico', html)
         self.assertIn('par-inicio type=range', html)
         self.assertIn('par-fim type=range', html)
         self.assertIn('id=par-window-track', html)
-        self.assertIn('TRACK.style.setProperty("--start"', html)
-        self.assertIn('par-federal', html)
-        self.assertIn('function sampleEvents()', html)
-        self.assertIn('function build(target,sample)', html)
-        self.assertIn('P(B | A)', html)
-        self.assertIn("Os prêmios da Federal são independentes", html)
+        self.assertIn('function sliceWindow(events)', html)
+        self.assertIn('const wa=sliceWindow(DATA.regular),wb=sliceWindow(DATA.federal)', html)
+        self.assertIn('Amostras independentes', html)
+        self.assertNotIn('par-federal', html)
+        con.close()
+
+
+    def test_comparator_splits_regular_and_federal_into_distinct_universes(self):
+        con = sqlite3.connect(":memory:")
+        con.executescript("""
+            CREATE TABLE observations(
+                id INTEGER PRIMARY KEY, banca TEXT, draw_date TEXT, draw_time TEXT,
+                position INTEGER, milhar TEXT, grupo INTEGER, raw_id INTEGER
+            );
+            CREATE VIEW v_clean_results AS SELECT * FROM observations;
+            CREATE TABLE raw_sources(id INTEGER PRIMARY KEY, source_name TEXT, original_name TEXT);
+            INSERT INTO raw_sources VALUES(1, 'OJOGODOBICHO', 'PT-RIO');
+            INSERT INTO raw_sources VALUES(2, 'FEDERAL', 'Federal');
+        """)
+        regular_groups = [8, 24, 1, 2, 3]
+        federal_groups = [7, 9, 10, 11, 12]
+        for raw_id, day, hour, groups in (
+            (1, "2026-12-22", "09:00", regular_groups),
+            (2, "2026-12-23", "20:00", federal_groups),
+        ):
+            for pos, group in enumerate(groups, 1):
+                con.execute(
+                    "INSERT INTO observations VALUES(?,?,?,?,?,?,?,?)",
+                    (None, "", day, hour, pos, f"{group:02d}00", group, raw_id),
+                )
+        events_debug = painel_inst.eventos_coocorrencia(con)
+        filtered_debug = motor_relacoes.filtrar_eventos(events_debug, federal="COM_FEDERAL")
+        html = painel_inst.secao_comparador(con)
+        payload = html.split("const DATA=", 1)[1].split(",$=id", 1)[0]
+        data = json.loads(payload)
+        self.assertEqual(len(data["regular"]), 1)
+        self.assertEqual(len(data["federal"]), 1)
+        self.assertEqual(data["regular"][0]["origin"], "OUTRAS")
+        self.assertEqual(data["federal"][0]["origin"], "FEDERAL")
+        self.assertEqual(data["regular"][0]["groups"], sorted(regular_groups))
+        self.assertEqual(data["federal"][0]["groups"], federal_groups)
         con.close()
 
 

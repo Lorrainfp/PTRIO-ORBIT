@@ -12,7 +12,7 @@ BASE = "https://servicebus2.caixa.gov.br/portaldeloterias/api/federal"
 REFERER = "https://loterias.caixa.gov.br/Paginas/Federal.aspx"
 USER_AGENT = "Mozilla/5.0 (compatible; PTRIO-ORBIT-audit/1.0)"
 DEFAULT_START = 5728
-COLLECTOR_VERSION = "federal-history-v2-20261223"
+COLLECTOR_VERSION = "federal-history-v3-20261223"
 SECONDARY_CSV_URL = "https://jogobichosorte.com/dados-abertos/serie-premios-loteria-federal.csv"
 
 def _get_json(url: str, timeout: int = 25, retries: int = 4):

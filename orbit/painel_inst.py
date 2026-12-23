@@ -626,7 +626,7 @@ def secao_comparador(st):
           <label for=par-inicio>Início <output id=par-inicio-valor>0%</output></label>
           <label for=par-fim>Fim <output id=par-fim-valor>100%</output></label>
         </div>
-        <div class=par-window-track aria-label="Uma janela com dois limites móveis">
+        <div class=par-window-track id=par-window-track aria-label="Uma janela com dois limites móveis">
           <input id=par-inicio type=range min=0 max=100 step=1 value=0 aria-label="Mover início da janela">
           <input id=par-fim type=range min=0 max=100 step=1 value=100 aria-label="Mover fim da janela">
         </div>
@@ -644,6 +644,7 @@ def secao_comparador(st):
         .par-window-labels label{{display:flex;flex-direction:column;gap:4px;min-width:0}}
         .par-window-track{{position:relative;height:46px;margin:7px 9px 0;touch-action:pan-y}}
         .par-window-track:before{{content:"";position:absolute;left:0;right:0;top:20px;height:6px;border-radius:99px;background:var(--line)}}
+        .par-window-track:after{{content:"";position:absolute;left:var(--start,0%);right:calc(100% - var(--end,100%));top:20px;height:6px;border-radius:99px;background:var(--accent);pointer-events:none}}
         .par-window-track input[type=range]{{position:absolute;left:0;top:0;width:100%;height:46px;margin:0;padding:0;background:transparent;appearance:none;-webkit-appearance:none;pointer-events:none;border:0}}
         .par-window-track input[type=range]::-webkit-slider-runnable-track{{height:6px;background:transparent}}
         .par-window-track input[type=range]::-moz-range-track{{height:6px;background:transparent}}
@@ -657,7 +658,7 @@ def secao_comparador(st):
       (function(){{
         const DATA={payload},$=id=>document.getElementById(id);
         const TARGET=$("par-alvo"),A=$("par-a"),B=$("par-b"),FED=$("par-federal");
-        const START=$("par-inicio"),STARTVAL=$("par-inicio-valor"),END=$("par-fim"),ENDVAL=$("par-fim-valor"),PERIOD=$("par-window-periodo");
+        const START=$("par-inicio"),STARTVAL=$("par-inicio-valor"),END=$("par-fim"),ENDVAL=$("par-fim-valor"),PERIOD=$("par-window-periodo"),TRACK=$("par-window-track");
         const resumo=$("par-resumo"),matriz=$("par-matriz"),grafico=$("par-grafico"),nota=$("par-nota");
         const NAMES={json.dumps(B,ensure_ascii=False)};
         const pct=x=>x===null||x===undefined?"—":(100*x).toFixed(1)+"%";
@@ -676,6 +677,7 @@ def secao_comparador(st):
           let end=Math.max(0,Math.min(100,Number(END.value)||0));
           if(start>=end){{if(START.dataset.changed==="1"){{start=start===100?99:start;end=Math.min(100,start+1);}}else{{end=end===0?1:end;start=Math.max(0,end-1);}}}}
           START.value=String(start);END.value=String(end);START.dataset.changed="";
+          TRACK.style.setProperty("--start",start+"%");TRACK.style.setProperty("--end",end+"%");
           const i0=Math.floor(events.length*start/100),i1=Math.ceil(events.length*end/100);
           const selected=events.slice(i0,i1);
           STARTVAL.textContent=start+"% · "+Math.min(events.length,i0+1);
@@ -936,7 +938,7 @@ def secao_coocorrencia(st):
               <label for=co-inicio>Início <output id=co-inicio-valor>0%</output></label>
               <label for=co-fim>Fim <output id=co-fim-valor>100%</output></label>
             </div>
-            <div class=co-window-track aria-label="Uma janela com dois limites móveis">
+            <div class=co-window-track id=co-window-track aria-label="Uma janela com dois limites móveis">
               <input id=co-inicio type=range min=0 max=100 step=1 value=0 aria-label="Mover início da janela">
               <input id=co-fim type=range min=0 max=100 step=1 value=100 aria-label="Mover fim da janela">
             </div>
@@ -976,6 +978,7 @@ def secao_coocorrencia(st):
         .co-window-labels label{{display:flex;flex-direction:column;gap:4px;min-width:0}}
         .co-window-track{{position:relative;height:46px;margin:7px 9px 0;touch-action:pan-y}}
         .co-window-track:before{{content:"";position:absolute;left:0;right:0;top:20px;height:6px;border-radius:99px;background:var(--line)}}
+        .co-window-track:after{{content:"";position:absolute;left:var(--start,0%);right:calc(100% - var(--end,100%));top:20px;height:6px;border-radius:99px;background:var(--accent);pointer-events:none}}
         .co-window-track input[type=range]{{position:absolute;left:0;top:0;width:100%;height:46px;margin:0;padding:0;background:transparent;appearance:none;-webkit-appearance:none;pointer-events:none;border:0}}
         .co-window-track input[type=range]::-webkit-slider-runnable-track{{height:6px;background:transparent}}
         .co-window-track input[type=range]::-moz-range-track{{height:6px;background:transparent}}
@@ -989,7 +992,7 @@ def secao_coocorrencia(st):
       <script>
       (function(){{
         const DATA={payload},$=id=>document.getElementById(id);
-        const A=$("co-a"),FED=$("co-federal"),START=$("co-inicio"),STARTVAL=$("co-inicio-valor"),END=$("co-fim"),ENDVAL=$("co-fim-valor"),PERIOD=$("co-window-periodo");
+        const A=$("co-a"),FED=$("co-federal"),START=$("co-inicio"),STARTVAL=$("co-inicio-valor"),END=$("co-fim"),ENDVAL=$("co-fim-valor"),PERIOD=$("co-window-periodo"),TRACK=$("co-window-track");
         const APURACOES=$("co-apuracoes"),MODS=$("co-modalidades"),SOURCES=$("co-fontes"),WEEK=$("co-semana"),MONTH=$("co-mes");
         const FROM=$("co-de"),TO=$("co-ate"),SUMMARY=$("co-resumo"),TABLE=$("co-tabela"),NOTE=$("co-nota");
         const NAMES={json.dumps(B,ensure_ascii=False)};
@@ -1027,6 +1030,7 @@ def secao_coocorrencia(st):
             else{{if(end===0)end=1;start=Math.max(0,end-1);}}
           }}
           START.value=String(start);END.value=String(end);
+          TRACK.style.setProperty("--start",start+"%");TRACK.style.setProperty("--end",end+"%");
           START.disabled=END.disabled=total===0;
           const i0=Math.floor(total*start/100),i1=Math.ceil(total*end/100);
           const sample=list.slice(i0,i1),a=Number(A.value);

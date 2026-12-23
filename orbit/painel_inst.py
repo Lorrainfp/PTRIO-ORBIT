@@ -369,7 +369,7 @@ def secao_frequencia_posicional(st, janela=107):
             const a=Math.floor(k*sample.length/trendN),b=Math.floor((k+1)*sample.length/trendN),sub=sample.slice(a,b),f=Array(26).fill(0);
             sub.forEach(e=>{{if(target==='TODOS')e.positions.forEach(g=>f[g]++);else f[e.positions[Number(target.slice(1))-1]]++;}});
             const order=Array.from({{length:25}},(_,i)=>i+1).sort((x,y)=>f[y]-f[x]||x-y),r=Array(26).fill(0);
-            order.forEach((g,i)=>r[g]=i+1);trendRanks.push(r);
+            for(let i=0;i<order.length;){{let j=i+1;while(j<order.length&&f[order[j]]===f[order[i]])j++;const avg=((i+1)+j)/2;for(let z=i;z<j;z++)r[order[z]]=avg;i=j;}}trendRanks.push(r);
           }}
           const trendSlope=vals=>{{if(vals.length<2)return null;const mx=(vals.length-1)/2,my=vals.reduce((a,b)=>a+b,0)/vals.length;let n=0,d=0;vals.forEach((v,i)=>{{n+=(i-mx)*(v-my);d+=(i-mx)*(i-mx);}});return d?n/d:null;}};
           const trendLabel=v=>v===null?'SEM BASE':v<-.12?'SUBINDO':v>.12?'CAINDO':'ESTÁVEL';

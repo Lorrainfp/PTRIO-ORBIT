@@ -136,7 +136,7 @@ def import_sqlite(target: sqlite3.Connection, source_path: Path, label: str,
     inserted=0
     try:
         available=[r[0] for r in src.execute(
-          "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")]
+          "SELECT name FROM sqlite_master WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' ORDER BY name")]
         chosen=tables or available
         missing=sorted(set(chosen)-set(available))
         if missing:
@@ -310,7 +310,13 @@ def calculate_lab_history(con: sqlite3.Connection) -> dict:
             pn=len(items); ph=sum(x["hit"] for x in items); pe=sum(x["chance"] for x in items)
             periods[period]={"sample_n":pn,"hits":ph,"rate":ph/pn,"expected_hits":pe,
                              "chance_mean":pe/pn,"delta_pp":100*(ph-pe)/pn}
-        key="predictions_backtest" if mode=="BACKTEST" else "predictions_live"
+        safe_predictor="".join(ch.lower() if ch.isalnum() else "_" for ch in predictor).strip("_")
+        key=f"{mode.lower()}_{target.lower()}_{safe_predictor}"
+        title=f"{mode} · {target} · {predictor}"
+        con.execute(
+          "INSERT OR IGNORE INTO comparisons(comparison_key,title,description,source_panel,status,created_at) VALUES(?,?,?,?,?,?)",
+          (key,title,f"Histórico independente de {mode} para {target} usando {predictor}.",
+           "livro-razão do motor","PENDENTE",now_utc()))
         add_comparison_run(con,key,result,periods,n,
             "DESCRITIVO · não prova vantagem preditiva",fingerprint)
         total_runs+=1

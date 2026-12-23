@@ -60,10 +60,26 @@ jobs:
           python3 orbit/dashboard.py . "$OUT"
           test -s "$OUT/index.html"
           grep -q "Comparação dos desvios do estudo antigo com o novo" "$OUT/index.html"
+          grep -q "Dados observados" "$OUT/index.html"
+          grep -q "Publicação externa: não verificada nesta execução" "$OUT/index.html"
+          grep -q "Cálculos executados nesta geração" "$OUT/index.html"
+          grep -q "A+ Leitura" "$OUT/index.html"
           for alvo in G1 G2 G3 G4 G5 TODOS; do
             grep -q "$alvo" "$OUT/index.html"
           done
-          echo "OK: painel real gerado e seção comparativa presente para os seis alvos"
+          echo "ORBIT_PREVIEW=$OUT" >> "$GITHUB_ENV"
+          echo "OK: painel real, estados independentes, leitura confortável e seis alvos"
+      - name: Disponibilizar prévia HTML do painel oficial
+        uses: actions/upload-artifact@v4
+        with:
+          name: orbit-panel-html-preview
+          path: |
+            ${{ env.ORBIT_PREVIEW }}/index.html
+            ${{ env.ORBIT_PREVIEW }}/forense.html
+            ${{ env.ORBIT_PREVIEW }}/forense.json
+            ${{ env.ORBIT_PREVIEW }}/forense_resumo.txt
+          retention-days: 14
+          if-no-files-found: error
       - name: Transferência real para a Nova Central (bancos isolados)
         shell: bash
         run: |

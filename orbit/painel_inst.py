@@ -55,6 +55,21 @@ main.orbit-layout{max-width:none;margin:0;padding:0;display:grid;grid-template-c
 .orbit-module:hover{border-color:var(--accent);background:var(--surface)}
 .orbit-module span{font-size:12px;color:var(--muted)}
 
+
+.orbit-update-timeline{margin:12px 0 16px;padding:16px 18px;border:1px solid var(--line);border-radius:16px;background:var(--surface);box-shadow:var(--shadow)}
+.orbit-timeline-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:12px}
+.orbit-timeline-heading h2{margin:0;font-size:18px;letter-spacing:-.02em}
+.orbit-kicker{margin:0 0 3px;color:var(--accent);font-size:9px;font-weight:800;letter-spacing:.13em}
+.orbit-timeline-note,.orbit-timeline-foot{color:var(--muted);font-size:11px}
+.orbit-timeline-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;list-style:none;padding:0;margin:0}
+.orbit-timeline-item{display:flex;min-width:0;flex-direction:column;gap:4px;padding:11px 12px;border:1px solid var(--line);border-radius:11px;background:var(--surface-2)}
+.orbit-timeline-name{font-size:11px;color:var(--muted);font-weight:700}
+.orbit-timeline-item strong{font-size:14px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.orbit-timeline-item small{font-size:11px;line-height:1.45;color:var(--muted)}
+.orbit-timeline-foot{margin:10px 0 0;line-height:1.5}
+@media(max-width:760px){.orbit-timeline-list{grid-template-columns:repeat(2,minmax(0,1fr))}.orbit-timeline-heading{align-items:flex-start;flex-direction:column}}
+@media(max-width:420px){.orbit-update-timeline{padding:13px}.orbit-timeline-list{grid-template-columns:1fr}.orbit-timeline-item{padding:12px}}
+
 .orbit-content{width:100%;max-width:1500px;min-width:0;margin:0 auto;padding:20px clamp(12px,2vw,30px) 48px}
 .orbit-content>header{margin-bottom:14px}
 .orbit-content nav{position:sticky;top:0;z-index:10;background:var(--bg);padding:8px 0}
@@ -1495,6 +1510,78 @@ def secao_tentativas_atualizacao(raiz, hoje, sorteios, agora=None):
                "Ausência de resultado permanece visível como pendência. Não se criam resultados, não se pontuam previsões e não se contornam bloqueios de robots.txt.")
 
 
+
+def resumo_linha_tempo(raiz, sorteios, gerado, ultimo_resultado, h1_n, h1_meta):
+    """Linha do tempo com eventos observáveis; nunca infere horário de persistência ou deploy."""
+    log_path = os.path.join(raiz, "data", "raw_in", "COLETA_AUTOMATICA", "COLETA_LOG.jsonl")
+    registros = []
+    if os.path.isfile(log_path) and not os.path.islink(log_path):
+        try:
+            with open(log_path, encoding="utf-8", errors="replace") as fh:
+                for line in fh:
+                    try:
+                        rec = json.loads(line)
+                        ts = datetime.fromisoformat(str(rec.get("ts", "")).replace("Z", "+00:00"))
+                        if ts.tzinfo is None:
+                            continue
+                        registros.append((ts, rec))
+                    except (TypeError, ValueError, json.JSONDecodeError):
+                        continue
+        except OSError:
+            pass
+    registros.sort(key=lambda item: item[0])
+    ultima_tentativa = registros[-1] if registros else None
+    capturas = [(ts, rec) for ts, rec in registros if str(rec.get("resultado", "")).lower() == "salvo"]
+    ultima_captura = capturas[-1] if capturas else None
+
+    def fmt(ts):
+        if ts is None:
+            return "não registrado"
+        try:
+            return ts.astimezone(ZoneInfo("America/Sao_Paulo")).strftime("%d/%m/%Y %H:%M:%S")
+        except (ValueError, AttributeError):
+            return "horário inválido"
+
+    def resultado(rec):
+        if not rec:
+            return "Sem tentativa registrada no log operacional."
+        status = str(rec.get("resultado", "status não informado"))
+        site = E(str(rec.get("site", "fonte não identificada")))
+        if status == "salvo":
+            status = "Página capturada · " + str(rec.get("bytes", "?")) + " bytes"
+        return f"{site} · {E(status)}"
+
+    ultimo_evento_label = str(ultimo_resultado) if ultimo_resultado and ultimo_resultado != "sem dados" else "nenhum resultado completo"
+    tent_ts, tent_rec = ultima_tentativa if ultima_tentativa else (None, None)
+    cap_ts, cap_rec = ultima_captura if ultima_captura else (None, None)
+    linhas = [
+        ("Tentativa de coleta", fmt(tent_ts), resultado(tent_rec)),
+        ("Resposta/captura da fonte", fmt(cap_ts), resultado(cap_rec)),
+        ("Resultado completo no banco", E(ultimo_evento_label),
+         "Data e horário do evento; o banco legado não fornece timestamp confiável de gravação."),
+        ("Cálculos estatísticos", fmt(gerado),
+         f"H1 recalculado nesta geração · amostra {int(h1_n)}/{int(h1_meta)}; não equivale a desempenho validado."),
+        ("Painel HTML", fmt(gerado), "Arquivo gerado nesta execução."),
+        ("Publicação externa", "não verificada",
+         "A geração do HTML não comprova deploy nem disponibilidade pública."),
+    ]
+    rows = "".join(
+        f'<li class="orbit-timeline-item"><span class="orbit-timeline-name">{name}</span>'
+        f'<strong>{when}</strong><small>{detail}</small></li>'
+        for name, when, detail in linhas
+    )
+    return (
+        '<section class="orbit-update-timeline" aria-labelledby="orbit-timeline-title">'
+        '<div class="orbit-timeline-heading"><div><p class="orbit-kicker">RASTREABILIDADE</p>'
+        '<h2 id="orbit-timeline-title">Linha do tempo de atualização</h2></div>'
+        '<span class="orbit-timeline-note">Horários de Brasília quando disponíveis</span></div>'
+        f'<ol class="orbit-timeline-list">{rows}</ol>'
+        '<p class="orbit-timeline-foot">“Não registrado” e “não verificada” são estados explícitos, não falhas presumidas. '
+        'A captura de uma página não confirma, por si só, a realização ou homologação do sorteio.</p>'
+        '</section>'
+    )
+
+
 def secao_dataset_federal(raiz):
     """Apresenta a FED em universo próprio, sem misturar com as seis apurações do Rio."""
     path = os.path.join(raiz, "data", "store", "federal_dataset.jsonl")
@@ -1742,9 +1829,26 @@ def render(D, raiz, g_h1, g_dias, g_horas):
     )
     proximo_label = (proximos[0][0].strftime("%d/%m/%Y %H:%M") if proximos else "não identificado nas previsões LIVE")
     qualidade = "REVISAR" if (not ok or au["div"] > 0) else "OK"
+    idade_min = D.get("last_complete_age_min")
+    idade_label = (f"{idade_min // 60}h {idade_min % 60}min" if isinstance(idade_min, int) else "idade não disponível")
+    gerado_label = D["generated"].strftime("%d/%m/%Y %H:%M")
+    linha_tempo = resumo_linha_tempo(
+        raiz, sorteios, D["generated"], ultimo, h1["n"], h1["goal"]
+    )
+    estados_resumo = (
+        '<div class="orbit-state-strip" aria-label="Estados independentes do sistema">'
+        f'<article><span>Dados observados</span><strong>Último resultado completo: {E(ultimo)}</strong>'
+        f'<small>Idade registrada: {E(idade_label)} · Integridade do motor: {"OK" if ok else "REVISAR"}</small></article>'
+        f'<article><span>Painel</span><strong>HTML gerado às {E(gerado_label)}</strong>'
+        '<small>Publicação externa: não verificada nesta execução.</small></article>'
+        f'<article><span>Estatísticas</span><strong>H1 em avaliação · {h1["n"]}/{h1["goal"]}</strong>'
+        '<small>Cálculos executados nesta geração; isso não significa desempenho validado.</small></article>'
+        '</div>'
+    )
     partes = [f"<header><h1>PT-RIO ORBIT</h1><p class=sub>Central de monitoramento e inteligência · posição em {D['generated'].strftime('%d/%m/%Y %H:%M')} (Brasília)</p>"
-              f"<p><span class=tag>PAINEL PUBLICADO</span> <span class=tag>H1 em avaliação · {h1['n']}/{h1['goal']}</span> <span class=tag>Qualidade dos dados: {qualidade}</span></p>"
-              f"<p><b>Conclusão:</b> {E(veredito)}</p><p><b>Próximo sorteio:</b> {E(proximo_label)} · <b>Alertas:</b> {len(D['alerts'])} · <b>Integridade:</b> {'OK' if ok else 'REVISAR'}</p></header>",
+              f"<p><span class=tag>PAINEL GERADO</span> <span class=tag>Publicação externa não verificada</span> <span class=tag>H1 em avaliação · {h1['n']}/{h1['goal']}</span> <span class=tag>Qualidade dos dados: {qualidade}</span></p>"
+              f"{estados_resumo}<p><b>Conclusão:</b> {E(veredito)}</p><p><b>Próximo sorteio:</b> {E(proximo_label)} · <b>Alertas:</b> {len(D['alerts'])} · <b>Integridade:</b> {'OK' if ok else 'REVISAR'}</p></header>",
+        linha_tempo,
         nav,
         '<div class="g">' + "".join(f'<div class=k><span>{a}</span><b>{b}</b><span>{c}</span></div>' for a, b, c in kpis) + '</div>',
         palpites_hoje_secao,

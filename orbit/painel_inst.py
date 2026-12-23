@@ -42,6 +42,11 @@ main.orbit-layout{max-width:none;margin:0;padding:0;display:grid;grid-template-c
 .orbit-menu a:hover,.orbit-menu a:focus{background:#1b2b43;border-color:#344965;color:#fff}
 .orbit-menu .menu-label{padding:13px 10px 4px;color:#8193aa;font-size:9px;letter-spacing:.13em;text-transform:uppercase}
 .orbit-sidebar-note{padding:10px;border:1px solid #26364b;border-radius:10px;color:#9aa9bd;font-size:10px;line-height:1.5}
+.orbit-module-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+.orbit-module{display:flex;flex-direction:column;gap:6px;padding:13px;border:1px solid var(--line);border-radius:12px;text-decoration:none;color:var(--fg);background:var(--surface-2)}
+.orbit-module:hover{border-color:var(--accent);background:var(--surface)}
+.orbit-module span{font-size:12px;color:var(--muted)}
+
 .orbit-content{width:100%;max-width:1500px;min-width:0;margin:0 auto;padding:20px clamp(12px,2vw,30px) 48px}
 .orbit-content>header{margin-bottom:14px}
 .orbit-content nav{position:sticky;top:0;z-index:10;background:var(--bg);padding:8px 0}
@@ -1078,7 +1083,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
         '<aside class="orbit-sidebar"><div class="orbit-brand"><span class="orbit-brand-mark">O</span>'
         '<div><b>PT-RIO ORBIT</b><small>PAINEL INTEGRADO</small></div></div>'
         '<nav class="orbit-menu" aria-label="Menu principal">'
-        '<a href="#hoje">Visão geral</a>'
+        '<a href="#hoje">Abrir sistema</a>'
         '<span class="menu-label">Análise por prêmio</span>'
         '<a href="#premio-1">1º prêmio · G1</a><a href="#premio-2">2º prêmio · G2</a>'
         '<a href="#premio-3">3º prêmio · G3</a><a href="#premio-4">4º prêmio · G4</a>'

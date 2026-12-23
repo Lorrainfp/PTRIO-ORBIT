@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from datetime import datetime
 import json
+import inspect
 import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -392,7 +393,7 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertIn("FUTURO · NÃO SORTEADO", dashboard_source)
         self.assertIn("AGUARDANDO RESULTADO", dashboard_source)
         panel_source = (ROOT / "orbit/painel_inst.py").read_text(encoding="utf-8")
-        self.assertIn("futuro · não sorteado", panel_source)
+        self.assertIn("FUTURO · não sorteado", panel_source)
         self.assertIn("Palpites LIVE · futuros, aguardando e atrasados", panel_source)
         self.assertIn("ATRASADO · sem resultado vinculado", panel_source)
         self.assertIn("FUTURO · não sorteado", panel_source)

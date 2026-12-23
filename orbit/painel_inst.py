@@ -109,58 +109,42 @@ def calor(sorteios):
     return tab(["Dia"] + horas, [[f"{d[8:]}/{d[5:7]}"] + [cel(len(sorteios.get((d, t), {}))) for t in horas] for d in dias])
 
 
-def comparar_grupos(st, alvo="TODOS"):
-    """Comparação pareada A×B entre uma posição e as demais; TODOS usa os cinco prêmios."""
-    targets = ("G1", "G2", "G3", "G4", "G5", "TODOS")
-    if alvo not in targets:
+def comparar_grupos(st, alvo="TODOS", inicio_pct=0, fim_pct=100,
+                    federal="COM_FEDERAL", **filtros):
+    """Comparação A×B usando o motor único, recortes antes da janela e Federal isolada."""
+    if alvo not in motor_relacoes.TARGETS:
         raise ValueError("Alvo inválido: use G1, G2, G3, G4, G5 ou TODOS")
-    query = ("SELECT draw_date,draw_time,position,milhar,grupo FROM v_clean_results "
-             "ORDER BY draw_date,draw_time,position")
-    draws = {}
-    for d, h, p, milhar, grupo in st.execute(query):
-        key = (d, h)
-        draws.setdefault(key, {}).setdefault(int(p), set()).add((str(milhar), int(grupo)))
-    presencas = []
-    for key in sorted(draws):
-        posicoes = draws[key]
-        if sorted(posicoes) != [1, 2, 3, 4, 5]:
-            continue
-        if any(len(posicoes[p]) != 1 for p in range(1, 6)):
-            continue
-        grupos = {p: next(iter(posicoes[p]))[1] for p in range(1, 6)}
-        if any(not 1 <= g <= 25 for g in grupos.values()):
-            continue
-        if alvo == "TODOS":
-            left = right = set(grupos.values())
-        else:
-            selected = int(alvo[1])
-            left = {grupos[selected]}
-            right = {g for p, g in grupos.items() if p != selected}
-        presencas.append((left, right))
-    n = len(presencas)
-    if not n:
-        return {"n": 0, "groups": [], "target": alvo}
-    counts_a = [sum(g in left for left, _ in presencas) for g in range(1, 26)]
-    counts_b = [sum(g in right for _, right in presencas) for g in range(1, 26)]
+    eventos = eventos_coocorrencia(st)
+    universo = motor_relacoes.filtrar_eventos(eventos, federal=federal, **filtros)
+    amostra = motor_relacoes.recortar_janela(universo, inicio_pct, fim_pct)
+    n = len(amostra)
     groups = []
     for a in range(1, 26):
+        calculated = motor_relacoes.calcular_relacoes(amostra, a, alvo)
+        na = calculated["a_count"]
         rows = []
-        na = counts_a[a - 1]
-        for b in range(1, 26):
-            nb = counts_b[b - 1]
-            both = sum(a in left and b in right for left, right in presencas)
-            n10, n01, n00 = na - both, nb - both, n - na - nb + both
-            den = math.sqrt((both+n10)*(both+n01)*(n01+n00)*(n10+n00))
-            phi = (both*n00 - n10*n01) / den if den else None
-            cond_a = both / na if na else None
-            cond_not = (nb - both) / (n - na) if n > na else None
-            delta = cond_a - cond_not if cond_a is not None and cond_not is not None else None
-            rows.append({"id": b, "name": B[b-1], "count": nb, "rate": nb/n,
-                         "both": both, "joint": both/n, "cond_a": cond_a,
-                         "cond_not": cond_not, "delta": delta, "phi": phi, "self": a == b})
+        for row in calculated["rows"]:
+            item = dict(row)
+            item.update({"name": B[item["id"] - 1], "self": False})
+            rows.append(item)
+        self_cond_not = 0.0 if n > na else None
+        rows.append({
+            "id": a, "name": B[a - 1], "count": na,
+            "rate": na / n if n else 0, "both": na,
+            "joint": na / n if n else 0, "cond_a": 1.0 if na else None,
+            "cond_not": self_cond_not, "delta": (1.0 - self_cond_not) if na and self_cond_not is not None else None,
+            "phi": None, "self": True,
+        })
         rows.sort(key=lambda x: (x["self"], -x["both"], -x["count"], x["id"]))
-        groups.append({"id": a, "name": B[a-1], "count": na, "rate": na/n, "rows": rows})
-    return {"n": n, "groups": groups, "target": alvo}
+        groups.append({
+            "id": a, "name": B[a - 1], "count": na,
+            "rate": na / n if n else 0, "rows": rows,
+        })
+    return {
+        "n": n, "universe_n": len(universo), "groups": groups,
+        "target": alvo, "federal": federal,
+        "start_pct": float(inicio_pct), "end_pct": float(fim_pct),
+    }
 
 
 def dados_mapa_propagacao(st):

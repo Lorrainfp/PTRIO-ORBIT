@@ -181,7 +181,7 @@ def _events_for_universe(con, universe):
             day=_date(p.get("data") or p.get("draw_date"))
             contest=str(p.get("concurso") or "")
             series=str(p.get("serie") or "SERIE_1")
-            slot=str(p.get("horario_oficial") or "HORARIO_NAO_HOMOLOGADO")
+            slot=str(p.get("horario_jogo_bicho") or p.get("horario_oficial") or "HORARIO_NAO_HOMOLOGADO")
             event_key=f"{contest}|{series}"
             date_value=day; time_value=slot
             agenda_status=p.get("agenda_status"); schedule_source=p.get("horario_source_url")

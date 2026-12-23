@@ -58,6 +58,13 @@ jobs:
         run: |
           set -euo pipefail
           bash orbit/orbit.sh "$MODO"
+      - name: Bloquear dados sem homologacao forense
+        if: ${{ success() && env.MODO == 'auto' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 orbit/homologacao.py . site/homologacao.json
+          test -s site/homologacao.json
       - name: Backup semanal e teste de restauracao (domingos)
         if: ${{ github.event.schedule == '0 5 * * 0' || github.event.inputs.backup == 'true' }}
         shell: bash

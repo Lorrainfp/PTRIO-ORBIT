@@ -26,9 +26,6 @@ class TargetSemanticsTests(unittest.TestCase):
         self.assertAlmostEqual(chance("TODOS",3), 1 - (22*21*20*19*18)/(25*24*23*22*21))
         self.assertGreater(chance("TODOS",3), .5)
 
-if __name__ == "__main__":
-    unittest.main()
-
     def test_legacy_migration_preserves_and_relabels_old_aggregate(self):
         import os, sqlite3, tempfile
         from ptrio_lab_migrate import migrate
@@ -59,3 +56,7 @@ if __name__ == "__main__":
             self.assertEqual(target, "TODOS")
             self.assertEqual(count, 1)
             self.assertTrue(os.path.isfile(path + ".pre_targets.bak"))
+
+
+if __name__ == "__main__":
+    unittest.main()

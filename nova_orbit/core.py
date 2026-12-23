@@ -784,3 +784,14 @@ def register_panel_snapshot(target: sqlite3.Connection, panel_key: str, json_pat
         (panel_key,now_utc(),digest,canonical(payload)))
     target.commit()
     return {"snapshot_id":cur.lastrowid,"panel_key":panel_key,"sha256":digest}
+
+def register_raw_asset(target: sqlite3.Connection, raw_path: Path, label: str) -> dict:
+    """Registra arquivo bruto do sistema por caminho, tamanho e hash, sem reescrevê-lo."""
+    if raw_path.is_symlink(): raise ValueError(f"Arquivo bruto simbólico recusado: {raw_path}")
+    p=raw_path.resolve()
+    if not p.is_file(): raise FileNotFoundError(p)
+    digest=sha256_file(p)
+    sid=_source(target,"raw_asset",label,p,digest,"PRESERVADO",0,
+                {"size_bytes":p.stat().st_size,"extension":p.suffix.lower()})
+    target.commit()
+    return {"source_id":sid,"path":str(p),"sha256":digest,"size_bytes":p.stat().st_size}

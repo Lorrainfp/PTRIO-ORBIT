@@ -72,6 +72,15 @@ jobs:
           test -s site/plots/draws.png
           test -s site/relatorio.pdf
 
+      - name: Gerar relatório da homologação sem alterar o banco
+        if: always()
+        run: |
+          set +e
+          python3 orbit/homologacao.py . site/homologacao.json
+          rc=$?
+          set -e
+          if [ "$rc" -gt 2 ]; then exit "$rc"; fi
+
       - name: Disponibilizar evidências da auditoria para revisão
         if: always()
         uses: actions/upload-artifact@v4
@@ -81,5 +90,6 @@ jobs:
             site/forense.json
             site/forense.html
             site/forense_resumo.txt
+            site/homologacao.json
           if-no-files-found: warn
           retention-days: 14

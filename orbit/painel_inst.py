@@ -1517,12 +1517,14 @@ def secao_dataset_federal(raiz):
         status = "DIVERGÊNCIA ENTRE CAPTURAS" if conflict else "CAPTURA REGISTRADA · FONTE ÚNICA"
         number = " / ".join(E(x) for x in numbers)
         group = " / ".join(f"{g:02d} {E(B[g-1])}" for g in groups)
-        rows.append((day_label, weekday, pos, number, group, status,
+        hora = " / ".join(sorted({str(x.get("hora") or "exceção (horário não inferido)") for x in values}))
+        calendario = " / ".join(sorted({str(x.get("calendario", "—")) for x in values}))
+        rows.append((day_label, weekday, hora, pos, number, group, calendario, status,
                      ", ".join(sorted({str(x.get("source_name", "—")) for x in values}))))
     body = (
         "<p class=n>A Federal é um conjunto independente: não entra no histórico das apurações PPT, PTM, PT, PTV, PTN e COR. "
         "O dataset separado guarda a milhar/grupo por prêmio e mantém referência ao arquivo bruto que originou cada captura.</p>"
-        + tab(["Data", "Dia", "Prêmio", "Milhar", "Grupo", "Estado", "Fonte"], rows)
+        + tab(["Data", "Dia", "Horário", "Prêmio", "Milhar", "Grupo", "Calendário", "Estado", "Fonte"], rows)
         + "<p class=n>Calendário regular do Rio: quarta-feira, FED por volta das 20h; domingo, FED pela manhã (saída divulgada a partir de 11h30). "
           "Nos demais dias não há FED regular. Feriados e calendários especiais podem alterar a grade; nesses casos, só registrar como exceção quando a própria fonte trouxer a coluna FED preenchida. "
           "Ausência de linha no dataset significa dado não coletado, não resultado negativo. Captura de uma única fonte não equivale a confirmação independente.</p>"

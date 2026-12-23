@@ -235,7 +235,7 @@ def group_from_milhar(m):
     return 25 if d == 0 else (d-1)//4+1
 
 def audit_lab(con, store_con):
-    out = {"available":con is not None, "schema":{}, "by_target":[], "legacy":[],
+    out = {"available":con is not None, "schema":{}, "by_target":[], "strategy_coverage":[], "legacy":[],
            "unscored_live":0, "unscored_reasons":[], "safe_score_candidates":0,
            "orphan_outcomes":0, "warnings":[]}
     if con is None:
@@ -253,9 +253,14 @@ def audit_lab(con, store_con):
       SELECT mode,target,COUNT(*) previsoes,
              COUNT(DISTINCT draw_date||' '||draw_slot) eventos
       FROM preds GROUP BY mode,target ORDER BY mode,target""")
+    out["strategy_coverage"]=rows(con,"""
+      SELECT mode,predictor,target,COUNT(*) previsoes,
+             COUNT(DISTINCT draw_date||' '||draw_slot) eventos
+      FROM preds GROUP BY mode,predictor,target ORDER BY mode,predictor,target""")
     if "preds_legacy" in obj:
         out["legacy"]=rows(con,"""
-          SELECT target,COUNT(*) previsoes,
+          SELECT CASE WHEN target='G5' THEN 'TODOS_LEGADO (G5 antigo agregado)' ELSE target END alvo_legado,
+                 COUNT(*) previsoes,
                  COUNT(DISTINCT draw_date||' '||draw_slot) eventos
           FROM preds_legacy GROUP BY target ORDER BY target""")
     if "outcomes" not in obj:
@@ -365,7 +370,7 @@ def main():
         lines.append(f"- {x['mode']} {x['target']}: {x['previsoes']} previsoes / {x['eventos']} eventos")
     lines += ["","### Legado"]
     for x in l["legacy"]:
-        lines.append(f"- {x['target']}: {x['previsoes']} previsoes / {x['eventos']} eventos")
+        lines.append(f"- {x['alvo_legado']}: {x['previsoes']} previsoes / {x['eventos']} eventos")
     lines += ["","### Regras de preservacao",
       "- Nenhuma observacao original, milhar, grupo, fonte ou previsao e sobrescrita.",
       "- A classificacao fica em tabela derivada e e reconstruivel; o backup e registrado no banco.",

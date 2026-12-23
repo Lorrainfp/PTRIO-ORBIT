@@ -1068,4 +1068,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
     )
     return ("<!doctype html><html lang=pt-BR><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
             f"<title>PT-RIO ORBIT - Sistema integrado</title><style>{CSS}</style></head><body>"
-            f'<main class="orbit-layout">{sidebar}<div class="orbit-content">{"".join(partes)}</div></main></body></html>")
+            f'<main class="orbit-layout">{sidebar}<div class="orbit-content">{"".join(partes)}</div></main>'
+            '<script>(function(){document.querySelectorAll(".orbit-menu a[href^=\'#premio-\']").forEach(function(a){'
+            'a.addEventListener("click",function(){var d=document.getElementById(a.getAttribute("href").slice(1));'
+            'if(d&&d.tagName.toLowerCase()==="details")d.open=true;});});})();</script></body></html>")

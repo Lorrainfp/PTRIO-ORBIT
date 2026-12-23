@@ -63,6 +63,9 @@ class WorkspaceUXTests(unittest.TestCase):
         self.assertIn('"STAY"', source)
         self.assertIn("freq-top-n", source)
         self.assertIn("SAIR / NÃO SAIR", source)
+        self.assertIn("movements", source)
+        self.assertIn("moveHits", source)
+        self.assertIn("Seta · projeção recente", source)
 
     def test_filters_have_search_and_clear_controls(self):
         source = inspect.getsource(painel_inst.secao_frequencia_posicional)

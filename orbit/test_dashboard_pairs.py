@@ -122,7 +122,10 @@ class DashboardPairAudit(unittest.TestCase):
                   (4,'BACKTEST','gap_v1','G3',3,98,'2026-12-19','09:00','[1,2,3]'),
                   (5,'BACKTEST','gap_v1','G4',3,98,'2026-12-19','09:00','[1,2,3]'),
                   (6,'BACKTEST','gap_v1','G5',3,98,'2026-12-19','09:00','[1,2,3]'),
-                  (7,'BACKTEST','gap_v1','TODOS',3,98,'2026-12-19','09:00','[1,2,3]');
+                  (7,'BACKTEST','gap_v1','TODOS',3,98,'2026-12-19','09:00','[1,2,3]'),
+                  (8,'LIVE','gap_v1','G1',3,102,'2026-12-19','09:00','[1,2,3]'),
+                  (9,'LIVE','gap_v1','G1',3,103,'2026-12-23','00:00','[1,2,3]'),
+                  (10,'LIVE','gap_v1','G1',3,104,'2026-12-24','09:00','[1,2,3]');
                 INSERT INTO outcomes VALUES
                   (1,0,'[1]'),(2,1,'[2]'),(3,0,'[2]'),(4,0,'[3]'),
                   (5,0,'[4]'),(6,0,'[5]'),(7,1,'[1,2,3,4,5]');
@@ -163,6 +166,10 @@ class DashboardPairAudit(unittest.TestCase):
             self.assertEqual(data["draws_per_day"], [("2026-12-20", 1)])
             self.assertEqual(data["hourly"][("2026-12-20", "09:00")], 5)
             self.assertEqual(data["hourly"][("2026-12-20", "11:00")], 2)
+            statuses = {row["status"] for row in data["today_predictions"]}
+            self.assertIn("ATRASADO · SEM RESULTADO VINCULADO", statuses)
+            self.assertIn("AGUARDANDO RESULTADO", statuses)
+            self.assertIn("FUTURO · NÃO SORTEADO", statuses)
 
     def test_pair_metrics_use_only_complete_five_prize_draws(self):
         con = sqlite3.connect(":memory:")

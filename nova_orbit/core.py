@@ -414,5 +414,77 @@ def calculate_store_history(con: sqlite3.Connection) -> dict:
         sorted(co.items(),key=lambda x:(-sum(x[1].values()),x[0]))[:25]]},
         periods,len(events),"DESCRITIVO · coocorrência não implica causalidade",fingerprint)
     runs+=2
+
+
+    # Ranking de frequência mantém os seis universos sem colapsar posições.
+    rank_result={}
+    rank_periods={}
+    for target,pos in [("G1",1),("G2",2),("G3",3),("G4",4),("G5",5),("TODOS",None)]:
+        selected=[x for x in valid if pos is None or x[2]==pos]
+        counts={g:sum(1 for x in selected if x[3]==g) for g in range(1,26)}
+        rank_result[target]=sorted([{"group":g,"count":n,"rate":n/len(selected) if selected else None}
+                                    for g,n in counts.items()],key=lambda x:(-x["count"],x["group"]))
+    all_months=sorted({x[0][:7] for x in valid})
+    for month in all_months:
+        rank_periods[month]={"sample_n":sum(1 for x in valid if x[0].startswith(month)),
+          "targets":{tg:sorted([{"group":g,"count":sum(1 for x in valid if x[0].startswith(month) and x[3]==g and (ps is None or x[2]==ps))}
+            for g in range(1,26)],key=lambda x:(-x["count"],x["group"]))[:10]
+            for tg,ps in [("G1",1),("G2",2),("G3",3),("G4",4),("G5",5),("TODOS",None)]}}
+    add_comparison_run(con,"frequency_rankings",rank_result,rank_periods,len(valid),
+        "DESCRITIVO · ranking de frequência passada",fingerprint)
+    runs+=1
+
+    # Comparador A x B: cada observação compara exatamente dois grupos no mesmo sorteio completo.
+    complete=[]
+    for (day,slot),positions in slots.items():
+        values={}
+        for pos,items in positions.items():
+            ms={x[0] for x in items}; gs={x[1] for x in items}
+            if len(ms)==1 and len(gs)==1: values[pos]=next(iter(gs))
+        if set(values)=={1,2,3,4,5}:
+            complete.append((day,slot,set(values.values())))
+    from itertools import combinations
+    def pair_metrics(events):
+        n=len(events); output=[]
+        for a,b in combinations(range(1,26),2):
+            ca=sum(a in groups for _,_,groups in events)
+            cb=sum(b in groups for _,_,groups in events)
+            both=sum(a in groups and b in groups for _,_,groups in events)
+            no_a=n-ca; b_only=cb-both
+            pa=ca/n if n else None; pb=cb/n if n else None
+            cond_a=both/ca if ca else None
+            cond_not=b_only/no_a if no_a else None
+            delta=cond_a-cond_not if cond_a is not None and cond_not is not None else None
+            output.append({"a":a,"b":b,"n":n,"a_count":ca,"b_count":cb,"both":both,
+                           "p_a":pa,"p_b":pb,"p_b_given_a":cond_a,
+                           "p_b_given_not_a":cond_not,"delta":delta})
+        return output
+    pair_overall=pair_metrics(complete)
+    pair_periods={}
+    for month in sorted({d[:7] for d,_,_ in complete}):
+        sample=[x for x in complete if x[0].startswith(month)]
+        pair_periods[month]={"sample_n":len(sample),"pairs":pair_metrics(sample)}
+    add_comparison_run(con,"pairwise_comparator",{"sample_n":len(complete),"pairs":pair_overall},
+        pair_periods,len(complete),"PARES ESTRITOS · cada linha contém somente A e B",fingerprint)
+    runs+=1
+
+    # O comparativo legado preserva os números transcritos como referência, sem fingir que são recálculo.
+    current={}
+    for target in ("G1","TODOS"):
+        selected=[x for x in valid if (x[0],x[1]) in keep and (target=="TODOS" or x[2]==1)]
+        counts={g:sum(1 for x in selected if x[3]==g) for g in range(1,26)}
+        n=len(selected); top=max(counts.values()) if n else 0
+        current[target]={"n":n,"top_group":next((g for g,v in counts.items() if v==top),None) if n else None,
+                         "top_count":top,"top_rate":top/n if n else None,"uniform_expected":.04}
+    legacy={"G1":{"uniform_n":116,"uniform_p":.66,"h1_n":25,"h1_hits":2,"h1_rate":.08,"chance":.12},
+            "TODOS":{"uniform_n":580,"uniform_p":.27,"best_rate":.60,"best_p":.140}}
+    add_comparison_run(con,"legacy_deviations",{"legacy_reference":legacy,"current_recalculation":current,
+        "mapping":{"old_G1":"new_G1","old_G5_aggregate":"new_TODOS","new_G5":"no_legacy_baseline"}},
+        {m:{"sample_n":sum(1 for x in valid if x[0].startswith(m)),
+            "G1_rate":(sum(1 for x in valid if x[0].startswith(m) and x[2]==1)/sum(1 for x in valid if x[0].startswith(m) and x[2]==1)) if any(x[0].startswith(m) and x[2]==1 for x in valid) else None}
+         for m in all_months},len(valid),
+        "REFERÊNCIA LEGADA TRANSCRITA · comparação atual recalculada separadamente",fingerprint)
+    runs+=2
+
     return {"status":"CALCULADO","rows":len(raw),"valid_position_rows":len(valid),
             "draw_slots":len(slots),"runs":runs,"source_fingerprint":fingerprint}

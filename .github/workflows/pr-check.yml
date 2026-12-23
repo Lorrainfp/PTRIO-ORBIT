@@ -76,6 +76,21 @@ jobs:
           grep -q "Banco completo do sistema" "$OUT/index.html"
           grep -q "Banco completo do motor" "$OUT/index.html"
           echo "OK: transferência real executada sem gravar nos bancos de origem"
+      - name: Validar build exato da Cloudflare Workers
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          with open("wrangler.jsonc", encoding="utf-8") as f:
+              cfg = json.load(f)
+          assert cfg["name"] == "ptrio-orbit"
+          assert cfg["assets"]["directory"] == "./dist"
+          assert cfg["previews"] == {}
+          PY
+          bash scripts/build_cloudflare.sh
+          test -s dist/index.html
+          echo "OK: diretório estático configurado e index.html gerado antes do deploy"
       - name: Disponibilizar prévia HTML da Nova Central
         uses: actions/upload-artifact@v4
         with:

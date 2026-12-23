@@ -67,3 +67,4 @@ jobs:
           set -euo pipefail
           cd runtime
           python3 -m unittest test_ptrio_lab_targets -v
+          python3 -m unittest test_ptrio_data_temporal -v

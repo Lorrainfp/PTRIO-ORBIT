@@ -1,5 +1,5 @@
 import unittest
-from ptrio_lab_core import TARGETS, grupo, groups_of, chance
+from ptrio_lab_core import TARGETS, grupo, groups_of, chance, poisson_binomial_sf
 from ptrio_lab_read import LabRead
 
 class TargetSemanticsTests(unittest.TestCase):
@@ -26,6 +26,43 @@ class TargetSemanticsTests(unittest.TestCase):
         self.assertAlmostEqual(chance("G5",3), .12)
         self.assertAlmostEqual(chance("TODOS",3), 1 - (1 - 3/25) ** 5)
         self.assertLess(chance("TODOS",3), .5)
+
+    def test_todos_chance_tracks_valid_position_exposure(self):
+        self.assertAlmostEqual(chance("TODOS", 3, positions=1), .12)
+        self.assertAlmostEqual(chance("TODOS", 3, positions=2), 1 - .88 ** 2)
+        self.assertAlmostEqual(chance("TODOS", 3, positions=5), 1 - .88 ** 5)
+        self.assertAlmostEqual(chance("G5", 3, positions=1), .12)
+
+    def test_poisson_binomial_tail_handles_mixed_exposure(self):
+        probs = [.12, 1 - .88 ** 2, 1 - .88 ** 5]
+        expected = 1 - (1 - probs[0]) * (1 - probs[1]) * (1 - probs[2])
+        self.assertAlmostEqual(poisson_binomial_sf(1, probs), expected, places=12)
+        self.assertAlmostEqual(poisson_binomial_sf(1, [.12] * 3), 1 - .88 ** 3, places=12)
+
+    def test_lab_summary_uses_each_todos_exposure(self):
+        import os, sqlite3, tempfile
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "lab.db")
+            con = sqlite3.connect(path)
+            con.executescript("""
+              CREATE TABLE preds(id INTEGER,mode TEXT,predictor TEXT,target TEXT,k INTEGER,
+                draw_date TEXT,draw_slot TEXT);
+              CREATE TABLE outcomes(pred_id INTEGER,hit INTEGER,actual TEXT);
+              INSERT INTO preds VALUES
+                (1,'BACKTEST','freq','TODOS',3,'2026-12-20','09:00'),
+                (2,'BACKTEST','freq','TODOS',3,'2026-12-21','09:00');
+              INSERT INTO outcomes VALUES
+                (1,1,'[1]'),
+                (2,1,'[1,2,3,4,5]');
+            """)
+            con.commit()
+            con.close()
+            lab = LabRead()
+            lab.db = path
+            row = next(x for x in lab.summary() if x["target"] == "TODOS")
+            p1, p5 = .12, 1 - .88 ** 5
+            self.assertAlmostEqual(row["chance"], (p1 + p5) / 2)
+            self.assertAlmostEqual(row["p"], p1 * p5)
 
     def test_legacy_migration_preserves_and_relabels_old_aggregate(self):
         import os, sqlite3, tempfile

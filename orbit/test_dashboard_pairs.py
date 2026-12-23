@@ -21,6 +21,16 @@ from ptrio_data import DataStore
 
 
 class DashboardPairAudit(unittest.TestCase):
+    def test_todos_chance_and_mixed_exposure_tail(self):
+        self.assertAlmostEqual(dashboard.p_acaso("TODOS", 3, positions=1), .12)
+        self.assertAlmostEqual(dashboard.p_acaso("TODOS", 3, positions=5), 1 - .88 ** 5)
+        probs = [.12, 1 - .88 ** 2]
+        self.assertAlmostEqual(
+            dashboard.poisson_binomial_sf(1, probs),
+            1 - (1 - probs[0]) * (1 - probs[1]),
+            places=12,
+        )
+
     def test_csv_link_targets_are_in_official_package(self):
         csv_expected = {
             "site/exports/previsoes_live.csv",
@@ -97,11 +107,18 @@ class DashboardPairAudit(unittest.TestCase):
                 INSERT INTO lab_log VALUES(1,'HIPOTESE',100,'H1');
                 CREATE TABLE preds(id INTEGER PRIMARY KEY,mode TEXT,predictor TEXT,target TEXT,k INTEGER,
                                    created_at INTEGER,draw_date TEXT,draw_slot TEXT,picks TEXT);
-                CREATE TABLE outcomes(pred_id INTEGER PRIMARY KEY,hit INTEGER);
+                CREATE TABLE outcomes(pred_id INTEGER PRIMARY KEY,hit INTEGER,actual TEXT);
                 INSERT INTO preds VALUES
                   (1,'LIVE','gap_v1','G1',3,99,'2026-12-20','09:00','[1,2,3]'),
-                  (2,'LIVE','gap_v1','G1',3,101,'2026-12-20','11:00','[1,2,3]');
-                INSERT INTO outcomes VALUES(1,0),(2,1);
+                  (2,'LIVE','gap_v1','G1',3,101,'2026-12-20','11:00','[1,2,3]'),
+                  (3,'BACKTEST','gap_v1','G2',3,98,'2026-12-19','09:00','[1,2,3]'),
+                  (4,'BACKTEST','gap_v1','G3',3,98,'2026-12-19','09:00','[1,2,3]'),
+                  (5,'BACKTEST','gap_v1','G4',3,98,'2026-12-19','09:00','[1,2,3]'),
+                  (6,'BACKTEST','gap_v1','G5',3,98,'2026-12-19','09:00','[1,2,3]'),
+                  (7,'BACKTEST','gap_v1','TODOS',3,98,'2026-12-19','09:00','[1,2,3]');
+                INSERT INTO outcomes VALUES
+                  (1,0,'[1]'),(2,1,'[2]'),(3,0,'[2]'),(4,0,'[3]'),
+                  (5,0,'[4]'),(6,0,'[5]'),(7,1,'[1,2,3,4,5]');
             """)
             con.commit()
             con.close()
@@ -130,6 +147,12 @@ class DashboardPairAudit(unittest.TestCase):
 
             self.assertEqual(data["h1"]["n"], 1)
             self.assertEqual(data["h1"]["hits"], 1)
+            self.assertEqual({row["target"] for row in data["strategies"]},
+                             {"G1", "G2", "G3", "G4", "G5", "TODOS"})
+            self.assertTrue(all(row["n"] == 0 for row in data["strategies"]
+                                if row["target"] in {"G2", "G3", "G4", "G5", "TODOS"}))
+            todos = next(row for row in data["strategies"] if row["target"] == "TODOS")
+            self.assertEqual(todos["exposure"], "5 posições")
             self.assertEqual(data["draws_per_day"], [("2026-12-20", 1)])
             self.assertEqual(data["hourly"][("2026-12-20", "09:00")], 5)
             self.assertEqual(data["hourly"][("2026-12-20", "11:00")], 2)

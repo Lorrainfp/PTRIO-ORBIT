@@ -6,7 +6,7 @@ import json
 import time
 from datetime import date
 
-from ptrio_lab_core import (DEFAULT_K, MIN_HIST, MAX_STALE_DAYS, NTESTS, PREDICTORS, chance, fmt_picks, load_draws, mde)
+from ptrio_lab_core import (DEFAULT_K, MIN_HIST, MAX_STALE_DAYS, NTESTS, PREDICTORS, chance, fmt_picks, load_draws, mde, groups_of)
 
 
 def goals(rows, n_draws, last_date, today):
@@ -15,7 +15,7 @@ def goals(rows, n_draws, last_date, today):
         lag = (today - date.fromisoformat(last_date)).days
         if lag > MAX_STALE_DAYS:
             g.append(f"Atualizar dados: ultimo sorteio {last_date} (defasagem de {lag} dias). Sem isso nao ha palpite valido.")
-    g.append(f"Aumentar a amostra: hoje {n_draws} sorteios completos; meta 1000 (com 1000 sorteios o laboratorio "
+    g.append(f"Aumentar a amostra: hoje {n_draws} apurações com dados válidos; meta operacional 1000 (com 1000 apurações o laboratorio "
              f"detecta vantagem de ~{100 * mde(1000, chance('G1', DEFAULT_K)):.1f} pontos percentuais no alvo G1).")
     live = [r for r in rows if r["mode"] == "LIVE"]
     nmin = min((r["n"] for r in live), default=0)
@@ -30,7 +30,7 @@ def goals(rows, n_draws, last_date, today):
     return g
 
 
-def _svg(series, target):
+def _svg(series, target, baseline=None):
     colors = ["#888", "#1f77b4", "#2ca02c", "#d62728", "#9467bd"]
     names = list(PREDICTORS)
     W, H, pad = 330, 130, 24
@@ -45,12 +45,13 @@ def _svg(series, target):
     nmax = max((len(c) for c in cur.values()), default=0)
     if nmax < 2:
         return "<p>Poucos dados para o grafico.</p>"
-    p0 = chance(target, DEFAULT_K)
+    p0 = chance(target, DEFAULT_K) if baseline is None else baseline
     ymax = min(1.0, max(p0 * 1.8, max((max(c) for c in cur.values() if c), default=0) * 1.05))
     X = lambda i: pad + (W - pad - 4) * i / (nmax - 1)
     Y = lambda v: H - pad - (H - 2 * pad) * v / ymax
+    base_label = "chance-base média" if target == "TODOS" else "acaso"
     parts = [f'<line x1="{pad}" y1="{Y(p0):.1f}" x2="{W-4}" y2="{Y(p0):.1f}" stroke="#000" stroke-dasharray="4 3"/>',
-             f'<text x="{pad+2}" y="{Y(p0)-3:.1f}" font-size="9">acaso {100*p0:.0f}%</text>']
+             f'<text x="{pad+2}" y="{Y(p0)-3:.1f}" font-size="9">{base_label} {100*p0:.1f}%</text>']
     leg = []
     for j, pname in enumerate(names):
         c = cur[pname]
@@ -92,9 +93,13 @@ def report_html(lab, store_db, today=None):
     live = [[r["draw_date"] + " " + r["draw_slot"], r["target"], r["predictor"], fmt_picks(json.loads(r["picks"])),
              "aguardando" if r["hit"] is None else ("ACERTOU" if r["hit"] else "errou")] for r in lab.live_rows()]
     mde_txt = ""
-    if draws and len(draws) > MIN_HIST:
-        mde_txt = (f"Com {len(draws) - MIN_HIST} sorteios avaliados, so seria possivel detectar vantagem de pelo menos "
-                   f"~{100 * mde(len(draws) - MIN_HIST, chance('G1', DEFAULT_K)):.0f} pontos percentuais no alvo G1.")
+    g1_eval_n = sum(1 for draw in draws[MIN_HIST:] if groups_of(draw, "G1"))
+    if g1_eval_n:
+        mde_txt = (f"Com {g1_eval_n} resultados G1 válidos avaliados após o período mínimo de histórico, "
+                   f"so seria possivel detectar vantagem de pelo menos "
+                   f"~{100 * mde(g1_eval_n, chance('G1', DEFAULT_K)):.0f} pontos percentuais no alvo G1.")
+    baseline = {r["target"]: r["chance"] for r in rows
+                if r["mode"] == "BACKTEST" and r["k"] == DEFAULT_K}
     return f"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>PT-RIO laboratorio</title><style>
 body{{font:14px/1.4 sans-serif;margin:0;padding:12px;background:#fafafa;color:#222}}h1{{font-size:18px;margin:0 0 4px}}
@@ -106,12 +111,12 @@ text-align:center;white-space:nowrap;font-size:12px}}th{{background:#eee}}tr.g t
 <b>acaso</b>; n&atilde;o garante acerto. Sorteios aleat&oacute;rios n&atilde;o ficam mais previs&iacute;veis com o tempo: a taxa
 tende ao acaso, a menos que exista sinal real &mdash; e este painel existe para mostrar isso com n&uacute;meros.
 Gerado em {E(time.strftime('%Y-%m-%d %H:%M:%S'))}.</div>
-<h2>Dados</h2><p>{len(draws)} sorteios completos ({E(first)} a {E(str(last))}); {skipped} incompletos/ambiguos ignorados.
+<h2>Dados</h2><p>{len(draws)} apurações com ao menos uma posição válida ({E(first)} a {E(str(last))}); {skipped} apurações parciais ou sem posição válida. Posições válidas de apurações parciais continuam no cálculo.
 {E(mde_txt)}</p>
 <h2>Evid&ecirc;ncia ao vivo (previs&otilde;es registradas antes do sorteio)</h2>{ev('LIVE')}
 <h2>Evid&ecirc;ncia em backtest (hist&oacute;rico, sem olhar o futuro)</h2>{ev('BACKTEST')}
-<h2>Taxa acumulada &mdash; backtest, alvo G1</h2>{_svg(lab.series(), 'G1')}
-<h2>Taxa acumulada &mdash; backtest, alvo TODOS</h2>{_svg(lab.series(), 'TODOS')}
+<h2>Taxa acumulada &mdash; backtest, alvo G1</h2>{_svg(lab.series(), 'G1', baseline.get('G1'))}
+<h2>Taxa acumulada &mdash; backtest, alvo TODOS</h2>{_svg(lab.series(), 'TODOS', baseline.get('TODOS'))}
 <h2>Previs&otilde;es ao vivo recentes</h2>{table(['alvo do sorteio', 'tipo', 'estrategia', 'grupos', 'resultado'], live) if live else '<p>Nenhuma ainda.</p>'}
 <h2>Metas atuais</h2><ul>{''.join(f'<li>{E(x)}</li>' for x in goals(rows, len(draws), last, today))}</ul>
 <h2>Di&aacute;rio do laborat&oacute;rio</h2>{table(['quando', 'o que', 'resumo'], lab.journal()) if lab.journal() else '<p>Vazio.</p>'}

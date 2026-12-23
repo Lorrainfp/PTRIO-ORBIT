@@ -15,7 +15,7 @@ import re
 import sqlite3
 import sys
 from collections import Counter, defaultdict
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 
 
 def ro(path):
@@ -40,8 +40,38 @@ def captured_at(name):
         return None
 
 
-def diagnose_zero_rows(root, source_name, text):
-    """Diagnostico heuristico do HTML; ausencia de linhas nunca vira resultado valido."""
+def epoch_utc(value):
+    try:
+        return datetime.fromtimestamp(int(value), timezone.utc).isoformat()
+    except (TypeError, ValueError, OverflowError, OSError):
+        return None
+
+
+def is_temporally_quarantined(row):
+    captured = row.get("captured_at_utc")
+    if not captured:
+        return False
+    try:
+        local_tz = timezone(timedelta(hours=-3))
+        capture_dt = datetime.fromisoformat(captured).astimezone(local_tz)
+        event_dt = datetime.strptime(
+            f"{row['draw_date']} {row['draw_time']}", "%Y-%m-%d %H:%M"
+        ).replace(tzinfo=local_tz)
+        return capture_dt < event_dt
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
+def rejected_is_placeholder(row):
+    try:
+        value = json.loads(row.get("row_json") or "{}")
+    except (TypeError, ValueError):
+        return False
+    return str(value.get("milhar", "")).strip() == "0000"
+
+
+def diagnose_zero_rows(root, source_name, text, original_name=None):
+    """Distingue ausência de resultado atual de falha de extração."""
     if not text:
         return {"classification": "HTML_INDISPONIVEL", "parsed_rows": 0,
                 "labels": 0, "ignored_tables": 0}
@@ -66,8 +96,50 @@ def diagnose_zero_rows(root, source_name, text):
             kind = "TABELAS_PRESENTES_SEM_RECONHECIMENTO"
         else:
             kind = "SEM_RESULTADO_PT_RIO_RECONHECIDO"
-        return {"classification": kind, "parsed_rows": rows,
-                "labels": labels, "ignored_tables": ignored}
+        result = {"classification": kind, "parsed_rows": rows,
+                  "labels": labels, "ignored_tables": ignored}
+        source = str(source_name or "").strip().upper()
+        if source == "PIXNOBICHO":
+            normalized = text.replace("\\", "")
+            m = re.search(
+                r'"pt-rio"\s*:\s*\{\s*"prizes"\s*:\s*\{[\s\S]{0,5000}?'
+                r'"lastResult"\s*:\s*\{\s*"time"\s*:\s*"([^"]+)"\s*,\s*'
+                r'"date"\s*:\s*"([^"]+)"',
+                normalized, re.I
+            )
+            capture = captured_at(original_name)
+            if m and capture:
+                try:
+                    last_date = None
+                    for date_format in ("%Y-%m-%d", "%d-%m-%y", "%d/%m/%Y"):
+                        try:
+                            last_date = datetime.strptime(m.group(2), date_format).date()
+                            break
+                        except ValueError:
+                            continue
+                    if last_date is None:
+                        raise ValueError("formato de data não reconhecido")
+                    capture_date = datetime.fromisoformat(capture).astimezone(
+                        timezone(timedelta(hours=-3))
+                    ).date()
+                    result["source_last_result_date"] = last_date.isoformat()
+                    result["source_last_result_time"] = m.group(1)
+                    if last_date < capture_date:
+                        result["classification"] = "SEM_RESULTADO_ATUAL_NO_CAPTURA"
+                        result["evidence"] = (
+                            f"último resultado PT-RIO da página em {last_date.isoformat()} "
+                            f"{m.group(1)}, anterior à captura de {capture_date.isoformat()}"
+                        )
+                    elif last_date == capture_date:
+                        result["classification"] = "RESULTADO_ATUAL_EMBEDDED_NAO_PARSEADO"
+                        result["evidence"] = "a página contém resultado PT-RIO da própria data, mas o parser não extraiu linhas"
+                except ValueError:
+                    result["evidence"] = "data do último resultado PT-RIO não pôde ser validada"
+        elif source == "RESULTADO_FACIL" and re.search(
+                r'Nenhum\s+Resultado\s+Encontrado', text, re.I):
+            result["classification"] = "SEM_RESULTADO_ATUAL_NO_CAPTURA"
+            result["evidence"] = "HTML exibe explicitamente Nenhum Resultado Encontrado"
+        return result
     except Exception as exc:
         return {"classification": "ERRO_NO_DIAGNOSTICO_" + type(exc).__name__,
                 "parsed_rows": 0, "labels": 0, "ignored_tables": 0}
@@ -103,9 +175,10 @@ def read_rows(db_path):
     if not required_obs.issubset(obs_cols):
         raise RuntimeError("observations sem colunas: " + ", ".join(sorted(required_obs - obs_cols)))
     run_expr = "o.run_id" if "run_id" in obs_cols else "NULL AS run_id"
+    ingest_expr = "r.ingested_at" if "ingested_at" in raw_cols else "NULL AS ingested_at"
     sql = (
-        "SELECT o.draw_date,o.draw_time,o.position,o.milhar,o.grupo,o.banca," + run_expr + ","
-        "r.id AS raw_id,r.source_name,r.original_name,r.sha256,r.stored_rel "
+        "SELECT o.id AS observation_id,o.draw_date,o.draw_time,o.position,o.milhar,o.grupo,o.banca," + run_expr + ","
+        "r.id AS raw_id,r.source_name,r.original_name,r.sha256,r.stored_rel," + ingest_expr + " "
         "FROM observations o JOIN raw_sources r ON r.id=o.raw_id "
         "ORDER BY o.draw_date,o.draw_time,o.position,r.source_name,r.id"
     )
@@ -181,8 +254,15 @@ def audit(root):
     rejected_rows = read_rejected_rows(db)
     con = ro(db)
     con.row_factory = sqlite3.Row
+    try:
+        quarantine_ids = {int(r[0]) for r in con.execute("SELECT observation_id FROM quarantine")}
+    except sqlite3.OperationalError:
+        quarantine_ids = set()
+    raw_cols = {r["name"] for r in con.execute("PRAGMA table_info(raw_sources)")}
+    ingest_expr = "ingested_at" if "ingested_at" in raw_cols else "NULL AS ingested_at"
     raw_sources = [dict(r) for r in con.execute(
-        "SELECT id,source_name,original_name,sha256,stored_rel FROM raw_sources ORDER BY id"
+        "SELECT id,source_name,original_name,sha256,stored_rel," + ingest_expr +
+        " FROM raw_sources ORDER BY id"
     )]
     try:
         parse_rows = con.execute(
@@ -195,6 +275,7 @@ def audit(root):
     parse_stats = {r[0]: {"runs": r[1], "ok": r[2], "rejected": r[3]} for r in parse_rows}
     obs_count = Counter(x["raw_id"] for x in rows)
     raw_cache = {x["id"]: load_raw_info(root, x) for x in raw_sources}
+    raw_by_id = {x["id"]: x for x in raw_sources}
 
     groups = defaultdict(list)
     source_values = defaultdict(lambda: defaultdict(set))
@@ -203,6 +284,14 @@ def audit(root):
         row["grupo_calculado"] = grupo_calculado(row["milhar"])
         row["grupo_confere"] = row["grupo_calculado"] is not None and int(row.get("grupo") or -1) == row["grupo_calculado"]
         row["captured_at_utc"] = captured_at(row.get("original_name"))
+        raw_meta = raw_by_id.get(row["raw_id"], {})
+        row["ingested_at_utc"] = epoch_utc(raw_meta.get("ingested_at"))
+        row["temporal_evidence_utc"] = row["captured_at_utc"] or row["ingested_at_utc"]
+        row["capture_time_basis"] = ("filename_timestamp" if row["captured_at_utc"]
+                                     else "ingested_at_only" if row["ingested_at_utc"]
+                                     else "unavailable")
+        row["is_quarantined"] = int(row["observation_id"]) in quarantine_ids
+        row["is_temporally_quarantined"] = is_temporally_quarantined(row)
         row.update(inspect_raw(root, row, raw_cache))
         key = (row["banca"], row["draw_date"], row["draw_time"], int(row["position"]))
         groups[key].append(row)
@@ -217,7 +306,7 @@ def audit(root):
             v: sorted({x["source_name"] for x in xs}) for v, xs in vals.items()
         }
         counts = {v: len(xs) for v, xs in vals.items()}
-        ordered = sorted(items, key=lambda x: (x.get("captured_at_utc") or "", x["raw_id"]))
+        ordered = sorted(items, key=lambda x: (x.get("temporal_evidence_utc") or "", x["raw_id"]))
         earliest = ordered[0]["milhar"] if ordered else None
         latest = ordered[-1]["milhar"] if ordered else None
         events.append({
@@ -246,8 +335,12 @@ def audit(root):
     for raw in raw_sources:
         info = raw_cache[raw["id"]]
         stats = parse_stats.get(raw["id"], {"runs": 0, "ok": 0, "rejected": 0})
-        zero_diag = (diagnose_zero_rows(root, raw["source_name"], info["text"])
+        zero_diag = (diagnose_zero_rows(root, raw["source_name"], info["text"], raw["original_name"])
                      if stats["runs"] > 0 and stats["ok"] == 0 else None)
+        raw_rejected = [x for x in rejected_rows if x["raw_id"] == raw["id"]]
+        if zero_diag and raw_rejected and all(rejected_is_placeholder(x) for x in raw_rejected):
+            zero_diag["classification"] = "PLACEHOLDERS_0000_SEM_RESULTADO"
+            zero_diag["evidence"] = f"{len(raw_rejected)} linhas rejeitadas; todas são placeholders 0000"
         raw_file_details.append({
             "raw_id": raw["id"], "source_name": raw["source_name"],
             "zero_row_diagnostic": zero_diag,
@@ -256,8 +349,15 @@ def audit(root):
             "raw_exists": info["raw_exists"], "raw_symlink": info["raw_symlink"],
             "hash_ok": info["hash_ok"], "read_error": info["read_error"],
             "observation_count": obs_count.get(raw["id"], 0),
+            "quarantined_observations": sum(1 for x in rows if x["raw_id"] == raw["id"] and x["is_quarantined"]),
+            "temporal_quarantined_observations": sum(1 for x in rows if x["raw_id"] == raw["id"] and x["is_temporally_quarantined"]),
             "parse_runs": stats["runs"], "rows_ok": stats["ok"], "rows_rejected": stats["rejected"],
             "captured_at_utc": captured_at(raw["original_name"]),
+            "ingested_at_utc": epoch_utc(raw.get("ingested_at")),
+            "temporal_evidence_utc": captured_at(raw["original_name"]) or epoch_utc(raw.get("ingested_at")),
+            "capture_time_basis": ("filename_timestamp" if captured_at(raw["original_name"])
+                                   else "ingested_at_only" if epoch_utc(raw.get("ingested_at"))
+                                   else "unavailable"),
         })
 
     total = len(rows)
@@ -269,6 +369,8 @@ def audit(root):
     group_bad = sum(not x["grupo_confere"] for x in rows)
     summary = {
         "observations": total,
+        "quarantined_observations": sum(bool(x["is_quarantined"]) for x in rows),
+        "temporal_quarantined_observations": sum(bool(x["is_temporally_quarantined"]) for x in rows),
         "events": len(events),
         "divergent_events": sum(e["distinct_value_count"] > 1 for e in events),
         "same_source_conflicts": len(source_conflicts),
@@ -336,6 +438,10 @@ def render_html(report):
                 esc(x["source_name"]) + "</td><td>" + esc(str(x.get("run_id") or "-")) +
                 "</td><td>" + esc(str(x["raw_id"])) + "</td><td>" +
                 esc(str(x.get("captured_at_utc") or "-")) + "</td><td>" +
+                esc(str(x.get("ingested_at_utc") or "-")) + "</td><td>" +
+                esc(str(x.get("capture_time_basis") or "-")) + "</td><td>" +
+                ("SIM" if x.get("is_quarantined") else "NAO") + "</td><td>" +
+                ("SIM" if x.get("is_temporally_quarantined") else "NAO") + "</td><td>" +
                 ("OK" if x["hash_ok"] else ("FALHA" if x["hash_ok"] is False else "AUSENTE")) +
                 "</td><td>" + ("SIM" if x["html_contains_milhar"] else ("NAO" if x["html_contains_milhar"] is False else "-")) +
                 "</td><td>" + esc(x.get("html_context", "")) + "</td><td>" +
@@ -357,11 +463,14 @@ def render_html(report):
             "<tr><td>" + str(x["raw_id"]) + "</td><td>" + esc(x["source_name"]) +
             "</td><td>" + esc(x["original_name"]) + "</td><td>" + esc(x["stored_rel"]) +
             "</td><td>" + estado + "</td><td>" + sha + "</td><td>" +
-            str(x["observation_count"]) + "</td><td>" + str(x["parse_runs"]) +
+            str(x["observation_count"]) + "</td><td>" + str(x["quarantined_observations"]) +
+            "</td><td>" + str(x["temporal_quarantined_observations"]) +
+            "</td><td>" + str(x["parse_runs"]) +
             "</td><td>" + str(x["rows_ok"]) + "</td><td>" + str(x["rows_rejected"]) +
             "</td><td>" + esc((x.get("zero_row_diagnostic") or {}).get("classification", "—")) +
             "</td><td>" + str((x.get("zero_row_diagnostic") or {}).get("labels", "—")) +
             "</td><td>" + str((x.get("zero_row_diagnostic") or {}).get("ignored_tables", "—")) +
+            "</td><td>" + esc((x.get("zero_row_diagnostic") or {}).get("evidence", "—")) +
             "</td></tr>"
         )
     from painel_tema import CSS_DOCUMENTOS
@@ -372,8 +481,8 @@ def render_html(report):
 <div class="grid">""" + cards + """</div>
 <section><h2>Posicoes divergentes</h2><p class="note">Contagem de coletas mede repeticao, nao independencia estatistica. Fontes podem compartilhar o mesmo fornecedor.</p>
 <table><tr><th>Banca</th><th>Sorteio</th><th>Horario</th><th>Pos.</th><th>Valores e fontes</th><th>Primeiro → ultimo</th></tr>""" + "".join(trs) + """</table></section>
-<section><h2>Evidencias por observacao</h2><table><tr><th>Banca</th><th>Sorteio</th><th>Pos.</th><th>Milhar</th><th>Fonte</th><th>Run</th><th>Raw</th><th>Captura UTC</th><th>SHA</th><th>Milhar no HTML</th><th>Trecho HTML</th><th>Grupo</th></tr>""" + "".join(detail) + """</table></section>
-<section><h2>Inventario completo de arquivos brutos</h2><table><tr><th>Raw ID</th><th>Fonte</th><th>Arquivo original</th><th>Caminho</th><th>Arquivo</th><th>SHA</th><th>Observacoes</th><th>Execucoes parser</th><th>Linhas validas</th><th>Rejeitadas</th><th>Diagnostico zero linhas</th><th>Rotulos</th><th>Tabelas ignoradas</th></tr>""" + "".join(raw_trs) + """</table></section>
+<section><h2>Evidencias por observacao</h2><table><tr><th>Banca</th><th>Sorteio</th><th>Pos.</th><th>Milhar</th><th>Fonte</th><th>Run</th><th>Raw</th><th>Captura UTC</th><th>Ingestão UTC</th><th>Base temporal</th><th>Quarentena</th><th>Quarentena temporal</th><th>SHA</th><th>Milhar no HTML</th><th>Trecho HTML</th><th>Grupo</th></tr>""" + "".join(detail) + """</table></section>
+<section><h2>Inventario completo de arquivos brutos</h2><table><tr><th>Raw ID</th><th>Fonte</th><th>Arquivo original</th><th>Caminho</th><th>Arquivo</th><th>SHA</th><th>Observacoes</th><th>Em quarentena</th><th>Quarentena temporal</th><th>Execucoes parser</th><th>Linhas validas</th><th>Rejeitadas</th><th>Diagnostico zero linhas</th><th>Rotulos</th><th>Tabelas ignoradas</th><th>Evidência</th></tr>""" + "".join(raw_trs) + """</table></section>
 <section><h2>Linhas rejeitadas pelo parser</h2><table><tr><th>Raw ID</th><th>Fonte</th><th>Arquivo</th><th>Parser</th><th>Linha</th><th>Motivo</th><th>Dados</th></tr>""" + "".join(rejected_trs) + """</table></section>
 <section><h2>Conflitos dentro da mesma fonte</h2><ul>""" + "".join(
         "<li>" + esc(x["source_name"]) + " — " + esc(x["banca"]) + " — " + esc(x["draw_date"]) + " " +

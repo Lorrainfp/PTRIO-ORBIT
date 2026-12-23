@@ -32,6 +32,27 @@ MILHAR_RE = re.compile(r"^\d{4}$")
 TABLES = ("raw_sources", "parse_runs", "observations", "rejected_rows",
           "divergences", "quarantine", "ingest_log")
 
+TEMPORAL_QUARANTINE_VIEW = """CREATE VIEW v_temporal_quarantine AS
+    SELECT o.id AS observation_id,o.raw_id,o.banca,o.draw_date,o.draw_time,o.position,
+           o.milhar,o.grupo,r.original_name,
+           datetime(substr(r.original_name,1,4)||'-'||substr(r.original_name,5,2)||'-'||
+                    substr(r.original_name,7,2)||' '||substr(r.original_name,10,2)||':'||
+                    substr(r.original_name,12,2)||':'||substr(r.original_name,14,2)) AS captured_at_utc,
+           datetime(o.draw_date||' '||o.draw_time,'+3 hours') AS event_at_utc
+    FROM observations o JOIN raw_sources r ON r.id=o.raw_id
+    WHERE substr(r.original_name,1,15) GLOB
+          '20[0-9][0-9][0-9][0-9][0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9]'
+      AND substr(r.original_name,16,1)='Z'
+      AND datetime(substr(r.original_name,1,4)||'-'||substr(r.original_name,5,2)||'-'||
+                   substr(r.original_name,7,2)||' '||substr(r.original_name,10,2)||':'||
+                   substr(r.original_name,12,2)||':'||substr(r.original_name,14,2))
+          < datetime(o.draw_date||' '||o.draw_time,'+3 hours')"""
+
+CLEAN_RESULTS_VIEW = """CREATE VIEW v_clean_results AS
+    SELECT o.* FROM observations o
+    WHERE NOT EXISTS (SELECT 1 FROM quarantine q WHERE q.observation_id=o.id)
+      AND NOT EXISTS (SELECT 1 FROM v_temporal_quarantine tq WHERE tq.observation_id=o.id)"""
+
 SCHEMA = [
     """CREATE TABLE raw_sources(
        id INTEGER PRIMARY KEY,
@@ -88,8 +109,8 @@ SCHEMA = [
        event_time INTEGER NOT NULL,
        previous_hash TEXT NOT NULL,
        record_hash TEXT NOT NULL)""",
-    """CREATE VIEW v_clean_results AS
-       SELECT * FROM observations WHERE id NOT IN (SELECT observation_id FROM quarantine)""",
+    TEMPORAL_QUARANTINE_VIEW,
+    CLEAN_RESULTS_VIEW,
     """CREATE TRIGGER ingest_chain BEFORE INSERT ON ingest_log
        WHEN NEW.previous_hash <>
             COALESCE((SELECT record_hash FROM ingest_log ORDER BY id DESC LIMIT 1),'GENESIS')
@@ -264,6 +285,24 @@ class DataStore:
         finally:
             con.close()
 
+    def ensure_views(self):
+        """Atualiza apenas as views; não altera nem remove observações ou arquivos."""
+        if self.db.is_symlink() or not self.db.is_file():
+            raise RuntimeError("Banco ausente ou simbolico.")
+        with self._tx() as con:
+            views = {r["name"]: (r["sql"] or "") for r in con.execute(
+                "SELECT name,sql FROM sqlite_master WHERE type='view'"
+            )}
+            clean_sql = views.get("v_clean_results", "").lower()
+            if "v_temporal_quarantine" in views and "v_temporal_quarantine" in clean_sql:
+                return False
+            con.execute("DROP VIEW IF EXISTS v_clean_results")
+            con.execute("DROP VIEW IF EXISTS v_temporal_quarantine")
+            con.execute(TEMPORAL_QUARANTINE_VIEW)
+            con.execute(CLEAN_RESULTS_VIEW)
+            self._log(con, "TEMPORAL_QUARANTINE_VIEW_INSTALLED", "v_clean_results:v2")
+            return True
+
     @contextmanager
     def _tx(self):
         if self.db.is_symlink() or not self.db.is_file():
@@ -414,7 +453,9 @@ class DataStore:
                 "observacoes": q("SELECT COUNT(*) FROM observations"),
                 "rejeitadas": q("SELECT COUNT(*) FROM rejected_rows"),
                 "divergencias_abertas": q("SELECT COUNT(*) FROM divergences WHERE status='OPEN'"),
-                "em_quarentena": q("SELECT COUNT(*) FROM quarantine"),
+                "em_quarentena_por_divergencia": q("SELECT COUNT(*) FROM quarantine"),
+                "em_quarentena_temporal": q("SELECT COUNT(*) FROM v_temporal_quarantine"),
+                "em_quarentena": q("SELECT COUNT(*) FROM (SELECT observation_id FROM quarantine UNION SELECT observation_id FROM v_temporal_quarantine)"),
                 "resultados_limpos": q("SELECT COUNT(*) FROM v_clean_results"),
             }
 
@@ -425,6 +466,11 @@ class DataStore:
                 problems.append("integrity_check falhou")
             if con.execute("PRAGMA foreign_key_check").fetchone() is not None:
                 problems.append("foreign_key_check falhou")
+            views = {r["name"]: (r["sql"] or "") for r in con.execute(
+                "SELECT name,sql FROM sqlite_master WHERE type='view'"
+            )}
+            if "v_temporal_quarantine" not in views or "v_temporal_quarantine" not in views.get("v_clean_results", "").lower():
+                problems.append("views de quarentena temporal ausentes ou desatualizadas")
             for r in con.execute("SELECT * FROM raw_sources ORDER BY id"):
                 f = self.root / r["stored_rel"]
                 if f.is_symlink() or not f.is_file():
@@ -455,7 +501,10 @@ def _main(argv):
     s = DataStore(root)
     if cmd == "init":
         s.initialize(); print("criado:", root)
-    elif cmd == "ingest":
+        return 0
+    if cmd in {"ingest", "import-csv", "report", "verify"}:
+        s.ensure_views()
+    if cmd == "ingest":
         print(s.ingest_raw(args[0], args[1]))
     elif cmd == "inspect":
         print(json.dumps(inspect_html(args[0]), indent=2, ensure_ascii=False))

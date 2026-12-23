@@ -81,20 +81,32 @@ def position_metrics(store, window=None):
 
 
 def lab_metrics(lab):
-    """Resumo pontuado por modo/alvo/estratégia e estabilidade de previsões LIVE."""
+    """Resumo por modo/alvo/estratégia; TODOS ajusta a chance à exposição real."""
     lab.row_factory = sqlite3.Row
-    performance = []
+    grouped = {}
     for r in lab.execute(
-        "SELECT p.mode,p.target,p.predictor,COUNT(*) n,SUM(o.hit) hits "
+        "SELECT p.mode,p.target,p.predictor,o.hit,o.actual "
         "FROM preds p JOIN outcomes o ON o.pred_id=p.id "
-        "GROUP BY p.mode,p.target,p.predictor ORDER BY p.mode,p.target,p.predictor"
+        "ORDER BY p.mode,p.target,p.predictor,p.draw_date,p.draw_slot,p.id"
     ):
-        n, hits = int(r["n"]), int(r["hits"] or 0)
-        p0 = (1 - (1 - 3/25) ** 5) if r["target"] == "TODOS" else 3/25
-        performance.append({"mode": r["mode"], "target": r["target"],
-                            "predictor": r["predictor"], "n": n, "hits": hits,
-                            "rate": hits / n if n else None, "chance": p0,
-                            "delta_pp": 100 * (hits / n - p0) if n else None})
+        target = r["target"]
+        actual = json.loads(r["actual"])
+        if not isinstance(actual, list):
+            raise ValueError(f"resultado inválido em {target}/{r['predictor']}")
+        exposure = len(actual) if target == "TODOS" else 5
+        if target == "TODOS" and not 1 <= exposure <= 5:
+            raise ValueError(f"exposição inválida em TODOS: {exposure}")
+        p0 = 1 - (1 - 3/25) ** exposure if target == "TODOS" else 3/25
+        key = (r["mode"], target, r["predictor"])
+        grouped.setdefault(key, []).append((int(r["hit"]), p0))
+    performance = []
+    for (mode, target, predictor), observations in sorted(grouped.items()):
+        n = len(observations)
+        hits = sum(x[0] for x in observations)
+        p0 = sum(x[1] for x in observations) / n
+        performance.append({"mode": mode, "target": target, "predictor": predictor,
+                            "n": n, "hits": hits, "rate": hits / n if n else None,
+                            "chance": p0, "delta_pp": 100 * (hits / n - p0) if n else None})
     stability = []
     rows = lab.execute(
         "SELECT draw_date,draw_slot,predictor,target,picks FROM preds "

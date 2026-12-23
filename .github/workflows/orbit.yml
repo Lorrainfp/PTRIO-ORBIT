@@ -229,6 +229,20 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: site
+  publicar:
+    needs: rotina
+    if: ${{ needs.rotina.result == 'success' && (github.event_name != 'workflow_dispatch' || github.event.inputs.modo == 'auto') }}
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publicar portal no GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
       - name: Ping healthchecks (sucesso)
         if: ${{ success() && env.MODO == 'auto' }}
         shell: bash

@@ -158,7 +158,7 @@ def main():
         else:
             lines += ["", "### Previsões por modo, estratégia, alvo e horário"]
             for r in section["predictions"]:
-                lines.append("- {mode} / {predictor} / {target} / {draw_slot}: {previsoes}; com resultado {com_resultado}".format(com_resultado=r.get("com_resultado","n/d"),**r))
+                lines.append("- {mode} / {predictor} / {target} / {draw_slot}: {previsoes}; com resultado {com_resultado}".format(**dict(r, com_resultado=r.get("com_resultado","n/d"))))
             lines += ["", "### Alvos por modo"]
             for r in section["by_target"]:
                 lines.append("- {mode} / {target}: {previsoes} previsões em {eventos} eventos".format(**r))

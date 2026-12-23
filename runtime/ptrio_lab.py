@@ -106,10 +106,12 @@ class Lab(LabRead):
         ih = rolling(draws)
         per = NTESTS
         with self._tx() as con:
-            have = {(r["d"], r["t"]) for r in con.execute(
-                "SELECT draw_date d, draw_slot t FROM preds WHERE mode='BACKTEST' AND k=? "
-                "GROUP BY draw_date, draw_slot HAVING COUNT(*)=?", (k, per))}
-            todo = [i for i in range(min_hist, len(draws)) if (draws[i][0], draws[i][1]) not in have]
+            have = {(r["d"], r["t"], r["target"]) for r in con.execute(
+                "SELECT draw_date d, draw_slot t, target FROM preds WHERE mode='BACKTEST' AND k=? "
+                "GROUP BY draw_date, draw_slot, target HAVING COUNT(*)=?", (k, len(PREDICTORS))}
+            todo = [i for i in range(min_hist, len(draws))
+                    if any(groups_of(draws[i], tg) and (draws[i][0], draws[i][1], tg) not in have
+                           for tg in TARGETS)]
             if not todo:
                 return {"added": 0, "draws": len(draws), "incompletos": skipped}
             run = self._run(con, "BACKTEST", {"k": k, "min_hist": min_hist, "draws": len(draws)})
@@ -120,6 +122,9 @@ class Lab(LabRead):
                 cutoff = f"{hist[-1][0]} {hist[-1][1]}"
                 for pname, fn in PREDICTORS.items():
                     for tg in TARGETS:
+                        actual_groups = groups_of(draws[i], tg)
+                        if not actual_groups:
+                            continue
                         picks = fn(hist, tg, k, f"{pname}|{tg}|{k}|{d}|{t}")
                         cur = con.execute(
                             "INSERT OR IGNORE INTO preds(run_id,mode,predictor,target,k,draw_date,draw_slot,picks,n_hist,"
@@ -164,6 +169,9 @@ class Lab(LabRead):
                 now = self._clock()
                 for pname, fn in PREDICTORS.items():
                     for tg in TARGETS:
+                        if not groups_of(draws[-1], tg):
+                            # A estratégia não pode usar um histórico vazio para esta posição.
+                            continue
                         picks = fn(draws, tg, k, f"{pname}|{tg}|{k}|{date_s}|{slot}")
                         cur = con.execute(
                             "INSERT OR IGNORE INTO preds(run_id,mode,predictor,target,k,draw_date,draw_slot,picks,n_hist,"

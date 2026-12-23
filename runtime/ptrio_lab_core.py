@@ -166,8 +166,23 @@ def load_draws(store_db):
     con.close()
     draws, skipped = [], 0
     for (d, t), pos in sorted(by.items()):
-        if sorted(pos) == [1, 2, 3, 4, 5] and all(len(v) == 1 for v in pos.values()):
-            draws.append((d, t, tuple(next(iter(pos[p])) for p in (1, 2, 3, 4, 5))))
+        # Preserva cada posição válida independentemente; ausente/0000/ambígua
+        # vira None e nunca é convertida em grupo 25.
+        values = []
+        valid = 0
+        for p in (1, 2, 3, 4, 5):
+            choices = pos.get(p, set())
+            if len(choices) == 1:
+                value = next(iter(choices))
+                if value is not None and str(value).strip() not in ("", "0000"):
+                    values.append(value)
+                    valid += 1
+                    continue
+            values.append(None)
+        if valid:
+            draws.append((d, t, tuple(values)))
+            if valid < 5:
+                skipped += 1
         else:
             skipped += 1
     return draws, skipped

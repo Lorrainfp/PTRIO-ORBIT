@@ -29,6 +29,12 @@ CREATE TABLE IF NOT EXISTS universe_strategy_predictions(
  hit INTEGER NOT NULL CHECK(hit IN (0,1)), expected_chance REAL NOT NULL,
  UNIQUE(run_id,event_key,target,strategy)
 );
+CREATE TABLE IF NOT EXISTS manual_predictions(
+ id INTEGER PRIMARY KEY, universe_id TEXT NOT NULL, event_key TEXT NOT NULL,
+ event_date TEXT NOT NULL, event_time TEXT NOT NULL, target TEXT NOT NULL,
+ picks_json TEXT NOT NULL, status TEXT NOT NULL, note TEXT NOT NULL,
+ created_at TEXT NOT NULL, UNIQUE(universe_id,event_key,target)
+);
 CREATE TABLE IF NOT EXISTS legacy_prediction_evidence(
  id INTEGER PRIMARY KEY, capture_at TEXT NOT NULL, row_number INTEGER NOT NULL,
  universe_id TEXT NOT NULL, strategy TEXT NOT NULL, target TEXT NOT NULL,
@@ -45,6 +51,10 @@ CREATE TRIGGER IF NOT EXISTS universe_strategy_predictions_no_update BEFORE UPDA
 BEGIN SELECT RAISE(ABORT,'universe_strategy_predictions são append-only'); END;
 CREATE TRIGGER IF NOT EXISTS universe_strategy_predictions_no_delete BEFORE DELETE ON universe_strategy_predictions
 BEGIN SELECT RAISE(ABORT,'universe_strategy_predictions são append-only'); END;
+CREATE TRIGGER IF NOT EXISTS manual_predictions_no_update BEFORE UPDATE ON manual_predictions
+BEGIN SELECT RAISE(ABORT,'manual_predictions são append-only'); END;
+CREATE TRIGGER IF NOT EXISTS manual_predictions_no_delete BEFORE DELETE ON manual_predictions
+BEGIN SELECT RAISE(ABORT,'manual_predictions são append-only'); END;
 CREATE TRIGGER IF NOT EXISTS legacy_prediction_evidence_no_update BEFORE UPDATE ON legacy_prediction_evidence
 BEGIN SELECT RAISE(ABORT,'legacy_prediction_evidence é append-only'); END;
 CREATE TRIGGER IF NOT EXISTS legacy_prediction_evidence_no_delete BEFORE DELETE ON legacy_prediction_evidence
@@ -256,6 +266,25 @@ def calculate_universe_strategies(con: sqlite3.Connection, min_history: int = MI
     return {"status":"CALCULADO","universes":outputs,
         "rules":{"min_history":min_history,"k":k,"recent_window":RECENT_WINDOW,
         "walk_forward":True,"cross_universe_data_sharing":False}}
+
+
+def register_manual_prediction(con: sqlite3.Connection, universe: str, event_key: str,
+                               event_date: str, event_time: str, target: str,
+                               picks: list[int], note: str) -> int:
+    """Registra palpite operacional sem atribuí-lo ao motor ou ao backtest."""
+    ensure_schema(con)
+    values=[int(x) for x in picks]
+    if universe not in UNIVERSES or not values or len(set(values))!=len(values) or any(x<1 or x>25 for x in values):
+        raise ValueError("palpite manual inválido")
+    con.execute("""INSERT OR IGNORE INTO manual_predictions
+      (universe_id,event_key,event_date,event_time,target,picks_json,status,note,created_at)
+      VALUES(?,?,?,?,?,?,?,?,?)""",
+      (universe,event_key,event_date,event_time,target,canonical(values),
+       "AGUARDANDO_RESULTADO",note,now_utc()))
+    row=con.execute("SELECT id FROM manual_predictions WHERE universe_id=? AND event_key=? AND target=?",
+      (universe,event_key,target)).fetchone()
+    con.commit()
+    return int(row["id"])
 
 def import_legacy_predictions(con: sqlite3.Connection, path: Path) -> dict:
     """Preserva a transcrição de tela; jamais a usa como resultado ou treino."""

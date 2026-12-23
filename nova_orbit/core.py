@@ -969,11 +969,12 @@ def calculate_legacy_engine_comparison(con: sqlite3.Connection) -> dict:
     return {"status":"CALCULADO","paired":paired,"unmatched_old":missing,"pending":pending,"runs":1}
 
 
-def calculate_forensic_audit(con: sqlite3.Connection, root: Path) -> dict:
+def calculate_forensic_audit(con: sqlite3.Connection, root: Path, raw_dir: Path | None = None) -> dict:
     """Recria auditoria de observações contra os HTMLs brutos, sem alterar a origem."""
     import re
     from collections import Counter, defaultdict
     base=root.resolve()
+    raw_base=(raw_dir.resolve() if raw_dir else base)
     def rows(domain):
         return [json.loads(r["payload_json"]) for r in con.execute(
             "SELECT payload_json FROM records WHERE domain=?",(domain,))]
@@ -1001,7 +1002,7 @@ def calculate_forensic_audit(con: sqlite3.Connection, root: Path) -> dict:
     raw_info={}
     for raw in raw_sources:
         rel=str(raw.get("stored_rel") or "")
-        candidate=base/rel
+        candidate=(raw_base/Path(rel).name) if raw_dir else (base/rel)
         symlink=candidate.is_symlink()
         resolved=candidate.resolve() if not symlink else candidate
         exists=bool(not symlink and resolved.is_relative_to(base) and resolved.is_file())

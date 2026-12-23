@@ -11,10 +11,10 @@ def transfer(con, root: Path, spreadsheet: str | None, evidence_dir: str | None,
     root=root.resolve(); actions=[]
     store=root/"data/store/data.db"; lab=root/"data/lab/lab.db"
     if store.is_file():
-        actions.append({"store":import_sqlite(con,store,"Banco histórico limpo",["v_clean_results"])})
+        actions.append({"store":import_sqlite(con,store,"Banco completo do sistema",None)})
     else: actions.append({"store":"AUSENTE"})
     if lab.is_file():
-        actions.append({"lab":import_sqlite(con,lab,"Livro-razão do motor",["preds","outcomes","runs","lab_log"])})
+        actions.append({"lab":import_sqlite(con,lab,"Banco completo do motor",None)})
     else: actions.append({"lab":"AUSENTE"})
     if spreadsheet:
         path=Path(spreadsheet)

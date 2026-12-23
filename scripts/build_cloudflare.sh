@@ -26,7 +26,7 @@ echo "[1/4] Python:"
 python3 --version
 
 echo "[2/4] Testes da Nova Central:"
-python3 -m unittest nova_orbit.test_core nova_orbit.test_universes -v
+python3 -m unittest nova_orbit.test_core nova_orbit.test_universes nova_orbit.test_strategies -v
 
 echo "[3/4] Transferência isolada dos bancos e geração do HTML:"
 python3 -m nova_orbit.cli --db "$TMP/nova-orbit-build.db" transfer \

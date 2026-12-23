@@ -1,6 +1,8 @@
 """Painel independente; cada versão e período histórico permanece visível."""
 from __future__ import annotations
-import base64, html, json, mimetypes, sqlite3
+import base64, calendar as pycalendar, html, json, mimetypes, sqlite3
+from collections import Counter
+from datetime import date
 from pathlib import Path
 from .core import inventory, now_utc
 from .universes import universe_summary
@@ -47,17 +49,13 @@ def render(con: sqlite3.Connection, db_path: Path) -> str:
     federal_contests=len({(x.get("concurso"),x.get("serie","SERIE_1")) for x in federal_payloads})
     federal_preview=universe_event_preview(con,"FEDERAL_OFICIAL",1)
     federal_unmapped=federal_preview["quality"].get("time_slots",{}).get("HORARIO_NAO_HOMOLOGADO",0)
-    if federal_payloads and not federal_direct_rows:
-        federal_source_note=(f'<p class="pending">Federal provisória — {federal_contests} concursos / {len(federal_payloads)} prêmios: '
-          f'{federal_csv_rows} observações do CSV secundário Jogo Bicho Sorte + {federal_web_rows} observações de seis páginas recentes. '
-          f'Capturas diretas CAIXA: 0 (HTTP 403 no runner). Todos os registros permanecem PROVISÓRIOS; '
-          f'{federal_unmapped} eventos sem horário homologado. Não tratar como confirmação direta CAIXA.</p>')
-    elif federal_direct_rows:
-        federal_source_note=(f'<p class="pending">Federal: {federal_contests} concursos / {len(federal_payloads)} prêmios; '
-          f'{federal_direct_rows} registros de captura direta CAIXA e {federal_csv_rows+federal_web_rows} observações secundárias para confronto. '
-          f'Conflitos permanecem separados.</p>')
+    if federal_payloads:
+        federal_source_note=(f'<p class="pending">Federal integrada ao jogo do bicho — {federal_contests} concursos / {len(federal_payloads)} prêmios. '
+          f'Fonte principal: feed CSV público do Jogo Bicho Sorte ({federal_csv_rows} registros); complementos documentados ({federal_web_rows} registros). '
+          f'A coleta não consulta diretamente a CAIXA. A classificação permanece PROVISÓRIA conforme a origem disponível. '
+          f'{federal_unmapped} eventos sem horário confirmado no calendário operacional.</p>')
     else:
-        federal_source_note='<p class="pending">Federal: nenhum registro importado.</p>'
+        federal_source_note='<p class="pending">Federal: nenhum registro importado do feed do jogo do bicho.</p>'
     result_cards=[]
     for universe,label in ((u,u.replace("_"," ")) for u in STRATEGY_UNIVERSES):
         preview=universe_event_preview(con,universe,20)
@@ -95,8 +93,49 @@ def render(con: sqlite3.Connection, db_path: Path) -> str:
         origin=display_labels[source_universe]
         schedule=event.get("agenda_status") or ("Horário da extração" if source_universe=="PT_RIO_REGULAR" else "Não homologado")
         status=("PENDENTE · HORÁRIO NÃO HOMOLOGADO" if not event.get("training_eligible",True) else event["classification_status"])
-        combined_rows.append(f'<tr><td>{esc(day)}</td><td>{esc(slot)}</td><td>{esc(origin)}</td><td>{esc(schedule)}</td><td>{esc(status)}</td><td>{groups_html}</td></tr>')
-    combined_results_html="".join(combined_rows) or '<tr><td colspan="6">Nenhum resultado completo e elegível disponível.</td></tr>'
+        combined_rows.append(f'<tr><td>{esc(day)}</td><td>{esc(weekday_names[date.fromisoformat(day).weekday()] if len(day)==10 else "—")}</td><td>{esc(slot)}</td><td>{esc(origin)}</td><td>{esc(schedule)}</td><td>{esc(status)}</td><td>{groups_html}</td></tr>')
+    combined_results_html="".join(combined_rows) or '<tr><td colspan="7">Nenhum resultado completo e elegível disponível.</td></tr>'
+
+    # Calendário mensal Federal: marca apenas datas com evento presente na base.
+    federal_calendar_events=[(day,slot,event) for day,slot,source,event in combined_events if source=="FEDERAL_OFICIAL"]
+    federal_by_date={}
+    weekday_slot_counts=Counter()
+    for day,slot,event in federal_calendar_events:
+        try:
+            dt=date.fromisoformat(day)
+        except ValueError:
+            continue
+        federal_by_date.setdefault(day,[]).append(slot)
+        weekday_slot_counts[(dt.weekday(),slot)]+=1
+    weekday_names=("segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado","domingo")
+    weekday_rows=[]
+    for (weekday,slot),count in sorted(weekday_slot_counts.items()):
+        weekday_rows.append(f'<tr><td>{weekday_names[weekday]}</td><td>{esc(slot if slot!="HORARIO_NAO_HOMOLOGADO" else "Horário pendente")}</td><td>{count}</td></tr>')
+    weekday_matrix_html="".join(weekday_rows) or '<tr><td colspan="3">Sem datas Federais disponíveis.</td></tr>'
+    months=sorted({day[:7] for day in federal_by_date})
+    recent_months=months[-6:]
+    month_cards=[]
+    for month in reversed(recent_months):
+        year,month_number=map(int,month.split("-"))
+        weeks=pycalendar.Calendar(firstweekday=0).monthdayscalendar(year,month_number)
+        month_rows=[]
+        for week in weeks:
+            cells=[]
+            for day_number in week:
+                if day_number==0:
+                    cells.append('<td class="calendar-empty"></td>')
+                    continue
+                day_iso=f"{year:04d}-{month_number:02d}-{day_number:02d}"
+                slots=sorted(set(federal_by_date.get(day_iso,[])))
+                if slots:
+                    slot_text=" / ".join("hora pendente" if x=="HORARIO_NAO_HOMOLOGADO" else x for x in slots)
+                    cells.append(f'<td class="calendar-federal"><b>{day_number:02d}</b><small>FEDERAL</small><span>{esc(slot_text)}</span></td>')
+                else:
+                    cells.append(f'<td class="calendar-day">{day_number:02d}</td>')
+            month_rows.append("<tr>"+"".join(cells)+"</tr>")
+        header="".join(f"<th>{x}</th>" for x in ("Seg","Ter","Qua","Qui","Sex","Sáb","Dom"))
+        month_cards.append(f'<details class="calendar-month" {"open" if month==months[-1] else ""}><summary>{month}</summary><div class="scroll"><table class="federal-calendar"><thead><tr>{header}</tr></thead><tbody>{"".join(month_rows)}</tbody></table></div></details>')
+    federal_calendar_html="".join(month_cards) or '<p class="pending">Sem eventos para montar o calendário mensal.</p>'
     legacy_rows=con.execute("SELECT * FROM legacy_prediction_evidence ORDER BY row_number").fetchall()
     legacy_html=''.join(f'<tr><td>{r["row_number"]}</td><td><code>{esc(r["strategy"])}</code></td><td>{esc(r["target"])}</td><td>{esc(" · ".join(f"{int(x):02d}" for x in json.loads(r["picks_json"])))}</td><td>{esc(r["status_excerpt"])}</td></tr>' for r in legacy_rows)
     universe_cards="".join(f'<article class="kpi"><small>{esc(u["label"])}</small><b>{u["total"]}</b><span>Confirmados: {u["confirmed"]} · Provisórios: {u["provisional"]} · Quarentena: {u["quarantined"]} · Pendentes: {u["pending"]}</span></article>' for u in universes)
@@ -173,11 +212,11 @@ def render(con: sqlite3.Connection, db_path: Path) -> str:
     return f"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PT-RIO ORBIT · Nova Central</title><style>
 :root{{--bg:#0b1220;--panel:#131e30;--line:#26364d;--text:#e7eef8;--muted:#9aabc1;--accent:#77b7ff;--warn:#e8b86d}}*{{box-sizing:border-box}}body{{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,sans-serif}}main{{max-width:1180px;margin:auto;padding:22px}}header{{padding:24px 0;border-bottom:1px solid var(--line)}}h1{{font-size:clamp(26px,5vw,42px);margin:0}}h2{{font-size:20px;margin:3px 0}}p{{color:var(--muted)}}small,.meta{{color:var(--muted)}}nav{{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}}nav a{{color:var(--accent);text-decoration:none;border:1px solid var(--line);padding:7px 10px;border-radius:9px}}.kpis{{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:18px 0}}.kpi,.comparison{{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}}.kpi b{{display:block;font-size:25px}}.comparison{{margin:12px 0}}.evidence-card{{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0}}.evidence-card img{{display:block;max-width:100%;max-height:520px;object-fit:contain;margin:10px auto}}.evidence-card code{{display:block;font-size:11px}}pre{{white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto}}.cardhead{{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}}.status{{font-size:11px;border:1px solid var(--line);border-radius:99px;padding:4px 8px;white-space:nowrap;color:var(--warn)}}.pending{{color:var(--warn)}}details{{border-top:1px solid var(--line);margin-top:12px;padding-top:10px}}summary{{cursor:pointer;color:var(--accent)}}table{{width:100%;border-collapse:collapse;margin:10px 0;font-size:13px}}th,td{{padding:8px;text-align:left;border-bottom:1px solid var(--line)}}.scroll{{overflow:auto}}code{{overflow-wrap:anywhere}}section{{margin:26px 0}}footer{{padding:25px 0;color:var(--muted);border-top:1px solid var(--line)}}@media(max-width:600px){{main{{padding:14px}}.cardhead{{display:block}}table{{min-width:560px}}}}
 </style></head><body><main><header><small>NOVA ARQUITETURA · TRANSFERÊNCIA SEM DESTRUIR O LEGADO</small><h1>PT-RIO ORBIT · Nova Central</h1><p>Visão gerada em {esc(now_utc())}. Fontes legadas em somente leitura. LIVE e BACKTEST separados. Palpites antigos pertencem ao PT-RIO regular e não são transferidos para Federal ou Desconhecida.</p></header>
-<nav><a href="#indices">Índices separados</a><a href="#resultados">Resultados por horário</a><a href="#estrategias">Estratégias por mundo</a><a href="#fontes">Fontes</a><a href="#quadros">Quadros e históricos</a><a href="#evidencias">Prints e evidências</a><a href="#regras">Regras</a></nav>
+<nav><a href="#indices">Índices separados</a><a href="#calendario-federal">Calendário Federal</a><a href="#resultados">Resultados por horário</a><a href="#estrategias">Estratégias por mundo</a><a href="#fontes">Fontes</a><a href="#quadros">Quadros e históricos</a><a href="#evidencias">Prints e evidências</a><a href="#regras">Regras</a></nav>
 <section id="indices"><h2>Índices independentes · classificação com proveniência</h2><p>Os universos são separados no armazenamento analítico. Os números abaixo são observações/linhas classificadas e não representam sorteios únicos. Dados sem comprovação permanecem provisórios, em quarentena ou pendentes; nenhum índice é completado por inferência.</p><div class="kpis">{universe_cards}</div><p class="pending">Federal oficial: só recebe registros marcados como origem CAIXA e permanece provisório até confronto independente com o resultado oficial. A coluna FED de fontes terceiras é classificada como Desconhecida.</p></section>
 <div class="kpis"><div class="kpi"><small>Fontes</small><b>{len(data['sources'])}</b></div><div class="kpi"><small>Registros</small><b>{data['records']}</b></div><div class="kpi"><small>Quadros independentes</small><b>{len(data['comparisons'])}</b></div><div class="kpi"><small>Evidências visuais</small><b>{data['evidence']}</b></div><div class="kpi"><small>Snapshots de painéis</small><b>{data['snapshots']}</b></div></div>
 {pending_html}<section id="fontes"><h2>Fontes e injeções</h2><p>Cada arquivo tem SHA-256, tipo, quantidade e referência. Os originais não são modificados.</p><div class="scroll"><table><thead><tr><th>Fonte</th><th>Tipo</th><th>Registros</th><th>Conteúdo</th><th>SHA-256</th><th>Situação</th></tr></thead><tbody>{''.join(source_rows) or '<tr><td colspan="6">Nenhuma fonte injetada.</td></tr>'}</tbody></table></div></section>
-<section id="resultados"><h2>Resultados do jogo do bicho · Federal e extrações regulares</h2><p>A Federal alimenta o próprio histórico do jogo do bicho: seus cinco prêmios são convertidos em milhar, dezena e grupo e aparecem nesta mesma tabela, com a origem Federal identificada. A origem é preservada para auditoria; não se cria um sistema de palpites separado. Só entram aqui eventos completos e elegíveis. Conflitos, incompletos e registros em quarentena ficam fora da tabela operacional e dos cálculos.</p>{federal_source_note}<div class="scroll"><table><thead><tr><th>Data</th><th>Horário</th><th>Modalidade / origem</th><th>Referência do horário</th><th>Conferência</th><th>G1 a G5 · milhar → grupo</th></tr></thead><tbody>{combined_results_html}</tbody></table></div><details><summary>Auditoria detalhada por origem e conflitos</summary>{''.join(result_cards)}</details></section>
+<section id="resultados"><h2>Resultados do jogo do bicho · Federal e extrações regulares</h2><p>A Federal alimenta o próprio histórico do jogo do bicho: seus cinco prêmios são convertidos em milhar, dezena e grupo e aparecem nesta mesma tabela, com a origem Federal identificada. A origem é preservada para auditoria; não se cria um sistema de palpites separado. Só entram aqui eventos completos e elegíveis. Conflitos, incompletos e registros em quarentena ficam fora da tabela operacional e dos cálculos.</p>{federal_source_note}<section id="calendario-federal"><h3>Federal · calendário mensal</h3><p>Os dias marcados correspondem às datas de concursos presentes no histórico do jogo do bicho. A matriz abaixo mostra a distribuição real por dia da semana e horário; os calendários exibem as datas específicas, sem presumir que toda semana tenha sorteio.</p><div class="scroll"><table><thead><tr><th>Dia da semana</th><th>Horário do jogo do bicho</th><th>Concursos</th></tr></thead><tbody>{weekday_matrix_html}</tbody></table></div>{federal_calendar_html}</section><div class="scroll"><table><thead><tr><th>Data</th><th>Dia da semana</th><th>Horário</th><th>Modalidade / origem</th><th>Referência do horário</th><th>Conferência</th><th>G1 a G5 · milhar → grupo</th></tr></thead><tbody>{combined_results_html}</tbody></table></div><details><summary>Auditoria detalhada por origem e conflitos</summary>{''.join(result_cards)}</details></section>
 <section id="estrategias"><h2>Estratégias do jogo do bicho por origem histórica</h2><p>Os resultados da Federal aparecem integrados ao conjunto de resultados do jogo do bicho, mas a avaliação estatística mantém recortes independentes: PT-RIO regular, resultados derivados da Federal e extração desconhecida. Isso evita misturar calendários e históricos que têm comportamentos distintos. Nenhuma frequência, atraso, repetição ou desempenho é emprestado entre origens. Eventos incompletos, conflitantes, em quarentena ou sem horário homologado ficam fora do treino. Avaliação walk-forward, com k=3 e mínimo de 20 eventos anteriores.</p>{''.join(strategy_cards)}
 <details><summary>Palpites operacionais separados do motor · {len(manual_rows)}</summary><p>Estes registros não são gerados pelas estratégias nem contam como BACKTEST. A dupla 07 · 24 permanece associada somente à Federal de 23/12/2026 às 20:00, aguardando conferência do resultado oficial.</p><div class="scroll"><table><thead><tr><th>Data</th><th>Horário</th><th>Universo</th><th>Alvo</th><th>Combinação</th><th>Estado</th><th>Observação</th></tr></thead><tbody>{manual_html}</tbody></table></div></details><details><summary>Transcrição da captura legada · {len(legacy_rows)} linhas preservadas</summary><p>Captura às 17:21 de 23/12/2026. O texto do estado está truncado; estes registros são apenas evidência de tela, não entram no treino, no cálculo de acertos ou na taxa de desempenho até serem ligados ao evento e ao resultado corretos.</p><div class="scroll"><table><thead><tr><th>Linha</th><th>Estratégia</th><th>Alvo</th><th>Combinação</th><th>Estado transcrito</th></tr></thead><tbody>{legacy_html or '<tr><td colspan="5">Transcrição não importada.</td></tr>'}</tbody></table></div></details></section>
 <section id="quadros"><h2>Quadros comparativos e seus históricos</h2><p>Cada comparativo possui versões e recortes temporais próprios. Ausência de dados é pendência, não zero.</p>{''.join(cards)}</section>

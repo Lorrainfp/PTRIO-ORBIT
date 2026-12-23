@@ -109,3 +109,12 @@ A branch remove o menu lateral duplicado durante a inicialização do painel, ma
 
 O estado de PR, CI e revisão visual precisa ser atualizado após os testes. Não declarar publicação em main antes do merge autorizado e da confirmação do workflow de Pages.
 
+
+
+### Revisão e publicação
+
+- Correções reunidas no PR #73: https://github.com/Lorrainfp/PTRIO-ORBIT/pull/73.
+- Branch: fix/painel-apuracoes-atualizacao-20261223.
+- A branch está aberta para revisão; não foi mesclada.
+- O link público continua apontando para a versão anterior de main até merge autorizado e workflow de Pages bem-sucedido.
+- A revisão visual em navegador e impressão real permanece necessária; inspeção estática de HTML não substitui isso.

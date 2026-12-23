@@ -502,7 +502,8 @@ def _main(argv):
     if cmd == "init":
         s.initialize(); print("criado:", root)
         return 0
-    s.ensure_views()
+    if cmd in {"ingest", "import-csv", "report", "verify"}:
+        s.ensure_views()
     if cmd == "ingest":
         print(s.ingest_raw(args[0], args[1]))
     elif cmd == "inspect":

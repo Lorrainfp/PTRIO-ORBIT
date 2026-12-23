@@ -226,8 +226,7 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertIn('par-fim type=range', html)
         self.assertIn('id=par-window-track', html)
         self.assertIn('function sliceWindow(events)', html)
-        self.assertIn('const wa=sliceWindow(DATA.regular)', html)
-        self.assertIn('const wb=sliceWindow(DATA.federal)', html)
+        self.assertIn('const wa=sliceWindow(DATA.regular),wb=sliceWindow(DATA.federal)', html)
         self.assertIn('Amostras independentes', html)
         self.assertNotIn('par-federal', html)
         self.assertNotIn('P(B | A)', html)
@@ -258,9 +257,8 @@ class DashboardPairAudit(unittest.TestCase):
                     (None, "", day, hour, pos, f"{group:02d}00", group, raw_id),
                 )
         html = painel_inst.secao_comparador(con)
-        payload = re.search(r"const DATA=(\\{.*?\\}),\\$=id", html, re.S)
-        self.assertIsNotNone(payload)
-        data = json.loads(payload.group(1))
+        payload = html.split("const DATA=", 1)[1].split(",$=id", 1)[0]
+        data = json.loads(payload)
         self.assertEqual(len(data["regular"]), 1)
         self.assertEqual(len(data["federal"]), 1)
         self.assertEqual(data["regular"][0]["origin"], "OUTRAS")

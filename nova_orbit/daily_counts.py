@@ -159,6 +159,8 @@ def calculate_daily_group_counts(con):
         trends.extend(_trend_rows(modality_rows, modality, latest))
     monthly = defaultdict(lambda: {"positions":0,"events":set(),"counts":[0]*25})
     for row in daily:
+        if row["modalidade"] != "TODAS_MODALIDADES":
+            continue
         m = row["date"][:7]
         item = monthly[m]
         item["positions"] += row["positions"]

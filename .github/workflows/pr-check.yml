@@ -51,7 +51,7 @@ jobs:
           python3 -m unittest orbit.test_painel_ux -v
           python3 -m unittest orbit.test_painel_previsoes -v
           python3 -m unittest orbit.test_estudo_desvios -v
-          python3 -m unittest nova_orbit.test_core nova_orbit.test_universes -v
+          python3 -m unittest nova_orbit.test_core nova_orbit.test_universes nova_orbit.test_strategies -v
       - name: Gerar painel com bancos reais e conferir comparativo
         shell: bash
         run: |
@@ -78,7 +78,10 @@ jobs:
           grep -q "Banco completo do motor" "$OUT/index.html"
           grep -q "Índices independentes" "$OUT/index.html"
           grep -q "Federal oficial" "$OUT/index.html"
-          echo "OK: transferência real executada sem gravar nos bancos de origem e com universos separados"
+          grep -q "Estratégias independentes por universo" "$OUT/index.html"
+          grep -q "Palpites operacionais separados do motor" "$OUT/index.html"
+          grep -q "Transcrição da captura legada" "$OUT/index.html"
+          echo "OK: transferência real, estratégias isoladas e evidências preservadas"
       - name: Validar build exato da Cloudflare Workers
         shell: bash
         run: |
@@ -98,7 +101,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: nova-central-html-preview
-          path: ${{ env.NOVA_OUT }}/index.html
+          path: |
+            ${{ env.NOVA_OUT }}/index.html
+            ${{ env.NOVA_OUT }}/nova.db
           if-no-files-found: error
           retention-days: 14
       - name: Testes dos alvos posicionais e migração histórica

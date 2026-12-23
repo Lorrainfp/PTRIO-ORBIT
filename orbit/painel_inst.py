@@ -674,6 +674,7 @@ def secao_comparador(st):
         function build(target,sample){{
           const pairs=sample.map(ev=>{{
             const p=ev.positions||[];
+            if(ev.origin==="FEDERAL")return [new Set(),new Set()];
             if(target==="TODOS"){{const g=new Set(ev.groups||p);return [g,g];}}
             if(p.length!==5)return [new Set(),new Set()];
             const ix=Number(target.slice(1))-1;
@@ -708,8 +709,10 @@ def secao_comparador(st):
             '<div style="font-size:11px;color:#667085;margin-bottom:8px">Azul: P(B | A). Cinza: P(B | não A). Top 10 por P(B | A); valores históricos.</div>'+
             chartRows.map(r=>{{const chosen=r.id===Number(B.value),name=String(r.id).padStart(2,'0')+' '+r.name;return '<div style="margin:7px 0;padding:6px;border-radius:7px;background:'+(chosen?'rgba(37,99,235,.08)':'transparent')+'"><div style="display:flex;justify-content:space-between;gap:8px;font-size:12px"><b>'+name+'</b><span>'+pct(r.cond_a)+' / '+pct(r.cond_not)+'</span></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:4px"><div style="height:8px;background:#e5e7eb;border-radius:8px;overflow:hidden"><div style="height:8px;width:'+(100*r.cond_a)+'%;background:#2563eb"></div></div><div style="height:8px;background:#e5e7eb;border-radius:8px;overflow:hidden"><div style="height:8px;width:'+(100*(r.cond_not||0))+'%;background:#94a3b8"></div></div></div></div>';}}).join('');
           const signal=rb.delta===null?"sem denominador":(rb.delta>0?"associação positiva observada":(rb.delta<0?"associação negativa observada":"sem diferença observada"));
+          const fed=sample.filter(x=>x.origin==="FEDERAL").length;
           resumo.innerHTML=[
-            card("Eventos na janela",String(n),"mesmo universo para todo o par"),
+            card("Eventos comparáveis",String(n),"Federal não entra nos pares inter-prêmios"),
+            card("Federal isolada",String(fed),"prêmios independentes; sem ligação entre posições"),
             card("P(A) histórica",pct(ga.rate),ga.count+" ocorrências de A"),
             card("P(B) histórica",pct(rb.rate),rb.count+" ocorrências de B"),
             card("P(A e B) conjunta",pct(rb.joint),both+" eventos com os dois"),
@@ -720,10 +723,9 @@ def secao_comparador(st):
           ].join("");
           matriz.innerHTML='<p><b>Tabela de conferência:</b> a linha A presente é o denominador de P(B | A); a linha A ausente é o denominador de P(B | não A).</p><table><thead><tr><th>Condição do grupo A</th><th>B presente</th><th>B ausente</th><th>Total (denominador)</th></tr></thead><tbody>'+
             '<tr><td>Grupo A presente</td><td><b>'+both+'</b></td><td>'+aOnly+'</td><td>'+ga.count+'</td></tr><tr><td>Grupo A ausente</td><td>'+bOnly+'</td><td>'+neither+'</td><td>'+(n-ga.count)+'</td></tr><tr><td>Total</td><td>'+(both+bOnly)+'</td><td>'+(aOnly+neither)+'</td><td>'+n+'</td></tr></tbody></table>';
-          const fed=sample.filter(x=>x.origin==="FEDERAL").length;
           nota.textContent="Par: "+String(ga.id).padStart(2,"0")+" "+ga.name+" × "+String(rb.id).padStart(2,"0")+" "+rb.name+
-            ". Amostra "+sample.length+" eventos; Federal "+fed+"; alvo "+TARGET.value+
-            ". Federal permanece em universo próprio e não é mesclada a outras origens. Intervalos de Wilson são descritivos; associação histórica não é previsão.";
+            ". Amostra "+sample.length+" eventos; Federal "+fed+"; eventos comparáveis "+n+"; alvo "+TARGET.value+
+            ". Os prêmios da Federal são independentes e não entram em associações entre posições. Intervalos de Wilson são descritivos; associação histórica não é previsão.";
         }}
         TARGET.addEventListener("change",draw);A.addEventListener("change",draw);B.addEventListener("change",draw);FED.addEventListener("change",draw);
         START.addEventListener("input",()=>{{START.dataset.changed="1";draw();}});END.addEventListener("input",()=>{{END.dataset.changed="";draw();}});
@@ -1031,14 +1033,22 @@ def secao_coocorrencia(st):
             SUMMARY.innerHTML='<div class=k><span>Eventos na janela</span><b>0</b><span>Amplie a janela ou altere os filtros.</span></div>';
             TABLE.innerHTML="";NOTE.textContent="Nenhum evento completo atende aos recortes e limites escolhidos.";return;
           }}
-          const aCount=sample.filter(x=>x.groups.includes(a)).length,rows=[];
+          const analysisSample=sample.filter(x=>x.origin!=="FEDERAL");
+          if(!analysisSample.length){{
+            const fedOnly=sample.filter(x=>x.origin==="FEDERAL").length;
+            SUMMARY.innerHTML='<div class=k><span>Eventos na janela</span><b>'+sample.length+'</b><span>Federal: '+fedOnly+'</span></div>';
+            TABLE.innerHTML='<p class=n>Não há pares inter-prêmios comparáveis. Os prêmios da Federal são independentes; não cruzamos um prêmio com outro para fabricar coocorrência.</p>';
+            NOTE.textContent="A Federal continua disponível nos filtros e nas análises posicionais de frequência, mas não compõe o denominador de relações A×B entre prêmios.";
+            return;
+          }}
+          const aCount=analysisSample.filter(x=>x.groups.includes(a)).length,rows=[];
           for(let b=1;b<=25;b++){{
             if(b===a)continue;
-            const bCount=sample.filter(x=>x.groups.includes(b)).length;
-            const both=sample.filter(x=>x.groups.includes(a)&&x.groups.includes(b)).length;
-            const noA=sample.length-aCount,condA=aCount?both/aCount:null,condNot=noA?(bCount-both)/noA:null;
+            const bCount=analysisSample.filter(x=>x.groups.includes(b)).length;
+            const both=analysisSample.filter(x=>x.groups.includes(a)&&x.groups.includes(b)).length;
+            const noA=analysisSample.length-aCount,condA=aCount?both/aCount:null,condNot=noA?(bCount-both)/noA:null;
             const delta=condA===null||condNot===null?null:condA-condNot;
-            const expected=sample.length?aCount*bCount/sample.length:0,lift=expected?both/expected:null;
+            const expected=analysisSample.length?aCount*bCount/analysisSample.length:0,lift=expected?both/expected:null;
             rows.push({{id:b,name:NAMES[b-1],count:bCount,both,condA,condNot,delta,lift}});
           }}
           rows.sort((x,y)=>y.both-x.both||(y.condA===null?-1:y.condA)-(x.condA===null?-1:x.condA)||
@@ -1047,15 +1057,15 @@ def secao_coocorrencia(st):
           const other=sample.filter(x=>x.origin==="OUTRAS").length;
           const unknown=sample.length-fed-other;
           SUMMARY.innerHTML=[
-            '<div class=k><span>Eventos analisados</span><b>'+sample.length+'</b><span>'+start+'% a '+end+'% do universo filtrado</span></div>',
-            '<div class=k><span>'+String(a).padStart(2,"0")+' '+NAMES[a-1]+' apareceu</span><b>'+aCount+'</b><span>'+pct(aCount/sample.length)+' dos eventos</span></div>',
-            '<div class=k><span>Federal</span><b>'+fed+'</b><span>eventos separados</span></div>',
+            '<div class=k><span>Eventos no recorte</span><b>'+sample.length+'</b><span>'+start+'% a '+end+'% do universo filtrado</span></div>',
+            '<div class=k><span>Eventos comparáveis</span><b>'+analysisSample.length+'</b><span>denominador das relações A×B</span></div>',
+            '<div class=k><span>Federal isolada</span><b>'+fed+'</b><span>não entra nos pares inter-prêmios</span></div>',
             '<div class=k><span>Outras / não identificadas</span><b>'+other+' / '+unknown+'</b><span>origens distintas</span></div>'
           ].join("");
           TABLE.innerHTML='<table><thead><tr><th>Bicho B</th><th>B apareceu</th><th>A e B juntos</th><th>P(B | A)</th><th>P(B | não A)</th><th>Diferença</th><th>Lift</th></tr></thead><tbody>'+
-            rows.map(r=>'<tr><td>'+String(r.id).padStart(2,"0")+' '+r.name+'</td><td>'+r.count+'/'+sample.length+'</td><td><b>'+r.both+'</b></td><td>'+pct(r.condA)+'</td><td>'+pct(r.condNot)+'</td><td class="'+(r.delta===null?"":r.delta<0?"no":"ok")+'">'+pp(r.delta)+'</td><td>'+(r.lift===null?"—":r.lift.toFixed(2)+"×")+'</td></tr>').join("")+
+            rows.map(r=>'<tr><td>'+String(r.id).padStart(2,"0")+' '+r.name+'</td><td>'+r.count+'/'+analysisSample.length+'</td><td><b>'+r.both+'</b></td><td>'+pct(r.condA)+'</td><td>'+pct(r.condNot)+'</td><td class="'+(r.delta===null?"":r.delta<0?"no":"ok")+'">'+pp(r.delta)+'</td><td>'+(r.lift===null?"—":r.lift.toFixed(2)+"×")+'</td></tr>').join("")+
             '</tbody></table>';
-          NOTE.textContent="Par analisado: "+String(a).padStart(2,"0")+" "+NAMES[a-1]+". Cada linha compara A com um único B. O motor primeiro filtra a origem e demais dimensões, depois recorta a janela cronológica e recalcula os 24 pares. Federal não é fundida com outras origens. Fontes concordantes dentro da mesma origem são deduplicadas; divergências ficam fora. Associação histórica não é previsão.";
+          NOTE.textContent="Par analisado: "+String(a).padStart(2,"0")+" "+NAMES[a-1]+". Cada linha compara A com um único B. O motor filtra a origem e demais dimensões, recorta a janela e recalcula os 24 pares. Prêmios da Federal são independentes e ficam fora do denominador de associação inter-prêmios; continuam visíveis como origem separada. Fontes concordantes dentro da mesma origem são deduplicadas; divergências ficam fora. Associação histórica não é previsão.";
         }}
         [A,FED,APURACOES,MODS,SOURCES,WEEK,MONTH,FROM,TO].forEach(el=>el.addEventListener("change",()=>render("filter")));
         START.addEventListener("input",()=>render("start"));END.addEventListener("input",()=>render("end"));

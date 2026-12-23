@@ -280,7 +280,7 @@ SCRIPT = r"""
     if(!filterState.length)tools.querySelector("#orbit-filter-open").disabled=true;
 
     // Em telas pequenas, tabelas longas passam a cartões rotulados.
-    groups.forEach(g=>panels[g.id].querySelectorAll("table").forEach(table=>{
+    [...groups.map(g=>panels[g.id]),...pinned].forEach(container=>container.querySelectorAll("table").forEach(table=>{
       if(table.closest(".hm")||table.classList.contains("no-mobile-cards"))return;
       const headRow=table.querySelector("thead tr")||Array.from(table.querySelectorAll("tr")).find(tr=>tr.querySelector("th"));
       if(!headRow)return;

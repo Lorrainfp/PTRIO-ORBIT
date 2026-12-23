@@ -314,14 +314,15 @@ def secao_frequencia_posicional(st, janela=107):
       <div class="g freq-controls"><div class=orbit-filter-set><h3>Janela e período</h3><div class=orbit-filter-grid>
         <label>Alvo <select id=freq-alvo>{alvos}</select></label>
         <div class="freq-window-control">
-          <div class="freq-window-head"><b>Janela histórica única</b><span>0% — 100%</span></div>
+          <div class="freq-window-head"><b>Janela histórica flutuante</b><span>Limites móveis: 0%–100%</span></div>
           <div class="freq-window-labels">
             <label for=freq-inicio>Limite inicial <output id=freq-inicio-valor>0%</output></label>
             <label for=freq-fim>Limite final <output id=freq-fim-valor>100%</output></label>
           </div>
-          <div class="freq-window-track" aria-label="Uma janela com dois limites móveis">
-            <input id=freq-inicio type=range min=0 max=100 step=1 value=0 aria-label="Mover início da janela entre zero e cem por cento">
+          <div class="freq-window-track" aria-label="Janela flutuante com dois puxadores independentes"><div id="freq-window-fill" class="freq-window-fill"></div>
+            <input id=freq-inicio type=range min=0 max=100 step=1 value=20 aria-label="Mover início da janela entre zero e cem por cento">
             <input id=freq-fim type=range min=0 max=100 step=1 value=100 aria-label="Mover fim da janela entre zero e cem por cento">
+          <div class="freq-window-presets"><button type="button" data-range="0,100">Tudo</button><button type="button" data-range="20,100">20–100%</button><button type="button" data-range="30,99">30–99%</button><button type="button" data-range="30,70">30–70%</button><button type="button" data-range="32,71">32–71%</button></div>
           </div>
           <p class=n id=freq-window-periodo>Todo o histórico disponível</p>
           <p class=n>As duas alças movem os limites da mesma janela. A área entre elas é o intervalo analisado.</p>
@@ -354,7 +355,7 @@ def secao_frequencia_posicional(st, janela=107):
         .freq-window-labels{{display:grid;grid-template-columns:1fr 1fr;gap:12px}}
         .freq-window-labels label{{display:flex;flex-direction:column;gap:4px;min-width:0}}
         .freq-window-track{{position:relative;height:42px;margin:7px 9px 0;touch-action:pan-y}}
-        .freq-window-track:before{{content:"";position:absolute;left:0;right:0;top:18px;height:6px;border-radius:99px;background:var(--line)}}
+        .freq-window-track:before{{content:"";position:absolute;left:0;right:0;top:18px;height:6px;border-radius:99px;background:var(--line)}}.freq-window-fill{{position:absolute;top:18px;height:6px;background:var(--accent);opacity:.55;border-radius:99px;pointer-events:none}}.freq-window-presets{{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}}.freq-window-presets button{{min-height:36px;padding:6px 10px;font-size:11px;border-radius:999px}}
         .freq-window-track input[type=range]{{position:absolute;left:0;top:0;width:100%;height:42px;margin:0;padding:0;background:transparent;appearance:none;-webkit-appearance:none;pointer-events:none;border:0}}
         .freq-window-track input[type=range]::-webkit-slider-runnable-track{{height:6px;background:transparent}}
         .freq-window-track input[type=range]::-moz-range-track{{height:6px;background:transparent}}
@@ -394,7 +395,7 @@ def secao_frequencia_posicional(st, janela=107):
         }}
         function render(reset=false,changed=""){{
           const list=scoped(),total=list.length;
-          if(reset||!START.dataset.ready)START.value="0";
+          if(reset||!START.dataset.ready)START.value="20";
           if(reset||!END.dataset.ready)END.value="100";
           let startPct=Math.max(0,Math.min(100,Number(START.value)||0));
           let endPct=Math.max(0,Math.min(100,Number(END.value)||0));
@@ -402,7 +403,7 @@ def secao_frequencia_posicional(st, janela=107):
             if(changed==="start")endPct=startPct;
             else startPct=endPct;
           }}
-          START.value=String(startPct);END.value=String(endPct);
+          START.value=String(startPct);END.value=String(endPct);const fill=document.getElementById("freq-window-fill");if(fill){fill.style.left=startPct+"%";fill.style.width=(endPct-startPct)+"%";}
           START.disabled=END.disabled=total===0;
           START.dataset.ready=END.dataset.ready="1";
           const start=total?Math.floor(startPct/100*(total-1)):0;
@@ -459,7 +460,7 @@ def secao_frequencia_posicional(st, janela=107):
         }}
         [TARGET,APURACOES,MODS,SOURCES,WEEK,MONTH].forEach(el=>el.addEventListener("change",()=>render(true)));
         START.addEventListener("input",()=>render(false,"start"));
-        END.addEventListener("input",()=>render(false,"end"));
+        END.addEventListener("input",()=>render(false,"end"));document.querySelectorAll(".freq-window-presets button").forEach(btn=>btn.addEventListener("click",()=>{const pair=btn.dataset.range.split(",").map(Number);START.value=pair[0];END.value=pair[1];render(false,"end");}));
         document.querySelectorAll(".orbit-menu a[href^='#premio-']").forEach(a=>a.addEventListener("click",()=>{{
           const id=a.getAttribute("href").slice(8);TARGET.value=id==="todos"?"TODOS":"G"+id;render(true);
         }}));

@@ -33,6 +33,11 @@ def migrate(path):
         shutil.copy2(db, backup)
         backup_created = True
         con.execute("BEGIN IMMEDIATE")
+        con.execute("CREATE TABLE preds_legacy AS SELECT * FROM preds")
+        con.execute("""CREATE TRIGGER preds_legacy_nu BEFORE UPDATE ON preds_legacy
+          BEGIN SELECT RAISE(ABORT,'preds_legacy append-only'); END""")
+        con.execute("""CREATE TRIGGER preds_legacy_nd BEFORE DELETE ON preds_legacy
+          BEGIN SELECT RAISE(ABORT,'preds_legacy append-only'); END""")
         con.execute("""CREATE TABLE preds_new(
           id INTEGER PRIMARY KEY, run_id INTEGER NOT NULL REFERENCES runs(id),
           mode TEXT NOT NULL CHECK(mode IN('BACKTEST','LIVE')), predictor TEXT NOT NULL,

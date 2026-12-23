@@ -1,5 +1,6 @@
 import unittest
 from ptrio_lab_core import TARGETS, grupo, groups_of, chance
+from ptrio_lab_read import LabRead
 
 class TargetSemanticsTests(unittest.TestCase):
     def test_targets_are_five_positions_plus_aggregate(self):
@@ -49,15 +50,20 @@ class TargetSemanticsTests(unittest.TestCase):
               INSERT INTO preds VALUES(1,1,'BACKTEST','freq','G5',3,'2026-12-20','09:00','[1,2,3]',12,'2026-12-19','abc',0,2);
               INSERT INTO outcomes VALUES(1,1,'[1,2]',1,3);
             """)
-            con.commit(); con.close()
+            con.commit()
+            digest_before = LabRead._digest(con, 1)
+            con.close()
             result = migrate(path)
             con = sqlite3.connect(path)
+            digest_after = LabRead._digest(con, 1)
             target = con.execute("SELECT target FROM preds WHERE id=1").fetchone()[0]
             count = con.execute("SELECT COUNT(*) FROM outcomes").fetchone()[0]
             con.close()
             self.assertEqual(result["status"], "migrado")
             self.assertEqual(target, "TODOS")
             self.assertEqual(count, 1)
+            self.assertEqual(digest_before, digest_after)
+            self.assertEqual(con.execute("SELECT target FROM preds_legacy WHERE id=1").fetchone()[0], "G5")
             self.assertTrue(os.path.isfile(path + ".pre_targets.bak"))
 
 

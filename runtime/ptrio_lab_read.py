@@ -16,7 +16,10 @@ def _chain(ev):
 class LabRead:
     @staticmethod
     def _digest(con, run_id):
-        rows = [list(map(str, r)) for r in con.execute("SELECT * FROM preds WHERE run_id=? ORDER BY id", (run_id,))]
+        legacy = con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='preds_legacy'").fetchone()
+        source = "preds_legacy" if legacy and con.execute(
+            "SELECT 1 FROM preds_legacy WHERE run_id=? LIMIT 1", (run_id,)).fetchone() else "preds"
+        rows = [list(map(str, r)) for r in con.execute(f"SELECT * FROM {source} WHERE run_id=? ORDER BY id", (run_id,))]
         rows += [list(map(str, r)) for r in con.execute("SELECT * FROM outcomes WHERE run_id=? ORDER BY pred_id", (run_id,))]
         return hashlib.sha256(json.dumps(rows).encode()).hexdigest()
 

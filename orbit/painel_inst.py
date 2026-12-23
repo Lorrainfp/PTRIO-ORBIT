@@ -68,10 +68,11 @@ def calor(sorteios):
     return tab(["Dia"] + horas, [[f"{d[8:]}/{d[5:7]}"] + [cel(len(sorteios.get((d, t), {}))) for t in horas] for d in dias])
 
 
-def comparar_grupos(st, alvo="G5"):
-    """Comparacao pareada. G1: A no 1o premio x B nos premios 2..5. G5: ambos em qualquer premio."""
-    if alvo not in ("G1", "G5"):
-        raise ValueError("Alvo invalido: use G1 ou G5")
+def comparar_grupos(st, alvo="TODOS"):
+    """Comparação pareada A×B entre uma posição e as demais; TODOS usa os cinco prêmios."""
+    targets = ("G1", "G2", "G3", "G4", "G5", "TODOS")
+    if alvo not in targets:
+        raise ValueError("Alvo inválido: use G1, G2, G3, G4, G5 ou TODOS")
     query = ("SELECT draw_date,draw_time,position,milhar,grupo FROM v_clean_results "
              "ORDER BY draw_date,draw_time,position")
     draws = {}
@@ -85,33 +86,28 @@ def comparar_grupos(st, alvo="G5"):
             continue
         if any(len(posicoes[p]) != 1 for p in range(1, 6)):
             continue
-        if alvo == "G1":
-            ref = next(iter(posicoes[1]))[1]
-            others = {g for p in range(2, 6) for _, g in posicoes[p]}
-            if 1 <= ref <= 25 and all(1 <= g <= 25 for g in others):
-                presencas.append((ref, others))
+        grupos = {p: next(iter(posicoes[p]))[1] for p in range(1, 6)}
+        if any(not 1 <= g <= 25 for g in grupos.values()):
+            continue
+        if alvo == "TODOS":
+            left = right = set(grupos.values())
         else:
-            gs = {g for p in range(1, 6) for _, g in posicoes[p]}
-            if all(1 <= g <= 25 for g in gs):
-                presencas.append((gs, gs))
+            selected = int(alvo[1])
+            left = {grupos[selected]}
+            right = {g for p, g in grupos.items() if p != selected}
+        presencas.append((left, right))
     n = len(presencas)
     if not n:
-        return {"n": 0, "groups": []}
-    if alvo == "G1":
-        counts_a = [sum(ref == g for ref, _ in presencas) for g in range(1, 26)]
-        counts_b = [sum(g in other for _, other in presencas) for g in range(1, 26)]
-        both_fn = lambda a, b: sum(ref == a and b in other for ref, other in presencas)
-    else:
-        counts_a = [sum(g in left for left, _ in presencas) for g in range(1, 26)]
-        counts_b = counts_a
-        both_fn = lambda a, b: sum(a in gs and b in gs for gs, _ in presencas)
+        return {"n": 0, "groups": [], "target": alvo}
+    counts_a = [sum(g in left for left, _ in presencas) for g in range(1, 26)]
+    counts_b = [sum(g in right for _, right in presencas) for g in range(1, 26)]
     groups = []
     for a in range(1, 26):
         rows = []
         na = counts_a[a - 1]
         for b in range(1, 26):
             nb = counts_b[b - 1]
-            both = both_fn(a, b)
+            both = sum(a in left and b in right for left, right in presencas)
             n10, n01, n00 = na - both, nb - both, n - na - nb + both
             den = math.sqrt((both+n10)*(both+n01)*(n01+n00)*(n10+n00))
             phi = (both*n00 - n10*n01) / den if den else None
@@ -126,11 +122,10 @@ def comparar_grupos(st, alvo="G5"):
     return {"n": n, "groups": groups, "target": alvo}
 
 
-
 def dados_mapa_propagacao(st):
     """Perfis de quatro estrategias por grupo, usando somente previsoes BACKTEST pontuadas."""
     preds = ("freq_all_v1", "freq_recent20_v1", "gap_v1", "repeat_prev_v1")
-    by_target = {"G1": {}, "G5": {}}
+    by_target = {target: {} for target in ("G1", "G2", "G3", "G4", "G5", "TODOS")}
     rows = st.execute(
         "SELECT p.draw_date,p.draw_slot,p.predictor,p.target,p.picks,o.actual "
         "FROM preds p JOIN outcomes o ON o.pred_id=p.id "
@@ -150,7 +145,7 @@ def dados_mapa_propagacao(st):
             slot["picks"][pred] = pk
             slot["actual"] = ac
     result = {"predictors": list(preds), "targets": {}}
-    for target in ("G1", "G5"):
+    for target in ("G1", "G2", "G3", "G4", "G5", "TODOS"):
         events = []
         for key in sorted(by_target[target]):
             item = by_target[target][key]
@@ -234,14 +229,14 @@ def secao_frequencia_posicional(st, janela=107):
     n = len(amostra)
     if not n:
         return sec("Rankings de frequência dos bichos", "<p>Sem sorteios completos e válidos para calcular frequências.</p>")
-    contagens = {label: [0] * 26 for label in ("1º prêmio", "2º prêmio", "3º prêmio", "4º prêmio", "5º prêmio", "G5 agregado")}
+    contagens = {label: [0] * 26 for label in ("1º prêmio", "2º prêmio", "3º prêmio", "4º prêmio", "5º prêmio", "TODOS")}
     for _, pos in amostra:
         for p in range(1, 6):
             contagens[f"{p}º prêmio"][pos[p]] += 1
-            contagens["G5 agregado"][pos[p]] += 1
+            contagens["TODOS"][pos[p]] += 1
     blocos = []
     for label, counts in contagens.items():
-        den = n if label != "G5 agregado" else n * 5
+        den = n if label != "TODOS" else n * 5
         rows = []
         for rank, g in enumerate(sorted(range(1, 26), key=lambda x: (-counts[x], x)), 1):
             count = counts[g]
@@ -258,7 +253,7 @@ def secao_frequencia_posicional(st, janela=107):
         blocos.append(detalhe(f"{label} · ranking completo 01–25", body,
             f"Denominador: {den} observações. Frequência = ocorrências / denominador. Empates ordenados pelo número do grupo."))
     inicio, fim = amostra[0][0], amostra[-1][0]
-    nota = f"Janela dos últimos {janela} sorteios completos; usados {n}. Período: {inicio[0]} {inicio[1]} até {fim[0]} {fim[1]}. G1 usa n sorteios por posição; G5 agregado usa n × 5 observações."
+    nota = f"Janela dos últimos {janela} sorteios completos; usados {n}. Período: {inicio[0]} {inicio[1]} até {fim[0]} {fim[1]}. G1 usa n sorteios por posição; TODOS usa n × 5 observações."
     return sec("Rankings de frequência dos bichos", "<p class=n>Selecione uma posição para abrir o ranking completo. Barras mostram a participação percentual dentro do denominador daquela visão.</p>" + "".join(blocos), nota)
 
 
@@ -275,7 +270,7 @@ def secao_mapa_propagacao(st):
       A força é o número de linhas em que cada grupo aparece entre os seis mais selecionados.
       Base: previsões BACKTEST pontuadas, k=3, com os quatro métodos presentes no mesmo sorteio.</p>
       <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:10px 0">
-        <label>Alvo <select id=mp-alvo><option value=G1>G1 · 1º prêmio</option><option value=G5>G5 · 5 prêmios</option></select></label>
+        <label>Alvo <select id=mp-alvo><option value=G1>G1 · 1º prêmio</option><option value=G2>G2 · 2º prêmio</option><option value=G3>G3 · 3º prêmio</option><option value=G4>G4 · 4º prêmio</option><option value=G5>G5 · 5º prêmio</option><option value=TODOS>TODOS · 1º ao 5º</option></select></label>
         <label style="min-width:240px;flex:1">Janela móvel: <b id=mp-janela-valor>40</b> sorteios<input id=mp-janela type=range min=10 max=120 step=1 value=40 style="width:100%;accent-color:#2563eb"><small class=n>Escolha qualquer janela de 10 até o máximo disponível (limite visual de 120).</small></label>
       </div>
       <div id=mp-resumo class=g></div>
@@ -343,8 +338,8 @@ def secao_mapa_propagacao(st):
 
 def secao_comparador(st):
     """Comparacao estritamente pareada: exatamente dois grupos por analise, no universo G5."""
-    data = {"G1": comparar_grupos(st, "G1"), "G5": comparar_grupos(st, "G5")}
-    if not data["G5"]["n"]:
+    data = {target: comparar_grupos(st, target) for target in ("G1", "G2", "G3", "G4", "G5", "TODOS")}
+    if not data["TODOS"]["n"]:
         return sec("Comparador pareado de dois grupos",
                    "<p>Sem sorteios completos e sem conflitos para comparar.</p>")
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
@@ -353,9 +348,9 @@ def secao_comparador(st):
         for g in range(1, 26)
     )
     body = f"""
-      <p class=n><b>Como ler:</b> A é a referência; B é o grupo comparado. G5 verifica se B aparece em qualquer dos cinco prêmios quando A aparece em algum deles, comparando com sorteios sem A. G1 verifica se B aparece do 2º ao 5º prêmio quando A saiu no 1º, comparando com sorteios em que A não saiu no 1º. Cada análise usa exatamente dois grupos. São associações históricas, não chances do próximo sorteio.</p>
+      <p class=n><b>Como ler:</b> A é a referência; B é o grupo comparado. G1–G5 verificam B nas outras quatro posições quando A aparece na posição selecionada. TODOS considera os cinco prêmios nos dois lados. Cada análise usa exatamente dois grupos. Cada análise usa exatamente dois grupos. São associações históricas, não chances do próximo sorteio.</p>
       <div class=g>
-        <label>Universo <select id=par-alvo><option value=G5>G5 · cinco prêmios</option><option value=G1>G1 · 1º contra 2º–5º</option></select></label>
+        <label>Universo <select id=par-alvo><option value=TODOS>TODOS · cinco prêmios</option><option value=G1>G1 · 1º prêmio</option><option value=G2>G2 · 2º prêmio</option><option value=G3>G3 · 3º prêmio</option><option value=G4>G4 · 4º prêmio</option><option value=G5>G5 · 5º prêmio</option></select></label>
         <label>Grupo A (referencia)
           <select id=par-a style="padding:8px;margin:8px 0;max-width:100%;font:inherit">{opts}</select>
         </label>
@@ -370,7 +365,7 @@ def secao_comparador(st):
       <script>
       (function(){{
         const DATA={payload};
-        let CURRENT=DATA.G5;
+        let CURRENT=DATA.TODOS;
         const TARGET=document.getElementById('par-alvo');
         const A=document.getElementById('par-a'), B=document.getElementById('par-b');
         const resumo=document.getElementById('par-resumo');

@@ -186,6 +186,62 @@ def parse_secondary_csv(raw: bytes, source_url: str = SECONDARY_CSV_URL) -> list
         raise ValueError(f"CSV secundário tem concursos incompletos/conflitantes: {incomplete[:20]}")
     return rows
 
+
+RECENT_WEB_SUPPLEMENT = [
+    {"concurso":6122,"data":"2026-12-02","bilhetes":["059034","013010","009991","059398","078711"],
+     "urls":["https://www.eloterias.com.br/loteria-federal/concurso-6122/","https://istoedinheiro.com.br/loteria-federal-6122-resultado-02-12-2026"],
+     "excerpt":"Federal 6122, 02/12/2026: 1o 059034; 2o 013010; 3o 009991; 4o 059398; 5o 078711."},
+    {"concurso":6123,"data":"2026-12-06","bilhetes":["042046","006564","053708","018061","000530"],
+     "urls":["https://www.terra.com.br/economia/loterias/loteria-federal-6123-veja-os-bilhetes-premiados-e-os-valores-pagos%2C08215763d4128e2f7c45f208a32b9a6ft9x12f9b.html"],
+     "excerpt":"Federal 6123, 06/12/2026: 1o 042046; 2o 006564; 3o 053708; 4o 018061; 5o 000530."},
+    {"concurso":6124,"data":"2026-12-09","bilhetes":["031069","018415","070645","033905","065627"],
+     "urls":["https://palpitex.com.br/noticias/loteria-federal/resultado-loteria-federal-6124-09-12-2026","https://www.terra.com.br/noticias/loteria-federal-6124-veja-os-bilhetes-premiados-em-9-de-dezembro%2C5c326035306c5cb678c0534a084bac9e5sjrlgxq.html"],
+     "excerpt":"Federal 6124, 09/12/2026: 1o 031069; 2o 018415; 3o 070645; 4o 033905; 5o 065627."},
+    {"concurso":6125,"data":"2026-12-13","bilhetes":["05747","65578","48709","28391","53200"],
+     "urls":["https://diarioeletronico.fazenda.mg.gov.br/opendiariogeral/export/sites/diarioeletronico/Publicacoes/SAIF/DICADE/2026/2027/COMUNICADOSAIFN422026-NotaFiscalMineira.pdf"],
+     "excerpt":"Federal 6125, 13/12/2026: 1o 05747; 2o 65578; 3o 48709; 4o 28391; 5o 53200. Transcrição do comunicado oficial da Fazenda de MG que identifica a extração Federal 6125."},
+    {"concurso":6126,"data":"2026-12-16","bilhetes":["090762","031672","032813","089891","000478"],
+     "urls":["https://jovempan.com.br/loterias/federal/6126/","https://www.bandab.com.br/loterias/loteria-federal-6126-veja-resultado-de-hoje-16-12-e-os-bilhetes-premiados/"],
+     "excerpt":"Federal 6126, 16/12/2026: 1o 090762; 2o 031672; 3o 032813; 4o 089891; 5o 000478."},
+    {"concurso":6127,"data":"2026-12-19","bilhetes":["068019","013506","086462","091478","016823"],
+     "urls":["https://sbtnews.sbt.com.br/noticia/brasil/loteria-federal-6127-veja-os-bilhetes-sorteados-neste-sabado-19","https://www.terra.com.br/economia/loterias/resultado-da-loteria-federal-6127-veja-os-bilhetes-premiados%2Cac5158e05e42d9c97a6b22efd1996146t2ih2fr4.html"],
+     "excerpt":"Federal 6127, 19/12/2026: 1o 068019; 2o 013506; 3o 086462; 4o 091478; 5o 016823."},
+]
+
+def build_recent_web_supplement(start: int = DEFAULT_START, end: int | None = None) -> list[dict]:
+    rows=[]
+    for item in RECENT_WEB_SUPPLEMENT:
+        contest=int(item["concurso"])
+        if contest<int(start) or (end is not None and contest>int(end)): continue
+        day=_date_iso(item["data"])
+        schedule=_official_schedule(day)
+        excerpt=item["excerpt"]
+        evidence={"concurso":contest,"data":day,"bilhetes":item["bilhetes"],
+                  "source_urls":item["urls"],"source_excerpt":excerpt,
+                  "capture_kind":"TRANSCRICAO_DE_RESULTADO_SECUNDARIO"}
+        digest=hashlib.sha256(excerpt.encode("utf-8")).hexdigest()
+        for pos,ticket in enumerate(item["bilhetes"],1):
+            milhar=ticket[-4:].zfill(4); dezena=int(milhar[-2:])
+            group=25 if dezena==0 else (dezena-1)//4+1
+            rows.append({
+                "modalidade":"LOTERIA_FEDERAL_OFICIAL",
+                "fonte_primaria":"NAO_ACESSADA_DIRETAMENTE",
+                "fonte_secundaria":"WEB_RESULT_PAGES",
+                "fonte_url":item["urls"][0],"fonte_urls":item["urls"],
+                "fonte_status":"TRANSCRICAO_DE_RESULTADO_SECUNDARIO; NAO_CONFERIDO_DIRETAMENTE_CAIXA",
+                "source_excerpt":excerpt,"raw_capture_kind":"SEARCH_RESULT_EXCERPT",
+                "concurso":contest,"data":day,"serie":"SERIE_1","serie_original":"A",
+                "posicao":pos,"bilhete":ticket,"milhar":milhar,"centena":milhar[-3:],
+                "dezena":f"{dezena:02d}","grupo_derivado":group,
+                "raw_sha256":digest,"horario_oficial":schedule["horario_oficial"],
+                "agenda_status":schedule["agenda_status"],
+                "horario_source_url":schedule.get("horario_source_url"),
+                "horario_pt_rio":"FEDERAL" if schedule["horario_oficial"] else None,
+                "horario_tipo":"SORTEIO_CAIXA",
+                "source_evidence_json":json.dumps(evidence,ensure_ascii=False,sort_keys=True),
+            })
+    return rows
+
 def fetch_secondary_federal_csv(out: Path, raw_dir: Path, start: int = DEFAULT_START, end: int | None = None) -> dict:
     req=urllib.request.Request(SECONDARY_CSV_URL,headers={
         "User-Agent":USER_AGENT,"Accept":"text/csv,text/plain,*/*",
@@ -195,11 +251,18 @@ def fetch_secondary_federal_csv(out: Path, raw_dir: Path, start: int = DEFAULT_S
         raw=response.read()
         if response.status!=200: raise RuntimeError(f"HTTP {response.status} no CSV secundário")
     rows=[r for r in parse_secondary_csv(raw) if int(r["concurso"])>=int(start) and (end is None or int(r["concurso"])<=int(end))]
-    if not rows: raise RuntimeError("CSV secundário não contém concursos no intervalo solicitado")
+    csv_rows=len(rows)
+    rows.extend(build_recent_web_supplement(start,end))
+    if not rows: raise RuntimeError("Nenhuma fonte secundária contém concursos no intervalo solicitado")
     digest=hashlib.sha256(raw).hexdigest()
     raw_dir.mkdir(parents=True,exist_ok=True)
     raw_path=raw_dir/f"serie-premios-loteria-federal-{digest[:12]}.csv"
     if not raw_path.exists(): raw_path.write_bytes(raw)
+    for contest in sorted({r["concurso"] for r in rows if r.get("raw_capture_kind")=="SEARCH_RESULT_EXCERPT"}):
+        evidence=next(r["source_evidence_json"] for r in rows if r["concurso"]==contest and r.get("raw_capture_kind")=="SEARCH_RESULT_EXCERPT")
+        evidence_obj=json.loads(evidence); evidence_hash=hashlib.sha256(evidence_obj["source_excerpt"].encode("utf-8")).hexdigest()
+        evidence_path=raw_dir/f"web-result-{contest}-{evidence_hash[:12]}.json"
+        if not evidence_path.exists(): evidence_path.write_text(evidence,encoding="utf-8")
     out.parent.mkdir(parents=True,exist_ok=True)
     temp=out.with_suffix(out.suffix+".tmp")
     with temp.open("w",encoding="utf-8",newline="\n") as f:
@@ -208,7 +271,7 @@ def fetch_secondary_federal_csv(out: Path, raw_dir: Path, start: int = DEFAULT_S
     contests=sorted({r["concurso"] for r in rows})
     return {"source":"ESPELHO_SECUNDARIO","status":"PROVISORIO_AGUARDANDO_CAIXA",
         "start":contests[0],"end":contests[-1],"contests":len(contests),
-        "rows":len(rows),"raw_files":1,
+        "rows":len(rows),"csv_rows":csv_rows,"web_supplement_rows":len(rows)-csv_rows,"raw_files":1+len({r["concurso"] for r in rows if r.get("raw_capture_kind")=="SEARCH_RESULT_EXCERPT"}),
         "schedule_unmapped":sum(r["horario_oficial"] is None for r in rows),
         "jsonl":str(out),"raw_dir":str(raw_dir),"raw_sha256":digest,
         "direct_caixa_access":"HTTP_403"}

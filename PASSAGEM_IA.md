@@ -69,3 +69,10 @@ A branch contém:
 ## Antes de encerrar uma rodada
 
 Rodar sintaxe, testes, geração/validação do painel e documentos; conferir diff, branch, commit, checks e hashes; atualizar CHANGELOG, PENDENCIAS, DIARIO_OPERACIONAL e este documento. Distinguir claramente o que foi testado do que não foi.
+
+
+## PR de correção em revisão
+- PR #73: https://github.com/Lorrainfp/PTRIO-ORBIT/pull/73.
+- Branch: fix/painel-apuracoes-atualizacao-20261223.
+- Não mesclado; a página pública ainda é a versão de main anterior às correções.
+- Não sincronizar a cópia local Termux sem primeiro comparar branches e alterações.

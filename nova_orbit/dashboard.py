@@ -8,7 +8,11 @@ def render(con: sqlite3.Connection, db_path: Path) -> str:
     data=inventory(con); esc=html.escape
     source_rows=[]
     for item in data["sources"]:
-        source_rows.append(f"<tr><td>{esc(item['label'])}</td><td>{esc(item['kind'])}</td><td>{item['row_count']}</td><td><code>{esc(item['sha256'][:16])}…</code></td><td>{esc(item['status'])}</td></tr>")
+        details=json.loads(item["details_json"])
+        table_list=details.get("tables",[])
+        details_html=(f'<details><summary>{len(table_list)} tabelas/views</summary><small>{esc(", ".join(table_list))}</small></details>'
+                      if table_list else f'<small>{esc(json.dumps(details,ensure_ascii=False)[:180])}</small>')
+        source_rows.append(f"<tr><td>{esc(item['label'])}</td><td>{esc(item['kind'])}</td><td>{item['row_count']}</td><td>{details_html}</td><td><code>{esc(item['sha256'][:16])}…</code></td><td>{esc(item['status'])}</td></tr>")
     cards=[]
     for comp in data["comparisons"]:
         runs=comp["runs"]; blocks=[]
@@ -55,7 +59,7 @@ def render(con: sqlite3.Connection, db_path: Path) -> str:
 </style></head><body><main><header><small>NOVA ARQUITETURA · TRANSFERÊNCIA SEM DESTRUIR O LEGADO</small><h1>PT-RIO ORBIT · Nova Central</h1><p>Visão gerada em {esc(now_utc())}. Fontes legadas em somente leitura. LIVE e BACKTEST separados.</p></header>
 <nav><a href="#fontes">Fontes</a><a href="#quadros">Quadros e históricos</a><a href="#evidencias">Prints e evidências</a><a href="#regras">Regras</a></nav>
 <div class="kpis"><div class="kpi"><small>Fontes</small><b>{len(data['sources'])}</b></div><div class="kpi"><small>Registros</small><b>{data['records']}</b></div><div class="kpi"><small>Quadros independentes</small><b>{len(data['comparisons'])}</b></div><div class="kpi"><small>Evidências</small><b>{data['evidence']}</b></div></div>
-<section id="fontes"><h2>Fontes e injeções</h2><p>Cada arquivo tem SHA-256, tipo, quantidade e referência. Os originais não são modificados.</p><div class="scroll"><table><thead><tr><th>Fonte</th><th>Tipo</th><th>Registros</th><th>SHA-256</th><th>Situação</th></tr></thead><tbody>{''.join(source_rows) or '<tr><td colspan="5">Nenhuma fonte injetada.</td></tr>'}</tbody></table></div></section>
+<section id="fontes"><h2>Fontes e injeções</h2><p>Cada arquivo tem SHA-256, tipo, quantidade e referência. Os originais não são modificados.</p><div class="scroll"><table><thead><tr><th>Fonte</th><th>Tipo</th><th>Registros</th><th>Conteúdo</th><th>SHA-256</th><th>Situação</th></tr></thead><tbody>{''.join(source_rows) or '<tr><td colspan="6">Nenhuma fonte injetada.</td></tr>'}</tbody></table></div></section>
 <section id="quadros"><h2>Quadros comparativos e seus históricos</h2><p>Cada comparativo possui versões e recortes temporais próprios. Ausência de dados é pendência, não zero.</p>{''.join(cards)}</section>
 <section id="evidencias"><h2>Prints e evidências do que o motor calculou</h2><p>O original visual fica vinculado a hash e data. Transcrição é complementar e não substitui o print.</p>{''.join(evcards) or '<p class="pending">Nenhum print transferido.</p>'}</section>
 <section id="snapshots"><h2>Snapshots dos painéis legados</h2><p>Exportações JSON preservadas por painel, data e hash.</p>{''.join(snapshot_cards) or '<p class="pending">Nenhum snapshot JSON importado.</p>'}</section>

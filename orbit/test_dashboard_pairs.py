@@ -620,6 +620,20 @@ class ApuracaoAndCollectionAttemptTests(unittest.TestCase):
             "NÃO IDENTIFICADA · 09:20",
         )
 
+    def test_frequency_initial_table_assigns_the_same_competition_rank_to_ties(self):
+        con = sqlite3.connect(":memory:")
+        con.execute("CREATE TABLE observations(draw_date TEXT,draw_time TEXT,position INTEGER,milhar TEXT,grupo INTEGER)")
+        con.execute("CREATE VIEW v_clean_results AS SELECT * FROM observations")
+        for pos, group in enumerate([8, 24, 1, 2, 3], 1):
+            con.execute("INSERT INTO observations VALUES(?,?,?,?,?)",
+                        ("2026-12-22", "09:00", pos, f"{group:04d}", group))
+        html = painel_inst.secao_frequencia_posicional(con)
+        rows = re.findall(r"<tr><td>G1</td><td>.*?</td><td>(\d+)</td><td>.*?</td><td>(\d+)</td>", html)
+        tied = [rank for count, rank in rows if count == "0"]
+        self.assertEqual(len(tied), 24)
+        self.assertEqual(set(tied), {"2"})
+        con.close()
+
     def test_frequency_ranks_share_position_when_counts_tie(self):
         source = inspect.getsource(painel_inst.secao_frequencia_posicional)
         self.assertIn("initial_positions[group] = current_position", source)

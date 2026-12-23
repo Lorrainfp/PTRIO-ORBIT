@@ -268,7 +268,7 @@ class DashboardPairAudit(unittest.TestCase):
                         "co-modalidades", "co-fontes", "co-semana", "co-mes", "co-de",
                         "co-ate", "co-resumo", "co-tabela"):
             self.assertIn(f"id={control}", html)
-        self.assertIn("janela histórica única", html)
+        self.assertIn("Janela histórica única", html)
         self.assertIn("limite inicial e o final", html)
         self.assertIn("Federal não é fundida", html)
         self.assertNotIn("máximo 3", html)
@@ -605,6 +605,7 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertEqual(pair["both"], 4)
         self.assertEqual(motor_relacoes.classificar_origem_federal("FED · 11:00"), "FEDERAL")
         self.assertEqual(motor_relacoes.classificar_origem_federal("PPT · 09:00"), "OUTRAS")
+        self.assertEqual(motor_relacoes.classificar_origem_federal("", "FONTE NÃO IDENTIFICADA"), "NAO_IDENTIFICADA")
 
     def test_calendar_weekday_buttons_and_federal_filter_are_touch_ready(self):
         con = sqlite3.connect(":memory:")

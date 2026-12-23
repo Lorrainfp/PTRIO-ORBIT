@@ -36,7 +36,7 @@ class LabRefusal(Exception):
 
 def grupo(m: str):
     """Converte milhar em grupo; 0000/ausente significa dado não coletado."""
-    if m is None or str(m).strip() in ("", "0000"):
+    if m is None or str(m).strip() in ("", "0000", "0"):
         return None
     d = int(str(m)[-2:])
     return 25 if d == 0 else (d - 1) // 4 + 1

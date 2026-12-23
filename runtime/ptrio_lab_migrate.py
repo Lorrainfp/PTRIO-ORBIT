@@ -15,6 +15,7 @@ def migrate(path):
     if not db.is_file() or db.is_symlink():
         raise RuntimeError("Banco ausente ou caminho simbólico; migração cancelada.")
     con = sqlite3.connect(str(db), isolation_level=None)
+    backup_created = False
     try:
         con.execute("PRAGMA foreign_keys=OFF")
         con.execute("BEGIN IMMEDIATE")
@@ -30,6 +31,7 @@ def migrate(path):
             raise FileExistsError(f"Backup já existe; não sobrescrever: {backup}")
         con.execute("ROLLBACK")
         shutil.copy2(db, backup)
+        backup_created = True
         con.execute("BEGIN IMMEDIATE")
         con.execute("""CREATE TABLE preds_new(
           id INTEGER PRIMARY KEY, run_id INTEGER NOT NULL REFERENCES runs(id),
@@ -59,7 +61,7 @@ def migrate(path):
         if con.in_transaction:
             con.execute("ROLLBACK")
         backup = db.with_name(db.name + ".pre_targets.bak")
-        if backup.exists():
+        if backup_created and backup.exists():
             shutil.copy2(backup, db)
         raise
     finally:

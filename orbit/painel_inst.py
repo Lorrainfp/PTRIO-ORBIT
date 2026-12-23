@@ -1367,6 +1367,61 @@ def render(D, raiz, g_h1, g_dias, g_horas):
             pts.append(f"{300 * j / max(len(serie) - 1, 1):.1f},{100 - 100 * soma / (j + 1):.1f}")
         curvas.append(f"<div><b>{nome}</b> {100 * h / n:.1f}%<svg viewBox='0 -2 300 104'><line x1=0 x2=300 y1={100 - 100 * p0:.1f} y2={100 - 100 * p0:.1f} "
                       f"stroke='#b42318' stroke-dasharray=4 /><polyline fill=none stroke='#1d4ed8' stroke-width=2 points='{' '.join(pts)}' /></svg></div>")
+    # Comparação walk-forward por posição: cada alvo é avaliado contra o próprio resultado.
+    # A maior taxa é mostrada como líder observado; só recebe base mínima a partir de n=30.
+    method_labels = {
+        "freq_all_v1": "Frequência histórica",
+        "freq_recent20_v1": "Frequência · últimos 20",
+        "gap_v1": "Maior intervalo (gap)",
+        "random_v1": "Aleatório · controle",
+        "repeat_prev_v1": "Repetição + frequência",
+    }
+    bt_cards, bt_rows = [], []
+    for target in ("G1", "G2", "G3", "G4", "G5", "TODOS"):
+        candidates = [
+            x for x in D["strategies"]
+            if x["target"] == target and x["k"] == 3 and x.get("bt_n", 0) > 0
+        ]
+        candidates.sort(key=lambda x: (-x["bt_rate"], -x["bt_n"], x["predictor"]))
+        if candidates:
+            best = candidates[0]
+            label = "Maior taxa observada · base mínima atingida" if best["bt_n"] >= 30 else "Líder provisório · amostra insuficiente"
+            bt_cards.append(
+                f'<div class="k"><span>{E(target)} · 3 grupos</span>'
+                f'<b>{100*best["bt_rate"]:.1f}%</b>'
+                f'<span>{E(method_labels.get(best["predictor"], best["predictor"]))} · '
+                f'{best["bt_hits"]}/{best["bt_n"]} · {label}</span></div>'
+            )
+            for rank, item in enumerate(candidates):
+                lo, hi = wilson(item["bt_hits"], item["bt_n"])
+                delta = (item["bt_rate"] - item["bt_p0"]) if item.get("bt_p0") is not None else None
+                mark = "MAIOR TAXA" if rank == 0 else ""
+                bt_rows.append((
+                    E(target), E(method_labels.get(item["predictor"], item["predictor"])),
+                    item["bt_n"], item["bt_hits"], f'{100*item["bt_rate"]:.1f}%',
+                    f'{100*lo:.1f}–{100*hi:.1f}%',
+                    f'{100*item["bt_p0"]:.1f}%' if item.get("bt_p0") is not None else "—",
+                    f'{100*delta:+.1f} p.p.' if delta is not None else "—", mark,
+                ))
+        else:
+            bt_cards.append(
+                f'<div class="k"><span>{E(target)} · 3 grupos</span><b>—</b>'
+                '<span>Sem backtest pontuado disponível para este alvo.</span></div>'
+            )
+    backtest_html = (
+        '<div class="g">' + "".join(bt_cards) + '</div>'
+        + tab(
+            ["Alvo", "Estratégia", "n backtest", "Acertos", "Taxa de acerto",
+             "IC 95%", "Chance-base", "Diferença", "Destaque"],
+            bt_rows,
+        )
+        + '<p class=n>Comparação walk-forward: cada palpite usa somente informação anterior ao sorteio avaliado. '
+          'A taxa é específica de G1, G2, G3, G4, G5 ou TODOS; não se mistura uma posição com outra. '
+          '“Maior taxa” é o melhor resultado histórico observado entre os métodos com 3 grupos, não uma garantia. '
+          'Abaixo de n=30, o líder é apenas provisório. O painel mede acerto, não lucro líquido: sem tabela de premiação, '
+          'custo e valor apostado não é possível afirmar rentabilidade financeira.</p>'
+    )
+
     pend = lab.execute("""SELECT p.draw_date,p.draw_slot,COUNT(*) FROM preds p LEFT JOIN outcomes o ON o.pred_id=p.id
         WHERE p.mode='LIVE' AND o.pred_id IS NULL GROUP BY 1,2 ORDER BY 1,2""").fetchall()
     pend_status = []
@@ -1418,15 +1473,17 @@ def render(D, raiz, g_h1, g_dias, g_horas):
             "Indicador dos últimos até 50 sorteios completos; frequência passada e atraso não tornam um grupo mais provável no próximo sorteio.")
     )
     partes = [f"<header><h1>PT-RIO ORBIT</h1><p class=sub>Central de monitoramento e inteligência · posição em {D['generated'].strftime('%d/%m/%Y %H:%M')} (Brasília)</p>"
-              f"<p><span class=tag>TESTE / NÃO HOMOLOGADO</span> <span class=tag>Integridade {'OK' if ok else 'REVISAR'}</span></p>"
+              f"<p><span class=tag>PAINEL PUBLICADO</span> <span class=tag>H1 em avaliação · {h1['n']}/{h1['goal']}</span> <span class=tag>Integridade {'OK' if ok else 'REVISAR'}</span></p>"
               f"<p><b>{E(veredito)}</b></p></header>",
         nav,
         '<div class="g">' + "".join(f'<div class=k><span>{a}</span><b>{b}</b><span>{c}</span></div>' for a, b, c in kpis) + '</div>',
         '<div id="hoje"></div>' + hoje_secao,
         '<div id="h1"></div>' + sec("H1 · estratégia Gap · G1 · 3 grupos por palpite", g_h1,
             "Azul: taxa acumulada de acertos. Vermelho tracejado: -log10(p). Referência cinza: acaso; linha vermelha: p=0,05. Meta planejada: n=250. O gráfico não representa três grupos comparados."),
-        '<div id="estrategias"></div>' + sec("Desempenho das estratégias ao vivo", tab(["Combinação", "n", "Acertos", "Esperado", "Taxa", "IC 95%", "Acaso", "Dif. p.p.", "Backtest", "p", "p ajustado", "Leitura"], linhas),
-            "p ajustado por Bonferroni. Amostras pequenas devem ser interpretadas com cautela."),
+        '<div id="estrategias"></div>' + sec("Estratégias por prêmio · comparação histórica (BACKTEST)", backtest_html,
+            "Cada posição é avaliada separadamente. O destaque indica a maior taxa observada para o mesmo alvo e a mesma quantidade de grupos."),
+        sec("Desempenho das estratégias ao vivo", tab(["Combinação", "n LIVE", "Acertos", "Esperado", "Taxa LIVE", "IC 95%", "Acaso", "Dif. p.p.", "Taxa BACKTEST", "p", "p ajustado", "Leitura"], linhas),
+            "LIVE mostra previsões pré-registradas já pontuadas. BACKTEST é exibido separadamente; a amostra e a taxa do backtest aparecem no quadro comparativo acima. Amostras pequenas não permitem escolher um vencedor confiável."),
         detalhe("Intervalo de confiança versus acaso", tab(["Combinação", "n", "Acertos", "Taxa observada", "IC95% Wilson", "Taxa de acaso", "Acertos esperados", "Diferença"], ic_rows),
             "Barra azul: IC95%; ponto: taxa observada; marca vermelha: taxa de acaso."),
         '<div id="rankings"></div>' + secao_frequencia_posicional(st, 107),

@@ -911,7 +911,7 @@ def secao_previsoes(lab):
         if mode not in ("LIVE", "BACKTEST") or target not in ("G1", "G2", "G3", "G4", "G5", "TODOS") or not groups:
             continue
         rows.append({
-            "mode": str(mode), "date": str(d), "slot": str(slot), "day": dia.day,
+            "mode": str(mode), "date": str(d), "slot": str(slot), "apuracao": classificar_apuracao(d, slot), "day": dia.day,
             "weekday": (dia.weekday() + 1) % 7, "strategy": str(predictor),
             "target": str(target), "k": int(k), "picks": groups,
             "actual": actual_groups, "hit": None if hit is None else int(hit),
@@ -963,7 +963,7 @@ def secao_previsoes(lab):
         const modes={"LIVE":"LIVE · pré-registrada","BACKTEST":"BACKTEST · histórico"};
         const specs=[
           ["pf-modo","mode",x=>modes[x]||x],
-          ["pf-apuracao","slot",x=>x],
+          ["pf-apuracao","apuracao",x=>x],
           ["pf-dia","day",x=>String(x).padStart(2,"0")],
           ["pf-semana","weekday",x=>DAYS[Number(x)]],
           ["pf-premio","target",x=>targets[x]||x],
@@ -988,12 +988,12 @@ def secao_previsoes(lab):
           const live=rows.filter(r=>r.mode==="LIVE").length, bt=rows.length-live;
           $("pf-status").textContent=rows.length+" registros: "+live+" LIVE e "+bt+" BACKTEST. Ordenados do mais recente para o mais antigo.";
           if(!rows.length){$("pf-tabela").innerHTML='<p class=n>Nenhum registro corresponde aos filtros. Não são criadas previsões retroativas.</p>';return;}
-          $("pf-tabela").innerHTML='<table><thead><tr><th>Data</th><th>Hora</th><th>Modo</th><th>Dia</th><th>Estratégia</th><th>Prêmio / alvo</th><th>Previsto</th><th>Resultado real</th><th>Apuração</th></tr></thead><tbody>'+
+          $("pf-tabela").innerHTML='<table><thead><tr><th>Data</th><th>Apuração / horário</th><th>Modo</th><th>Dia</th><th>Estratégia</th><th>Prêmio / alvo</th><th>Previsto</th><th>Resultado real</th><th>Apuração</th></tr></thead><tbody>'+
             rows.map(r=>{
               const cls=r.hit===1?"prediction-hit":(r.hit===0?"prediction-miss":"prediction-pending");
               const status=r.hit===1?"ACERTOU":(r.hit===0?"NÃO ACERTOU":"AGUARDANDO");
               const actual=r.actual.length?r.actual.map(g=>String(g).padStart(2,"0")).join(" · "):"—";
-              return '<tr class="'+cls+'"><td>'+r.date.split("-").reverse().join("/")+'</td><td>'+esc(r.slot)+'</td><td class=prediction-mode>'+esc(modes[r.mode])+'</td><td>'+DAYS[r.weekday]+'</td><td>'+esc(NAMES[r.strategy]||r.strategy)+'</td><td>'+esc(targets[r.target]||r.target)+'</td><td><b>'+r.picks.map(g=>String(g).padStart(2,"0")).join(" · ")+'</b></td><td>'+actual+'</td><td><b>'+status+'</b></td></tr>';
+              return '<tr class="'+cls+'"><td>'+r.date.split("-").reverse().join("/")+'</td><td>'+esc(r.apuracao)+'</td><td class=prediction-mode>'+esc(modes[r.mode])+'</td><td>'+DAYS[r.weekday]+'</td><td>'+esc(NAMES[r.strategy]||r.strategy)+'</td><td>'+esc(targets[r.target]||r.target)+'</td><td><b>'+r.picks.map(g=>String(g).padStart(2,"0")).join(" · ")+'</b></td><td>'+actual+'</td><td><b>'+status+'</b></td></tr>';
             }).join("")+
             '</tbody></table>';
         }
@@ -1028,7 +1028,7 @@ def secao_filtros_calendario(lab):
         ultimo_dia = (date(dia.year + (dia.month == 12), 1 if dia.month == 12 else dia.month + 1, 1)
                       - date.resolution).day
         rows.append({
-            "date": dia.isoformat(), "slot": str(slot), "strategy": str(predictor) + " " + str(target),
+            "date": dia.isoformat(), "slot": str(slot), "apuracao": classificar_apuracao(d, slot), "strategy": str(predictor) + " " + str(target),
             "target": str(target), "mode": str(mode), "hit": int(hit),
             "chance": round(chance, 8), "weekday": (dia.weekday() + 1) % 7,
             "week": (dia.day - 1) // 7 + 1,
@@ -1040,7 +1040,7 @@ def secao_filtros_calendario(lab):
       <div class=g>
         <label>Estratégia<select id=cal-estrategia></select></label>
         <label>Modo<select id=cal-modo><option value="">LIVE + BACKTEST</option><option value="LIVE">LIVE</option><option value="BACKTEST">BACKTEST</option></select></label>
-        <label>Horário<select id=cal-horario></select></label>
+        <label>Apuração / horário<select id=cal-horario></select></label>
         <label>Dia da semana<select id=cal-semana></select></label>
         <label>Semana do mês<select id=cal-semana-mes></select></label>
         <label>Dia do mês<select id=cal-dia-mes></select></label>
@@ -1062,16 +1062,16 @@ def secao_filtros_calendario(lab):
         const addOptions=(el,items,first)=>{el.innerHTML="";const z=document.createElement("option");z.value="";z.textContent=first;el.appendChild(z);items.forEach(v=>{const o=document.createElement("option");o.value=String(v);o.textContent=String(v);el.appendChild(o);});};
         addOptions($("cal-estrategia"),unique("strategy"),"Selecione");
         $("cal-estrategia").remove(0);
-        addOptions($("cal-horario"),unique("slot"),"Todos");
+        addOptions($("cal-horario"),unique("apuracao"),"Todas");
         addOptions($("cal-semana"),[0,1,2,3,4,5,6].map(i=>DAYS[i]),"Todos");
         $("cal-semana").querySelectorAll("option").forEach((o,i)=>{if(i)o.value=String(i-1);});
         addOptions($("cal-semana-mes"),["1","2","3","4","5","ultima"],"Todas");
         addOptions($("cal-dia-mes"),Array.from({length:31},(_,i)=>i+1),"Todos");
         const strategies=unique("strategy");$("cal-estrategia").value=strategies.includes("gap_v1 G1")?"gap_v1 G1":(strategies[0]||"");
-        const selected=()=>({strategy:$("cal-estrategia").value,mode:$("cal-modo").value,slot:$("cal-horario").value,
+        const selected=()=>({strategy:$("cal-estrategia").value,mode:$("cal-modo").value,apuracao:$("cal-horario").value,
           weekday:$("cal-semana").value,week:$("cal-semana-mes").value,day:$("cal-dia-mes").value});
         const filter=(f,source=DATA)=>source.filter(x=>(!f.strategy||x.strategy===f.strategy)&&(!f.mode||x.mode===f.mode)&&
-          (!f.slot||x.slot===f.slot)&&(f.weekday===""||String(x.weekday)===f.weekday)&&
+          (!f.apuracao||x.apuracao===f.apuracao)&&(f.weekday===""||String(x.weekday)===f.weekday)&&
           (!f.week|| (f.week==="ultima"?x.last_week:String(x.week)===f.week))&&(!f.day||String(x.day)===f.day));
         const logFact=[0];function lf(n){for(let i=logFact.length;i<=n;i++)logFact[i]=logFact[i-1]+Math.log(i);return logFact[n];}
         function tail(h,n,p){if(!n||h<=0)return 1;if(p<=0)return 0;if(p>=1)return 1;

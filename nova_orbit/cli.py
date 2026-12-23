@@ -8,7 +8,7 @@ from .core import (connect, import_sqlite, import_csv, import_xlsx, import_jsonl
 from .dashboard import render
 from .universes import classify_records, import_federal_caixa_jsonl, universe_summary, reclassify_record
 from .federal import fetch_federal_history
-from .strategies import calculate_universe_strategies, import_legacy_predictions
+from .strategies import calculate_universe_strategies, import_legacy_predictions, register_manual_prediction
 
 def transfer(con, root: Path, spreadsheet: str | None, evidence_dir: str | None, snapshots_dir: str | None, raw_dir: str | None, out: str):
     root=root.resolve(); actions=[]
@@ -67,10 +67,13 @@ def transfer(con, root: Path, spreadsheet: str | None, evidence_dir: str | None,
         actions.append({"federal_caixa_dataset":import_federal_caixa_jsonl(con,federal_default)})
     legacy_capture=root/"nova_orbit/data/legacy_predictions_capture_20261223.jsonl"
     legacy_evidence=import_legacy_predictions(con,legacy_capture)
+    manual_federal=register_manual_prediction(con,"FEDERAL_OFICIAL","2026-12-23|20:00|CAIXA",
+        "2026-12-23","20:00","DUPLA_OPERACIONAL",[7,24],
+        "Palpite operacional preservado antes da apuração Federal de 23/12/2026; não foi gerado pelo motor novo e não entra no backtest.")
     classification=classify_records(con)
     calculations={"motor":calculate_lab_history(con),"historico":calculate_store_history(con),
                    "estrategias_por_universo":calculate_universe_strategies(con),
-                   "transcricao_legada":legacy_evidence,
+                   "transcricao_legada":legacy_evidence,"palpite_federal_operacional_id":manual_federal,
                    "auxiliary":calculate_lab_auxiliary(con),"operational":calculate_operational_panels(con),
                     "legacy_transfer":calculate_legacy_engine_comparison(con),
                    "forensic":calculate_forensic_audit(con,root,root/"data/store/raw"),

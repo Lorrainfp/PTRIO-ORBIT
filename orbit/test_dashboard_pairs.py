@@ -776,8 +776,10 @@ class ApuracaoAndCollectionAttemptTests(unittest.TestCase):
             legacy = [x for x in lines if x.startswith("2026-12-22;")]
             self.assertEqual(len(current), 1)
             self.assertIn(";TODOS;2;", current[0])
-            self.assertEqual(len(legacy), 1)
-            self.assertIn(";TODOS;3;", legacy[0])
+            self.assertEqual(legacy, [])
+            check = sqlite3.connect(lab_db)
+            self.assertEqual(check.execute("SELECT COUNT(*) FROM preds").fetchone()[0], 3)
+            check.close()
 
     def test_previsoes_oculta_trinca_legacy_quando_dupla_nova_existe(self):
         class FakeLab:
@@ -789,11 +791,15 @@ class ApuracaoAndCollectionAttemptTests(unittest.TestCase):
                      "[4,5]", None, "[]"),
                     ("LIVE", "2026-12-23", "21:00", "freq_all_v1", "G1", 3,
                      "[6,7,8]", None, "[]"),
+                    ("LIVE", "2026-12-22", "21:00", "freq_all_v1", "TODOS", 3,
+                     "[9,10,11]", 1, "[9,10]"),
                 ]
         html = painel_inst.secao_previsoes(FakeLab())
         self.assertIn('"picks":[4,5]', html)
         self.assertNotIn('"picks":[1,2,3]', html)
         self.assertIn('"picks":[6,7,8]', html)
+        self.assertIn('"legacy":true', html)
+        self.assertIn("LEGADO · REGRA ANTERIOR", html)
 
     def test_federal_dataset_is_rendered_separately_from_regular_draws(self):
         with tempfile.TemporaryDirectory() as tmp:

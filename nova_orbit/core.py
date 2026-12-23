@@ -235,39 +235,60 @@ def inventory(con: sqlite3.Connection) -> dict:
 
 
 def import_xlsx(target: sqlite3.Connection, source_path: Path, label: str) -> dict:
-    """Importa cada aba de uma planilha como domínio separado; arquivo original fica intacto."""
+    """Importa cada aba e normaliza resultados quando os cinco campos são reconhecidos."""
     try:
         from openpyxl import load_workbook
     except ImportError as exc:
         raise RuntimeError("Para XLSX, instale openpyxl no ambiente de execução.") from exc
+    import unicodedata
     p=source_path.resolve()
     if not p.is_file() or p.is_symlink(): raise FileNotFoundError(p)
-    digest=sha256_file(p)
-    wb=load_workbook(p,read_only=True,data_only=True)
-    inserted=0; sheets=[]
+    digest=sha256_file(p); wb=load_workbook(p,read_only=True,data_only=True)
+    inserted=0; normalized=0; sheets=[]
+    aliases={
+      "draw_date":{"draw_date","data","date"},
+      "draw_time":{"draw_time","horario","hora","time"},
+      "position":{"position","posicao","premio","ordem"},
+      "milhar":{"milhar","numero","resultado","number"},
+      "grupo":{"grupo","group","bicho"}}
+    def norm(v):
+        return "".join(ch for ch in unicodedata.normalize("NFKD",str(v or "").strip().lower())
+                       if not unicodedata.combining(ch)).replace(" ","_")
     try:
         for ws in wb.worksheets:
-            rows=ws.iter_rows(values_only=True)
-            header=next(rows,None)
+            rows=ws.iter_rows(values_only=True); header=next(rows,None)
             if not header: continue
             columns=[str(v).strip() if v is not None else f"col_{i+1}" for i,v in enumerate(header)]
-            sid=_source(target,"xlsx",f"{label} · {ws.title}",p,digest,"IMPORTADO",0,
-                        {"sheet":ws.title,"columns":columns})
-            count=0
+            mapping={}
+            for idx,col in enumerate(columns):
+                key=norm(col)
+                for field,names in aliases.items():
+                    if key in names and field not in mapping: mapping[field]=idx
+            has_draw=all(k in mapping for k in aliases)
+            sid=_source(target,"xlsx",label,p,digest,"IMPORTADO",0,
+                        {"sheet":ws.title,"columns":columns,"normalized_results":has_draw})
+            count=0; norm_count=0
             for i,values in enumerate(rows,1):
                 if not any(v is not None for v in values): continue
                 payload={columns[j]:values[j] if j<len(values) else None for j in range(len(columns))}
-                key=str(payload.get("id") or payload.get("ID") or payload.get("concurso") or payload.get("data") or i)
+                key=f"{ws.title}:{i}"
                 event_at=next((str(payload[k]) for k in ("data","date","draw_date") if payload.get(k) is not None),None)
                 count+=target.execute(
                   "INSERT OR IGNORE INTO records(source_id,domain,record_key,event_at,payload_json) VALUES(?,?,?,?,?)",
-                  (sid,ws.title,key,event_at,canonical(payload))).rowcount
-            target.execute("UPDATE sources SET row_count=? WHERE id=?",(count,sid))
-            inserted+=count; sheets.append({"sheet":ws.title,"rows":count,"columns":columns})
+                  (sid,f"xlsx:{ws.title}",key,event_at,canonical(payload))).rowcount
+                if has_draw:
+                    draw={field:values[idx] if idx<len(values) else None for field,idx in mapping.items()}
+                    if all(v is not None for v in draw.values()):
+                        norm_count+=target.execute(
+                          "INSERT OR IGNORE INTO records(source_id,domain,record_key,event_at,payload_json) VALUES(?,?,?,?,?)",
+                          (sid,"v_clean_results",key,str(draw["draw_date"]),canonical(draw))).rowcount
+            target.execute("UPDATE sources SET row_count=row_count+? WHERE id=?",(count,sid))
+            inserted+=count; normalized+=norm_count
+            sheets.append({"sheet":ws.title,"rows":count,"normalized_result_rows":norm_count,
+                           "columns":columns,"recognized_result_schema":has_draw})
         target.commit()
-    finally:
-        wb.close()
-    return {"sha256":digest,"inserted":inserted,"sheets":sheets}
+    finally: wb.close()
+    return {"sha256":digest,"inserted":inserted,"normalized_result_rows":normalized,"sheets":sheets}
 
 def calculate_lab_history(con: sqlite3.Connection) -> dict:
     """Reconstrói desempenho de cada alvo/estratégia a partir de preds + outcomes importados."""

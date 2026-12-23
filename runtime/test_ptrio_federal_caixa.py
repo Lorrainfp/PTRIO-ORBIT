@@ -1,6 +1,6 @@
 import json, tempfile, unittest
 from pathlib import Path
-from ptrio_federal_caixa import normalize, _append_jsonl
+from ptrio_federal_caixa import normalize, _append_jsonl, _first_missing_contest
 
 class CaixaFederalTests(unittest.TestCase):
     def payload(self):
@@ -20,6 +20,11 @@ class CaixaFederalTests(unittest.TestCase):
     def test_rejects_invalid_ticket(self):
         p=self.payload(); p["listaDezenas"][0]="ABC637"
         with self.assertRaises(ValueError): normalize(p,"c"*64)
+    def test_resume_finds_first_missing_contest(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"fed.jsonl"
+            p.write_text(json.dumps({"concurso":1})+"\\n"+json.dumps({"concurso":3})+"\\n",encoding="utf-8")
+            self.assertEqual(_first_missing_contest(p,5),2)
     def test_append_is_idempotent_and_conflicts_fail(self):
         rows=normalize(self.payload(),"d"*64)
         with tempfile.TemporaryDirectory() as d:

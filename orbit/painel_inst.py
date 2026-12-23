@@ -162,12 +162,12 @@ def dados_mapa_propagacao(st):
     preds = ("freq_all_v1", "freq_recent20_v1", "gap_v1", "repeat_prev_v1")
     by_target = {target: {} for target in ("G1", "G2", "G3", "G4", "G5", "TODOS")}
     rows = st.execute(
-        "SELECT p.draw_date,p.draw_slot,p.predictor,p.target,p.picks,o.actual "
+        "SELECT p.draw_date,p.draw_slot,p.predictor,p.target,p.k,p.picks,o.actual "
         "FROM preds p JOIN outcomes o ON o.pred_id=p.id "
-        "WHERE p.mode='BACKTEST' AND p.k=3 AND p.predictor IN (?,?,?,?) "
-        "ORDER BY p.draw_date,p.draw_slot,p.predictor", preds
+        "WHERE p.mode='BACKTEST' AND (p.k=3 OR (p.k=2 AND p.target='TODOS')) AND p.predictor IN (?,?,?,?) "
+        "ORDER BY p.draw_date,p.draw_slot,p.predictor,CASE WHEN p.target='TODOS' AND p.k=2 THEN 1 ELSE 0 END", preds
     ).fetchall()
-    for d, h, pred, target, picks, actual in rows:
+    for d, h, pred, target, k, picks, actual in rows:
         if target not in by_target or pred not in preds:
             continue
         slot = by_target[target].setdefault((d, h), {"picks": {}, "actual": None})
@@ -176,7 +176,7 @@ def dados_mapa_propagacao(st):
             ac = sorted({int(x) for x in json.loads(actual) if 1 <= int(x) <= 25})
         except (TypeError, ValueError, json.JSONDecodeError):
             continue
-        if len(pk) == 3 and ac:
+        if len(pk) == (2 if target == "TODOS" and int(k) == 2 else 3) and ac:
             slot["picks"][pred] = pk
             slot["actual"] = ac
     result = {"predictors": list(preds), "targets": {}}
@@ -1142,11 +1142,17 @@ def secao_previsoes(lab):
             continue
         if mode not in ("LIVE", "BACKTEST") or target not in ("G1", "G2", "G3", "G4", "G5", "TODOS") or not groups:
             continue
+        partial = 0
+        evaluated_hit = None if hit is None else int(hit)
+        if evaluated_hit is not None and target == "TODOS" and int(k) == 2:
+            found = len(set(groups) & set(actual_groups))
+            evaluated_hit = int(len(set(groups)) == 2 and found == 2)
+            partial = int(found == 1)
         rows.append({
             "mode": str(mode), "date": str(d), "slot": str(slot), "apuracao": classificar_apuracao(d, slot), "day": dia.day,
             "weekday": (dia.weekday() + 1) % 7, "strategy": str(predictor),
             "target": str(target), "k": int(k), "picks": groups,
-            "actual": actual_groups, "hit": None if hit is None else int(hit),
+            "actual": actual_groups, "hit": evaluated_hit, "partial": partial,
         })
     payload = json.dumps(rows, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     weekdays = ["Domingo", "Segunda-feira", "Terça-feira", "Quarta-feira",
@@ -1159,6 +1165,7 @@ def secao_previsoes(lab):
         "repeat_prev_v1": "Repetição + frequência",
     }
     body = """
+      <p class=n>Na linha TODOS, a nova regra DG usa dois grupos: verde somente quando os dois aparecem; um grupo correto é ACERTO PARCIAL. G1–G5 continuam com três grupos previstos e sua regra individual. Registros antigos com k=3 preservam a regra histórica e não são reescritos.</p>
       <p class=n>Esta tabela reúne o histórico e o acompanhamento atual, mas nunca mistura os significados:
       <b>BACKTEST</b> é uma reconstrução histórica walk-forward, calculada com dados anteriores a cada sorteio;
       não significa que o palpite tenha sido registrado ao vivo naquela época. <b>LIVE</b> é uma previsão
@@ -1182,6 +1189,7 @@ def secao_previsoes(lab):
         .prediction-options label{display:flex;align-items:center;gap:6px;padding:5px;border-radius:7px;background:var(--surface);font-size:11px;cursor:pointer}
         .prediction-options input{width:16px;height:16px;flex:0 0 auto;padding:0}
         .prediction-hit td{background:color-mix(in srgb,var(--ok) 10%,var(--surface))}
+        .prediction-partial td{background:color-mix(in srgb,var(--warn) 16%,var(--surface))}
         .prediction-miss td{background:color-mix(in srgb,var(--danger) 7%,var(--surface))}
         .prediction-pending td{background:color-mix(in srgb,var(--warn) 7%,var(--surface))}
         .prediction-mode{font-size:10px;font-weight:750;white-space:nowrap}
@@ -1222,8 +1230,9 @@ def secao_previsoes(lab):
           if(!rows.length){$("pf-tabela").innerHTML='<p class=n>Nenhum registro corresponde aos filtros. Não são criadas previsões retroativas.</p>';return;}
           $("pf-tabela").innerHTML='<table><thead><tr><th>Data</th><th>Apuração / horário</th><th>Modo</th><th>Dia</th><th>Estratégia</th><th>Prêmio / alvo</th><th>Previsto</th><th>Resultado real</th><th>Apuração</th></tr></thead><tbody>'+
             rows.map(r=>{
-              const cls=r.hit===1?"prediction-hit":(r.hit===0?"prediction-miss":"prediction-pending");
-              const status=r.hit===1?"ACERTOU":(r.hit===0?"NÃO ACERTOU":"AGUARDANDO");
+              const cls=r.hit===1?"prediction-hit":(r.partial===1?"prediction-partial":(r.hit===0?"prediction-miss":"prediction-pending"));
+              const status=r.hit===1?(r.target==="TODOS"&&r.k===2?"ACERTOU TOTAL · DUPLA":"ACERTOU"):
+                (r.partial===1?"ACERTO PARCIAL · 1/2":(r.hit===0?"NÃO ACERTOU":"AGUARDANDO"));
               const actual=r.actual.length?r.actual.map(g=>String(g).padStart(2,"0")).join(" · "):"—";
               return '<tr class="'+cls+'"><td>'+r.date.split("-").reverse().join("/")+'</td><td>'+esc(r.apuracao)+'</td><td class=prediction-mode>'+esc(modes[r.mode])+'</td><td>'+DAYS[r.weekday]+'</td><td>'+esc(NAMES[r.strategy]||r.strategy)+'</td><td>'+esc(targets[r.target]||r.target)+'</td><td><b>'+r.picks.map(g=>String(g).padStart(2,"0")).join(" · ")+'</b></td><td>'+actual+'</td><td><b>'+status+'</b></td></tr>';
             }).join("")+
@@ -1476,6 +1485,55 @@ def secao_tentativas_atualizacao(raiz, hoje, sorteios, agora=None):
                "Ausência de resultado permanece visível como pendência. Não se criam resultados, não se pontuam previsões e não se contornam bloqueios de robots.txt.")
 
 
+def secao_dataset_federal(raiz):
+    """Apresenta a FED em universo próprio, sem misturar com as seis apurações do Rio."""
+    path = os.path.join(raiz, "data", "store", "federal_dataset.jsonl")
+    records = []
+    if os.path.isfile(path) and not os.path.islink(path):
+        with open(path, encoding="utf-8") as fh:
+            for line in fh:
+                try:
+                    row = json.loads(line)
+                    if (row.get("data") and 1 <= int(row.get("posicao", 0)) <= 5
+                            and re.fullmatch(r"\d{4}", str(row.get("milhar", "")))
+                            and 1 <= int(row.get("grupo", 0)) <= 25):
+                        records.append(row)
+                except (ValueError, TypeError, json.JSONDecodeError):
+                    continue
+    grouped = {}
+    for row in records:
+        grouped.setdefault((row["data"], int(row["posicao"])), []).append(row)
+    rows = []
+    for (day, pos), values in sorted(grouped.items(), reverse=True):
+        numbers = sorted({str(x["milhar"]) for x in values})
+        groups = sorted({int(x["grupo"]) for x in values})
+        try:
+            day_label = datetime.strptime(day, "%d/%m/%Y").strftime("%d/%m/%Y")
+            weekday = ["segunda-feira", "terça-feira", "quarta-feira", "quinta-feira",
+                       "sexta-feira", "sábado", "domingo"][datetime.strptime(day, "%d/%m/%Y").weekday()]
+        except ValueError:
+            day_label, weekday = day, "dia não identificado"
+        conflict = len(numbers) > 1 or len(groups) > 1
+        status = "DIVERGÊNCIA ENTRE CAPTURAS" if conflict else "CAPTURA REGISTRADA · FONTE ÚNICA"
+        number = " / ".join(E(x) for x in numbers)
+        group = " / ".join(f"{g:02d} {E(B[g-1])}" for g in groups)
+        hora = " / ".join(sorted({str(x.get("hora") or "exceção (horário não inferido)") for x in values}))
+        calendario = " / ".join(sorted({str(x.get("calendario", "—")) for x in values}))
+        rows.append((day_label, weekday, hora, pos, number, group, calendario, status,
+                     ", ".join(sorted({str(x.get("source_name", "—")) for x in values}))))
+    body = (
+        "<p class=n>A Federal é um conjunto independente: não entra no histórico das apurações PPT, PTM, PT, PTV, PTN e COR. "
+        "O dataset separado guarda a milhar/grupo por prêmio e mantém referência ao arquivo bruto que originou cada captura.</p>"
+        + (tab(["Data", "Dia", "Horário", "Prêmio", "Milhar", "Grupo", "Calendário", "Estado", "Fonte"], rows)
+           if rows else '<p class=empty>Nenhum resultado Federal foi capturado ainda. O calendário indica os dias esperados, mas não substitui a coleta do resultado.</p>')
+        + "<p class=n>Calendário regular do Rio: quarta-feira, FED por volta das 20h; domingo, FED pela manhã (saída divulgada a partir de 11h30). "
+          "Nos demais dias não há FED regular. Feriados e calendários especiais podem alterar a grade; nesses casos, só registrar como exceção quando a própria fonte trouxer a coluna FED preenchida. "
+          "Ausência de linha no dataset significa dado não coletado, não resultado negativo. Captura de uma única fonte não equivale a confirmação independente.</p>"
+    )
+    return sec("Federal · dataset independente", body,
+               "Separado das apurações regulares do PT-RIO; quarta e domingo são os dias regulares, sujeitos a exceções oficiais.")
+
+
 def render(D, raiz, g_h1, g_dias, g_horas):
     hoje = D["generated"].strftime("%Y-%m-%d")
     lab = sqlite3.connect(f"file:{raiz}/data/lab/lab.db?mode=ro", uri=True)
@@ -1697,6 +1755,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
         '<div id="calendario"></div>' + secao_filtros_calendario(lab),
         '<div id="propagacao"></div>' + secao_mapa_propagacao(lab),
         '<div id="operacao"></div>' + dobra("Últimos resultados · grupos 01–25", tab(["Sorteio", "1º", "2º", "3º", "4º", "5º"], res)),
+        '<div id="federal"></div>' + secao_dataset_federal(raiz),
         dobra("Sorteios por dia", g_dias),
         sec("Cobertura por hora", calor(sorteios), "Cada célula representa posições observadas no sorteio; 5 = completo."),
         dobra("Fontes e cobertura independente", tab(["Fonte", "Páginas", "Registros", "De", "Até", "Sozinha"], [(E(k), *[E(str(v)) for v in t], au["unica"].get(k, 0)) for k, t in D["sources"].items()]),
@@ -1727,7 +1786,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
         '<a href="#premio-3">3º prêmio · G3</a><a href="#premio-4">4º prêmio · G4</a>'
         '<a href="#premio-5">5º prêmio · G5</a><a href="#premio-todos">Todos · 1º ao 5º</a>'
         '<span class="menu-label">Investigação</span>'
-        '<a href="#previsoes-apuracao">Previsões e apuração</a><a href="#calendario">Calendário e filtros</a><a href="#comparador">Comparador de dois grupos</a>'
+        '<a href="#previsoes-apuracao">Previsões e apuração</a><a href="#federal">Dataset Federal</a><a href="#calendario">Calendário e filtros</a><a href="#comparador">Comparador de dois grupos</a>'
         '<a href="#coocorrencia">Coocorrência</a><a href="#propagacao">Propagação</a>'
         '<a href="#estrategias">Desempenho das estratégias</a><a href="#auditoria">Auditoria e alertas</a>'
         '<a href="#operacao">Operação e histórico</a><a href="#documentos">Documentos e evidências</a></nav>'

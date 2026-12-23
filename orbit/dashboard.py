@@ -86,6 +86,8 @@ def p_acaso(target, k=3, positions=5):
         positions = int(positions)
         if not 0 <= positions <= 5:
             raise ValueError("positions deve estar entre 0 e 5")
+        if int(k) == 2:
+            return 1 - 2 * (1 - 1/25) ** positions + (1 - 2/25) ** positions
         return 1 - (1 - p) ** positions
     raise ValueError("alvo invalido")
 
@@ -359,21 +361,27 @@ def collect(raiz):
             D["h1"] = {"n": n, "hits": hits, "goal": 250, "p0": 0.12, "series": series}
 
             strat = con.execute(
-                "SELECT p.mode,p.predictor,p.target,p.k,o.hit,o.actual "
+                "SELECT p.mode,p.predictor,p.target,p.k,o.hit,o.actual,p.picks "
                 "FROM preds p JOIN outcomes o ON o.pred_id=p.id "
                 "ORDER BY p.mode,p.predictor,p.target,p.k,p.draw_date,p.draw_slot,p.id"
             ).fetchall()
             grouped = {}
             for row in strat:
-                mode, pred, target, k, hit, actual_json = row
+                mode, pred, target, k, hit, actual_json, picks_json = row
                 actual = json.loads(actual_json)
-                if not isinstance(actual, list):
-                    raise ValueError(f"resultado inválido em {target}/{pred}")
+                picks = json.loads(picks_json)
+                if not isinstance(actual, list) or not isinstance(picks, list):
+                    raise ValueError(f"resultado/palpite inválido em {target}/{pred}")
                 exposure = len(actual) if target == "TODOS" else 5
                 if target == "TODOS" and not 1 <= exposure <= 5:
                     raise ValueError(f"exposição inválida em TODOS: {exposure}")
+                partial = 0
+                if target == "TODOS" and int(k) == 2:
+                    found = len(set(map(int, picks)) & set(map(int, actual)))
+                    hit = int(len(set(map(int, picks))) == 2 and found == 2)
+                    partial = int(found == 1)
                 p0 = p_acaso(target, k, exposure)
-                grouped.setdefault((mode, pred, target, k), []).append((int(hit), p0, exposure))
+                grouped.setdefault((mode, pred, target, k), []).append((int(hit), p0, exposure, partial))
             live = {key[1:]: values for key, values in grouped.items() if key[0] == "LIVE"}
             bt = {key[1:]: values for key, values in grouped.items() if key[0] == "BACKTEST"}
             # Família fixa: 5 métodos x 6 alvos por k, incluindo alvos só com backtest.
@@ -385,6 +393,7 @@ def collect(raiz):
                 bt_observations = bt.get((pred, target, k), [])
                 nn = len(observations)
                 hh = sum(x[0] for x in observations)
+                partial = sum(x[3] for x in observations)
                 reference = observations or bt_observations
                 probabilities = [x[1] for x in reference]
                 p0 = sum(probabilities) / len(probabilities) if probabilities else p_acaso(target, k)
@@ -412,7 +421,7 @@ def collect(raiz):
                     exposure_label = "1 posição"
                 D["strategies"].append({
                     "predictor": pred, "target": target, "k": k,
-                    "n": nn, "hits": hh, "rate": (hh / nn) if nn else 0,
+                    "n": nn, "hits": hh, "partial": partial, "rate": (hh / nn) if nn else 0,
                     "bt_rate": bt_rate, "bt_n": bt_n, "bt_hits": bt_hits, "bt_p0": bt_p0,
                     "bt_pv": bt_pv, "bt_pa": bt_pa,
                     "p0": p0, "pv": pv, "pa": pa,
@@ -422,7 +431,7 @@ def collect(raiz):
 
             hoje = D["generated"].strftime("%Y-%m-%d")
             today_rows = con.execute(
-                "SELECT p.draw_date, p.draw_slot, p.predictor, p.target, p.k, p.picks, p.created_at, o.hit "
+                "SELECT p.draw_date, p.draw_slot, p.predictor, p.target, p.k, p.picks, p.created_at, o.hit, o.actual "
                 "FROM preds p LEFT JOIN outcomes o ON o.pred_id=p.id "
                 "WHERE p.mode='LIVE' AND (p.draw_date>=? OR (p.draw_date<? AND o.pred_id IS NULL)) "
                 "ORDER BY p.draw_date, p.draw_slot, p.predictor, CASE p.target WHEN 'G1' THEN 1 WHEN 'G2' THEN 2 WHEN 'G3' THEN 3 WHEN 'G4' THEN 4 WHEN 'G5' THEN 5 ELSE 6 END",
@@ -440,7 +449,16 @@ def collect(raiz):
             }
             def prediction_status(r):
                 if r["hit"] is not None:
-                    return "RESULTADO CONFIRMADO"
+                    if r["target"] == "TODOS" and int(r["k"]) == 2:
+                        picks = set(map(int, __import__("json").loads(r["picks"])))
+                        actual = set(map(int, __import__("json").loads(r["actual"] or "[]")))
+                        found = len(picks & actual)
+                        if len(picks) == 2 and found == 2:
+                            return "ACERTO TOTAL · DUPLA"
+                        if found == 1:
+                            return "ACERTO PARCIAL · 1/2"
+                        return "NÃO ACERTOU"
+                    return "ACERTOU" if int(r["hit"]) == 1 else "NÃO ACERTOU"
                 if str(r["draw_date"]) < hoje:
                     return "ATRASADO · SEM RESULTADO VINCULADO"
                 try:
@@ -642,7 +660,7 @@ def render(D):
             "<tr>"
             f'<td>{esc(p["slot"])}</td><td><strong>{esc(p["strategy"])}</strong></td>'
             f'<td>{esc(p["target"])}</td><td>{p["k"]}</td><td>{esc(p["picks"])}</td>'
-            f'<td><span class="tag {"ok" if p["status"] == "RESULTADO CONFIRMADO" else "warn" if p["status"].startswith("FUTURO") else "muted"}">{esc(p["status"])}</span></td>'
+            f'<td><span class="tag {"ok" if p["status"] in ("ACERTOU", "ACERTO TOTAL · DUPLA") else "warn" if p["status"].startswith(("FUTURO", "ACERTO PARCIAL")) else "danger" if p["status"] == "NÃO ACERTOU" else "muted"}">{esc(p["status"])}</span></td>'
             "</tr>"
         )
     today_table = (
@@ -670,6 +688,7 @@ def render(D):
             f'<td>{esc(s["exposure"])}</td>'
             f'<td class="num">{s["n"]}</td>'
             f'<td class="num">{s["hits"]}</td>'
+            f'<td class="num">{s["partial"]}</td>'
             f'<td class="num">{s["rate"] * 100:.1f}%</td>'
             f'<td style="width:88px"><span class="bar" style="width:{bw}px"></span></td>'
             f'<td class="num">{bt_cell}</td>'
@@ -682,10 +701,10 @@ def render(D):
     strat_table = (
         "<table><thead><tr>"
         "<th>Estrategia</th><th>Alvo</th><th>Exposição</th><th>n</th><th>Acertos</th>"
-        "<th>Taxa</th><th>Visual</th><th>Backtest</th><th>Chance-base média</th>"
+        "<th>Parciais</th><th>Taxa</th><th>Visual</th><th>Backtest</th><th>Chance-base média</th>"
         "<th>p</th><th>p aj.</th><th>Leitura</th>"
         "</tr></thead><tbody>"
-        + ("".join(sr) or '<tr><td colspan="12" class="empty">Sem estrategias ao vivo</td></tr>')
+        + ("".join(sr) or '<tr><td colspan="13" class="empty">Sem estrategias ao vivo</td></tr>')
         + "</tbody></table>"
     )
 
@@ -774,7 +793,7 @@ def render(D):
   <section class="card">
     <h2>Palpites gerados para hoje — {D["generated"].strftime("%d/%m/%Y")}</h2>
     {today_table}
-    <p class="note">A tabela inclui todos os horarios futuros do dia ja gerados, além dos palpites anteriores e resultados confirmados. FUTURO = horario ainda não sorteado; AGUARDANDO = horario passado sem resultado vinculado; RESULTADO CONFIRMADO = outcome consolidado. G1–G5 = posições individuais; TODOS = agregado do 1º ao 5º prêmio.</p>
+    <p class="note">A tabela inclui todos os horarios futuros do dia ja gerados, além dos palpites anteriores e resultados confirmados. FUTURO = horario ainda não sorteado; AGUARDANDO = horario passado sem resultado vinculado; ACERTOU / ACERTO TOTAL · DUPLA = critério de acerto satisfeito; ACERTO PARCIAL = um grupo da dupla; NÃO ACERTOU = resultado pontuado sem atingir o critério. G1–G5 = posições individuais; TODOS = agregado do 1º ao 5º prêmio.</p>
   </section>
 
   <section class="card">
@@ -789,7 +808,7 @@ def render(D):
     <h2>Desempenho dos palpites ao vivo (ja pontuados)</h2>
     {strat_table}
     <p class="note">p ajustado por Bonferroni (m={len(D["strategies"])} comparacoes). Estrategias com n &lt; 30 sao amostra pequena. 
-       Freq. historico completo = conta os grupos em todo o historico; freq. ultimos 20 = conta apenas os 20 sorteios anteriores. Gap = maior intervalo sem aparecer; Aleatorio = controle; Repete = grupos do sorteio anterior completados pelos mais frequentes. As cinco linhas sao metodos diferentes, nao uma lista unica de palpites.</p>
+       Para TODOS com k=2, Acertos exige a dupla completa e Parciais conta exatamente um grupo correto. G1–G5 mantêm três grupos previstos. Freq. historico completo = conta os grupos em todo o historico; freq. ultimos 20 = conta apenas os 20 sorteios anteriores. Gap = maior intervalo sem aparecer; Aleatorio = controle; Repete = grupos do sorteio anterior completados pelos mais frequentes. As cinco linhas sao metodos diferentes, nao uma lista unica de palpites.</p>
   </section>
 
   <section class="card">

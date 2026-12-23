@@ -1,5 +1,5 @@
 import unittest
-from ptrio_lab_core import TARGETS, grupo, groups_of, chance, poisson_binomial_sf
+from ptrio_lab_core import TARGETS, grupo, groups_of, chance, is_hit, hit_count, poisson_binomial_sf
 from ptrio_lab_read import LabRead
 
 class TargetSemanticsTests(unittest.TestCase):
@@ -32,6 +32,20 @@ class TargetSemanticsTests(unittest.TestCase):
         self.assertAlmostEqual(chance("TODOS", 3, positions=2), 1 - .88 ** 2)
         self.assertAlmostEqual(chance("TODOS", 3, positions=5), 1 - .88 ** 5)
         self.assertAlmostEqual(chance("G5", 3, positions=1), .12)
+
+    def test_todos_double_requires_both_groups_and_marks_partial(self):
+        draw = ("2026-12-22", "09:00", ("0001", "0005", "0009", "0013", "0017"))
+        self.assertEqual(is_hit(draw, "TODOS", [1, 2]), 1)
+        self.assertEqual(is_hit(draw, "TODOS", [1, 6]), 0)
+        self.assertEqual(hit_count(draw, "TODOS", [1, 6]), 1)
+        self.assertEqual(is_hit(draw, "TODOS", [6, 7]), 0)
+        # Compatibilidade: registros antigos de TODOS com k=3 mantêm regra antiga.
+        self.assertEqual(is_hit(draw, "TODOS", [1, 6, 7]), 1)
+
+    def test_todos_double_chance_is_probability_both_groups_appear(self):
+        expected = 1 - 2 * (24/25) ** 5 + (23/25) ** 5
+        self.assertAlmostEqual(chance("TODOS", 2, positions=5), expected)
+        self.assertLess(chance("TODOS", 2), chance("TODOS", 3))
 
     def test_poisson_binomial_tail_handles_mixed_exposure(self):
         probs = [.12, 1 - .88 ** 2, 1 - .88 ** 5]

@@ -234,7 +234,7 @@ def parse_ojogodobicho(html: str) -> dict:
     meses = ("janeiro", "fevereiro", "mar\u00e7o", "abril", "maio", "junho", "julho",
              "agosto", "setembro", "outubro", "novembro", "dezembro")
     longa = re.compile(r"(\d{1,2})\s+de\s+(%s)\s+de\s+(\d{4})" % "|".join(meses), re.I)
-    rows, labels, ignored = [], [], 0
+    rows, federal_rows, labels, ignored = [], [], [], 0
     for bloco in re.findall(r"<table\b.*?</table>", html, re.I | re.S):
         cap = re.search(r"<caption\b[^>]*>(.*?)</caption>", bloco, re.I | re.S)
         data = longa.search(" ".join(cap.group(1).split())) if cap else None
@@ -246,12 +246,14 @@ def parse_ojogodobicho(html: str) -> dict:
         dt = f"{int(d):02d}/{meses.index(mes.lower()) + 1:02d}/{ano}"
         dia_semana = datetime.strptime(dt, "%d/%m/%Y").weekday()
         ptn_slot = "19:00" if dia_semana == 5 else "18:00"
+        fed_col = next((j for j, c in enumerate(trs[0]) if c.strip().upper() == "FED"), None)
+        fed_slot = "20:00" if dia_semana == 2 else ("11:00" if dia_semana == 6 else None)
         cols = {
             j: (ptn_slot if c.strip().upper() == "PTN" else OJOGO_COLS[c.strip().upper()])
             for j, c in enumerate(trs[0])
             if c.strip().upper() in OJOGO_COLS
         }
-        if not cols:
+        if not cols and fed_col is None:
             ignored += 1
             continue
         for j, slot in cols.items():
@@ -266,14 +268,26 @@ def parse_ojogodobicho(html: str) -> dict:
                 mc = OJOGO_CELL.match(r[j])
                 if mc and mc.group(1) != "0000":
                     rows.append(_row(dt, slot, pos, mc.group(1), mc.group(2)))
-    return {"rows": rows, "derived": [], "labels": labels, "ignored_tables": ignored}
+            if fed_col is not None and fed_col < len(r):
+                fm = OJOGO_CELL.match(r[fed_col])
+                if fm and fm.group(1) != "0000":
+                    dezena = int(fm.group(1)[-2:])
+                    grupo_derivado = 25 if dezena == 0 else (dezena - 1) // 4 + 1
+                    if int(fm.group(2)) == grupo_derivado:
+                        federal_rows.append({
+                            "data": dt, "hora": fed_slot, "posicao": pos,
+                            "milhar": fm.group(1), "grupo": grupo_derivado,
+                            "calendario": "REGULAR" if fed_slot else "EXCECAO_CALENDARIO",
+                            "source": "OJOGODOBICHO",
+                        })
+    return {"rows": rows, "federal_rows": federal_rows, "derived": [], "labels": labels, "ignored_tables": ignored}
 
 
 PARSERS = {
     "RESULTADO_FACIL": ("rf_v1", parse_resultado_facil),
     "JB_PREMIADO": ("jb_v1", parse_jbpremiado),
     "PIXNOBICHO": ("pix_v1", parse_pixnobicho),
-    "OJOGODOBICHO": ("ojogo_v1", parse_ojogodobicho),
+    "OJOGODOBICHO": ("ojogo_v2_federal", parse_ojogodobicho),
 }
 
 

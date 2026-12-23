@@ -24,8 +24,8 @@ Não despejar novas ideias nem abrir frentes laterais enquanto os problemas cent
 - O horário operacional é uma dimensão separada; os parsers podem normalizar minutos para HH:00.
 - modality PT/PTN é classificação técnica separada.
 - source_name identifica a origem/sistema registrada em raw_sources; os sites coletores são rastreados separadamente em COLETA_LOG.jsonl.
-- G1–G5 são posições/prêmios individuais; TODOS agrega as cinco posições.
-- A Federal pode aparecer em exceções de calendário e não deve ser confundida com uma das seis apurações regulares.
+- G1–G5 são posições/prêmios individuais; TODOS agrega as cinco posições. Na planilha de previsões, novos registros TODOS usam k=2 (DG/dupla), enquanto G1–G5 usam k=3. Verde/acerto total exige os dois grupos; um grupo correto é parcial. Registros históricos TODOS com k=3 permanecem legados e não são reescritos.
+- A Federal não é uma das seis apurações regulares. O calendário regular do Rio é quarta-feira por volta de 20:00 e domingo pela manhã (resultado divulgado a partir de 11:30); nos demais dias não há Federal regular, salvo calendário especial explicitamente divulgado. Os resultados FED extraídos da coluna FED ficam em data/store/federal_dataset.jsonl, separados de observations e do histórico PT-RIO.
 
 A ausência de resultado não apaga a tentativa. Exibir captura da fonte, timestamp, horário divulgado, bloqueios, resultado parcial e resultado completo como estados distintos.
 

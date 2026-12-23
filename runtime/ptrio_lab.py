@@ -109,15 +109,17 @@ class Lab(LabRead):
         ih = rolling(draws)
         per = NTESTS
         with self._tx() as con:
-            have = {(r["d"], r["t"], r["target"]) for r in con.execute(
-                "SELECT draw_date d, draw_slot t, target FROM preds WHERE mode='BACKTEST' AND k=? "
-                "GROUP BY draw_date, draw_slot, target HAVING COUNT(*)=?", (k, len(PREDICTORS)))}
+            have = {(r["d"], r["t"], r["target"], int(r["k"])) for r in con.execute(
+                "SELECT draw_date d, draw_slot t, target, k FROM preds WHERE mode='BACKTEST' "
+                "GROUP BY draw_date, draw_slot, target, k HAVING COUNT(*)=?", (len(PREDICTORS),))}
+            expected = {tg: (2 if tg == "TODOS" else k) for tg in TARGETS}
             todo = [i for i in range(min_hist, len(draws))
-                    if any(groups_of(draws[i], tg) and (draws[i][0], draws[i][1], tg) not in have
+                    if any(groups_of(draws[i], tg) and
+                           (draws[i][0], draws[i][1], tg, expected[tg]) not in have
                            for tg in TARGETS)]
             if not todo:
                 return {"added": 0, "draws": len(draws), "incompletos": skipped}
-            run = self._run(con, "BACKTEST", {"k": k, "min_hist": min_hist, "draws": len(draws)})
+            run = self._run(con, "BACKTEST", {"k_default": k, "k_todos": 2, "min_hist": min_hist, "draws": len(draws)})
             now, added = self._clock(), 0
             for i in todo:
                 d, t, ms = draws[i]
@@ -128,11 +130,12 @@ class Lab(LabRead):
                         actual_groups = groups_of(draws[i], tg)
                         if not actual_groups:
                             continue
-                        picks = fn(hist, tg, k, f"{pname}|{tg}|{k}|{d}|{t}")
+                        target_k = 2 if tg == "TODOS" else k
+                        picks = fn(hist, tg, target_k, f"{pname}|{tg}|{target_k}|{d}|{t}")
                         cur = con.execute(
                             "INSERT OR IGNORE INTO preds(run_id,mode,predictor,target,k,draw_date,draw_slot,picks,n_hist,"
                             "cutoff,input_hash,stale_days,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                            (run, "BACKTEST", pname, tg, k, d, t, json.dumps(picks), i, cutoff, ih[i], 0, now))
+                            (run, "BACKTEST", pname, tg, target_k, d, t, json.dumps(picks), i, cutoff, ih[i], 0, now))
                         if cur.rowcount != 1:
                             continue
                         con.execute("INSERT INTO outcomes(pred_id,run_id,actual,hit,scored_at) VALUES(?,?,?,?,?)",
@@ -168,19 +171,20 @@ class Lab(LabRead):
         out, created = {}, 0
         try:
             with self._tx() as con:
-                run = self._run(con, "PREVER", {"date": date_s, "slot": slot, "k": k})
+                run = self._run(con, "PREVER", {"date": date_s, "slot": slot, "k_default": k, "k_todos": 2})
                 now = self._clock()
                 for pname, fn in PREDICTORS.items():
                     for tg in TARGETS:
-                        picks = fn(draws, tg, k, f"{pname}|{tg}|{k}|{date_s}|{slot}")
+                        target_k = 2 if tg == "TODOS" else k
+                        picks = fn(draws, tg, target_k, f"{pname}|{tg}|{target_k}|{date_s}|{slot}")
                         cur = con.execute(
                             "INSERT OR IGNORE INTO preds(run_id,mode,predictor,target,k,draw_date,draw_slot,picks,n_hist,"
                             "cutoff,input_hash,stale_days,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                            (run, "LIVE", pname, tg, k, date_s, slot, json.dumps(picks), len(draws),
+                            (run, "LIVE", pname, tg, target_k, date_s, slot, json.dumps(picks), len(draws),
                              f"{last[0]} {last[1]}", ih, lag, now))
                         created += cur.rowcount
                         row = con.execute("SELECT picks FROM preds WHERE mode='LIVE' AND predictor=? AND target=? AND k=? "
-                                          "AND draw_date=? AND draw_slot=?", (pname, tg, k, date_s, slot)).fetchone()
+                                          "AND draw_date=? AND draw_slot=?", (pname, tg, target_k, date_s, slot)).fetchone()
                         out[(pname, tg)] = json.loads(row["picks"])
                 if not created:
                     raise _Rollback()

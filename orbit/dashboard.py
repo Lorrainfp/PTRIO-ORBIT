@@ -340,23 +340,26 @@ def collect(raiz):
             ).fetchall()
             live = [r for r in strat if r[0] == "LIVE"]
             bt = {(r[1], r[2], r[3]): (r[4], r[5]) for r in strat if r[0] == "BACKTEST"}
-            # Familia predefinida: 5 metodos x 2 alvos para cada k observado.
-            # Nunca reduzir Bonferroni so porque algumas linhas ainda nao existem.
-            ks = {r[3] for r in live}
+            live_by_key = {(r[1], r[2], r[3]): (r[4], r[5]) for r in live}
+            # Família fixa: 5 métodos x 6 alvos por cada k observado.
+            # Exibe também alvos com BACKTEST mas ainda sem previsão LIVE.
+            ks = {r[3] for r in strat}
             m = max(len(live), 30 * max(len(ks), 1))
-
-            for _, pred, target, k, nn, hh in live:
+            for pred, target, k in sorted(set(live_by_key) | set(bt)):
+                nn, hh = live_by_key.get((pred, target, k), (0, 0))
                 p0 = p_acaso(target, k)
                 pv = sf(hh, nn, p0)
                 pa = min(1.0, pv * m)
                 bt_data = bt.get((pred, target, k))
                 bt_rate = (bt_data[1] / bt_data[0]) if (bt_data and bt_data[0]) else None
-                if nn < 30:
-                    reading, tag = "amostra pequena", "muted"
+                if nn == 0:
+                    reading, tag = "sem previsões LIVE", "muted"
+                elif nn < 30:
+                    reading, tag = "amostra LIVE pequena", "muted"
                 elif pa < 0.05:
                     reading, tag = "acima do acaso (aj.)", "ok"
                 else:
-                    reading, tag = "indistinguivel do acaso", "muted"
+                    reading, tag = "indistinguível do acaso", "muted"
                 D["strategies"].append({
                     "predictor": pred, "target": target, "k": k,
                     "n": nn, "hits": hh, "rate": (hh / nn) if nn else 0,

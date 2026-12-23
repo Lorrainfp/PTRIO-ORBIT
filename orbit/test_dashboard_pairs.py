@@ -102,6 +102,13 @@ class DashboardPairAudit(unittest.TestCase):
                   (1,'LIVE','gap_v1','G1',3,99,'2026-12-20','09:00','[1,2,3]'),
                   (2,'LIVE','gap_v1','G1',3,101,'2026-12-20','11:00','[1,2,3]');
                 INSERT INTO outcomes VALUES(1,0),(2,1);
+                INSERT INTO preds VALUES
+                  (3,'BACKTEST','gap_v1','G2',3,98,'2026-12-19','09:00','[1,2,3]'),
+                  (4,'BACKTEST','gap_v1','G3',3,98,'2026-12-19','09:00','[1,2,3]'),
+                  (5,'BACKTEST','gap_v1','G4',3,98,'2026-12-19','09:00','[1,2,3]'),
+                  (6,'BACKTEST','gap_v1','G5',3,98,'2026-12-19','09:00','[1,2,3]'),
+                  (7,'BACKTEST','gap_v1','TODOS',3,98,'2026-12-19','09:00','[1,2,3]');
+                INSERT INTO outcomes VALUES(3,0),(4,0),(5,0),(6,0),(7,1);
             """)
             con.commit()
             con.close()
@@ -130,6 +137,9 @@ class DashboardPairAudit(unittest.TestCase):
 
             self.assertEqual(data["h1"]["n"], 1)
             self.assertEqual(data["h1"]["hits"], 1)
+            self.assertEqual({row["target"] for row in data["strategies"]},
+                             {"G1", "G2", "G3", "G4", "G5", "TODOS"})
+            self.assertTrue(all(row["n"] == 0 for row in data["strategies"] if row["target"] in {"G2","G3","G4","G5","TODOS"}))
             self.assertEqual(data["draws_per_day"], [("2026-12-20", 1)])
             self.assertEqual(data["hourly"][("2026-12-20", "09:00")], 5)
             self.assertEqual(data["hourly"][("2026-12-20", "11:00")], 2)

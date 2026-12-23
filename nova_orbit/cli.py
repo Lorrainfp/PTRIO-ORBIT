@@ -17,7 +17,7 @@ def transfer(con, root: Path, spreadsheet: str | None, evidence_dir: str | None,
     if lab.is_file():
         actions.append({"lab":import_sqlite(con,lab,"Banco completo do motor",None)})
     else: actions.append({"lab":"AUSENTE"})
-    raw_folders=[root/"raw",root/"data/raw_in"]
+    raw_folders=[root/"raw",root/"data/raw_in",root/"data/store/raw",root/"data/raw_federal_caixa"]
     if raw_dir: raw_folders.append(Path(raw_dir))
     seen=set()
     for raw_folder in raw_folders:
@@ -52,10 +52,12 @@ def transfer(con, root: Path, spreadsheet: str | None, evidence_dir: str | None,
     # Sidecar legado com coluna FED de terceiros: entra como DESCONHECIDA, nunca como CAIXA.
     unknown_sidecar=root/"data/store/federal_dataset.jsonl"
     if unknown_sidecar.is_file():
+        actions.append({"raw_asset":register_raw_asset(con,unknown_sidecar,"data/store/federal_dataset.jsonl")})
         actions.append({"unknown_extraction":import_jsonl(con,unknown_sidecar,"Extração FED de terceiros — desconhecida","unknown_extraction")})
     # Federal oficial só aceita dataset explicitamente marcado como origem CAIXA; fica provisório até confronto independente.
     federal_caixa=root/"data/store/federal_caixa_dataset.jsonl"
     if federal_caixa.is_file():
+        actions.append({"raw_asset":register_raw_asset(con,federal_caixa,"data/store/federal_caixa_dataset.jsonl")})
         actions.append({"federal_caixa":import_federal_caixa_jsonl(con,federal_caixa)})
     classification=classify_records(con)
     calculations={"motor":calculate_lab_history(con),"historico":calculate_store_history(con),

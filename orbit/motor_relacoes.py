@@ -16,10 +16,10 @@ FEDERAL_MODES = ("COM_FEDERAL", "SEM_FEDERAL", "SOMENTE_FEDERAL")
 def classificar_origem_federal(apuracao="", source="", original=""):
     """Retorna FEDERAL, OUTRAS ou NAO_IDENTIFICADA sem inferir por dia isolado."""
     ap = str(apuracao or "").strip().upper()
-    if re.match(r"^FED(?:ERAL)?(?:\\s|·|$)", ap):
+    if re.match(r"^FED(?:ERAL)?(?:\s|·|$)", ap):
         return "FEDERAL"
     raw = " ".join(str(x or "") for x in (source, original)).upper()
-    raw = re.sub(r"PT[\\s_-]*RIO", " ", raw)
+    raw = re.sub(r"PT[\s_-]*RIO", " ", raw)
     if re.search(r"(?<![A-Z0-9])FEDERAL(?![A-Z0-9])", raw):
         return "FEDERAL"
     if ap and not ap.startswith("NÃO IDENTIFICADA") and not ap.startswith("NAO IDENTIFICADA"):

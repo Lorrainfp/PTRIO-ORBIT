@@ -27,7 +27,7 @@ A integração Telegram foi desativada e removida do caminho de execução: não
 - Não substituir silenciosamente o renderer oficial por um legado.
 - Não declarar um painel atualizado sem conferir commit, manifesto, hash e conteúdo.
 - Comparações entre grupos são estritamente pareadas: exatamente dois grupos.
-- G1 considera o primeiro prêmio; G5 considera qualquer um dos cinco, conforme a análise.
+- G1, G2, G3, G4 e G5 são posições individuais do 1º ao 5º prêmio; TODOS é o agregado dos cinco.
 - Não confundir frequência observada, probabilidade teórica, associação e previsão.
 - Não expor tokens, senhas, IDs privados ou URLs secretas.
 - Nenhum merge automático; aguardar aprovação humana.

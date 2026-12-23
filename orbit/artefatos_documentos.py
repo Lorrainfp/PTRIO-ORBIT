@@ -116,8 +116,8 @@ def validate(root):
     panel = (root / "site/index.html").read_text(encoding="utf-8", errors="replace").lower()
     if 'name="ptrio-panel-engine" content="painel_inst"' not in panel:
         raise RuntimeError("painel oficial nao identifica painel_inst; build legado ou incompleto")
-    if 'id="modulos-integrados"' not in panel:
-        raise RuntimeError("central institucional de modulos ausente; build incompleto")
+    if 'class="orbit-layout"' not in panel or 'class="orbit-sidebar"' not in panel:
+        raise RuntimeError("interface unica do painel ORBIT ausente; build incompleto")
     for target in ("critica.html", "forense.html", "ptrio_sistema.pdf",
                    "relatorio.pdf", "ptrio_documentos.zip", "plots/h1.png",
                    "plots/strategies.png", "plots/heatmap.png", "plots/draws.png"):

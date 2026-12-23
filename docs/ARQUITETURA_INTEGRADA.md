@@ -25,7 +25,7 @@
 - O manifesto deve identificar dependências de código, workflows, bancos e artefatos; se qualquer dependência ou commit mudar, a verificação deve exigir regeneração.
 - O ZIP é pacote de consulta e transferência, não backup dos bancos.
 - Comparações entre grupos são estritamente pareadas: exatamente dois grupos por análise.
-- G1 considera somente o primeiro prêmio; G5 considera qualquer um dos cinco, conforme a definição do estudo.
+- G1, G2, G3, G4 e G5 representam individualmente o 1º, 2º, 3º, 4º e 5º prêmio; TODOS representa o agregado dos cinco.
 - Distinguir frequência observada, probabilidade teórica, associação e previsão.
 - Preservar o histórico documental de integrações antigas, mas não reativar código, comandos, credenciais ou workflows de mensageria.
 - Nenhum merge automático. Entregar branch/PR e aguardar aprovação humana.

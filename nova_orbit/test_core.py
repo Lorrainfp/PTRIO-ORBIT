@@ -29,7 +29,7 @@ class NewOrbitTests(unittest.TestCase):
   page=render(self.con,self.root/"nova.db")
   self.assertIn("Comparador pareado",page); self.assertIn("AGUARDANDO TRANSFERÊNCIA",page)
   self.assertIn("Índices independentes",page); self.assertIn("Federal oficial",page); self.assertIn("Desconhecida",page)
-  self.assertIn("Os conflitos continuam em quarentena",page); self.assertIn("não são sorteios únicos",page)
+  self.assertIn("Os conflitos continuam em quarentena",page); self.assertIn("não representam sorteios únicos",page)
   self.assertIn("Palpites antigos pertencem ao PT-RIO regular",page)
   self.assertIn("Quadros comparativos e seus históricos",page)
  def test_lab_backtest_live_and_targets_stay_separate(self):

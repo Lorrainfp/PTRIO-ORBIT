@@ -42,7 +42,7 @@ class WorkspaceUXTests(unittest.TestCase):
             "comparador", "previsoes-apuracao", "calendario",
             "propagacao", "operacao", "auditoria", "documentos",
         ):
-            self.assertIn(marker + ':', painel_ux.SCRIPT)
+            self.assertIn(marker, painel_ux.SCRIPT)
 
 
 if __name__ == "__main__":

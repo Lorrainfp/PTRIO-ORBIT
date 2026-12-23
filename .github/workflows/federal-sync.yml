@@ -11,6 +11,7 @@ on:
       - "nova_orbit/dashboard.py"
       - "nova_orbit/cli.py"
       - "nova_orbit/test_strategies.py"
+      - "nova_orbit/test_core.py"
   workflow_dispatch:
     inputs:
       start:
@@ -74,8 +75,42 @@ jobs:
                       assert x["fonte_secundaria"]=="JOGOBICHOSORTE_CSV" and len(x["milhar"])==4
                   groups[(x["concurso"],x["serie"])].append(x["posicao"])
           assert groups and all(sorted(v)==[1,2,3,4,5] for v in groups.values())
-          print(f"OK: {len(groups)} concurso/série; {sum(map(len,groups.values()))} prêmios")
+          christmas=[(key,positions) for key,positions in groups.items() if key[0]==6128]
+          if christmas:
+              assert len(christmas)==1 and sorted(christmas[0][1])==[1,2,3,4,5]
+              assert len(christmas[0][1])==5, "Federal de Natal deve entrar com cinco prêmios, não dez"
+          print(f"OK: {len(groups)} concurso/série; {sum(map(len,groups.values()))} prêmios; Federal de Natal={sum(len(v) for _,v in christmas)} prêmios quando disponível")
           PY
+      - name: Alertar horários pendentes no Telegram (se configurado)
+        if: ${{ secrets.TELEGRAM_BOT_TOKEN != '' && secrets.TELEGRAM_CHAT_ID != '' }}
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' > /tmp/federal-pending-message.txt
+          import json
+          from collections import defaultdict
+          grouped=defaultdict(bool)
+          with open("nova_orbit/data/federal_caixa_dataset.jsonl",encoding="utf-8") as f:
+              for line in f:
+                  x=json.loads(line)
+                  if x.get("horario_oficial") is None:
+                      grouped[(x["concurso"],x["data"],x["dia_semana"])]=True
+          if grouped:
+              print("PT-RIO ORBIT — horários Federais pendentes (datas civis de Brasília):")
+              for contest,day,weekday in sorted(grouped):
+                  print(f"Concurso {contest} · {day} · {weekday}")
+              print("Opções para conferência: 08:30 | 11:00 | 19:00 | 20:00 | 21:00. Responda com o horário confirmado e a fonte.")
+          PY
+          if [ -s /tmp/federal-pending-message.txt ]; then
+            curl --fail --silent --show-error https://api.telegram.org/bot"$TELEGRAM_BOT_TOKEN"/sendMessage \
+              --data-urlencode "chat_id=$TELEGRAM_CHAT_ID" \
+              --data-urlencode "text@=/tmp/federal-pending-message.txt"
+          else
+            echo "Sem horários pendentes; nenhuma mensagem enviada."
+          fi
       - name: Testar regras de importação e isolamento
         run: python3 -m unittest nova_orbit.test_universes nova_orbit.test_strategies -v
       - name: Gerar prévia real da Nova Central com calendário Federal mensal

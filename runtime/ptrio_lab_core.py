@@ -16,8 +16,13 @@ import sqlite3
 
 GENESIS = "GENESIS"
 SLOTS = ("09:00", "11:00", "14:00", "16:00", "18:00", "21:00")
-TARGETS = ("G1", "G5")
-TNAME = {"G1": "grupo do 1o premio", "G5": "algum grupo entre os 5 premios"}
+TARGETS = ("G1", "G2", "G3", "G4", "G5", "TODOS")
+TNAME = {
+    "G1": "grupo do 1o premio", "G2": "grupo do 2o premio",
+    "G3": "grupo do 3o premio", "G4": "grupo do 4o premio",
+    "G5": "grupo do 5o premio", "TODOS": "qualquer um dos cinco premios",
+}
+POSITION = {"G1": 0, "G2": 1, "G3": 2, "G4": 3, "G5": 4}
 DEFAULT_K = 3
 MIN_HIST = 12
 MAX_STALE_DAYS = 1
@@ -29,14 +34,23 @@ class LabRefusal(Exception):
     pass
 
 
-def grupo(m: str) -> int:
-    d = int(m[-2:])
+def grupo(m: str):
+    """Converte milhar em grupo; 0000/ausente significa dado não coletado."""
+    if m is None or str(m).strip() in ("", "0000"):
+        return None
+    d = int(str(m)[-2:])
     return 25 if d == 0 else (d - 1) // 4 + 1
 
 
 def groups_of(draw, target):
+    if target not in TARGETS:
+        raise ValueError(f"alvo desconhecido: {target}")
     ms = draw[2]
-    return [grupo(ms[0])] if target == "G1" else [grupo(x) for x in ms]
+    if target == "TODOS":
+        values = ms
+    else:
+        values = (ms[POSITION[target]],)
+    return [g for g in (grupo(x) for x in values) if g is not None]
 
 
 def fmt_picks(picks):
@@ -102,8 +116,13 @@ def is_hit(draw, target, picks):
 
 
 def chance(target, k):
+    """Chance-base sob grupos uniformes; TODOS considera cinco grupos distintos."""
+    if target not in TARGETS:
+        raise ValueError(f"alvo desconhecido: {target}")
     p = k / 25
-    return p if target == "G1" else 1 - (1 - p) ** 5
+    if target != "TODOS":
+        return p
+    return 1 - math.comb(25 - k, 5) / math.comb(25, 5)
 
 
 # ---------------- estatistica ----------------

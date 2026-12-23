@@ -111,7 +111,7 @@ Gerado em {E(time.strftime('%Y-%m-%d %H:%M:%S'))}.</div>
 <h2>Evid&ecirc;ncia ao vivo (previs&otilde;es registradas antes do sorteio)</h2>{ev('LIVE')}
 <h2>Evid&ecirc;ncia em backtest (hist&oacute;rico, sem olhar o futuro)</h2>{ev('BACKTEST')}
 <h2>Taxa acumulada &mdash; backtest, alvo G1</h2>{_svg(lab.series(), 'G1')}
-<h2>Taxa acumulada &mdash; backtest, alvo G5</h2>{_svg(lab.series(), 'G5')}
+<h2>Taxa acumulada &mdash; backtest, alvo TODOS</h2>{_svg(lab.series(), 'TODOS')}
 <h2>Previs&otilde;es ao vivo recentes</h2>{table(['alvo do sorteio', 'tipo', 'estrategia', 'grupos', 'resultado'], live) if live else '<p>Nenhuma ainda.</p>'}
 <h2>Metas atuais</h2><ul>{''.join(f'<li>{E(x)}</li>' for x in goals(rows, len(draws), last, today))}</ul>
 <h2>Di&aacute;rio do laborat&oacute;rio</h2>{table(['quando', 'o que', 'resumo'], lab.journal()) if lab.journal() else '<p>Vazio.</p>'}

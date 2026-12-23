@@ -21,7 +21,7 @@ SCHEMA = [
     """CREATE TABLE preds(
        id INTEGER PRIMARY KEY, run_id INTEGER NOT NULL REFERENCES runs(id),
        mode TEXT NOT NULL CHECK(mode IN('BACKTEST','LIVE')), predictor TEXT NOT NULL,
-       target TEXT NOT NULL CHECK(target IN('G1','G5')), k INTEGER NOT NULL CHECK(k BETWEEN 1 AND 24),
+       target TEXT NOT NULL CHECK(target IN('G1','G2','G3','G4','G5','TODOS')), k INTEGER NOT NULL CHECK(k BETWEEN 1 AND 24),
        draw_date TEXT NOT NULL, draw_slot TEXT NOT NULL, picks TEXT NOT NULL, n_hist INTEGER NOT NULL,
        cutoff TEXT NOT NULL, input_hash TEXT NOT NULL, stale_days INTEGER NOT NULL, created_at INTEGER NOT NULL,
        UNIQUE(mode,predictor,target,k,draw_date,draw_slot))""",

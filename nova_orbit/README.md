@@ -23,7 +23,7 @@ python -m nova_orbit.cli init
 python -m nova_orbit.cli import-sqlite data/store/data.db --label "Banco histórico de resultados" --tables v_clean_results
 python -m nova_orbit.cli import-sqlite data/lab/lab.db --label "Livro-razão do motor" --tables preds outcomes runs lab_log
 python -m nova_orbit.cli calculate-lab
-python -m nova_orbit.federal --start 5728 --out nova_orbit/data/federal_caixa_dataset.jsonl --raw-dir nova_orbit/data/raw_federal_caixa
+python -m nova_orbit.federal --start 5728 --out nova_orbit/data/ptrio_federal_dataset.jsonl --raw-dir nova_orbit/data/raw_ptrio_federal
 python -m nova_orbit.cli classify-universes
 python -m nova_orbit.cli reclassify-record 123 --universe DESCONHECIDA --status QUARENTENA --basis "fonte terceirizada sem confirmação"
 python -m nova_orbit.cli dashboard --out site-novo/index.html

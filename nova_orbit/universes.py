@@ -62,7 +62,7 @@ def import_federal_caixa_jsonl(con: sqlite3.Connection, path: Path) -> dict:
               and str(x.get("raw_sha256","")) and len(str(x.get("raw_sha256"))) == 64)
         except (TypeError,ValueError): valid=False
         if not valid:
-            rejected.append({"line":line_no,"reason":"não atende ao contrato mínimo CAIXA"}); continue
+            rejected.append({"line":line_no,"reason":"não atende ao contrato mínimo Federal do PT-RIO"}); continue
         try:
             from datetime import datetime
             datetime.strptime(str(x.get("data","")), "%Y-%m-%d")

@@ -356,11 +356,11 @@ def fetch_federal_history(start: int, end: int | None, out: Path, raw_dir: Path,
 
 
 def main():
-    p=argparse.ArgumentParser(description="Importa o histórico Federal pelo feed público do jogo do bicho")
+    p=argparse.ArgumentParser(description="Importa somente os resultados Federal publicados pelo PT-RIO")
     p.add_argument("--start",type=int,default=DEFAULT_START)
-    p.add_argument("--end",type=int,default=None,help="por padrão importa todos os concursos disponíveis no feed do jogo do bicho")
-    p.add_argument("--out",default="nova_orbit/data/federal_caixa_dataset.jsonl")
-    p.add_argument("--raw-dir",default="nova_orbit/data/raw_federal_caixa")
+    p.add_argument("--end",type=int,default=None,help="argumento legado ignorado; a página fornece os eventos disponíveis")
+    p.add_argument("--out",default="nova_orbit/data/ptrio_federal_dataset.jsonl")
+    p.add_argument("--raw-dir",default="nova_orbit/data/raw_ptrio_federal")
     p.add_argument("--pause",type=float,default=.18)
     p.add_argument("--limit",type=int,default=5000)
     a=p.parse_args()

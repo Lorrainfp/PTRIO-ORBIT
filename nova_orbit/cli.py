@@ -19,7 +19,7 @@ def transfer(con, root: Path, spreadsheet: str | None, evidence_dir: str | None,
     if lab.is_file():
         actions.append({"lab":import_sqlite(con,lab,"Banco completo do motor",None)})
     else: actions.append({"lab":"AUSENTE"})
-    raw_folders=[root/"raw",root/"data/raw_in",root/"data/store/raw",root/"data/raw_federal_caixa",root/"nova_orbit/data/raw_federal_caixa"]
+    raw_folders=[root/"raw",root/"data/raw_in",root/"data/store/raw",root/"data/raw_ptrio_federal",root/"nova_orbit/data/raw_ptrio_federal"]
     if raw_dir: raw_folders.append(Path(raw_dir))
     seen=set()
     for raw_folder in raw_folders:
@@ -56,18 +56,14 @@ def transfer(con, root: Path, spreadsheet: str | None, evidence_dir: str | None,
     if unknown_sidecar.is_file():
         actions.append({"raw_asset":register_raw_asset(con,unknown_sidecar,"data/store/federal_dataset.jsonl")})
         actions.append({"unknown_extraction":import_jsonl(con,unknown_sidecar,"Extração FED de terceiros — desconhecida","unknown_extraction")})
-    # Federal oficial só aceita dataset explicitamente marcado como origem CAIXA; fica provisório até confronto independente.
-    federal_caixa=root/"data/store/federal_caixa_dataset.jsonl"
-    if federal_caixa.is_file():
-        actions.append({"raw_asset":register_raw_asset(con,federal_caixa,"data/store/federal_caixa_dataset.jsonl")})
-        actions.append({"federal_caixa":import_federal_caixa_jsonl(con,federal_caixa)})
-    federal_default=root/"nova_orbit/data/federal_caixa_dataset.jsonl"
-    if federal_default.is_file():
-        actions.append({"federal_caixa_raw_asset":register_raw_asset(con,federal_default,"nova_orbit/data/federal_caixa_dataset.jsonl")})
-        actions.append({"federal_caixa_dataset":import_federal_caixa_jsonl(con,federal_default)})
+    # O universo Federal recebe somente os cinco prêmios extraídos da página do PT-RIO.
+    ptrio_federal=root/"nova_orbit/data/ptrio_federal_dataset.jsonl"
+    if ptrio_federal.is_file():
+        actions.append({"ptrio_federal_raw_asset":register_raw_asset(con,ptrio_federal,"nova_orbit/data/ptrio_federal_dataset.jsonl")})
+        actions.append({"ptrio_federal_dataset":import_federal_caixa_jsonl(con,ptrio_federal)})
     legacy_capture=root/"nova_orbit/data/legacy_predictions_capture_20261223.jsonl"
     legacy_evidence=import_legacy_predictions(con,legacy_capture)
-    manual_federal=register_manual_prediction(con,"FEDERAL_OFICIAL","2026-12-23|20:00|CAIXA",
+    manual_federal=register_manual_prediction(con,"FEDERAL_OFICIAL","2026-12-23|20:00|PT_RIO_FEDERAL",
         "2026-12-23","20:00","DUPLA_OPERACIONAL",[7,24],
         "Palpite operacional preservado antes da apuração Federal de 23/12/2026; não foi gerado pelo motor novo e não entra no backtest.")
     classification=classify_records(con)
@@ -97,7 +93,7 @@ def main():
     x=sub.add_parser("dashboard"); x.add_argument("--out",default="site-novo/index.html")
     x=sub.add_parser("transfer"); x.add_argument("--root",default="."); x.add_argument("--spreadsheet"); x.add_argument("--evidence-dir"); x.add_argument("--snapshots-dir"); x.add_argument("--raw-dir"); x.add_argument("--out",default="site-novo/index.html")
     sub.add_parser("status")
-    x=sub.add_parser("sync-federal",help="Importa o feed Federal do Jogo Bicho Sorte; não consulta a CAIXA"); x.add_argument("--start",type=int,default=5728); x.add_argument("--end",type=int); x.add_argument("--out",default="nova_orbit/data/federal_caixa_dataset.jsonl"); x.add_argument("--raw-dir",default="nova_orbit/data/raw_federal_caixa"); x.add_argument("--pause",type=float,default=.18)
+    x=sub.add_parser("sync-federal",help="Importa somente os resultados Federal publicados pelo PT-RIO"); x.add_argument("--start",type=int,default=5728,help="argumento legado ignorado"); x.add_argument("--end",type=int,help="argumento legado ignorado"); x.add_argument("--out",default="nova_orbit/data/ptrio_federal_dataset.jsonl"); x.add_argument("--raw-dir",default="nova_orbit/data/raw_ptrio_federal"); x.add_argument("--pause",type=float,default=.18)
     x=sub.add_parser("set-strategy-config"); x.add_argument("--universe",choices=STRATEGY_UNIVERSES,required=True); x.add_argument("--k",type=int); x.add_argument("--min-history",type=int); x.add_argument("--recent-window",type=int); x.add_argument("--strategies"); x.add_argument("--targets"); x.add_argument("--reason",required=True)
     sub.add_parser("classify-universes")
     x=sub.add_parser("reclassify-record"); x.add_argument("record_id",type=int); x.add_argument("--universe",choices=["PT_RIO_REGULAR","FEDERAL_OFICIAL","DESCONHECIDA","NAO_CLASSIFICADA"],required=True); x.add_argument("--status",choices=["PROVISORIA","AGUARDANDO_CONFERENCIA","CONFIRMADA","QUARENTENA"],required=True); x.add_argument("--basis",required=True); x.add_argument("--evidence",default="{}")

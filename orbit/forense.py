@@ -15,7 +15,7 @@ import re
 import sqlite3
 import sys
 from collections import Counter, defaultdict
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 
 
 def ro(path):
@@ -47,8 +47,8 @@ def epoch_utc(value):
         return None
 
 
-def diagnose_zero_rows(root, source_name, text):
-    """Diagnostico heuristico do HTML; ausencia de linhas nunca vira resultado valido."""
+def diagnose_zero_rows(root, source_name, text, original_name=None):
+    """Distingue ausência de resultado atual de falha de extração."""
     if not text:
         return {"classification": "HTML_INDISPONIVEL", "parsed_rows": 0,
                 "labels": 0, "ignored_tables": 0}
@@ -73,8 +73,42 @@ def diagnose_zero_rows(root, source_name, text):
             kind = "TABELAS_PRESENTES_SEM_RECONHECIMENTO"
         else:
             kind = "SEM_RESULTADO_PT_RIO_RECONHECIDO"
-        return {"classification": kind, "parsed_rows": rows,
-                "labels": labels, "ignored_tables": ignored}
+        result = {"classification": kind, "parsed_rows": rows,
+                  "labels": labels, "ignored_tables": ignored}
+        source = str(source_name or "").strip().upper()
+        if source == "PIXNOBICHO":
+            normalized = text.replace("\\", "")
+            m = re.search(
+                r'"pt-rio"\\s*:\\s*\\{\\s*"prizes"\\s*:\\s*\\{[\\s\\S]{0,5000}?'
+                r'"lastResult"\\s*:\\s*\\{\\s*"time"\\s*:\\s*"([^"]+)"\\s*,\\s*'
+                r'"date"\\s*:\\s*"([^"]+)"',
+                normalized, re.I
+            )
+            capture = captured_at(original_name)
+            if m and capture:
+                try:
+                    last_date = datetime.strptime(m.group(2), "%d-%m-%y").date()
+                    capture_date = datetime.fromisoformat(capture).astimezone(
+                        timezone(timedelta(hours=-3))
+                    ).date()
+                    result["source_last_result_date"] = last_date.isoformat()
+                    result["source_last_result_time"] = m.group(1)
+                    if last_date < capture_date:
+                        result["classification"] = "SEM_RESULTADO_ATUAL_NO_CAPTURA"
+                        result["evidence"] = (
+                            f"último resultado PT-RIO da página em {last_date.isoformat()} "
+                            f"{m.group(1)}, anterior à captura de {capture_date.isoformat()}"
+                        )
+                    elif last_date == capture_date:
+                        result["classification"] = "RESULTADO_ATUAL_EMBEDDED_NAO_PARSEADO"
+                        result["evidence"] = "a página contém resultado PT-RIO da própria data, mas o parser não extraiu linhas"
+                except ValueError:
+                    result["evidence"] = "data do último resultado PT-RIO não pôde ser validada"
+        elif source == "RESULTADO_FACIL" and re.search(
+                r'Nenhum\\s+Resultado\\s+Encontrado', text, re.I):
+            result["classification"] = "SEM_RESULTADO_ATUAL_NO_CAPTURA"
+            result["evidence"] = "HTML exibe explicitamente Nenhum Resultado Encontrado"
+        return result
     except Exception as exc:
         return {"classification": "ERRO_NO_DIAGNOSTICO_" + type(exc).__name__,
                 "parsed_rows": 0, "labels": 0, "ignored_tables": 0}
@@ -269,8 +303,14 @@ def audit(root):
     for raw in raw_sources:
         info = raw_cache[raw["id"]]
         stats = parse_stats.get(raw["id"], {"runs": 0, "ok": 0, "rejected": 0})
-        zero_diag = (diagnose_zero_rows(root, raw["source_name"], info["text"])
+        zero_diag = (diagnose_zero_rows(root, raw["source_name"], info["text"], raw["original_name"])
                      if stats["runs"] > 0 and stats["ok"] == 0 else None)
+        raw_rejected = [x for x in rejected_rows if x["raw_id"] == raw["id"]]
+        if zero_diag and raw_rejected and all(
+                str(json.loads(x["row_json"] or "{}").get("milhar", "")).strip() == "0000"
+                for x in raw_rejected):
+            zero_diag["classification"] = "PLACEHOLDERS_0000_SEM_RESULTADO"
+            zero_diag["evidence"] = f"{len(raw_rejected)} linhas rejeitadas; todas são placeholders 0000"
         raw_file_details.append({
             "raw_id": raw["id"], "source_name": raw["source_name"],
             "zero_row_diagnostic": zero_diag,
@@ -396,6 +436,7 @@ def render_html(report):
             "</td><td>" + esc((x.get("zero_row_diagnostic") or {}).get("classification", "—")) +
             "</td><td>" + str((x.get("zero_row_diagnostic") or {}).get("labels", "—")) +
             "</td><td>" + str((x.get("zero_row_diagnostic") or {}).get("ignored_tables", "—")) +
+            "</td><td>" + esc((x.get("zero_row_diagnostic") or {}).get("evidence", "—")) +
             "</td></tr>"
         )
     from painel_tema import CSS_DOCUMENTOS
@@ -407,7 +448,7 @@ def render_html(report):
 <section><h2>Posicoes divergentes</h2><p class="note">Contagem de coletas mede repeticao, nao independencia estatistica. Fontes podem compartilhar o mesmo fornecedor.</p>
 <table><tr><th>Banca</th><th>Sorteio</th><th>Horario</th><th>Pos.</th><th>Valores e fontes</th><th>Primeiro → ultimo</th></tr>""" + "".join(trs) + """</table></section>
 <section><h2>Evidencias por observacao</h2><table><tr><th>Banca</th><th>Sorteio</th><th>Pos.</th><th>Milhar</th><th>Fonte</th><th>Run</th><th>Raw</th><th>Captura UTC</th><th>Ingestão UTC</th><th>Base temporal</th><th>Quarentena</th><th>SHA</th><th>Milhar no HTML</th><th>Trecho HTML</th><th>Grupo</th></tr>""" + "".join(detail) + """</table></section>
-<section><h2>Inventario completo de arquivos brutos</h2><table><tr><th>Raw ID</th><th>Fonte</th><th>Arquivo original</th><th>Caminho</th><th>Arquivo</th><th>SHA</th><th>Observacoes</th><th>Em quarentena</th><th>Execucoes parser</th><th>Linhas validas</th><th>Rejeitadas</th><th>Diagnostico zero linhas</th><th>Rotulos</th><th>Tabelas ignoradas</th></tr>""" + "".join(raw_trs) + """</table></section>
+<section><h2>Inventario completo de arquivos brutos</h2><table><tr><th>Raw ID</th><th>Fonte</th><th>Arquivo original</th><th>Caminho</th><th>Arquivo</th><th>SHA</th><th>Observacoes</th><th>Em quarentena</th><th>Execucoes parser</th><th>Linhas validas</th><th>Rejeitadas</th><th>Diagnostico zero linhas</th><th>Rotulos</th><th>Tabelas ignoradas</th><th>Evidência</th></tr>""" + "".join(raw_trs) + """</table></section>
 <section><h2>Linhas rejeitadas pelo parser</h2><table><tr><th>Raw ID</th><th>Fonte</th><th>Arquivo</th><th>Parser</th><th>Linha</th><th>Motivo</th><th>Dados</th></tr>""" + "".join(rejected_trs) + """</table></section>
 <section><h2>Conflitos dentro da mesma fonte</h2><ul>""" + "".join(
         "<li>" + esc(x["source_name"]) + " — " + esc(x["banca"]) + " — " + esc(x["draw_date"]) + " " +

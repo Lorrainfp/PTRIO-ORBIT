@@ -31,7 +31,9 @@ class NewOrbitTests(unittest.TestCase):
   self.assertIn("Índices independentes",page); self.assertIn("Federal oficial",page); self.assertIn("Desconhecida",page)
   self.assertIn("Os conflitos continuam em quarentena",page); self.assertIn("não representam sorteios únicos",page)
   self.assertIn("Palpites antigos pertencem ao PT-RIO regular",page)
-  self.assertIn("Resultados e conferências por universo/horário",page)
+  self.assertIn("Resultados do jogo do bicho · Federal e extrações regulares",page)
+  self.assertIn("A Federal alimenta o próprio histórico do jogo do bicho",page)
+  self.assertIn("Modalidade / origem",page)
   self.assertIn("Conflitos excluídos do cálculo",page)
   self.assertIn("Quadros comparativos e seus históricos",page)
  def test_lab_backtest_live_and_targets_stay_separate(self):

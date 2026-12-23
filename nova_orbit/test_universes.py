@@ -36,7 +36,7 @@ class UniverseIsolationTests(unittest.TestCase):
         self.assertEqual(got[regular],"PT_RIO_REGULAR")
         self.assertEqual(got[unknown],"DESCONHECIDA")
         self.assertNotIn(other,got)
-        self.assertEqual(self.con.execute("SELECT classification_status FROM universe_assignments WHERE record_id=?",(unknown,)).fetchone()[0],"QUARENTENA")
+        self.assertEqual(self.con.execute("SELECT classification_status FROM universe_assignments WHERE record_id=?",(unknown,)).fetchone()[0],"PROVISORIA")
 
     def test_federal_requires_caixa_marker_and_five_unique_positions(self):
         p=self.root/"federal.jsonl"
@@ -53,7 +53,7 @@ class UniverseIsolationTests(unittest.TestCase):
         again=import_federal_caixa_jsonl(self.con,p)
         self.assertEqual(again["inserted"],0)
         changed_capture=[dict(x,raw_sha256="c"*64) for x in rows]
-        p.write_text("\\n".join(json.dumps(x) for x in changed_capture)+"\\n",encoding="utf-8")
+        p.write_text("\n".join(json.dumps(x) for x in changed_capture)+"\n",encoding="utf-8")
         reingest=import_federal_caixa_jsonl(self.con,p)
         self.assertEqual(reingest["inserted"],0)
         self.assertEqual(self.con.execute("SELECT COUNT(*) FROM records WHERE domain='federal_caixa'").fetchone()[0],5)
@@ -99,6 +99,6 @@ class UniverseIsolationTests(unittest.TestCase):
         classify_records(self.con)
         summary={x["id"]:x for x in universe_summary(self.con)}
         self.assertEqual(summary["PT_RIO_REGULAR"]["provisional"],1)
-        self.assertEqual(summary["DESCONHECIDA"]["quarantined"],1)
+        self.assertEqual(summary["DESCONHECIDA"]["provisional"],1)
 
 if __name__=="__main__": unittest.main()

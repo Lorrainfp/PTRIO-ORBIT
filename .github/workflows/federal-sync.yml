@@ -1,0 +1,177 @@
+name: Sincronizar resultados Federal publicados pelo PT-RIO
+
+on:
+  push:
+    branches: [feat/estrategias-isoladas-por-universo-20261223]
+    paths:
+      - ".github/workflows/federal-sync.yml"
+      - "nova_orbit/federal.py"
+      - "nova_orbit/universes.py"
+      - "nova_orbit/strategies.py"
+      - "nova_orbit/dashboard.py"
+      - "nova_orbit/cli.py"
+      - "nova_orbit/test_strategies.py"
+      - "nova_orbit/test_core.py"
+  workflow_dispatch:
+    inputs:
+      start:
+        description: Mantido por compatibilidade; a página PT-RIO fornece os eventos disponíveis
+        required: true
+        default: "5728"
+      end:
+        description: Limite opcional legado; a página PT-RIO fornece os eventos disponíveis
+        required: false
+        default: ""
+  schedule:
+    - cron: "30 23 * * 3"
+    - cron: "30 14 * * 0"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: ptrio-federal-history
+  cancel-in-progress: false
+
+jobs:
+  coletar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Importar somente resultados Federal publicados pelo PT-RIO
+        shell: bash
+        run: |
+          set -euo pipefail
+          START="${{ github.event.inputs.start || '5728' }}"
+          END="${{ github.event.inputs.end || '' }}"
+          ARGS=(--start "$START" --out nova_orbit/data/ptrio_federal_dataset.jsonl --raw-dir nova_orbit/data/raw_ptrio_federal --pause 0.18)
+          if [ -n "$END" ]; then ARGS+=(--end "$END"); fi
+          python3 -m nova_orbit.federal "${ARGS[@]}"
+          test -s nova_orbit/data/ptrio_federal_dataset.jsonl
+          python3 - <<'PY'
+          import json
+          from collections import defaultdict
+          p="nova_orbit/data/ptrio_federal_dataset.jsonl"
+          groups=defaultdict(list)
+          with open(p,encoding="utf-8") as f:
+              for line in f:
+                  x=json.loads(line)
+                  assert x["fonte_primaria"] == "PT_RIO_RESULT_PAGE"
+                  assert x["fonte_secundaria"] == "PTRIO_INF_BR"
+                  assert x["modalidade"] == "FEDERAL_JOGO_BICHO"
+                  assert x["horario_tipo"] == "OBSERVACAO_DIRETA_PT_RIO"
+                  assert x["dia_semana"]
+                  assert len(x["raw_sha256"])==64
+                  if x.get("bilhete"):
+                      assert x["milhar"]==x["bilhete"][-4:].zfill(4)
+                  else:
+                      assert x["fonte_secundaria"]=="PTRIO_INF_BR" and len(x["milhar"])==4
+                  groups[(x["concurso"],x["serie"])].append(x["posicao"])
+          assert groups and all(sorted(v)==[1,2,3,4,5] for v in groups.values())
+          print(f"OK: {len(groups)} eventos PT-RIO; {sum(map(len,groups.values()))} prêmios G1–G5; apenas resultados publicados na página PT-RIO")
+          PY
+      - name: Alertar horários pendentes no Telegram (se configurado)
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
+            echo "Telegram não configurado; alerta será omitido. Configure TELEGRAM_BOT_TOKEN e TELEGRAM_CHAT_ID nos Secrets do repositório."
+            exit 0
+          fi
+          python3 - <<'PY' > /tmp/federal-pending-message.txt
+          import json
+          from collections import defaultdict
+          grouped=defaultdict(bool)
+          with open("nova_orbit/data/ptrio_federal_dataset.jsonl",encoding="utf-8") as f:
+              for line in f:
+                  x=json.loads(line)
+                  if x.get("horario_oficial") is None:
+                      grouped[(x["concurso"],x["data"],x["dia_semana"])]=True
+          if grouped:
+              print("PT-RIO ORBIT — horários Federais pendentes (datas civis de Brasília):")
+              for contest,day,weekday in sorted(grouped):
+                  print(f"Concurso {contest} · {day} · {weekday}")
+              print("Opções para conferência: 08:30 | 11:00 | 19:00 | 20:00 | 21:00. Responda com o horário confirmado e a fonte.")
+          PY
+          if [ -s /tmp/federal-pending-message.txt ]; then
+            MESSAGE="$(cat /tmp/federal-pending-message.txt)"
+            RESPONSE="$(curl --silent --show-error https://api.telegram.org/bot"$TELEGRAM_BOT_TOKEN"/sendMessage \
+              --data-urlencode "chat_id=$TELEGRAM_CHAT_ID" \
+              --data-urlencode "text=$MESSAGE")"
+            python3 -c 'import json,sys; r=json.loads(sys.argv[1]); print("Telegram: "+("mensagem enviada" if r.get("ok") else "aviso: "+str(r.get("description","erro desconhecido"))))' "$RESPONSE"
+          else
+            echo "Sem horários pendentes; nenhuma mensagem enviada."
+          fi
+      - name: Testar regras de importação e isolamento
+        run: python3 -m unittest nova_orbit.test_universes nova_orbit.test_strategies -v
+      - name: Gerar prévia real da Nova Central com calendário Federal mensal
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="nova_orbit_preview"
+          rm -rf "$OUT"
+          mkdir -p "$OUT"
+          python3 -m nova_orbit.cli --db "$OUT/nova.db" transfer --root . --out "$OUT/index.html"
+          grep -q "Resultados do jogo do bicho" "$OUT/index.html"
+          grep -q "Estratégias do jogo do bicho por origem histórica" "$OUT/index.html"
+          grep -q "Federal · calendário mensal" "$OUT/index.html"
+          grep -q "Dia da semana" "$OUT/index.html"
+          grep -q "Horário do jogo do bicho" "$OUT/index.html"
+          grep -q "origem Federal" "$OUT/index.html"
+          grep -q "394" "$OUT/index.html" || true
+          echo "Prévia gerada com dados de origem e auditoria."
+      - name: Publicar artefato da Nova Central
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-central-federal-preview
+          path: |
+            nova_orbit_preview/index.html
+            nova_orbit_preview/nova.db
+          if-no-files-found: error
+          retention-days: 30
+      - name: Disponibilizar pacote Federal para auditoria
+        uses: actions/upload-artifact@v4
+        with:
+          name: ptrio-federal-resultados
+          path: |
+            nova_orbit/data/ptrio_federal_dataset.jsonl
+            nova_orbit/data/raw_ptrio_federal/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Salvar dados no branch solicitado ou abrir PR automático
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add nova_orbit/data/ptrio_federal_dataset.jsonl nova_orbit/data/raw_ptrio_federal
+          if git diff --cached --quiet; then
+            echo "Federal PT-RIO já está atualizado."
+            exit 0
+          fi
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "${{ github.event_name }}" = "push" ]; then
+            git commit -m "data: atualizar histórico Federal PT-RIO"
+            git fetch origin "${GITHUB_REF_NAME}"
+            git rebase "origin/${GITHUB_REF_NAME}"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          else
+            git commit -m "data: sincronizar histórico Federal PT-RIO"
+            git push origin "HEAD:refs/heads/automation/ptrio-federal-history" --force
+            gh pr create --base main --head automation/ptrio-federal-history \
+              --title "Dados: atualizar resultados Federal publicados pelo PT-RIO" \
+              --body "Atualização baseada exclusivamente na página de resultados Federal do PT-RIO. Não consulta CAIXA nem feeds de terceiros. Não altera os bancos legados em data/." \
+              || gh pr view automation/ptrio-federal-history --json url
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}

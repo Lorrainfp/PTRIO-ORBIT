@@ -7,6 +7,8 @@ from .core import (connect, import_sqlite, import_csv, import_xlsx, import_jsonl
                    calculate_lab_history, calculate_store_history, calculate_lab_auxiliary, calculate_operational_panels, calculate_legacy_engine_comparison, calculate_forensic_audit, register_panel_snapshot, register_raw_asset, inventory)
 from .dashboard import render
 from .universes import classify_records, import_federal_caixa_jsonl, universe_summary, reclassify_record
+from .federal import fetch_federal_history
+from .strategies import calculate_universe_strategies, import_legacy_predictions, register_manual_prediction, set_universe_strategy_config, UNIVERSES as STRATEGY_UNIVERSES
 
 def transfer(con, root: Path, spreadsheet: str | None, evidence_dir: str | None, snapshots_dir: str | None, raw_dir: str | None, out: str):
     root=root.resolve(); actions=[]
@@ -17,7 +19,7 @@ def transfer(con, root: Path, spreadsheet: str | None, evidence_dir: str | None,
     if lab.is_file():
         actions.append({"lab":import_sqlite(con,lab,"Banco completo do motor",None)})
     else: actions.append({"lab":"AUSENTE"})
-    raw_folders=[root/"raw",root/"data/raw_in",root/"data/store/raw",root/"data/raw_federal_caixa"]
+    raw_folders=[root/"raw",root/"data/raw_in",root/"data/store/raw",root/"data/raw_ptrio_federal",root/"nova_orbit/data/raw_ptrio_federal"]
     if raw_dir: raw_folders.append(Path(raw_dir))
     seen=set()
     for raw_folder in raw_folders:
@@ -54,16 +56,25 @@ def transfer(con, root: Path, spreadsheet: str | None, evidence_dir: str | None,
     if unknown_sidecar.is_file():
         actions.append({"raw_asset":register_raw_asset(con,unknown_sidecar,"data/store/federal_dataset.jsonl")})
         actions.append({"unknown_extraction":import_jsonl(con,unknown_sidecar,"Extração FED de terceiros — desconhecida","unknown_extraction")})
-    # Federal oficial só aceita dataset explicitamente marcado como origem CAIXA; fica provisório até confronto independente.
-    federal_caixa=root/"data/store/federal_caixa_dataset.jsonl"
-    if federal_caixa.is_file():
-        actions.append({"raw_asset":register_raw_asset(con,federal_caixa,"data/store/federal_caixa_dataset.jsonl")})
-        actions.append({"federal_caixa":import_federal_caixa_jsonl(con,federal_caixa)})
+    # O universo Federal recebe somente os cinco prêmios extraídos da página do PT-RIO.
+    ptrio_federal=root/"nova_orbit/data/ptrio_federal_dataset.jsonl"
+    if ptrio_federal.is_file():
+        actions.append({"ptrio_federal_raw_asset":register_raw_asset(con,ptrio_federal,"nova_orbit/data/ptrio_federal_dataset.jsonl")})
+        actions.append({"ptrio_federal_dataset":import_federal_caixa_jsonl(con,ptrio_federal)})
+    legacy_capture=root/"nova_orbit/data/legacy_predictions_capture_20261223.jsonl"
+    legacy_evidence=import_legacy_predictions(con,legacy_capture)
+    manual_federal=register_manual_prediction(con,"FEDERAL_OFICIAL","2026-12-23|20:00|PT_RIO_FEDERAL",
+        "2026-12-23","20:00","DUPLA_OPERACIONAL",[7,24],
+        "Palpite operacional preservado antes da apuração Federal de 23/12/2026; não foi gerado pelo motor novo e não entra no backtest.")
     classification=classify_records(con)
+    forensic=calculate_forensic_audit(con,root,root/"data/store/raw")
+    strategies=calculate_universe_strategies(con)
     calculations={"motor":calculate_lab_history(con),"historico":calculate_store_history(con),
+                   "estrategias_por_universo":strategies,
+                   "transcricao_legada":legacy_evidence,"palpite_federal_operacional_id":manual_federal,
                    "auxiliary":calculate_lab_auxiliary(con),"operational":calculate_operational_panels(con),
                     "legacy_transfer":calculate_legacy_engine_comparison(con),
-                   "forensic":calculate_forensic_audit(con,root,root/"data/store/raw"),
+                   "forensic":forensic,
                    "universe_classification":classification,"universes":universe_summary(con)}
     output=Path(out); output.parent.mkdir(parents=True,exist_ok=True)
     output.write_text(render(con,Path("data/nova_orbit/nova.db")),encoding="utf-8")
@@ -82,6 +93,8 @@ def main():
     x=sub.add_parser("dashboard"); x.add_argument("--out",default="site-novo/index.html")
     x=sub.add_parser("transfer"); x.add_argument("--root",default="."); x.add_argument("--spreadsheet"); x.add_argument("--evidence-dir"); x.add_argument("--snapshots-dir"); x.add_argument("--raw-dir"); x.add_argument("--out",default="site-novo/index.html")
     sub.add_parser("status")
+    x=sub.add_parser("sync-federal",help="Importa somente os resultados Federal publicados pelo PT-RIO"); x.add_argument("--start",type=int,default=5728,help="argumento legado ignorado"); x.add_argument("--end",type=int,help="argumento legado ignorado"); x.add_argument("--out",default="nova_orbit/data/ptrio_federal_dataset.jsonl"); x.add_argument("--raw-dir",default="nova_orbit/data/raw_ptrio_federal"); x.add_argument("--pause",type=float,default=.18)
+    x=sub.add_parser("set-strategy-config"); x.add_argument("--universe",choices=STRATEGY_UNIVERSES,required=True); x.add_argument("--k",type=int); x.add_argument("--min-history",type=int); x.add_argument("--recent-window",type=int); x.add_argument("--strategies"); x.add_argument("--targets"); x.add_argument("--reason",required=True)
     sub.add_parser("classify-universes")
     x=sub.add_parser("reclassify-record"); x.add_argument("record_id",type=int); x.add_argument("--universe",choices=["PT_RIO_REGULAR","FEDERAL_OFICIAL","DESCONHECIDA","NAO_CLASSIFICADA"],required=True); x.add_argument("--status",choices=["PROVISORIA","AGUARDANDO_CONFERENCIA","CONFIRMADA","QUARENTENA"],required=True); x.add_argument("--basis",required=True); x.add_argument("--evidence",default="{}")
     a=p.parse_args(); db=Path(a.db); con=connect(db)
@@ -96,6 +109,17 @@ def main():
                     "auxiliary":calculate_lab_auxiliary(con),"operational":calculate_operational_panels(con),
                    "legacy_transfer":calculate_legacy_engine_comparison(con)}
         elif a.cmd=="transfer": result=transfer(con,Path(a.root),a.spreadsheet,a.evidence_dir,a.snapshots_dir,a.raw_dir,a.out)
+        elif a.cmd=="sync-federal":
+            sync=fetch_federal_history(a.start,a.end,Path(a.out),Path(a.raw_dir),a.pause)
+            imported=import_federal_caixa_jsonl(con,Path(a.out))
+            classified=classify_records(con)
+            strategies=calculate_universe_strategies(con)
+            result={"sync":sync,"import":imported,"classification":classified,"universes":universe_summary(con),"strategies":strategies}
+        elif a.cmd=="set-strategy-config":
+            changes={k:v for k,v in {"k":a.k,"min_history":a.min_history,"recent_window":a.recent_window}.items() if v is not None}
+            if a.strategies is not None: changes["strategies"]=[x.strip() for x in a.strategies.split(",") if x.strip()]
+            if a.targets is not None: changes["targets"]=[x.strip() for x in a.targets.split(",") if x.strip()]
+            result={"config":set_universe_strategy_config(con,a.universe,changes,a.reason)}
         elif a.cmd=="classify-universes": result={"classification":classify_records(con),"universes":universe_summary(con)}
         elif a.cmd=="reclassify-record": result={"assignment_id":reclassify_record(con,a.record_id,a.universe,a.status,a.basis,json.loads(a.evidence))}
         elif a.cmd=="dashboard":

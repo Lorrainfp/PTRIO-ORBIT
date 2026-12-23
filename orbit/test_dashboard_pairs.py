@@ -20,6 +20,7 @@ sys.path.insert(0, str(ROOT / "orbit"))
 
 import dashboard
 import painel_inst
+import motor_relacoes
 import painel_ux
 import artefatos_documentos
 import pacote_0048
@@ -222,11 +223,14 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertIn('P(B | não A)', html)
         self.assertIn('par-alvo', html)
         self.assertIn('G1–G5 verificam B', html)
-        self.assertIn('CURRENT=DATA.TODOS', html)
-        self.assertIn('orbit-target-change', html)
         self.assertIn('par-grafico', html)
-        self.assertIn('chartRows=ga.rows', html)
+        self.assertIn('par-inicio type=range', html)
+        self.assertIn('par-fim type=range', html)
+        self.assertIn('par-federal', html)
+        self.assertIn('function sampleEvents()', html)
+        self.assertIn('function build(target,sample)', html)
         self.assertIn('P(B | A)', html)
+        self.assertIn('Federal permanece em universo próprio', html)
         con.close()
 
 
@@ -260,12 +264,13 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertAlmostEqual(pair["delta"], -0.5)
         self.assertEqual(len(data["rows"]), 24)
         html = painel_inst.secao_coocorrencia(con)
-        for control in ("co-a", "co-pct", "co-fim", "co-apuracoes", "co-modalidades",
-                        "co-fontes", "co-semana", "co-mes", "co-de", "co-ate",
-                        "co-resumo", "co-tabela"):
+        for control in ("co-a", "co-inicio", "co-fim", "co-federal", "co-apuracoes",
+                        "co-modalidades", "co-fontes", "co-semana", "co-mes", "co-de",
+                        "co-ate", "co-resumo", "co-tabela"):
             self.assertIn(f"id={control}", html)
-        self.assertIn("direita para a esquerda", html)
-        self.assertIn("identificação de origem/sistema", html)
+        self.assertIn("janela histórica única", html)
+        self.assertIn("limite inicial e o final", html)
+        self.assertIn("Federal não é fundida", html)
         self.assertNotIn("máximo 3", html)
         with self.assertRaises(ValueError):
             painel_inst.calcular_coocorrencia(events, 26, 3, 4)
@@ -390,6 +395,7 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertIn("freq-fim", freq)
         self.assertIn("freq-modalidades", freq)
         self.assertIn("freq-fontes", freq)
+        self.assertIn("freq-federal", freq)
         self.assertIn("freq-mes", freq)
         self.assertIn("G1–G5 e TODOS", freq)
         con.close()
@@ -420,8 +426,10 @@ class DashboardPairAudit(unittest.TestCase):
                                 (pid, json.dumps([day % 25 + 1]), 0))
                     pid += 1
         html_co = painel_inst.secao_coocorrencia(con)
+        self.assertIn('id=co-inicio type=range', html_co)
         self.assertIn('id=co-fim type=range', html_co)
-        self.assertIn("direita para a esquerda", html_co)
+        self.assertIn('id=co-federal', html_co)
+        self.assertIn("janela cronológica", html_co)
         html_freq = painel_inst.secao_frequencia_posicional(con)
         self.assertIn('id=freq-fim type=range', html_freq)
         html_map = painel_inst.secao_mapa_propagacao(con)
@@ -572,6 +580,51 @@ class DashboardPairAudit(unittest.TestCase):
 
 
 
+    def test_pairwise_engine_uses_one_two_handle_window_and_federal_isolation(self):
+        events = [
+            {"date": f"2026-12-{day:02d}", "time": "09:00",
+             "apuracao": "FED · 11:00" if day in (2, 5) else "PPT · 09:00",
+             "origin": "FEDERAL" if day in (2, 5) else "OUTRAS",
+             "source": "Federal" if day in (2, 5) else "PT-RIO",
+             "modality": "PT", "positions": [8, 24, 1, 2, 3],
+             "groups": [1, 2, 3, 8, 24]}
+            for day in range(1, 7)
+        ]
+        scoped = motor_relacoes.filtrar_eventos(events, federal="SEM_FEDERAL")
+        self.assertEqual(len(scoped), 4)
+        federal = motor_relacoes.filtrar_eventos(events, federal="SOMENTE_FEDERAL")
+        self.assertEqual([e["date"] for e in federal], ["2026-12-02", "2026-12-05"])
+        window = motor_relacoes.recortar_janela(events, 20, 70)
+        self.assertEqual([e["date"] for e in window],
+                         ["2026-12-02", "2026-12-03", "2026-12-04"])
+        result = motor_relacoes.executar_motor(events, 8, "G1", 0, 100, "SEM_FEDERAL")
+        self.assertEqual(result["universe_n"], 4)
+        self.assertEqual(result["n"], 4)
+        self.assertEqual(len(result["rows"]), 24)
+        pair = next(x for x in result["rows"] if x["id"] == 24)
+        self.assertEqual(pair["both"], 4)
+        self.assertEqual(motor_relacoes.classificar_origem_federal("FED · 11:00"), "FEDERAL")
+        self.assertEqual(motor_relacoes.classificar_origem_federal("PPT · 09:00"), "OUTRAS")
+
+    def test_calendar_weekday_buttons_and_federal_filter_are_touch_ready(self):
+        con = sqlite3.connect(":memory:")
+        con.executescript("""
+            CREATE TABLE preds(id INTEGER PRIMARY KEY,mode TEXT,predictor TEXT,target TEXT,k INTEGER,
+                               draw_date TEXT,draw_slot TEXT,picks TEXT);
+            CREATE TABLE outcomes(pred_id INTEGER PRIMARY KEY,actual TEXT,hit INTEGER);
+        """)
+        con.execute("INSERT INTO preds VALUES(1,'BACKTEST','freq_all_v1','G1',3,'2026-12-20','11:00','[1,2,3]')")
+        con.execute("INSERT INTO outcomes VALUES(1,'[1]',1)")
+        html = painel_inst.secao_filtros_calendario(con)
+        self.assertIn('id=cal-federal', html)
+        self.assertIn('id=cal-weekdays', html)
+        self.assertIn('data-weekday=0', html)
+        self.assertIn('data-weekday=1', html)
+        self.assertIn('min-height:54px', html)
+        self.assertNotIn('id=cal-semana></select>', html)
+        con.close()
+
+
 class ApuracaoAndCollectionAttemptTests(unittest.TestCase):
     def test_single_workspace_navigation_and_print_mode_are_injected(self):
         source = (
@@ -607,6 +660,7 @@ class ApuracaoAndCollectionAttemptTests(unittest.TestCase):
         self.assertEqual(events[0]["time"], "09:00")
         self.assertEqual(events[0]["time_original"], ["09:00", "9:00"])
         self.assertEqual(events[0]["apuracao"], "PPT · 09:00")
+        self.assertEqual(events[0]["origin"], "OUTRAS")
         con.close()
 
     def test_time_normalization_is_format_only_and_never_guesses_an_apuracao(self):

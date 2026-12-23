@@ -286,7 +286,7 @@ def secao_frequencia_posicional(st, janela=107):
             "<tr>"
             f"<td>G1</td><td>{group:02d} {E(B[group-1])}</td><td>{count}</td>"
             f"<td>{(100*count/len(initial_sample)) if initial_sample else 0:.2f}%</td>"
-            f"<td>{rank}</td><td>—</td><td>—</td><td>Calculando tendência…</td>"
+            f"<td>{rank}</td><td>—</td><td>Calculando projeção…</td><td>—</td><td>—</td><td>Calculando tendência…</td>"
             "</tr>"
         )
     initial_top = " · ".join(
@@ -302,41 +302,42 @@ def secao_frequencia_posicional(st, janela=107):
     )
     initial_table = (
         '<table><thead><tr><th>Posição</th><th>Grupo</th><th>Ocorrências</th>'
-        '<th>Participação</th><th>Ranking</th><th>Contagem por recorte</th>'
+        '<th>Participação</th><th>Ranking</th><th>Seta · projeção recente</th><th>SAIR / NÃO SAIR · recente</th><th>Contagem por recorte</th>'
         '<th>Posição por recorte</th><th>Tendência geral / recente</th></tr></thead><tbody>'
         + "".join(initial_rows)
         + "</tbody></table>"
     )
     body = f"""
-      <p class=n>Frequência observada em sorteios completos. Defina livremente o início e o fim da janela. G1–G5 contam somente a posição correspondente; TODOS agrega as cinco. A linha de contagem mostra os totais em cada recorte cronológico; a linha de posição mostra a evolução no ranking (1 = melhor). A classificação de tendência usa inclinação de ±0,12 posição por recorte; inclinações e contagens ficam visíveis. Tendências são descritivas, não garantem resultado futuro. Base deduplicada disponível: {len(initial_sample)} sorteios completos sem conflito, de {E(first_event["date"] if first_event else "—")} a {E(last_event["date"] if last_event else "—")}.</p>
+      <p class=n>Frequência observada em sorteios completos. Defina livremente o início e o fim da janela. G1–G5 contam somente a posição correspondente; TODOS agrega as cinco. A linha de contagem mostra os totais em cada recorte cronológico; a linha de posição mostra a evolução no ranking (1 = melhor). Seta = movimento da posição. Semáforo = SAIR ou NÃO SAIR do Top N configurável, estimado por walk-forward no mesmo recorte; exige 20 casos comparáveis e intervalo de Wilson inteiramente acima ou abaixo de 50%. Sem base, não há decisão. Base deduplicada disponível: {len(initial_sample)} sorteios completos sem conflito, de {E(first_event["date"] if first_event else "—")} a {E(last_event["date"] if last_event else "—")}.</p>
       <span id=premio-1></span><span id=premio-2></span><span id=premio-3></span>
       <span id=premio-4></span><span id=premio-5></span><span id=premio-todos></span>
       <div class="g freq-controls"><div class=orbit-filter-set><h3>Janela e período</h3><div class=orbit-filter-grid>
-        <label>Alvo <select id=freq-alvo>{alvos}</select></label>
+        <label>Alvo <select id=freq-alvo>{alvos}</select></label><label>Grupo de referência <select id=freq-top-n><option value="3">Top 3</option><option value="5">Top 5</option><option value="6" selected>Top 6</option><option value="10">Top 10</option></select></label>
         <div class="freq-window-control">
-          <div class="freq-window-head"><b>Janela histórica única</b><span>0% — 100%</span></div>
+          <div class="freq-window-head"><b>Janela histórica flutuante</b><span>Limites móveis: 0%–100%</span></div>
           <div class="freq-window-labels">
             <label for=freq-inicio>Limite inicial <output id=freq-inicio-valor>0%</output></label>
             <label for=freq-fim>Limite final <output id=freq-fim-valor>100%</output></label>
           </div>
-          <div class="freq-window-track" aria-label="Uma janela com dois limites móveis">
-            <input id=freq-inicio type=range min=0 max=100 step=1 value=0 aria-label="Mover início da janela entre zero e cem por cento">
+          <div class="freq-window-track" aria-label="Janela flutuante com dois puxadores independentes"><div id="freq-window-fill" class="freq-window-fill"></div>
+            <input id=freq-inicio type=range min=0 max=100 step=1 value=20 aria-label="Mover início da janela entre zero e cem por cento">
             <input id=freq-fim type=range min=0 max=100 step=1 value=100 aria-label="Mover fim da janela entre zero e cem por cento">
           </div>
+          <div class="freq-window-presets"><button type="button" data-range="0,100">Tudo</button><button type="button" data-range="20,100">20–100%</button><button type="button" data-range="30,99">30–99%</button><button type="button" data-range="30,70">30–70%</button><button type="button" data-range="32,71">32–71%</button></div>
           <p class=n id=freq-window-periodo>Todo o histórico disponível</p>
           <p class=n>As duas alças movem os limites da mesma janela. A área entre elas é o intervalo analisado.</p>
         </div>
         </div></div><div class=orbit-filter-set><h3>Recorte do universo</h3><div class=orbit-filter-grid>
         <label>Apuração / horário (vazio = todas)>
-          <select id=freq-apuracoes multiple size=4>{options(apuracoes)}</select></label>
+          <input type=search class=freq-filter-search data-search-for=freq-apuracoes placeholder="Buscar apuração/horário"><select id=freq-apuracoes multiple size=4>{options(apuracoes)}</select><button type=button class=freq-clear data-clear-filter=freq-apuracoes>Limpar</button></label>
         <label>Modalidade PT/PTN (vazio = todas)
-          <select id=freq-modalidades multiple size=3>{options(modalidades)}</select></label>
+          <input type=search class=freq-filter-search data-search-for=freq-modalidades placeholder="Buscar modalidade"><select id=freq-modalidades multiple size=3>{options(modalidades)}</select><button type=button class=freq-clear data-clear-filter=freq-modalidades>Limpar</button></label>
         <label>Origem do registro (vazio = todas)
-          <select id=freq-fontes multiple size=3>{options(fontes)}</select></label>
+          <input type=search class=freq-filter-search data-search-for=freq-fontes placeholder="Buscar origem"><select id=freq-fontes multiple size=3>{options(fontes)}</select><button type=button class=freq-clear data-clear-filter=freq-fontes>Limpar</button></label>
         <label>Dia da semana (vazio = todos)
-          <select id=freq-semana multiple size=3>{options(dias)}</select></label>
+          <input type=search class=freq-filter-search data-search-for=freq-semana placeholder="Buscar dia da semana"><select id=freq-semana multiple size=3>{options(dias)}</select><button type=button class=freq-clear data-clear-filter=freq-semana>Limpar</button></label>
         <label>Dia do mês (vazio = todos)
-          <select id=freq-mes multiple size=4>{''.join(f'<option value="{i}">{i:02d}</option>' for i in range(1, 32))}</select></label>
+          <input type=search class=freq-filter-search data-search-for=freq-mes placeholder="Buscar dia do mês"><select id=freq-mes multiple size=4>{''.join(f'<option value="{i}">{i:02d}</option>' for i in range(1, 32))}</select><button type=button class=freq-clear data-clear-filter=freq-mes>Limpar</button></label>
         </div></div>
       </div>
       <div id=freq-resumo class=g aria-live=polite>{initial_summary}</div>
@@ -354,7 +355,7 @@ def secao_frequencia_posicional(st, janela=107):
         .freq-window-labels{{display:grid;grid-template-columns:1fr 1fr;gap:12px}}
         .freq-window-labels label{{display:flex;flex-direction:column;gap:4px;min-width:0}}
         .freq-window-track{{position:relative;height:42px;margin:7px 9px 0;touch-action:pan-y}}
-        .freq-window-track:before{{content:"";position:absolute;left:0;right:0;top:18px;height:6px;border-radius:99px;background:var(--line)}}
+        .freq-window-track:before{{content:"";position:absolute;left:0;right:0;top:18px;height:6px;border-radius:99px;background:var(--line)}}.freq-window-fill{{position:absolute;top:18px;height:6px;background:var(--accent);opacity:.55;border-radius:99px;pointer-events:none}}.freq-window-presets{{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}}.freq-window-presets button{{min-height:36px;padding:6px 10px;font-size:11px;border-radius:999px}}
         .freq-window-track input[type=range]{{position:absolute;left:0;top:0;width:100%;height:42px;margin:0;padding:0;background:transparent;appearance:none;-webkit-appearance:none;pointer-events:none;border:0}}
         .freq-window-track input[type=range]::-webkit-slider-runnable-track{{height:6px;background:transparent}}
         .freq-window-track input[type=range]::-moz-range-track{{height:6px;background:transparent}}
@@ -365,7 +366,7 @@ def secao_frequencia_posicional(st, janela=107):
         .freq-controls output{{display:block;min-height:18px;font-variant-numeric:tabular-nums}}
         @media(max-width:600px){{.freq-window-control{{padding:10px}}.freq-window-labels{{gap:7px}}.freq-window-track{{margin-left:4px;margin-right:4px}}}}
         .freq-controls select,.freq-controls input{{width:100%;min-width:0}}
-        .freq-controls select[multiple]{{min-height:76px}}
+        .freq-controls select[multiple]{{min-height:96px;max-height:150px;padding:8px;border-radius:10px;background:var(--surface);border-color:var(--line)}}.freq-filter-search{{min-height:40px;margin:5px 0 7px;width:100%;font-size:12px}}.freq-clear{{min-height:36px;margin-top:5px;padding:5px 10px;font-size:11px;color:var(--muted)}}.freq-controls .orbit-filter-grid{{grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}}
         .freq-controls output{{font-size:11px;color:var(--accent);font-weight:700}}
         #freq-ranking table{{min-width:560px}}
       </style>
@@ -394,7 +395,7 @@ def secao_frequencia_posicional(st, janela=107):
         }}
         function render(reset=false,changed=""){{
           const list=scoped(),total=list.length;
-          if(reset||!START.dataset.ready)START.value="0";
+          if(reset||!START.dataset.ready)START.value="20";
           if(reset||!END.dataset.ready)END.value="100";
           let startPct=Math.max(0,Math.min(100,Number(START.value)||0));
           let endPct=Math.max(0,Math.min(100,Number(END.value)||0));
@@ -402,7 +403,7 @@ def secao_frequencia_posicional(st, janela=107):
             if(changed==="start")endPct=startPct;
             else startPct=endPct;
           }}
-          START.value=String(startPct);END.value=String(endPct);
+          START.value=String(startPct);END.value=String(endPct);const fill=document.getElementById("freq-window-fill");if(fill){{fill.style.left=startPct+"%";fill.style.width=(endPct-startPct)+"%";}}
           START.disabled=END.disabled=total===0;
           START.dataset.ready=END.dataset.ready="1";
           const start=total?Math.floor(startPct/100*(total-1)):0;
@@ -435,6 +436,22 @@ def secao_frequencia_posicional(st, janela=107):
           const trendMap=Object.fromEntries(trendData.map(t=>[t.id,t]));
           const trendIcon=v=>v==='SUBINDO'?'⬆️':v==='CAINDO'?'⬇️':v==='ESTÁVEL'?'⏹️':'·';
           const slopeText=v=>v===null?'—':(v>0?'+':'')+v.toFixed(2)+' pos./recorte';
+          // Walk-forward: cada caso usa uma janela passada e mede saída apenas na janela seguinte.
+          const topN=Number(document.getElementById("freq-top-n")?.value)||6;
+          const w=Math.max(5,Math.min(30,Math.floor(sample.length/5)||5));
+          const rankOf=arr=>{{const f=Array(26).fill(0);arr.forEach(e=>{{if(target==="TODOS")e.positions.forEach(g=>f[g]++);else f[e.positions[Number(target.slice(1))-1]]++;}});return Array.from({{length:25}},(_,i)=>i+1).sort((a,b)=>f[b]-f[a]||a-b);}};
+          const features=arr=>{{const half=Math.floor(arr.length/2),r=rankOf(arr),a=rankOf(arr.slice(0,half)),b=rankOf(arr.slice(half)),pos=Array(26).fill(0),pa=Array(26).fill(0),pb=Array(26).fill(0);r.forEach((g,i)=>pos[g]=i+1);a.forEach((g,i)=>pa[g]=i+1);b.forEach((g,i)=>pb[g]=i+1);const dir=Array(26).fill("FLAT");for(let g=1;g<=25;g++)dir[g]=pb[g]<pa[g]?"UP":pb[g]>pa[g]?"DOWN":"FLAT";return {{rank:pos,dir}};}};
+          const band=r=>r<=topN-2?"INTERIOR":r<=topN+2?"BORDA":r<=topN+6?"PROXIMO":"DISTANTE";
+          const current=features(sample.slice(-w)),train=Array.from({{length:26}},()=>[]),currentStart=sample.length-w,horizon=10,step=horizon;
+          for(let origin=w;origin+horizon<=currentStart;origin+=step){{const past=features(sample.slice(origin-w,origin)),future=rankOf(sample.slice(origin,origin+horizon)),fp=Array(26).fill(0);future.forEach((g,i)=>fp[g]=i+1);for(let g=1;g<=25;g++)train[g].push({{band:band(past.rank[g]),dir:past.dir[g],exit:fp[g]>topN,delta:fp[g]-past.rank[g],origin}});}}
+          const wilson=(h,n)=>{{const z=1.96,p=h/n,d=1+z*z/n,c=p+z*z/(2*n),a=z*Math.sqrt(p*(1-p)/n+z*z/(4*n));return [(c-a)/d,(c+a)/d];}};
+          const decisions=Array.from({{length:26}},(_,g)=>{{if(!g||current.rank[g]>topN)return null;const cases=train[g].filter(x=>x.band===band(current.rank[g])&&x.dir===current.dir[g]),n=cases.length,h=cases.filter(x=>x.exit).length;if(n<20)return {{state:"BASE",n,rate:n?h/n:null}};const ci=wilson(h,n);return {{state:ci[0]>.5?"EXIT":ci[1]<.5?"STAY":"UNCERTAIN",n,rate:h/n,lo:ci[0],hi:ci[1]}};}});
+          const median=values=>{{const a=values.slice().sort((x,y)=>x-y),n=a.length;return n?a[Math.floor((n-1)/2)]/2+a[Math.ceil((n-1)/2)]/2:null;}};
+          const movements=Array.from({{length:26}},(_,g)=>{{if(!g)return null;const cases=train[g].filter(x=>x.band===band(current.rank[g])&&x.dir===current.dir[g]),n=cases.length;if(n<20)return {{state:"BASE",n,median:null}};const med=median(cases.map(x=>x.delta));return {{state:med<=-1?"UP":med>=1?"DOWN":"FLAT",n,median:med}};}});
+
+          let wfN=0,wfHits=0,moveN=0,moveHits=0;
+          for(let origin=w*2;origin+horizon<=currentStart;origin+=step){{const feat=features(sample.slice(origin-w,origin)),future=rankOf(sample.slice(origin,origin+horizon)),fp=Array(26).fill(0);future.forEach((g,i)=>fp[g]=i+1);for(let g=1;g<=25;g++){{const prior=train[g].filter(x=>x.origin+horizon<=origin&&x.band===band(feat.rank[g])&&x.dir===feat.dir[g]),n=prior.length,h=prior.filter(x=>x.exit).length;if(n>=20){{const med=median(prior.map(x=>x.delta)),pred=med<=-1?-1:med>=1?1:0,delta=fp[g]-feat.rank[g],actual=delta<0?-1:delta>0?1:0;moveN++;if(pred===actual)moveHits++;}}if(feat.rank[g]<=topN&&n>=20){{const ci=wilson(h,n);if(ci[0]>.5||ci[1]<.5){{wfN++;if((ci[0]>.5)===(fp[g]>topN))wfHits++;}}}}}}}}
+
           const trendSpark=t=>{{
             if(t.all.length<2)return '—';
             const w=84,h=26,p=3,pts=t.all.map((v,i)=>(p+i*(w-2*p)/(t.all.length-1)).toFixed(1)+','+(p+(v-1)*(h-2*p)/24).toFixed(1)).join(' ');
@@ -451,15 +468,19 @@ def secao_frequencia_posicional(st, janela=107):
             '<div class=k><span>Sorteios na janela</span><b>'+sample.length+'</b><span>de '+list.length+' eventos filtrados</span></div>',
             '<div class=k><span>Denominador</span><b>'+den+'</b><span>'+(target==="TODOS"?"cinco posições por sorteio":"uma posição por sorteio")+'</span></div>',
             '<div class=k><span>Período</span><b style="font-size:14px">'+(first?first.date:"—")+'</b><span>até '+(last?last.date:"—")+'</span></div>',
-            '<div class=k><span>Banca original vazia preservada</span><b>'+empty+'</b><span>eventos; não foram excluídos</span></div>'
+            '<div class=k><span>Banca original vazia preservada</span><b>'+empty+'</b><span>eventos; não foram excluídos</span></div>',
+            '<div class=k><span>Walk-forward · validação</span><b>'+wfN+' semáforos · '+(wfN?(100*wfHits/wfN).toFixed(1)+'% acerto':"sem base")+'</b><span>Setas: '+moveN+' testes · '+(moveN?(100*moveHits/moveN).toFixed(1)+'% acerto':"sem base")+' · referência '+w+' / horizonte '+horizon+' eventos</span></div>'
           ].join("");
-          TABLE.innerHTML=sample.length?'<table><thead><tr><th>Posição</th><th>Grupo</th><th>Ocorrências</th><th>Participação</th><th>Ranking</th><th>Contagem por recorte</th><th>Posição por recorte</th><th>Tendência geral / recente</th></tr></thead><tbody>'+
-            ranked.map((r,i)=>{{const t=trendMap[r.id];return '<tr><td>'+(target==="TODOS"?"1º–5º":target)+'</td><td>'+String(r.id).padStart(2,"0")+' '+EMOJIS[r.id-1]+' '+NAMES[r.id-1]+'</td><td>'+r.count+'</td><td>'+(100*r.rate).toFixed(2)+'%</td><td>'+(i+1)+'</td><td>'+countSpark(t)+'</td><td>'+trendSpark(t)+'</td><td>'+trendIcon(t.general)+' '+t.general+'<br><small>G '+slopeText(t.generalSlope)+' · R '+slopeText(t.recentSlope)+'</small> / '+trendIcon(t.recent)+' '+t.recent+'</td></tr>';}}).join("")+
+          TABLE.innerHTML=sample.length?'<table><thead><tr><th>Posição</th><th>Grupo</th><th>Ocorrências</th><th>Participação</th><th>Ranking</th><th>Seta · movimento</th><th>SAIR / NÃO SAIR · recente</th><th>Contagem por recorte</th><th>Posição por recorte</th><th>Tendência geral / recente</th></tr></thead><tbody>'+
+            ranked.map((r,i)=>{{const t=trendMap[r.id],m=decisions[r.id],label=m&&m.state==="EXIT"?"<span class='tag danger'>SAIR</span>":m&&m.state==="STAY"?"<span class='tag ok'>NÃO SAIR</span>":m&&m.state==="UNCERTAIN"?"<span class='tag warn'>SEM DECISÃO</span>":m?"<span class='tag'>SEM BASE</span>":"<span class='tag'>FORA DO TOP "+topN+"</span>",evidence=m&&m.rate!==null?(100*m.rate).toFixed(1)+"% · "+m.n+" casos"+(m.lo!==undefined?" · IC "+(100*m.lo).toFixed(0)+"–"+(100*m.hi).toFixed(0)+"%":""):m?m.n+" casos":"—";return '<tr><td>'+(target==="TODOS"?"1º–5º":target)+'</td><td>'+String(r.id).padStart(2,"0")+' '+EMOJIS[r.id-1]+' '+NAMES[r.id-1]+'</td><td>'+r.count+'</td><td>'+(100*r.rate).toFixed(2)+'%</td><td>'+(i+1)+'</td><td>'+(movements[r.id]&&movements[r.id].state==="UP"?"⬆️":movements[r.id]&&movements[r.id].state==="DOWN"?"⬇️":movements[r.id]&&movements[r.id].state==="FLAT"?"⏹️":"·")+" "+(movements[r.id]?movements[r.id].state:"SEM BASE")+'</td><td>'+label+'<br><small>'+evidence+'</small></td><td>'+countSpark(t)+'</td><td>'+trendSpark(t)+'</td><td>'+trendIcon(t.general)+' '+t.general+'<br><small>G '+slopeText(t.generalSlope)+' · R '+slopeText(t.recentSlope)+'</small> / '+trendIcon(t.recent)+' '+t.recent+'</td></tr>';}}).join("")+
             '</tbody></table>':'<p class=n>Sem eventos completos para os filtros e o corte temporal escolhidos.</p>';
         }}
-        [TARGET,APURACOES,MODS,SOURCES,WEEK,MONTH].forEach(el=>el.addEventListener("change",()=>render(true)));
+        [TARGET,APURACOES,MODS,SOURCES,WEEK,MONTH,document.getElementById("freq-top-n")].forEach(el=>el.addEventListener("change",()=>render(true)));
+        document.querySelectorAll("[data-search-for]").forEach(inp=>inp.addEventListener("input",()=>{{const sel=document.getElementById(inp.dataset.searchFor),q=inp.value.toLocaleLowerCase();Array.from(sel.options).forEach(o=>o.hidden=!o.text.toLocaleLowerCase().includes(q));}}));
+        document.querySelectorAll("[data-clear-filter]").forEach(btn=>btn.addEventListener("click",()=>{{const sel=document.getElementById(btn.dataset.clearFilter);Array.from(sel.options).forEach(o=>o.selected=false);render(true);}}));
+
         START.addEventListener("input",()=>render(false,"start"));
-        END.addEventListener("input",()=>render(false,"end"));
+        END.addEventListener("input",()=>render(false,"end"));document.querySelectorAll(".freq-window-presets button").forEach(btn=>btn.addEventListener("click",()=>{{const pair=btn.dataset.range.split(",").map(Number);START.value=pair[0];END.value=pair[1];render(false,"end");}}));
         document.querySelectorAll(".orbit-menu a[href^='#premio-']").forEach(a=>a.addEventListener("click",()=>{{
           const id=a.getAttribute("href").slice(8);TARGET.value=id==="todos"?"TODOS":"G"+id;render(true);
         }}));

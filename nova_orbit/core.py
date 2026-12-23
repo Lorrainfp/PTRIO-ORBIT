@@ -426,6 +426,18 @@ def calculate_store_history(con: sqlite3.Connection) -> dict:
         "complete_slots":sum(x==5 for v in by_month.values() for x in v),
         "partial_slots":sum(0<x<5 for v in by_month.values() for x in v)},
         periods,nslots,"COBERTURA · não preencher lacunas como ausência de evento",fingerprint)
+    quality_periods={}
+    for month,values in by_month.items():
+        quality_periods[month]={"sample_n":len(values),"complete":sum(x==5 for x in values),
+            "partial":sum(0<x<5 for x in values),"positions_valid":sum(values),
+            "positions_missing":sum(5-x for x in values)}
+    add_comparison_run(con,"data_quality",{"slots":nslots,
+        "complete":sum(x==5 for v in by_month.values() for x in v),
+        "partial":sum(0<x<5 for v in by_month.values() for x in v),
+        "valid_positions":len(valid),
+        "scope_note":"A view limpa não contém a trilha completa de conflitos; auditoria forense exige importar tabelas brutas de origem."},
+        quality_periods,nslots,"QUALIDADE PARCIAL · divergências exigem fonte forense bruta",fingerprint)
+    runs+=1
     # Coocorrência: exatamente dois grupos por par dentro do mesmo horário.
     from itertools import combinations
     co={}
@@ -486,7 +498,9 @@ def calculate_store_history(con: sqlite3.Connection) -> dict:
     from itertools import combinations
     def pair_metrics(events):
         n=len(events); output=[]
-        for a,b in combinations(range(1,26),2):
+        for a in range(1,26):
+          for b in range(1,26):
+            if a==b: continue
             ca=sum(a in groups for _,_,groups in events)
             cb=sum(b in groups for _,_,groups in events)
             both=sum(a in groups and b in groups for _,_,groups in events)

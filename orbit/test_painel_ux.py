@@ -120,7 +120,7 @@ class WorkspaceUXTests(unittest.TestCase):
                 {"ts": "2026-12-23T17:42:00-03:00", "data": "2026-12-23",
                  "site": "OJOGODOBICHO", "resultado": "salvo", "bytes": 1234},
             ]
-            log.write_text("\\n".join(json.dumps(x) for x in records) + "\\n", encoding="utf-8")
+            log.write_text("\n".join(json.dumps(x) for x in records) + "\n", encoding="utf-8")
             html = painel_inst.resumo_linha_tempo(
                 tmp, {("2026-12-23", "14:00"): {1: 12345}},
                 datetime(2026, 12, 23, 18, 0, tzinfo=timezone.utc),

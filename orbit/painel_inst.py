@@ -1524,7 +1524,8 @@ def secao_dataset_federal(raiz):
     body = (
         "<p class=n>A Federal é um conjunto independente: não entra no histórico das apurações PPT, PTM, PT, PTV, PTN e COR. "
         "O dataset separado guarda a milhar/grupo por prêmio e mantém referência ao arquivo bruto que originou cada captura.</p>"
-        + tab(["Data", "Dia", "Horário", "Prêmio", "Milhar", "Grupo", "Calendário", "Estado", "Fonte"], rows)
+        + (tab(["Data", "Dia", "Horário", "Prêmio", "Milhar", "Grupo", "Calendário", "Estado", "Fonte"], rows)
+           if rows else '<p class=empty>Nenhum resultado Federal foi capturado ainda. O calendário indica os dias esperados, mas não substitui a coleta do resultado.</p>')
         + "<p class=n>Calendário regular do Rio: quarta-feira, FED por volta das 20h; domingo, FED pela manhã (saída divulgada a partir de 11h30). "
           "Nos demais dias não há FED regular. Feriados e calendários especiais podem alterar a grade; nesses casos, só registrar como exceção quando a própria fonte trouxer a coluna FED preenchida. "
           "Ausência de linha no dataset significa dado não coletado, não resultado negativo. Captura de uma única fonte não equivale a confirmação independente.</p>"

@@ -726,7 +726,7 @@ def normalizar_horario(valor):
     raw = str(valor or "").strip()
     if not raw:
         return ""
-    match = re.fullmatch(r"(\\d{1,2})\\s*[:hH]\\s*(\\d{2})(?::(\\d{2}))?", raw)
+    match = re.fullmatch(r"(\d{1,2})\s*[:hH]\s*(\d{2})(?::(\d{2}))?", raw)
     if not match:
         return raw
     hh, mm = int(match.group(1)), int(match.group(2))

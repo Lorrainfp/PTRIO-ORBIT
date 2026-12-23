@@ -58,9 +58,9 @@ A rodada anterior criou sete abas de área de trabalho, mas manteve o menu later
 ### Problema semântico dos filtros
 
 No renderer atual:
-- PT-RIO é a banca.
+- PT-RIO é a identificação de origem/sistema quando assim registrada em raw_sources.source_name; não assumir que ela equivale ao campo observations.banca, que pode estar vazio.
 - draw_time é o horário operacional normalizado.
-- source identifica o site que forneceu a página (por exemplo, PixNoBicho ou OJogoDoBicho).
+- source_name identifica a origem/sistema registrada no raw_sources; os sites coletores (PixNoBicho, OJogoDoBicho, Resultado Fácil) são rastreados separadamente no COLETA_LOG.
 - modality é a classificação técnica PT/PTN.
 - As apurações são outra dimensão: PPT, PTM, PT, PTV, PTN e COR/Corujinha, com exceções de calendário.
 

@@ -756,3 +756,15 @@ def calculate_lab_auxiliary(con: sqlite3.Connection) -> dict:
     return {"status":"CALCULADO" if runs else "SEM_DADOS","runs":runs,
             "h1_n":len(h1),"stability_series":len(stability),"overlap_pairs":len(overlap),
             "propagation_targets":sum(x["n"]>0 for x in propagation.values())}
+
+def register_panel_snapshot(target: sqlite3.Connection, panel_key: str, json_path: Path) -> dict:
+    """Preserva uma exportação JSON de painel como snapshot imutável."""
+    p=json_path.resolve()
+    if not p.is_file() or p.is_symlink(): raise FileNotFoundError(p)
+    digest=sha256_file(p)
+    payload=json.loads(p.read_text(encoding="utf-8"))
+    if not isinstance(payload,(dict,list)): raise ValueError("Snapshot do painel precisa ser objeto ou lista JSON.")
+    cur=target.execute("INSERT INTO panel_snapshots(panel_key,captured_at,source_fingerprint,payload_json) VALUES(?,?,?,?)",
+        (panel_key,now_utc(),digest,canonical(payload)))
+    target.commit()
+    return {"snapshot_id":cur.lastrowid,"panel_key":panel_key,"sha256":digest}

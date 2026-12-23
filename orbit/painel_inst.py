@@ -1,6 +1,7 @@
 """Painel institucional. Recebe os dados de dashboard.collect e le os bancos em modo ro."""
 import hashlib, html, json, math, os, re, sqlite3
 from datetime import date, datetime
+from zoneinfo import ZoneInfo
 E = html.escape
 B = ("Avestruz Aguia Burro Borboleta Cachorro Cabra Carneiro Camelo Cobra Coelho Cavalo Elefante Galo "
      "Gato Jacare Leao Macaco Porco Pavao Peru Touro Tigre Urso Veado Vaca").split()
@@ -257,6 +258,7 @@ def secao_frequencia_posicional(st, janela=107):
         for target in ("G1", "G2", "G3", "G4", "G5", "TODOS")
     )
     horarios = sorted({ev["bank"] for ev in eventos})
+    apuracoes = sorted({ev["apuracao"] for ev in eventos})
     modalidades = sorted({ev["modality"] for ev in eventos})
     fontes = sorted({ev["source"] for ev in eventos})
     dias = ["domingo", "segunda-feira", "terça-feira", "quarta-feira",
@@ -281,8 +283,8 @@ def secao_frequencia_posicional(st, janela=107):
         </label>
         <label>De <input id=freq-de type=date></label>
         <label>Até <input id=freq-ate type=date></label>
-        <label>Banca / horário (vazio = todos)
-          <select id=freq-bancas multiple size=3>{options(horarios)}</select></label>
+        <label>Apuração / horário (vazio = todas)
+          <select id=freq-apuracoes multiple size=4>{options(apuracoes)}</select></label>
         <label>Modalidade PT/PTN (vazio = todas)
           <select id=freq-modalidades multiple size=3>{options(modalidades)}</select></label>
         <label>Fonte (vazio = todas)
@@ -306,14 +308,14 @@ def secao_frequencia_posicional(st, janela=107):
       (function(){{
         const DATA={payload},$=id=>document.getElementById(id);
         const TARGET=$("freq-alvo"),SIZE=$("freq-janela"),END=$("freq-fim"),ENDVAL=$("freq-fim-valor");
-        const BANKS=$("freq-bancas"),MODS=$("freq-modalidades"),SOURCES=$("freq-fontes"),WEEK=$("freq-semana"),MONTH=$("freq-mes");
+        const APURACOES=$("freq-apuracoes"),MODS=$("freq-modalidades"),SOURCES=$("freq-fontes"),WEEK=$("freq-semana"),MONTH=$("freq-mes");
         const FROM=$("freq-de"),TO=$("freq-ate"),SUMMARY=$("freq-resumo"),TABLE=$("freq-ranking");
         const NAMES={json.dumps(B,ensure_ascii=False)},EMOJIS={json.dumps(list(EMOJI),ensure_ascii=False)};
         const selected=s=>Array.from(s.selectedOptions).map(o=>o.value);
         const weekday=e=>{{const [y,m,d]=e.date.split("-").map(Number);return new Date(y,m-1,d).getDay();}};
         function scoped(){{
-          const banks=selected(BANKS),mods=selected(MODS),sources=selected(SOURCES),weeks=selected(WEEK),months=selected(MONTH);
-          const raw=DATA.filter(e=>(!banks.length||banks.includes(e.bank))&&
+          const apuracoes=selected(APURACOES),mods=selected(MODS),sources=selected(SOURCES),weeks=selected(WEEK),months=selected(MONTH);
+          const raw=DATA.filter(e=>(!apuracoes.length||apuracoes.includes(e.apuracao))&&
             (!mods.length||mods.includes(e.modality))&&(!sources.length||sources.includes(e.source))&&
             (!weeks.length||weeks.includes(["domingo","segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado"][weekday(e)]))&&
             (!months.length||months.includes(String(Number(e.date.slice(8,10)))))&&
@@ -357,7 +359,7 @@ def secao_frequencia_posicional(st, janela=107):
             ranked.map((r,i)=>'<tr><td>'+(target==="TODOS"?"1º–5º":target)+'</td><td>'+String(r.id).padStart(2,"0")+' '+EMOJIS[r.id-1]+' '+NAMES[r.id-1]+'</td><td>'+r.count+'</td><td>'+ (100*r.rate).toFixed(2)+'%</td><td>'+(i+1)+'</td></tr>').join("")+
             '</tbody></table>':'<p class=n>Sem eventos completos para os filtros e o corte temporal escolhidos.</p>';
         }}
-        [TARGET,SIZE,BANKS,MODS,SOURCES,WEEK,MONTH,FROM,TO].forEach(el=>el.addEventListener("change",()=>render(true)));
+        [TARGET,SIZE,APURACOES,MODS,SOURCES,WEEK,MONTH,FROM,TO].forEach(el=>el.addEventListener("change",()=>render(true)));
         END.addEventListener("input",()=>render(false));
         document.querySelectorAll(".orbit-menu a[href^='#premio-']").forEach(a=>a.addEventListener("click",()=>{{
           const id=a.getAttribute("href").slice(8);TARGET.value=id==="todos"?"TODOS":"G"+id;render(true);
@@ -606,6 +608,31 @@ def modalidade_evento(source_name, original_name, classified=None):
     return "NAO_IDENTIFICADA"
 
 
+
+def classificar_apuracao(dia, hora):
+    """Classificação derivada por data e horário operacional; não altera o histórico."""
+    try:
+        weekday = date.fromisoformat(str(dia)).weekday()
+    except (TypeError, ValueError):
+        return "NÃO IDENTIFICADA · " + str(hora or "horário ausente")
+    slot = str(hora or "").strip()[:5]
+    if weekday == 6:
+        mapa = {"11:00": "FED", "11:30": "FED", "14:00": "PT",
+                "14:30": "PT", "16:00": "PTV", "16:30": "PTV"}
+    else:
+        mapa = {"09:00": "PPT", "09:30": "PPT", "11:00": "PTM",
+                "11:30": "PTM", "14:00": "PT", "14:30": "PT",
+                "16:00": "PTV", "16:30": "PTV",
+                "21:00": "COR/Corujinha", "21:20": "COR/Corujinha"}
+        if weekday == 5:
+            mapa.update({"18:00": "PTN", "19:00": "PTN", "19:30": "PTN"})
+        elif weekday != 2:
+            mapa.update({"18:00": "PTN", "18:20": "PTN", "18:30": "PTN"})
+        else:
+            mapa["20:00"] = "FED"
+    return f"{mapa.get(slot, 'NÃO IDENTIFICADA')} · {slot or 'horário ausente'}"
+
+
 def eventos_coocorrencia(st):
     """Eventos completos por fonte/modalidade; banca visual = horário, vazios preservados."""
     objects = {str(r[0]) for r in st.execute(
@@ -654,6 +681,7 @@ def eventos_coocorrencia(st):
         completos.append({
             "date": dia, "time": hora,
             "bank": hora if hora else "[HORÁRIO NÃO IDENTIFICADO]",
+            "apuracao": classificar_apuracao(dia, hora),
             "source": source, "modality": modality,
             "original_banks": sorted(item["original_banks"]),
             "positions": ordered, "groups": sorted(set(ordered)),
@@ -709,6 +737,7 @@ def secao_coocorrencia(st):
     payload = json.dumps(eventos, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     opts = "".join(f'<option value="{g}">{g:02d} · {E(B[g-1])}</option>' for g in range(1, 26))
     horarios = sorted({ev["bank"] for ev in eventos})
+    apuracoes = sorted({ev["apuracao"] for ev in eventos})
     modalidades = sorted({ev["modality"] for ev in eventos})
     fontes = sorted({ev["source"] for ev in eventos})
     weekday_names = ["domingo", "segunda-feira", "terça-feira", "quarta-feira",
@@ -717,7 +746,7 @@ def secao_coocorrencia(st):
     def options(values):
         return "".join(f'<option value="{E(x)}">{E(x)}</option>' for x in values)
     body = f"""
-      <p class=n>Escolha um grupo A; cada linha compara A com somente um grupo B. Banca significa o horário da extração (09h, 11h etc.); PT/PTN é modalidade; PT-RIO é fonte. A banca original vazia é preservada como informação e não exclui o evento. O fim da janela é móvel: arraste da direita para a esquerda para recuar cronologicamente. Fontes duplicadas e concordantes são deduplicadas; divergências entre fontes são retiradas da associação consolidada.</p>
+      <p class=n>Escolha um grupo A; cada linha compara A com somente um grupo B. PT-RIO é a banca; apuração é a extração identificada pelo nome e horário; modalidade PT/PTN e fonte coletora são dimensões independentes. A banca original vazia é preservada. Fontes concordantes são deduplicadas; divergências são retiradas da associação consolidada.</p>
       <div class="g co-controls">
         <label>Grupo A (referência)<select id=co-a>{opts}</select></label>
         <label>Histórico utilizado · 0% a 100%
@@ -728,8 +757,8 @@ def secao_coocorrencia(st):
           <output id=co-fim-value>Último evento · {E(eventos[-1]["date"])} {E(eventos[-1]["time"])}</output></label>
         <label>De <input id=co-de type=date></label>
         <label>Até <input id=co-ate type=date></label>
-        <label>Banca / horário · máximo 3 (vazio = todos)
-          <select id=co-bancas multiple size=3>{options(horarios)}</select></label>
+        <label>Apuração / horário (vazio = todas)
+          <select id=co-apuracoes multiple size=4>{options(apuracoes)}</select></label>
         <label>Modalidade PT/PTN (vazio = todas)
           <select id=co-modalidades multiple size=3>{options(modalidades)}</select></label>
         <label>Fonte (vazio = todas)
@@ -754,7 +783,7 @@ def secao_coocorrencia(st):
       (function(){{
         const DATA={payload},$=id=>document.getElementById(id);
         const A=$("co-a"),PCT=$("co-pct"),PCTVAL=$("co-pct-value"),END=$("co-fim"),ENDVAL=$("co-fim-value");
-        const BANKS=$("co-bancas"),MODS=$("co-modalidades"),SOURCES=$("co-fontes"),WEEK=$("co-semana"),MONTH=$("co-mes");
+        const APURACOES=$("co-apuracoes"),MODS=$("co-modalidades"),SOURCES=$("co-fontes"),WEEK=$("co-semana"),MONTH=$("co-mes");
         const FROM=$("co-de"),TO=$("co-ate"),SUMMARY=$("co-resumo"),TABLE=$("co-tabela"),NOTE=$("co-nota");
         const NAMES={json.dumps(B,ensure_ascii=False)};
         const pct=x=>x===null||x===undefined?"—":(100*x).toFixed(1)+"%";
@@ -762,8 +791,8 @@ def secao_coocorrencia(st):
         const selected=s=>Array.from(s.selectedOptions).map(o=>o.value);
         const weekday=e=>{{const [y,m,d]=e.date.split("-").map(Number);return new Date(y,m-1,d).getDay();}};
         function scoped(){{
-          const banks=selected(BANKS),mods=selected(MODS),sources=selected(SOURCES),weeks=selected(WEEK),months=selected(MONTH);
-          const raw=DATA.filter(e=>(!banks.length||banks.includes(e.bank))&&
+          const apuracoes=selected(APURACOES),mods=selected(MODS),sources=selected(SOURCES),weeks=selected(WEEK),months=selected(MONTH);
+          const raw=DATA.filter(e=>(!apuracoes.length||apuracoes.includes(e.apuracao))&&
             (!mods.length||mods.includes(e.modality))&&(!sources.length||sources.includes(e.source))&&
             (!weeks.length||weeks.includes(["domingo","segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado"][weekday(e)]))&&
             (!months.length||months.includes(String(Number(e.date.slice(8,10)))))&&
@@ -817,7 +846,7 @@ def secao_coocorrencia(st):
           NOTE.textContent="Par analisado: "+String(a).padStart(2,"0")+" "+NAMES[a-1]+". Cada linha é um par independente; nunca há comparação simultânea de três bichos. Fonte e modalidade são filtros separados. Fontes concordantes são deduplicadas; conflitos entre fontes ficam fora da associação consolidada. Amostra: "+first.date+" "+first.time+" até "+last.date+" "+last.time+". Associação histórica não é previsão.";
         }}
         [A,PCT,MODS,SOURCES,WEEK,MONTH,FROM,TO].forEach(el=>el.addEventListener("change",()=>render(true)));
-        BANKS.addEventListener("change",()=>{{const chosen=selected(BANKS);if(chosen.length>3){{const keep=new Set(chosen.slice(0,3));Array.from(BANKS.options).forEach(o=>o.selected=keep.has(o.value));NOTE.textContent="Limite de três horários simultâneos respeitado.";}}render(true);}});
+        APURACOES.addEventListener("change",()=>render(true));
         END.addEventListener("input",()=>render(false));PCT.addEventListener("input",()=>render(false));
         render(true);
       }})();
@@ -1082,6 +1111,91 @@ def secao_filtros_calendario(lab):
                "Dados lidos em modo somente leitura de data/lab/lab.db. A seção integra o painel; não gera página independente.")
 
 
+
+def secao_tentativas_atualizacao(raiz, hoje, sorteios):
+    """Mostra tentativas de consulta e o estado das apurações sem inventar resultados."""
+    log_path = os.path.join(raiz, "data", "raw_in", "COLETA_AUTOMATICA", "COLETA_LOG.jsonl")
+    latest = {}
+    if os.path.isfile(log_path):
+        try:
+            with open(log_path, encoding="utf-8", errors="replace") as fh:
+                for line in fh:
+                    try:
+                        rec = json.loads(line)
+                    except (TypeError, ValueError):
+                        continue
+                    if rec.get("data") != hoje or not rec.get("site"):
+                        continue
+                    site = str(rec["site"])
+                    if site not in latest or str(rec.get("ts", "")) > str(latest[site].get("ts", "")):
+                        latest[site] = rec
+        except OSError:
+            pass
+    def local_time(rec):
+        try:
+            return datetime.fromisoformat(str(rec.get("ts", "")).replace("Z", "+00:00")).astimezone(ZoneInfo("America/Sao_Paulo"))
+        except (TypeError, ValueError):
+            return None
+    fontes = []
+    for site in ("PIXNOBICHO", "OJOGODOBICHO", "RESULTADO_FACIL"):
+        rec = latest.get(site)
+        if not rec:
+            fontes.append([site, "—", "Sem tentativa registrada nesta data"])
+            continue
+        dt = local_time(rec)
+        momento = dt.strftime("%H:%M:%S") if dt else "hora indisponível"
+        retorno = str(rec.get("resultado", "sem status"))
+        if retorno == "salvo":
+            retorno = "Página capturada · " + str(rec.get("bytes", "?")) + " bytes"
+        elif "robots.txt" in retorno.lower():
+            retorno = "Bloqueado: robots.txt indisponível; fonte não consultada"
+        elif "bloqueado" in retorno.lower():
+            retorno = "Bloqueado pela política da fonte"
+        fontes.append([site, momento, E(retorno)])
+    pix = latest.get("PIXNOBICHO", {})
+    captura = local_time(pix) if pix else None
+    nome = os.path.basename(str(pix.get("arquivo", ""))) if pix else ""
+    caminho = os.path.join(raiz, "data", "raw_in", "COLETA_AUTOMATICA", "PIXNOBICHO", hoje, nome) if nome else ""
+    html = ""
+    if pix.get("resultado") == "salvo" and caminho and os.path.isfile(caminho):
+        try:
+            with open(caminho, encoding="utf-8", errors="replace") as fh:
+                html = fh.read()
+        except OSError:
+            pass
+    grade, atualizado = [], ""
+    if html:
+        m = re.search(r"sorteia\\s+às\\s+([^.<]+)", html, re.I | re.S)
+        tempos = re.findall(r"\\b(\\d{1,2}:\\d{2})\\b", m.group(1)) if m else []
+        up = re.search(r"atualizado\\s+às\\s+(\\d{1,2}:\\d{2})", html, re.I)
+        atualizado = up.group(1) if up else ""
+        for divulgado in tempos:
+            hh, mm = [int(x) for x in divulgado.split(":")]
+            slot = f"{hh:02d}:00"
+            qtd = len(sorteios.get((hoje, slot), {}))
+            if qtd == 5:
+                status = "Resultado completo confirmado no banco"
+            elif qtd:
+                status = f"Resultado parcial · {qtd}/5 posições"
+            elif captura and hh * 60 + mm > captura.hour * 60 + captura.minute:
+                status = "Consulta registrada antes do horário · aguardando apuração"
+            else:
+                status = "Consulta registrada · resultado ainda não identificado"
+            grade.append([classificar_apuracao(hoje, slot), divulgado, status])
+    if not grade:
+        grade = [["Grade não identificada", "—", "A captura não permitiu extrair horários; nenhum horário foi presumido."]]
+    cap = captura.strftime("%H:%M:%S") if captura else "sem captura PixNoBicho"
+    up = f" · página informava atualização às {E(atualizado)}" if atualizado else ""
+    body = (
+        "<p class=n>Uma página salva comprova a tentativa de consulta, não comprova que houve sorteio ou publicação do resultado.</p>"
+        f"<p><b>Última captura PixNoBicho:</b> {E(cap)}{up} · horário de Brasília.</p>"
+        + "<h3>Consultas às fontes</h3>" + tab(["Fonte", "Última tentativa", "Retorno"], fontes)
+        + "<h3>Grade divulgada e situação no banco</h3>" + tab(["Apuração", "Horário divulgado", "Situação"], grade)
+    )
+    return sec("Atualização e tentativas por apuração", body,
+               "Ausência de resultado permanece visível como pendência. Não se criam resultados, não se pontuam previsões e não se contornam bloqueios de robots.txt.")
+
+
 def render(D, raiz, g_h1, g_dias, g_horas):
     hoje = D["generated"].strftime("%Y-%m-%d")
     lab = sqlite3.connect(f"file:{raiz}/data/lab/lab.db?mode=ro", uri=True)
@@ -1192,6 +1306,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
     hoje_secao = (
         sec("Resultados de hoje · grupos 01–25", hoje_table,
             "Somente resultados observados e limpos do dia. Parcial significa que nem todas as cinco posições foram observadas.")
+        + secao_tentativas_atualizacao(raiz, hoje, sorteios)
         + sec("Palpites de hoje · grupos 01–25",
             tab(["Horário-alvo", "Estratégia", "Alvo", "Grupos", "Situação"], dia),
             "Inclui os palpites futuros do dia, os horários já ocorridos aguardando resultado e os resultados consolidados. Horários futuros são gerados antecipadamente; nenhum palpite é criado retroativamente.")

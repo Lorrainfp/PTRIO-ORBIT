@@ -2,6 +2,10 @@
 import hashlib, html, json, math, os, re, sqlite3
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
+try:
+    from . import motor_relacoes
+except ImportError:
+    import motor_relacoes
 E = html.escape
 B = ("Avestruz Aguia Burro Borboleta Cachorro Cabra Carneiro Camelo Cobra Coelho Cavalo Elefante Galo "
      "Gato Jacare Leao Macaco Porco Pavao Peru Touro Tigre Urso Veado Vaca").split()
@@ -813,7 +817,8 @@ def eventos_coocorrencia(st):
             "time_original": sorted(item["times_original"]),
             "bank": hora if hora else "[HORÁRIO NÃO IDENTIFICADO]",
             "apuracao": classificar_apuracao(dia, hora),
-            "source": source, "modality": modality,
+            "origin": motor_relacoes.classificar_origem_federal(classificar_apuracao(dia, hora), source, original),
+            "source": source, "original_name": original, "modality": modality,
             "original_banks": sorted(item["original_banks"]),
             "positions": ordered, "groups": sorted(set(ordered)),
         })
@@ -860,14 +865,15 @@ def calcular_coocorrencia(eventos, grupo_a, quantidade, fim):
 
 
 def secao_coocorrencia(st):
-    """Concorrência interativa por dia, horário/banca, modalidade e fonte; sempre pareada."""
+    """Motor interativo de relações A×B, com janela percentual única e Federal isolada."""
     eventos = eventos_coocorrencia(st)
     if not eventos:
-        return sec("Coocorrência entre bichos · comparação pareada",
-                   "<p>Não há sorteios completos e válidos suficientes para esta análise.</p>")
+        return sec("Relações entre bichos · comparação pareada",
+                   "<p>Não há eventos completos e válidos suficientes para esta análise.</p>")
+    # Execução inicial no gerador: a mesma regra de recorte é coberta pelos testes Python.
+    inicial = motor_relacoes.executar_motor(eventos, 8, inicio_pct=0, fim_pct=100)
     payload = json.dumps(eventos, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     opts = "".join(f'<option value="{g}">{g:02d} · {E(B[g-1])}</option>' for g in range(1, 26))
-    horarios = sorted({ev["bank"] for ev in eventos})
     apuracoes = sorted({ev["apuracao"] for ev in eventos})
     modalidades = sorted({ev["modality"] for ev in eventos})
     fontes = sorted({ev["source"] for ev in eventos})
@@ -877,28 +883,44 @@ def secao_coocorrencia(st):
     def options(values):
         return "".join(f'<option value="{E(x)}">{E(x)}</option>' for x in values)
     body = f"""
-      <p class=n>Escolha um grupo A; cada linha compara A com somente um grupo B. PT-RIO é a identificação de origem/sistema do registro quando informada; o campo observations.banca pode estar vazio. Apuração é a extração identificada pelo nome e horário; modalidade PT/PTN e site coletor são dimensões independentes. A banca original vazia é preservada. O fim da janela é móvel, da direita para a esquerda. Fontes concordantes são deduplicadas; divergências são retiradas da associação consolidada.</p>
-      <div class="g co-controls"><div class=orbit-filter-set><h3>Referência e período</h3><div class=orbit-filter-grid>
-        <label>Grupo A (referência)<select id=co-a>{opts}</select></label>
-        <label>Histórico utilizado · 0% a 100%
-          <input id=co-pct type=range min=0 max=100 step=1 value=100>
-          <output id=co-pct-value>100%</output></label>
-        <label>Fim da janela · direita → esquerda
-          <input id=co-fim type=range min=1 max={len(eventos)} value={len(eventos)}>
-          <output id=co-fim-value>Último evento · {E(eventos[-1]["date"])} {E(eventos[-1]["time"])}</output></label>
-        <label>De <input id=co-de type=date></label>
-        <label>Até <input id=co-ate type=date></label>
-        </div></div><div class=orbit-filter-set><h3>Apuração e universo</h3><div class=orbit-filter-grid>
-        <label>Apuração / horário (vazio = todas)>
-          <select id=co-apuracoes multiple size=4>{options(apuracoes)}</select></label>
-        <label>Modalidade PT/PTN (vazio = todas)
-          <select id=co-modalidades multiple size=3>{options(modalidades)}</select></label>
-        <label>Origem do registro (vazio = todas)
-          <select id=co-fontes multiple size=3>{options(fontes)}</select></label>
-        <label>Dias da semana (vazio = todos)
-          <select id=co-semana multiple size=3>{options(weekday_names)}</select></label>
-        <label>Dias do mês (vazio = todos)
-          <select id=co-mes multiple size=4>{monthday_opts}</select></label>
+      <p class=n>O motor compara sempre dois grupos: A é a referência e cada linha é um B independente. Primeiro aplica os filtros de origem, apuração, modalidade, dia e data; depois recorta a janela cronológica entre dois limites móveis de 0% a 100%; por fim recalcula os 24 pares e seus denominadores. Federal é um universo de origem separado: seus eventos nunca são fundidos com eventos PT/PTN ou de outra origem.</p>
+      <div class="g co-controls">
+        <div class=orbit-filter-set><h3>Par e janela histórica</h3><div class=orbit-filter-grid>
+          <label>Grupo A (referência)<select id=co-a>{opts}</select></label>
+          <label>Origem Federal
+            <select id=co-federal>
+              <option value=COM_FEDERAL>Com Federal · todas as origens</option>
+              <option value=SEM_FEDERAL>Sem Federal · excluir Federal</option>
+              <option value=SOMENTE_FEDERAL>Somente Federal</option>
+            </select>
+          </label>
+          <div class=co-window-control>
+            <div class=co-window-head><b>Janela histórica única</b><span>0% — 100%</span></div>
+            <div class=co-window-labels>
+              <label for=co-inicio>Início <output id=co-inicio-valor>0%</output></label>
+              <label for=co-fim>Fim <output id=co-fim-valor>100%</output></label>
+            </div>
+            <div class=co-window-track aria-label="Uma janela com dois limites móveis">
+              <input id=co-inicio type=range min=0 max=100 step=1 value=0 aria-label="Mover início da janela">
+              <input id=co-fim type=range min=0 max=100 step=1 value=100 aria-label="Mover fim da janela">
+            </div>
+            <p class=n id=co-window-periodo>Todo o histórico filtrado</p>
+            <p class=n>As duas alças movem a mesma janela: o limite inicial e o final. A área entre elas é recalculada pelo motor.</p>
+          </div>
+          <label>De <input id=co-de type=date></label>
+          <label>Até <input id=co-ate type=date></label>
+        </div></div>
+        <div class=orbit-filter-set><h3>Outros recortes do universo</h3><div class=orbit-filter-grid>
+          <label>Apuração / horário (vazio = todas)
+            <select id=co-apuracoes multiple size=4>{options(apuracoes)}</select></label>
+          <label>Modalidade PT/PTN (vazio = todas)
+            <select id=co-modalidades multiple size=3>{options(modalidades)}</select></label>
+          <label>Origem do registro (vazio = todas)
+            <select id=co-fontes multiple size=3>{options(fontes)}</select></label>
+          <label>Dias da semana (vazio = todos)
+            <select id=co-semana multiple size=3>{options(weekday_names)}</select></label>
+          <label>Dias do mês (vazio = todos)
+            <select id=co-mes multiple size=4>{monthday_opts}</select></label>
         </div></div>
       </div>
       <div id=co-resumo class=g aria-live=polite></div>
@@ -909,49 +931,76 @@ def secao_coocorrencia(st):
         .co-controls label{{display:flex;flex-direction:column;gap:6px;min-width:0}}
         .co-controls select,.co-controls input{{width:100%;min-width:0}}
         .co-controls select[multiple]{{min-height:78px}}
-        .co-controls output{{font-size:11px;font-weight:750;color:var(--accent)}}
-        #co-tabela table{{min-width:690px}}#co-tabela th,#co-tabela td{{white-space:nowrap}}
+        .co-controls .orbit-filter-set{{border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--surface-2);min-width:0}}
+        .co-controls .orbit-filter-set h3{{font-size:11px;margin:0 0 9px;color:var(--muted)}}
+        .co-window-control{{grid-column:1/-1;min-width:0;padding:13px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}}
+        .co-window-head{{display:flex;justify-content:space-between;gap:8px;font-size:12px;margin-bottom:10px}}
+        .co-window-head span{{color:var(--muted);font-variant-numeric:tabular-nums}}
+        .co-window-labels{{display:grid;grid-template-columns:1fr 1fr;gap:12px}}
+        .co-window-labels label{{display:flex;flex-direction:column;gap:4px;min-width:0}}
+        .co-window-track{{position:relative;height:46px;margin:7px 9px 0;touch-action:pan-y}}
+        .co-window-track:before{{content:"";position:absolute;left:0;right:0;top:20px;height:6px;border-radius:99px;background:var(--line)}}
+        .co-window-track input[type=range]{{position:absolute;left:0;top:0;width:100%;height:46px;margin:0;padding:0;background:transparent;appearance:none;-webkit-appearance:none;pointer-events:none;border:0}}
+        .co-window-track input[type=range]::-webkit-slider-runnable-track{{height:6px;background:transparent}}
+        .co-window-track input[type=range]::-moz-range-track{{height:6px;background:transparent}}
+        .co-window-track input[type=range]::-webkit-slider-thumb{{appearance:none;-webkit-appearance:none;pointer-events:auto;width:24px;height:24px;border:3px solid var(--surface);border-radius:50%;background:var(--accent);box-shadow:0 0 0 1px var(--accent);margin-top:-9px}}
+        .co-window-track input[type=range]::-moz-range-thumb{{pointer-events:auto;width:19px;height:19px;border:3px solid var(--surface);border-radius:50%;background:var(--accent);box-shadow:0 0 0 1px var(--accent)}}
+        .co-window-track input#co-fim{{z-index:2}}.co-window-track input#co-inicio{{z-index:3}}
+        .co-controls output{{display:block;min-height:20px;font-size:12px;color:var(--accent);font-weight:750;font-variant-numeric:tabular-nums}}
+        #co-tabela table{{min-width:650px}}#co-tabela th,#co-tabela td{{white-space:nowrap}}
+        @media(max-width:650px){{.co-window-control{{padding:10px}}.co-window-labels{{gap:7px}}.co-window-track{{margin-left:4px;margin-right:4px}}.co-controls .orbit-filter-grid{{grid-template-columns:1fr}}.co-controls select[multiple]{{min-height:112px}}}}
       </style>
       <script>
       (function(){{
         const DATA={payload},$=id=>document.getElementById(id);
-        const A=$("co-a"),PCT=$("co-pct"),PCTVAL=$("co-pct-value"),END=$("co-fim"),ENDVAL=$("co-fim-value");
+        const A=$("co-a"),FED=$("co-federal"),START=$("co-inicio"),STARTVAL=$("co-inicio-valor"),END=$("co-fim"),ENDVAL=$("co-fim-valor"),PERIOD=$("co-window-periodo");
         const APURACOES=$("co-apuracoes"),MODS=$("co-modalidades"),SOURCES=$("co-fontes"),WEEK=$("co-semana"),MONTH=$("co-mes");
         const FROM=$("co-de"),TO=$("co-ate"),SUMMARY=$("co-resumo"),TABLE=$("co-tabela"),NOTE=$("co-nota");
         const NAMES={json.dumps(B,ensure_ascii=False)};
+        const DAYS=["domingo","segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado"];
         const pct=x=>x===null||x===undefined?"—":(100*x).toFixed(1)+"%";
         const pp=x=>x===null||x===undefined?"—":(100*x).toFixed(1)+" p.p.";
         const selected=s=>Array.from(s.selectedOptions).map(o=>o.value);
         const weekday=e=>{{const [y,m,d]=e.date.split("-").map(Number);return new Date(y,m-1,d).getDay();}};
         function scoped(){{
           const apuracoes=selected(APURACOES),mods=selected(MODS),sources=selected(SOURCES),weeks=selected(WEEK),months=selected(MONTH);
-          const raw=DATA.filter(e=>(!apuracoes.length||apuracoes.includes(e.apuracao))&&
-            (!mods.length||mods.includes(e.modality))&&(!sources.length||sources.includes(e.source))&&
-            (!weeks.length||weeks.includes(["domingo","segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado"][weekday(e)]))&&
-            (!months.length||months.includes(String(Number(e.date.slice(8,10)))))&&
-            (!FROM.value||e.date>=FROM.value)&&(!TO.value||e.date<=TO.value));
+          const raw=DATA.filter(e=>{{
+            const origin=e.origin||"NAO_IDENTIFICADA";
+            if(FED.value==="SEM_FEDERAL"&&origin==="FEDERAL")return false;
+            if(FED.value==="SOMENTE_FEDERAL"&&origin!=="FEDERAL")return false;
+            return (!apuracoes.length||apuracoes.includes(e.apuracao))&&
+              (!mods.length||mods.includes(e.modality))&&(!sources.length||sources.includes(e.source))&&
+              (!weeks.length||weeks.includes(DAYS[weekday(e)]))&&
+              (!months.length||months.includes(String(Number(e.date.slice(8,10)))))&&
+              (!FROM.value||e.date>=FROM.value)&&(!TO.value||e.date<=TO.value);
+          }});
           const map=new Map();
           raw.forEach(e=>{{
-            const key=[e.date,e.time,e.modality].join("|"),sig=JSON.stringify(e.positions);
+            const key=[e.date,e.time,e.modality,e.origin||"NAO_IDENTIFICADA"].join("|"),sig=JSON.stringify(e.positions);
             if(!map.has(key))map.set(key,{{...e,sources:[e.source],conflict:false}});
             else{{const x=map.get(key);if(JSON.stringify(x.positions)!==sig)x.conflict=true;x.sources.push(e.source);}}
           }});
-          return Array.from(map.values()).filter(e=>!e.conflict).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
+          return Array.from(map.values()).filter(e=>!e.conflict).sort((a,b)=>(a.date+a.time+a.origin).localeCompare(b.date+b.time+b.origin));
         }}
-        function render(reset=false){{
-          const list=scoped();
-          END.max=String(Math.max(1,list.length));
-          if(reset||!END.dataset.ready)END.value=String(list.length||1);
-          END.value=String(Math.max(1,Math.min(list.length||1,Number(END.value)||1)));
-          END.disabled=list.length===0;END.dataset.ready="1";
-          const end=Number(END.value)||0,cut=list.slice(0,end);
-          const percent=Number(PCT.value)||0,used=Math.max(1,Math.ceil(cut.length*percent/100));
-          const sample=cut.slice(-Math.min(cut.length,used)),a=Number(A.value);
-          PCTVAL.textContent=percent+"% · "+sample.length+" de "+cut.length;
-          ENDVAL.textContent=end&&list[end-1]?end+"/"+list.length+" · "+list[end-1].date+" "+list[end-1].time:"Sem eventos";
+        function render(changed=""){{
+          const list=scoped(),total=list.length;
+          let start=Math.max(0,Math.min(100,Number(START.value)||0));
+          let end=Math.max(0,Math.min(100,Number(END.value)||0));
+          if(start>=end){{
+            if(changed==="start"){{if(start===100)start=99;end=Math.min(100,start+1);}}
+            else{{if(end===0)end=1;start=Math.max(0,end-1);}}
+          }}
+          START.value=String(start);END.value=String(end);
+          START.disabled=END.disabled=total===0;
+          const i0=Math.floor(total*start/100),i1=Math.ceil(total*end/100);
+          const sample=list.slice(i0,i1),a=Number(A.value);
+          STARTVAL.textContent=start+"% · evento "+(total?Math.min(total,i0+1):0);
+          ENDVAL.textContent=end+"% · evento "+i1+" de "+total;
+          const first=sample[0],last=sample[sample.length-1];
+          PERIOD.textContent=sample.length?("Janela: "+first.date+" "+first.time+" até "+last.date+" "+last.time+" · "+sample.length+" eventos"):"Janela sem eventos";
           if(!sample.length){{
-            SUMMARY.innerHTML='<div class=k><span>Sorteios analisados</span><b>0</b><span>Altere os filtros.</span></div>';
-            TABLE.innerHTML="";NOTE.textContent="Nenhum sorteio completo atende aos filtros selecionados.";return;
+            SUMMARY.innerHTML='<div class=k><span>Eventos na janela</span><b>0</b><span>Amplie a janela ou altere os filtros.</span></div>';
+            TABLE.innerHTML="";NOTE.textContent="Nenhum evento completo atende aos recortes e limites escolhidos.";return;
           }}
           const aCount=sample.filter(x=>x.groups.includes(a)).length,rows=[];
           for(let b=1;b<=25;b++){{
@@ -965,26 +1014,28 @@ def secao_coocorrencia(st):
           }}
           rows.sort((x,y)=>y.both-x.both||(y.condA===null?-1:y.condA)-(x.condA===null?-1:x.condA)||
             (y.delta===null?-2:y.delta)-(x.delta===null?-2:x.delta)||x.id-y.id);
-          const first=sample[0],last=sample[sample.length-1];
-          const empty=sample.filter(x=>x.original_banks.includes("[VAZIA]")).length;
+          const fed=sample.filter(x=>x.origin==="FEDERAL").length;
+          const other=sample.filter(x=>x.origin==="OUTRAS").length;
+          const unknown=sample.length-fed-other;
           SUMMARY.innerHTML=[
-            '<div class=k><span>Sorteios analisados</span><b>'+sample.length+'</b><span>'+percent+'% da janela até o corte</span></div>',
-            '<div class=k><span>'+String(a).padStart(2,"0")+' '+NAMES[a-1]+' apareceu</span><b>'+aCount+'</b><span>'+pct(aCount/sample.length)+' dos sorteios</span></div>',
-            '<div class=k><span>Período</span><b style="font-size:14px">'+first.date+'</b><span>até '+last.date+'</span></div>',
-            '<div class=k><span>Banca original vazia preservada</span><b>'+empty+'</b><span>eventos; não excluídos</span></div>'
+            '<div class=k><span>Eventos analisados</span><b>'+sample.length+'</b><span>'+start+'% a '+end+'% do universo filtrado</span></div>',
+            '<div class=k><span>'+String(a).padStart(2,"0")+' '+NAMES[a-1]+' apareceu</span><b>'+aCount+'</b><span>'+pct(aCount/sample.length)+' dos eventos</span></div>',
+            '<div class=k><span>Federal</span><b>'+fed+'</b><span>eventos separados</span></div>',
+            '<div class=k><span>Outras / não identificadas</span><b>'+other+' / '+unknown+'</b><span>origens distintas</span></div>'
           ].join("");
           TABLE.innerHTML='<table><thead><tr><th>Bicho B</th><th>B apareceu</th><th>A e B juntos</th><th>P(B | A)</th><th>P(B | não A)</th><th>Diferença</th><th>Lift</th></tr></thead><tbody>'+
             rows.map(r=>'<tr><td>'+String(r.id).padStart(2,"0")+' '+r.name+'</td><td>'+r.count+'/'+sample.length+'</td><td><b>'+r.both+'</b></td><td>'+pct(r.condA)+'</td><td>'+pct(r.condNot)+'</td><td class="'+(r.delta===null?"":r.delta<0?"no":"ok")+'">'+pp(r.delta)+'</td><td>'+(r.lift===null?"—":r.lift.toFixed(2)+"×")+'</td></tr>').join("")+
             '</tbody></table>';
-          NOTE.textContent="Par analisado: "+String(a).padStart(2,"0")+" "+NAMES[a-1]+". Cada linha é um par independente; nunca há comparação simultânea de três bichos. Origem do registro e modalidade são filtros separados. Fontes concordantes são deduplicadas; conflitos entre fontes ficam fora da associação consolidada. Amostra: "+first.date+" "+first.time+" até "+last.date+" "+last.time+". Associação histórica não é previsão.";
+          NOTE.textContent="Par analisado: "+String(a).padStart(2,"0")+" "+NAMES[a-1]+". Cada linha compara A com um único B. O motor primeiro filtra a origem e demais dimensões, depois recorta a janela cronológica e recalcula os 24 pares. Federal não é fundida com outras origens. Fontes concordantes dentro da mesma origem são deduplicadas; divergências ficam fora. Associação histórica não é previsão.";
         }}
-        [A,PCT,MODS,SOURCES,WEEK,MONTH,FROM,TO].forEach(el=>el.addEventListener("change",()=>render(true)));
-        APURACOES.addEventListener("change",()=>render(true));
-        END.addEventListener("input",()=>render(false));PCT.addEventListener("input",()=>render(false));
-        render(true);
+        [A,FED,APURACOES,MODS,SOURCES,WEEK,MONTH,FROM,TO].forEach(el=>el.addEventListener("change",()=>render("filter")));
+        START.addEventListener("input",()=>render("start"));END.addEventListener("input",()=>render("end"));
+        render("initial");
       }})();
       </script>"""
-    return sec("Concorrência entre bichos · filtros integrados e comparação pareada", body)
+    # Referência do cálculo executado no gerador, útil para auditoria e diagnóstico.
+    body += f'<p class=n>Motor Python: universo inicial de {inicial["universe_n"]} eventos; janela 0–100% com n={inicial["n"]}. Federal classificada em camada independente.</p>'
+    return sec("Relações entre bichos · motor de comparação pareada e janela móvel", body)
 
 def integridade(raiz):
     try:

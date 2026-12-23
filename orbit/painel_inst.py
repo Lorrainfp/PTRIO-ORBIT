@@ -1153,6 +1153,7 @@ def secao_previsoes(lab):
             "weekday": (dia.weekday() + 1) % 7, "strategy": str(predictor),
             "target": str(target), "k": int(k), "picks": groups,
             "actual": actual_groups, "hit": evaluated_hit, "partial": partial,
+            "legacy": bool(target == "TODOS" and int(k) == 3),
         })
     # Mantém k=3 no banco como legado, mas não exibe dois palpites TODOS para o mesmo evento.
     doubles = {(r["mode"], r["date"], r["slot"], r["strategy"])
@@ -1172,7 +1173,7 @@ def secao_previsoes(lab):
         "repeat_prev_v1": "Repetição + frequência",
     }
     body = """
-      <p class=n>Na linha TODOS, a nova regra DG usa dois grupos: verde somente quando os dois aparecem; um grupo correto é ACERTO PARCIAL. G1–G5 continuam com três grupos previstos e sua regra individual. Registros antigos com k=3 são preservados no livro-razão, mas deixam de aparecer quando já existe a dupla correspondente para o mesmo evento e estratégia.</p>
+      <p class=n>Na linha TODOS, a nova regra DG usa dois grupos: verde somente quando os dois aparecem; um grupo correto é ACERTO PARCIAL. G1–G5 continuam com três grupos previstos e sua regra individual. Registros antigos com k=3 são preservados no livro-razão; quando não há dupla correspondente, aparecem em cinza como LEGADO · REGRA ANTERIOR, nunca como acerto total da dupla.</p>
       <p class=n>Esta tabela reúne o histórico e o acompanhamento atual, mas nunca mistura os significados:
       <b>BACKTEST</b> é uma reconstrução histórica walk-forward, calculada com dados anteriores a cada sorteio;
       não significa que o palpite tenha sido registrado ao vivo naquela época. <b>LIVE</b> é uma previsão
@@ -1197,6 +1198,7 @@ def secao_previsoes(lab):
         .prediction-options input{width:16px;height:16px;flex:0 0 auto;padding:0}
         .prediction-hit td{background:color-mix(in srgb,var(--ok) 10%,var(--surface))}
         .prediction-partial td{background:color-mix(in srgb,var(--warn) 16%,var(--surface))}
+        .prediction-legacy td{background:var(--surface-2);color:var(--muted)}
         .prediction-miss td{background:color-mix(in srgb,var(--danger) 7%,var(--surface))}
         .prediction-pending td{background:color-mix(in srgb,var(--warn) 7%,var(--surface))}
         .prediction-mode{font-size:10px;font-weight:750;white-space:nowrap}
@@ -1237,9 +1239,10 @@ def secao_previsoes(lab):
           if(!rows.length){$("pf-tabela").innerHTML='<p class=n>Nenhum registro corresponde aos filtros. Não são criadas previsões retroativas.</p>';return;}
           $("pf-tabela").innerHTML='<table><thead><tr><th>Data</th><th>Apuração / horário</th><th>Modo</th><th>Dia</th><th>Estratégia</th><th>Prêmio / alvo</th><th>Previsto</th><th>Resultado real</th><th>Apuração</th></tr></thead><tbody>'+
             rows.map(r=>{
-              const cls=r.hit===1?"prediction-hit":(r.partial===1?"prediction-partial":(r.hit===0?"prediction-miss":"prediction-pending"));
-              const status=r.hit===1?(r.target==="TODOS"&&r.k===2?"ACERTOU TOTAL · DUPLA":"ACERTOU"):
-                (r.partial===1?"ACERTO PARCIAL · 1/2":(r.hit===0?"NÃO ACERTOU":"AGUARDANDO"));
+              const cls=r.legacy?"prediction-legacy":(r.hit===1?"prediction-hit":(r.partial===1?"prediction-partial":(r.hit===0?"prediction-miss":"prediction-pending")));
+              const status=r.legacy?"LEGADO · REGRA ANTERIOR":
+                (r.hit===1?(r.target==="TODOS"&&r.k===2?"ACERTOU TOTAL · DUPLA":"ACERTOU"):
+                (r.partial===1?"ACERTO PARCIAL · 1/2":(r.hit===0?"NÃO ACERTOU":"AGUARDANDO")));
               const actual=r.actual.length?r.actual.map(g=>String(g).padStart(2,"0")).join(" · "):"—";
               return '<tr class="'+cls+'"><td>'+r.date.split("-").reverse().join("/")+'</td><td>'+esc(r.apuracao)+'</td><td class=prediction-mode>'+esc(modes[r.mode])+'</td><td>'+DAYS[r.weekday]+'</td><td>'+esc(NAMES[r.strategy]||r.strategy)+'</td><td>'+esc(targets[r.target]||r.target)+'</td><td><b>'+r.picks.map(g=>String(g).padStart(2,"0")).join(" · ")+'</b></td><td>'+actual+'</td><td><b>'+status+'</b></td></tr>';
             }).join("")+

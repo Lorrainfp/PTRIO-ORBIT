@@ -63,6 +63,26 @@ jobs:
             grep -q "$alvo" "$OUT/index.html"
           done
           echo "OK: painel real gerado e seção comparativa presente para os seis alvos"
+      - name: Transferência real para a Nova Central (bancos isolados)
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="$(mktemp -d)"
+          echo "NOVA_OUT=$OUT" >> "$GITHUB_ENV"
+          python3 -m nova_orbit.cli --db "$OUT/nova.db" transfer --root . --out "$OUT/index.html"
+          test -s "$OUT/index.html"
+          grep -q "PT-RIO ORBIT · Nova Central" "$OUT/index.html"
+          grep -q "Quadros comparativos e seus históricos" "$OUT/index.html"
+          grep -q "Banco completo do sistema" "$OUT/index.html"
+          grep -q "Banco completo do motor" "$OUT/index.html"
+          echo "OK: transferência real executada sem gravar nos bancos de origem"
+      - name: Disponibilizar prévia HTML da Nova Central
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-central-html-preview
+          path: ${{ env.NOVA_OUT }}/index.html
+          if-no-files-found: error
+          retention-days: 14
       - name: Testes dos alvos posicionais e migração histórica
         shell: bash
         run: |

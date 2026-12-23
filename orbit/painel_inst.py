@@ -279,8 +279,17 @@ def secao_frequencia_posicional(st, janela=107):
     for ev in initial_sample:
         initial_counts[ev["positions"][0]] += 1
     initial_ranked = sorted(range(1, 26), key=lambda g: (-initial_counts[g], g))
+    initial_positions = {}
+    last_count = None
+    current_position = 0
+    for index, group in enumerate(initial_ranked, 1):
+        if initial_counts[group] != last_count:
+            current_position = index
+            last_count = initial_counts[group]
+        initial_positions[group] = current_position
     initial_rows = []
-    for rank, group in enumerate(initial_ranked, 1):
+    for group in initial_ranked:
+        rank = initial_positions[group]
         count = initial_counts[group]
         initial_rows.append(
             "<tr>"
@@ -420,6 +429,8 @@ def secao_frequencia_posicional(st, janela=107):
           const den=target==="TODOS"?sample.length*5:sample.length;
           const ranked=Array.from({{length:25}},(_,i)=>({{id:i+1,count:counts[i+1],rate:den?counts[i+1]/den:0}}))
             .sort((a,b)=>b.count-a.count||a.id-b.id);
+          let lastCount=null,displayRank=0;
+          ranked.forEach((r,i)=>{{if(i===0||r.count!==lastCount)displayRank=i+1;r.rank=displayRank;lastCount=r.count;}});
           const empty=sample.filter(e=>e.original_banks.includes("[VAZIA]")).length;
           // Tendência de posição calculada em recortes cronológicos do intervalo filtrado.
           const trendN=Math.min(10,sample.length), trendRanks=[],trendCounts=[];
@@ -454,7 +465,7 @@ def secao_frequencia_posicional(st, janela=107):
             '<div class=k><span>Banca original vazia preservada</span><b>'+empty+'</b><span>eventos; não foram excluídos</span></div>'
           ].join("");
           TABLE.innerHTML=sample.length?'<table><thead><tr><th>Posição</th><th>Grupo</th><th>Ocorrências</th><th>Participação</th><th>Ranking</th><th>Contagem por recorte</th><th>Posição por recorte</th><th>Tendência geral / recente</th></tr></thead><tbody>'+
-            ranked.map((r,i)=>{{const t=trendMap[r.id];return '<tr><td>'+(target==="TODOS"?"1º–5º":target)+'</td><td>'+String(r.id).padStart(2,"0")+' '+EMOJIS[r.id-1]+' '+NAMES[r.id-1]+'</td><td>'+r.count+'</td><td>'+(100*r.rate).toFixed(2)+'%</td><td>'+(i+1)+'</td><td>'+countSpark(t)+'</td><td>'+trendSpark(t)+'</td><td>'+trendIcon(t.general)+' '+t.general+'<br><small>G '+slopeText(t.generalSlope)+' · R '+slopeText(t.recentSlope)+'</small> / '+trendIcon(t.recent)+' '+t.recent+'</td></tr>';}}).join("")+
+            ranked.map((r,i)=>{{const t=trendMap[r.id];return '<tr><td>'+(target==="TODOS"?"1º–5º":target)+'</td><td>'+String(r.id).padStart(2,"0")+' '+EMOJIS[r.id-1]+' '+NAMES[r.id-1]+'</td><td>'+r.count+'</td><td>'+(100*r.rate).toFixed(2)+'%</td><td>'+r.rank+'</td><td>'+countSpark(t)+'</td><td>'+trendSpark(t)+'</td><td>'+trendIcon(t.general)+' '+t.general+'<br><small>G '+slopeText(t.generalSlope)+' · R '+slopeText(t.recentSlope)+'</small> / '+trendIcon(t.recent)+' '+t.recent+'</td></tr>';}}).join("")+
             '</tbody></table>':'<p class=n>Sem eventos completos para os filtros e o corte temporal escolhidos.</p>';
         }}
         [TARGET,APURACOES,MODS,SOURCES,WEEK,MONTH].forEach(el=>el.addEventListener("change",()=>render(true)));
@@ -514,6 +525,8 @@ def secao_mapa_propagacao(st):
             rank.push({id:g,strong,total:vec.reduce((a,b)=>a+b,0),methods:preds.filter(p=>matrix[p].top.has(g))});
           }
           rank.sort((a,b)=>b.strong-a.strong||b.total-a.total||a.id-b.id);
+          let lastKey=null,displayRank=0;
+          rank.forEach((r,i)=>{{const key=r.strong+"|"+r.total;if(i===0||key!==lastKey)displayRank=i+1;r.rank=displayRank;lastKey=key;}});
           return {matrix,profiles,rank};
         }
         function render(){
@@ -534,7 +547,7 @@ def secao_mapa_propagacao(st):
             ["Força do líder",top[0].strong+"/4"]
           ].map(x=>'<div class=k><span>'+x[0]+'</span><b style="font-size:15px">'+esc(x[1])+'</b></div>').join("");
           $("mp-ranking").innerHTML='<div class=n>0 a 4 = número de estratégias em que o grupo ficou entre os seis mais selecionados.</div><div style="overflow-x:auto"><table><thead><tr><th>Pos.</th><th>Grupo</th><th>Força</th><th>Estratégias</th><th>Média de inclusão</th></tr></thead><tbody>'+
-            current.rank.slice(0,25).map((r,i)=>'<tr><td>'+(i+1)+'</td><td>'+String(r.id).padStart(2,"0")+' '+esc(bichos[r.id-1])+'</td><td><b>'+r.strong+'/4</b></td><td>'+r.methods.map(p=>esc(NAMES[p])).join(", ")+'</td><td>'+fmt(r.total/4)+'</td></tr>').join("")+'</tbody></table></div>';
+            current.rank.slice(0,25).map((r,i)=>'<tr><td>'+r.rank+'</td><td>'+String(r.id).padStart(2,"0")+' '+esc(bichos[r.id-1])+'</td><td><b>'+r.strong+'/4</b></td><td>'+r.methods.map(p=>esc(NAMES[p])).join(", ")+'</td><td>'+fmt(r.total/4)+'</td></tr>').join("")+'</tbody></table></div>';
           const previous=pos>size?profile(d.events.slice(pos-size-1,pos-1)):null;
           if(previous&&previous.rank.length>1){
             const source=previous.rank[1].id,leader=previous.rank[0].id,reference=previous.profiles[leader];

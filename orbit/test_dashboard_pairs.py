@@ -80,7 +80,8 @@ class DashboardPairAudit(unittest.TestCase):
 
     def test_chance_uses_selected_k(self):
         self.assertAlmostEqual(dashboard.p_acaso("G1", 2), 2 / 25)
-        self.assertAlmostEqual(dashboard.p_acaso("G5", 1), 1 - (24 / 25) ** 5)
+        self.assertAlmostEqual(dashboard.p_acaso("G5", 1), 1 / 25)
+        self.assertAlmostEqual(dashboard.p_acaso("TODOS", 1), 1 - (24*23*22*21*20)/(25*24*23*22*21))
         with self.assertRaises(ValueError):
             dashboard.p_acaso("G5", 25)
 
@@ -153,7 +154,7 @@ class DashboardPairAudit(unittest.TestCase):
             ("2026-12-05", "09:00", 2, "2400", 24),
         ])
         con.executemany("INSERT INTO observations VALUES(?,?,?,?,?)", rows)
-        data = painel_inst.comparar_grupos(con, "G5")
+        data = painel_inst.comparar_grupos(con, "TODOS")
         self.assertEqual(data["n"], 4)
         a = next(g for g in data["groups"] if g["id"] == 8)
         b = next(r for r in a["rows"] if r["id"] == 24)
@@ -180,8 +181,8 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertIn('P(A e B) conjunta', html)
         self.assertIn('P(B | nao A)', html)
         self.assertIn('par-alvo', html)
-        self.assertIn('G1 · 1º contra 2º–5º', html)
-        self.assertIn('CURRENT=DATA.G5', html)
+        self.assertIn('G1–G5 verificam B', html)
+        self.assertIn('CURRENT=DATA.TODOS', html)
         self.assertIn('orbit-target-change', html)
         self.assertIn('par-grafico', html)
         self.assertIn('chartRows=ga.rows', html)
@@ -240,7 +241,7 @@ class DashboardPairAudit(unittest.TestCase):
         predictors = ("freq_all_v1", "freq_recent20_v1", "gap_v1", "repeat_prev_v1")
         pid = 1
         for day in range(1, 13):
-            for target in ("G1", "G5"):
+            for target in ("G1", "TODOS"):
                 for j, pred in enumerate(predictors):
                     picks = json.dumps([((day + j + k) % 25) + 1 for k in range(3)])
                     con.execute("INSERT INTO preds VALUES(?,?,?,?,?,?,?,?)",
@@ -251,7 +252,7 @@ class DashboardPairAudit(unittest.TestCase):
                     pid += 1
         data = painel_inst.dados_mapa_propagacao(con)
         self.assertEqual(data["targets"]["G1"]["n"], 12)
-        self.assertEqual(data["targets"]["G5"]["n"], 12)
+        self.assertEqual(data["targets"]["TODOS"]["n"], 12)
         self.assertEqual(set(data["targets"]["G1"]["windows"]), {str(x) for x in range(10, 13)})
         self.assertEqual(data["targets"]["G1"]["windows"]["12"]["used"], 12)
         html_map = painel_inst.secao_mapa_propagacao(con)

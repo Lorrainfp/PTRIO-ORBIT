@@ -11,6 +11,7 @@ from datetime import date, datetime
 from pathlib import Path
 
 from ptrio_lab_read import LabRead, _chain
+from ptrio_lab_migrate import migrate as migrate_legacy_targets
 from ptrio_lab_core import (GENESIS, SLOTS, TARGETS, DEFAULT_K, MIN_HIST, MAX_STALE_DAYS, NTESTS, PREDICTORS,
                             LabRefusal, groups_of, is_hit, chance, wilson, binom_sf, mde, load_draws, rolling)
 
@@ -21,7 +22,7 @@ SCHEMA = [
     """CREATE TABLE preds(
        id INTEGER PRIMARY KEY, run_id INTEGER NOT NULL REFERENCES runs(id),
        mode TEXT NOT NULL CHECK(mode IN('BACKTEST','LIVE')), predictor TEXT NOT NULL,
-       target TEXT NOT NULL CHECK(target IN('G1','G5')), k INTEGER NOT NULL CHECK(k BETWEEN 1 AND 24),
+       target TEXT NOT NULL CHECK(target IN('G1','G2','G3','G4','G5','TODOS')), k INTEGER NOT NULL CHECK(k BETWEEN 1 AND 24),
        draw_date TEXT NOT NULL, draw_slot TEXT NOT NULL, picks TEXT NOT NULL, n_hist INTEGER NOT NULL,
        cutoff TEXT NOT NULL, input_hash TEXT NOT NULL, stale_days INTEGER NOT NULL, created_at INTEGER NOT NULL,
        UNIQUE(mode,predictor,target,k,draw_date,draw_slot))""",
@@ -46,6 +47,8 @@ class Lab(LabRead):
     def __init__(self, root, clock=None, now=None):
         self.root = Path(root)
         self.db = self.root / "lab.db"
+        if self.db.is_file() and not self.db.is_symlink():
+            migrate_legacy_targets(self.db)
         self._clock = clock or (lambda: int(time.time()))
         self._now = now or datetime.now
 
@@ -106,10 +109,12 @@ class Lab(LabRead):
         ih = rolling(draws)
         per = NTESTS
         with self._tx() as con:
-            have = {(r["d"], r["t"]) for r in con.execute(
-                "SELECT draw_date d, draw_slot t FROM preds WHERE mode='BACKTEST' AND k=? "
-                "GROUP BY draw_date, draw_slot HAVING COUNT(*)=?", (k, per))}
-            todo = [i for i in range(min_hist, len(draws)) if (draws[i][0], draws[i][1]) not in have]
+            have = {(r["d"], r["t"], r["target"]) for r in con.execute(
+                "SELECT draw_date d, draw_slot t, target FROM preds WHERE mode='BACKTEST' AND k=? "
+                "GROUP BY draw_date, draw_slot, target HAVING COUNT(*)=?", (k, len(PREDICTORS)))}
+            todo = [i for i in range(min_hist, len(draws))
+                    if any(groups_of(draws[i], tg) and (draws[i][0], draws[i][1], tg) not in have
+                           for tg in TARGETS)]
             if not todo:
                 return {"added": 0, "draws": len(draws), "incompletos": skipped}
             run = self._run(con, "BACKTEST", {"k": k, "min_hist": min_hist, "draws": len(draws)})
@@ -120,6 +125,9 @@ class Lab(LabRead):
                 cutoff = f"{hist[-1][0]} {hist[-1][1]}"
                 for pname, fn in PREDICTORS.items():
                     for tg in TARGETS:
+                        actual_groups = groups_of(draws[i], tg)
+                        if not actual_groups:
+                            continue
                         picks = fn(hist, tg, k, f"{pname}|{tg}|{k}|{d}|{t}")
                         cur = con.execute(
                             "INSERT OR IGNORE INTO preds(run_id,mode,predictor,target,k,draw_date,draw_slot,picks,n_hist,"
@@ -189,7 +197,7 @@ class Lab(LabRead):
             for p in con.execute("SELECT p.* FROM preds p LEFT JOIN outcomes o ON o.pred_id=p.id "
                                  "WHERE p.mode='LIVE' AND o.pred_id IS NULL ORDER BY p.id"):
                 x = idx.get((p["draw_date"], p["draw_slot"]))
-                if x:
+                if x and groups_of(x, p["target"]):
                     ready.append((p, x))
             if not ready:
                 return {"scored": 0}

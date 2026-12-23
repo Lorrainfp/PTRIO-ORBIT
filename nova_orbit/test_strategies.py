@@ -64,6 +64,8 @@ class UniverseStrategyTests(unittest.TestCase):
         self.assertEqual(_game_bicho_schedule("2026-12-13")["horario_oficial"],"11:00")
         self.assertIsNone(_game_bicho_schedule("2026-12-14")["horario_oficial"])
         self.assertEqual(_game_bicho_schedule("2026-12-19",6127)["horario_oficial"],"21:00")
+        self.assertEqual(_game_bicho_schedule("2026-12-23",6128)["horario_oficial"],"20:00")
+        self.assertNotEqual(_game_bicho_schedule("2026-12-23",6128)["horario_oficial"],"18:00")
 
     def test_contest_overrides_correct_date_and_exception_times(self):
         lines=["concurso,data,dia_semana,posicao,premio,dezena,grupo,animal"]
@@ -102,6 +104,8 @@ class UniverseStrategyTests(unittest.TestCase):
         self.assertTrue(all(r["serie"]=="SERIES_AGREGADAS" for r in rows))
         self.assertTrue(all(r["series_fonte"]==["A","B"] for r in rows))
         self.assertTrue(all(r["horario_oficial"]=="20:00" for r in rows))
+        self.assertTrue(all(r["horario_oficial"]!="18:00" for r in rows))
+        self.assertEqual({r["data"] for r in rows},{"2026-12-23"})
         self.assertEqual(sorted(r["posicao"] for r in rows),[1,2,3,4,5])
 
     def test_two_series_with_different_prizes_are_rejected_not_double_counted(self):

@@ -100,7 +100,7 @@ def import_federal_caixa_jsonl(con: sqlite3.Connection, path: Path) -> dict:
             old=con.execute("SELECT payload_json FROM records WHERE domain='federal_caixa' AND record_key=? ORDER BY id LIMIT 1",(key,)).fetchone()
             if old:
                 old_payload=json.loads(old["payload_json"])
-                semantic_fields=("modalidade","concurso","data","serie","posicao","bilhete","milhar","centena","dezena","grupo_derivado","horario_oficial")
+                semantic_fields=("modalidade","concurso","data","dia_semana","serie","posicao","bilhete","milhar","centena","dezena","grupo_derivado","horario_jogo_bicho","horario_oficial")
                 if any(old_payload.get(field)!=x.get(field) for field in semantic_fields):
                     raise ValueError(f"conflito imutável no concurso {x['concurso']} posição {x['posicao']}")
                 continue
@@ -140,10 +140,10 @@ def classify_records(con: sqlite3.Connection) -> dict:
             evidence.update({"source":p.get("source_name") or p.get("source"),"captured_file":p.get("captured_file")})
         elif domain=="federal_caixa" and p.get("modalidade")=="LOTERIA_FEDERAL_OFICIAL" and (p.get("fonte_primaria")=="CAIXA_PORTAL_LOTERIAS" or p.get("fonte_secundaria") in ("JOGOBICHOSORTE_CSV","WEB_RESULT_PAGES")):
             universe="FEDERAL_OFICIAL"; status="PROVISORIA"
-            basis=("captura direta do portal CAIXA; pendente confronto do concurso" if p.get("fonte_primaria")=="CAIXA_PORTAL_LOTERIAS" else "espelho secundário declara derivação da API CAIXA; sem acesso direto nesta execução, manter provisório")
+            basis=("feed secundário do ecossistema do jogo do bicho; preservar origem e manter provisório até conferência independente")
             evidence.update({"concurso":p.get("concurso"),"serie":p.get("serie"),"posicao":p.get("posicao"),
                              "fonte_primaria":p.get("fonte_primaria"),"fonte_secundaria":p.get("fonte_secundaria"),"fonte_urls":p.get("fonte_urls"),"source_excerpt":p.get("source_excerpt"),"raw_capture_kind":p.get("raw_capture_kind"),
-                             "raw_sha256":p.get("raw_sha256"),"bilhete":p.get("bilhete"),"milhar":p.get("milhar"),"horario_oficial":p.get("horario_oficial"),"agenda_status":p.get("agenda_status"),"horario_source_url":p.get("horario_source_url")})
+                             "raw_sha256":p.get("raw_sha256"),"bilhete":p.get("bilhete"),"milhar":p.get("milhar"),"horario_oficial":p.get("horario_oficial"),"horario_jogo_bicho":p.get("horario_jogo_bicho"),"dia_semana":p.get("dia_semana"),"dia_semana_validacao":p.get("dia_semana_validacao"),"agenda_status":p.get("agenda_status"),"horario_source_url":p.get("horario_source_url")})
         con.execute("INSERT INTO universe_assignments(record_id,assignment_version,supersedes_id,universe_id,classification_status,basis,evidence_json,assigned_at) VALUES(?,1,NULL,?,?,?,?,?)",
                     (rid,universe,status,basis,canonical(evidence),now_utc()))
         counts[universe]+=1

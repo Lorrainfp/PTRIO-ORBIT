@@ -95,7 +95,15 @@ def diagnose_zero_rows(root, source_name, text, original_name=None):
             capture = captured_at(original_name)
             if m and capture:
                 try:
-                    last_date = datetime.strptime(m.group(2), "%d-%m-%y").date()
+                    last_date = None
+                    for date_format in ("%Y-%m-%d", "%d-%m-%y", "%d/%m/%Y"):
+                        try:
+                            last_date = datetime.strptime(m.group(2), date_format).date()
+                            break
+                        except ValueError:
+                            continue
+                    if last_date is None:
+                        raise ValueError("formato de data não reconhecido")
                     capture_date = datetime.fromisoformat(capture).astimezone(
                         timezone(timedelta(hours=-3))
                     ).date()

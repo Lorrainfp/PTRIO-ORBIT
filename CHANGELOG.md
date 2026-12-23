@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 0053 — ChatGPT (GPT-6) — 2026-12-23
+- Painel: substitui a navegação concorrente por uma única barra de áreas; menu lateral antigo removido durante a inicialização; busca contextual e impressão expandida em ordem de leitura.
+- Filtros: passa a classificar apuração/horário separadamente de banca, modalidade e fonte. Aplicado em frequência, coocorrência, previsões e calendário. Comparação de coocorrência deixa de limitar a três horários simultâneos.
+- Operação: adiciona bloco de tentativas por fonte/apuração com timestamp de captura, horário divulgado, bloqueio e estado do resultado no banco. Tentativa e resultado confirmado permanecem estados distintos.
+- Transferência: cria docs/DOSSIE_TRANSFERENCIA_IA.md e orbit/baixar_passagem_ia.sh para baixar PDF do sistema e ZIP do código/dados versionados, com conferência de commit e SHA-256.
+- Testes de regressão adicionados para classificação de apuração e tentativa sem resultado.
+- Evidência operacional examinada: execução Actions 51319822570, 23/12 às 08:22 BRT; captura PixNoBicho/OJogo; Resultado Fácil pulado por robots.txt; último resultado completo no banco 22/12 às 21:00.
+- Estado desta rodada: branch de correção em revisão; CI e inspeção visual real ainda pendentes. Nenhum banco em data/ foi alterado; nenhum merge foi realizado.
+
+# CHANGELOG
+
 ## 0052 — ChatGPT (GPT-6) — 2026-12-21
 - Integração dos filtros de calendário no painel institucional: estratégia/alvo, modo LIVE/BACKTEST, horário, dia da semana, semana do mês e dia do mês, com indicadores, cortes exploratórios e lista filtrada.
 - A página independente calendario.html deixa de ser utilizada; a análise passa a ser renderizada dentro de index.html pelo painel institucional. As demais seções do painel permanecem.
@@ -326,3 +337,7 @@
 - Atualizados arquitetura, inventário, passagem, protocolo, estado e pendências.
 - Preservados bancos, previsões, resultados, raws e histórico de auditoria.
 - CI do PR #48: PR Check, documentos CI e testes forenses aprovados em 22/12/2026 no commit a3b3dbd03bb463373d73c744a9f3256995f9507a. A abertura local no Termux e a aplicação na main ainda aguardam validação; não houve merge.
+
+- PR #73 aberto para revisão: https://github.com/Lorrainfp/PTRIO-ORBIT/pull/73. Não mesclado; publicação em main pendente de aprovação.
+
+- Homologação PR #73 no commit ca6bdfa: PR Check, CI de documentos, testes forenses e validação ORBIT concluídos com sucesso. HTML conferido estaticamente; renderização Chromium headless expirou, então revisão visual/impressão real continuam pendentes. PR aberto, sem merge.

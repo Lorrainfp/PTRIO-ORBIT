@@ -14,22 +14,24 @@ class WorkspaceUXTests(unittest.TestCase):
         source = "<html><head><title>ORBIT</title></head><body><main class='orbit-content'><header>ORBIT</header></main></body></html>"
         result = painel_ux.enhance(source)
         self.assertIn("<title>ORBIT</title>", result)
-        self.assertIn("ORBIT Workspace UX v1", result)
+        self.assertIn("ORBIT Workspace UX v2", result)
         self.assertIn('nav.className="orbit-workspace-nav"', painel_ux.SCRIPT)
+        self.assertIn("sidebar.remove()", painel_ux.SCRIPT)
+        self.assertIn("@media print", painel_ux.CSS)
         self.assertIn('id="orbit-quick-search"', painel_ux.SCRIPT)
         self.assertIn("Visão geral", painel_ux.SCRIPT)
-        self.assertIn("Resultados e palpites", painel_ux.SCRIPT)
-        self.assertIn("comparação estritamente pareada", painel_ux.SCRIPT)
-        self.assertIn("controles pertencem a cada análise", painel_ux.SCRIPT)
+        self.assertIn("Resultados", painel_ux.SCRIPT)
+        self.assertIn("sempre entre dois grupos", painel_ux.SCRIPT)
+        self.assertIn("Os filtros são aplicados dentro do universo", painel_ux.SCRIPT)
         self.assertIn("g.button.hidden=false", painel_ux.SCRIPT)
-        self.assertIn('root.dataset.orbitWorkspace="1"', painel_ux.SCRIPT)
+        self.assertIn('root.dataset.orbitWorkspace="2"', painel_ux.SCRIPT)
 
     def test_enhance_is_idempotent(self):
         source = "<html><head></head><body><main></main></body></html>"
         once = painel_ux.enhance(source)
         twice = painel_ux.enhance(once)
         self.assertEqual(once, twice)
-        self.assertEqual(once.count("ORBIT Workspace UX v1"), 1)
+        self.assertEqual(once.count("ORBIT Workspace UX v2"), 1)
 
     def test_rejects_incomplete_html(self):
         with self.assertRaises(ValueError):

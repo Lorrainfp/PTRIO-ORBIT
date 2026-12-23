@@ -6,6 +6,7 @@ import sqlite3
 import sys
 import tempfile
 import unittest
+from datetime import datetime
 import json
 import zipfile
 
@@ -15,6 +16,7 @@ sys.path.insert(0, str(ROOT / "orbit"))
 
 import dashboard
 import painel_inst
+import painel_ux
 import artefatos_documentos
 from ptrio_lab_core import binom_sf
 from ptrio_data import DataStore
@@ -74,6 +76,8 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertNotIn("hub = integrated_navigation()", dashboard_source)
         self.assertIn('class="orbit-layout"', panel_source)
         self.assertIn('class="orbit-sidebar"', panel_source)
+        self.assertIn("sidebar.remove()", painel_ux.SCRIPT)
+        self.assertIn('nav.className="orbit-workspace-nav"', painel_ux.SCRIPT)
         self.assertIn('href="#previsoes-apuracao"', panel_source)
         self.assertIn('href="#comparador"', panel_source)
         self.assertIn('href="#documentos"', panel_source)
@@ -244,13 +248,13 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertAlmostEqual(pair["delta"], -0.5)
         self.assertEqual(len(data["rows"]), 24)
         html = painel_inst.secao_coocorrencia(con)
-        for control in ("co-a", "co-pct", "co-fim", "co-bancas", "co-modalidades",
+        for control in ("co-a", "co-pct", "co-fim", "co-apuracoes", "co-modalidades",
                         "co-fontes", "co-semana", "co-mes", "co-de", "co-ate",
                         "co-resumo", "co-tabela"):
             self.assertIn(f"id={control}", html)
         self.assertIn("direita para a esquerda", html)
-        self.assertIn("PT-RIO é fonte", html)
-        self.assertIn("máximo 3", html)
+        self.assertIn("identificação de origem/sistema", html)
+        self.assertNotIn("máximo 3", html)
         with self.assertRaises(ValueError):
             painel_inst.calcular_coocorrencia(events, 26, 3, 4)
         with self.assertRaises(ValueError):
@@ -307,6 +311,7 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertEqual(events[0]["source"], "PT-RIO")
         self.assertEqual(events[0]["modality"], "PTN")
         self.assertEqual(events[0]["bank"], "09:00")
+        self.assertEqual(events[0]["apuracao"], "PPT · 09:00")
         self.assertEqual(events[0]["original_banks"], ["[VAZIA]"])
         self.assertEqual(events[0]["positions"], [8, 24, 1, 2, 3])
         freq = painel_inst.secao_frequencia_posicional(con)
@@ -488,6 +493,74 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertIn("somente leitura", html.lower())
         con.close()
 
+
+
+
+class ApuracaoAndCollectionAttemptTests(unittest.TestCase):
+    def test_single_workspace_navigation_and_print_mode_are_injected(self):
+        source = (
+            "<html><head></head><body><main class='orbit-layout'>"
+            "<aside class='orbit-sidebar'>old menu</aside>"
+            "<div class='orbit-content'><nav aria-label='Navegação do painel'>old nav</nav>"
+            "<header>PT-RIO ORBIT</header><section id='hoje'>Resultados</section>"
+            "</div></main></body></html>"
+        )
+        rendered = painel_ux.enhance(source)
+        self.assertIn("ORBIT Workspace UX v2", rendered)
+        self.assertIn("sidebar.remove()", rendered)
+        self.assertIn("orbit-workspace-nav", rendered)
+        self.assertIn("@media print", rendered)
+        self.assertIn('root.dataset.orbitWorkspace="2"', rendered)
+        self.assertEqual(painel_ux.enhance(rendered), rendered)
+
+    def test_apuracao_names_are_derived_from_day_and_slot(self):
+        self.assertEqual(painel_inst.classificar_apuracao("2026-12-23", "09:00"), "PPT · 09:00")
+        self.assertEqual(painel_inst.classificar_apuracao("2026-12-23", "21:00"), "COR/Corujinha · 21:00")
+        self.assertEqual(painel_inst.classificar_apuracao("2026-12-23", "18:00"), "NÃO IDENTIFICADA · 18:00")
+        self.assertEqual(painel_inst.classificar_apuracao("2026-12-26", "19:00"), "PTN · 19:00")
+        self.assertEqual(painel_inst.classificar_apuracao("2026-12-27", "14:00"), "PT · 14:00")
+
+    def test_collection_attempt_is_visible_without_result_rows(self):
+        day = "2026-12-23"
+        with tempfile.TemporaryDirectory() as tmp:
+            base = pathlib.Path(tmp) / "data/raw_in/COLETA_AUTOMATICA"
+            pix_dir = base / "PIXNOBICHO" / day
+            pix_dir.mkdir(parents=True)
+            raw_name = "20261223T112226Z.html"
+            (pix_dir / raw_name).write_text(
+                "<html><body><p>Hoje (quarta-feira, 23 de dezembro de 2026), "
+                "a PT Rio sorteia às 09:20, 11:20, 14:20, 16:00 e 21:20.</p>"
+                "<p>atualizado às 08:18</p></body></html>",
+                encoding="utf-8",
+            )
+            records = [
+                {"site":"PIXNOBICHO","data":day,"resultado":"salvo","bytes":2000,
+                 "arquivo":"/runner/data/raw_in/COLETA_AUTOMATICA/PIXNOBICHO/"+day+"/"+raw_name,
+                 "ts":"2026-12-23T11:22:26Z"},
+                {"site":"OJOGODOBICHO","data":day,"resultado":"salvo","bytes":1000,
+                 "arquivo":"/runner/data/raw_in/COLETA_AUTOMATICA/OJOGODOBICHO/"+day+"/x.html",
+                 "ts":"2026-12-23T11:22:32Z"},
+                {"site":"RESULTADO_FACIL","data":day,"resultado":"robots.txt indisponivel: pulado",
+                 "ts":"2026-12-23T11:22:25Z"},
+            ]
+            (base / "COLETA_LOG.jsonl").write_text(
+                "\n".join(json.dumps(x, ensure_ascii=False) for x in records) + "\n",
+                encoding="utf-8",
+            )
+            view = painel_inst.secao_tentativas_atualizacao(
+                tmp, day, {}, datetime.fromisoformat("2026-12-23T08:22:26-03:00"))
+            self.assertIn("Última captura PixNoBicho", view)
+            self.assertIn("Horário futuro", view)
+            self.assertIn("08:22:26", view)
+            self.assertIn("08:18", view)
+            self.assertIn("PPT · 09:00", view)
+            self.assertIn("COR/Corujinha · 21:00", view)
+            self.assertIn("Horário futuro", view)
+            self.assertIn("Bloqueado: robots.txt indisponível", view)
+            self.assertIn("Página capturada", view)
+            vencida = painel_inst.secao_tentativas_atualizacao(
+                tmp, day, {}, datetime.fromisoformat("2026-12-23T10:00:00-03:00"))
+            self.assertIn("Horário já passou; última captura foi antes dele", vencida)
 
 
 if __name__ == "__main__":

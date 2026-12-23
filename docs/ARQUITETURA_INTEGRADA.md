@@ -37,3 +37,35 @@
 - Bancos íntegros e sem alterações não autorizadas.
 - Manifesto com commit e hashes correspondentes à geração.
 - Estado, changelog, pendências e passagem atualizados.
+
+
+## Apresentação e filtros — contrato atualizado
+
+O painel deve ter uma única navegação principal. A barra lateral antiga não pode coexistir com as abas de áreas de trabalho. A busca contextual deve revelar o bloco encontrado sem criar uma segunda navegação. Na impressão, os controles de navegação desaparecem e todas as áreas de conteúdo são expandidas em ordem de leitura.
+
+Dimensões que precisam permanecer distintas:
+- origem/sistema: PT-RIO quando registrado em raw_sources.source_name; não confundir com observations.banca, que pode estar vazio;
+- apuração: PPT, PTM, PT, PTV, PTN, COR/Corujinha; FED quando o calendário excepcional exigir;
+- horário operacional: horário normalizado pelo parser;
+- modalidade: classificação PT/PTN;
+- fonte: site que forneceu a captura.
+
+A classificação de apuração no painel é derivada de data e horário, não altera o banco. Quando o mapeamento não for seguro, exibir NÃO IDENTIFICADA. Não inferir uma apuração a partir do nome do site coletor.
+
+## Atualização e tentativas
+
+A página inicial deve separar:
+1. horário publicado/previsto pela fonte;
+2. última captura da página e timestamp;
+3. estado do retorno da fonte (capturada, bloqueada, erro, sem tentativa);
+4. resultado no banco (ausente, parcial, completo).
+
+Capturar uma página não comprova que a apuração aconteceu. A ausência de resultado deve continuar visível como aguardando ou não identificado. O painel nunca cria resultado nem pontua previsão sem outcome confirmado. Respeitar robots.txt.
+
+## Transferência para outra IA
+
+- Dossiê: docs/DOSSIE_TRANSFERENCIA_IA.md.
+- Passagem: PASSAGEM_IA.md.
+- Baixar PDF + ZIP de código/dados no Termux: bash orbit/baixar_passagem_ia.sh.
+- O script compara o commit do artefato de documentos com origin/main e falha se o PDF publicado não corresponder ao código atual.
+- Nenhuma IA deve sobrescrever uma cópia local divergente do Termux; primeiro comparar status, branches, commits e alterações não versionadas.

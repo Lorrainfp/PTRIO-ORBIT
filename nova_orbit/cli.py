@@ -63,7 +63,7 @@ def transfer(con, root: Path, spreadsheet: str | None, evidence_dir: str | None,
     calculations={"motor":calculate_lab_history(con),"historico":calculate_store_history(con),
                    "auxiliary":calculate_lab_auxiliary(con),"operational":calculate_operational_panels(con),
                     "legacy_transfer":calculate_legacy_engine_comparison(con),
-                   "forensic":calculate_forensic_audit(con,root,Path(raw_dir) if raw_dir else None),
+                   "forensic":calculate_forensic_audit(con,root,root/"data/store/raw"),
                    "universe_classification":classification,"universes":universe_summary(con)}
     output=Path(out); output.parent.mkdir(parents=True,exist_ok=True)
     output.write_text(render(con,Path("data/nova_orbit/nova.db")),encoding="utf-8")

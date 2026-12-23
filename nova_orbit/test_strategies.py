@@ -4,7 +4,7 @@ from pathlib import Path
 from nova_orbit.core import connect
 from nova_orbit.universes import classify_records, import_federal_caixa_jsonl
 from nova_orbit.federal import parse_caixa_response, parse_secondary_csv, build_recent_web_supplement
-from nova_orbit.strategies import calculate_universe_strategies, import_legacy_predictions, set_universe_strategy_config, current_universe_configs
+from nova_orbit.strategies import calculate_universe_strategies, import_legacy_predictions, set_universe_strategy_config, current_universe_configs, universe_event_preview
 
 class UniverseStrategyTests(unittest.TestCase):
     def setUp(self):
@@ -160,6 +160,32 @@ class UniverseStrategyTests(unittest.TestCase):
         fed_keys=[r[0] for r in self.con.execute("SELECT DISTINCT event_key FROM universe_strategy_predictions WHERE universe_id='FEDERAL_OFICIAL'")]
         self.assertTrue(fed_keys and all("|SERIE_1" in key for key in fed_keys))
         self.assertEqual(self.con.execute("SELECT COUNT(*) FROM universe_strategy_predictions WHERE universe_id='FEDERAL_OFICIAL' AND event_key LIKE '2026-%'").fetchone()[0],0)
+
+    def test_federal_without_homologated_time_stays_visible_but_is_excluded_from_training(self):
+        self.seed_worlds()
+        day="2026-02-01"
+        for pos in range(1,6):
+            group=((pos*3)%25)+1
+            milhar=self.group_milhar(group)
+            self.add("federal_caixa",f"fed-6200-{pos}",{
+                "modalidade":"LOTERIA_FEDERAL_OFICIAL","fonte_primaria":"CAIXA_PORTAL_LOTERIAS",
+                "concurso":6200,"data":day,"serie":"SERIE_1",
+                "horario_oficial":None,"agenda_status":"EXCECAO_OU_CALENDARIO_NAO_HOMOLOGADO",
+                "posicao":pos,"bilhete":f"9{milhar}","milhar":milhar,
+                "grupo_derivado":group,"raw_sha256":"b"*64})
+        self.con.commit()
+        classify_records(self.con)
+        result=calculate_universe_strategies(self.con,min_history=20,k=3)
+        fed=result["universes"]["FEDERAL_OFICIAL"]
+        self.assertEqual(fed["quality"]["complete_events"],26)
+        self.assertEqual(fed["quality"]["unmapped_time_events"],1)
+        self.assertEqual(fed["quality"]["training_events"],25)
+        self.assertEqual(fed["events"],25)
+        self.assertEqual(fed["evaluated_events"],5)
+        preview=universe_event_preview(self.con,"FEDERAL_OFICIAL",100)
+        pending=[e for e in preview["events"] if e["event_key"]=="6200|SERIE_1"]
+        self.assertEqual(len(pending),1)
+        self.assertFalse(pending[0]["training_eligible"])
 
     def test_each_world_has_its_own_versioned_strategy_configuration(self):
         self.seed_worlds()

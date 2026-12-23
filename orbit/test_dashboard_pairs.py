@@ -219,7 +219,7 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertIn('id=par-b', html)
         self.assertNotIn('id=par-c', html)
         self.assertIn('P(A e B) conjunta', html)
-        self.assertIn('P(B | nao A)', html)
+        self.assertIn('P(B | não A)', html)
         self.assertIn('par-alvo', html)
         self.assertIn('G1–G5 verificam B', html)
         self.assertIn('CURRENT=DATA.TODOS', html)

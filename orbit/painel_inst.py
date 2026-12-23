@@ -793,20 +793,22 @@ def secao_filtros_calendario(lab):
     """Filtros de calendario e analise descritiva integrados ao painel institucional."""
     rows = []
     query = (
-        "SELECT p.draw_date,p.draw_slot,p.predictor,p.target,p.mode,p.picks,o.hit "
+        "SELECT p.draw_date,p.draw_slot,p.predictor,p.target,p.mode,p.picks,o.actual,o.hit "
         "FROM preds p JOIN outcomes o ON o.pred_id=p.id "
         "ORDER BY p.draw_date,p.draw_slot,p.predictor,p.target,p.mode"
     )
-    for d, slot, predictor, target, mode, picks, hit in lab.execute(query):
+    for d, slot, predictor, target, mode, picks, actual, hit in lab.execute(query):
         try:
             numeros = sorted({int(x) for x in json.loads(picks) if 1 <= int(x) <= 25})
+            grupos_reais = [int(x) for x in json.loads(actual) if 1 <= int(x) <= 25]
             dia = date.fromisoformat(str(d))
         except (TypeError, ValueError, json.JSONDecodeError):
             continue
-        if not numeros or target not in ("G1", "G5") or hit not in (0, 1):
+        if not numeros or not grupos_reais or target not in ("G1", "G2", "G3", "G4", "G5", "TODOS") or hit not in (0, 1):
             continue
         k = len(numeros)
-        chance = k / 25 if target == "G1" else 1 - (1 - k / 25) ** 5
+        exposicao = len(grupos_reais) if target == "TODOS" else 1
+        chance = 1 - (1 - k / 25) ** exposicao if target == "TODOS" else k / 25
         ultimo_dia = (date(dia.year + (dia.month == 12), 1 if dia.month == 12 else dia.month + 1, 1)
                       - date.resolution).day
         rows.append({
@@ -1027,6 +1029,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
         '<div id="comparador"></div>' + secao_comparador(st),
 
         '<div id="previsoes-apuracao"></div>' + secao_previsoes(lab),
+        '<div id="calendario"></div>' + secao_filtros_calendario(lab),
         '<div id="propagacao"></div>' + secao_mapa_propagacao(lab),
         detalhe("Evolução acumulada por combinação", f"<div class=m>{''.join(curvas)}</div>", "Cada curva é uma combinação estratégia/alvo; abrir para consultar."),
         '<div id="operacao"></div>' + dobra("Últimos resultados · grupos 01–25", tab(["Sorteio", "1º", "2º", "3º", "4º", "5º"], res)),
@@ -1057,7 +1060,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
         '<a href="#premio-3">3º prêmio · G3</a><a href="#premio-4">4º prêmio · G4</a>'
         '<a href="#premio-5">5º prêmio · G5</a><a href="#premio-todos">Todos · 1º ao 5º</a>'
         '<span class="menu-label">Investigação</span>'
-        '<a href="#previsoes-apuracao">Previsões e apuração</a><a href="#comparador">Comparador de dois grupos</a>'
+        '<a href="#previsoes-apuracao">Previsões e apuração</a><a href="#calendario">Calendário e filtros</a><a href="#comparador">Comparador de dois grupos</a>'
         '<a href="#coocorrencia">Coocorrência</a><a href="#propagacao">Propagação</a>'
         '<a href="#estrategias">Desempenho das estratégias</a><a href="#auditoria">Auditoria e alertas</a>'
         '<a href="#operacao">Operação e histórico</a></nav>'

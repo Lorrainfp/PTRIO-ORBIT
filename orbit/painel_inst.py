@@ -1482,13 +1482,14 @@ def render(D, raiz, g_h1, g_dias, g_horas):
             ("Efeito detectavel", mde, "com a amostra atual"), ("Ultimo sorteio", ultimo, f"{len(comp)} completos"),
             ("Divergencias", au["div"], f"{au['quar']} em quarentena"), ("Aguardando", D["pending"] - antigos, f"+ {antigos} antigos sem resultado")]
     nav = '<nav aria-label="Navegação do painel"><a href="#hoje">Visão geral</a><a href="#rankings">Prêmios</a><a href="#previsoes-apuracao">Previsões</a><a href="#comparador">Comparador</a><a href="#coocorrencia">Coocorrência</a><a href="#estrategias">Estratégias</a><a href="#auditoria">Auditoria</a></nav>'
+    palpites_hoje_secao = sec("Palpites de hoje · passados, aguardando e próximos",
+        tab(["Horário-alvo", "Estratégia", "Alvo", "Grupos", "Situação"], dia),
+        "Quadro operacional fixo: mantém juntos os horários já ocorridos, os que aguardam conferência e os próximos horários do dia. O estado é temporal e não presume resultado.")
+        .replace("<section>", '<section class="orbit-pinned-today">', 1)
     hoje_secao = (
         sec("Resultados de hoje · grupos 01–25", hoje_table,
             "Somente resultados observados e limpos do dia. Parcial significa que nem todas as cinco posições foram observadas.")
         + secao_tentativas_atualizacao(raiz, hoje, sorteios, D["generated"])
-        + sec("Palpites de hoje · grupos 01–25",
-            tab(["Horário-alvo", "Estratégia", "Alvo", "Grupos", "Situação"], dia),
-            "Inclui os palpites futuros do dia, os horários já ocorridos aguardando resultado e os resultados consolidados. Horários futuros são gerados antecipadamente; nenhum palpite é criado retroativamente.")
         + detalhe("Frequência histórica recente · descritiva",
             resumo_freq50,
             "Indicador dos últimos até 50 sorteios completos; frequência passada e atraso não tornam um grupo mais provável no próximo sorteio.")
@@ -1498,6 +1499,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
               f"<p><b>{E(veredito)}</b></p></header>",
         nav,
         '<div class="g">' + "".join(f'<div class=k><span>{a}</span><b>{b}</b><span>{c}</span></div>' for a, b, c in kpis) + '</div>',
+        palpites_hoje_secao,
         '<div id="hoje"></div>' + hoje_secao,
         '<div id="h1"></div>' + sec("H1 · estratégia Gap · G1 · 3 grupos por palpite", g_h1,
             "Azul: taxa acumulada de acertos. Vermelho tracejado: -log10(p). Referência cinza: acaso; linha vermelha: p=0,05. Meta planejada: n=250. O gráfico não representa três grupos comparados."),

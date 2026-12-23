@@ -496,6 +496,22 @@ class DashboardPairAudit(unittest.TestCase):
 
 
 class ApuracaoAndCollectionAttemptTests(unittest.TestCase):
+    def test_single_workspace_navigation_and_print_mode_are_injected(self):
+        source = (
+            "<html><head></head><body><main class='orbit-layout'>"
+            "<aside class='orbit-sidebar'>old menu</aside>"
+            "<div class='orbit-content'><nav aria-label='Navegação do painel'>old nav</nav>"
+            "<header>PT-RIO ORBIT</header><section id='hoje'>Resultados</section>"
+            "</div></main></body></html>"
+        )
+        rendered = painel_ux.enhance(source)
+        self.assertIn("ORBIT Workspace UX v2", rendered)
+        self.assertIn("sidebar.remove()", rendered)
+        self.assertIn("orbit-workspace-nav", rendered)
+        self.assertIn("@media print", rendered)
+        self.assertIn('root.dataset.orbitWorkspace="2"', rendered)
+        self.assertEqual(painel_ux.enhance(rendered), rendered)
+
     def test_apuracao_names_are_derived_from_day_and_slot(self):
         self.assertEqual(painel_inst.classificar_apuracao("2026-12-23", "09:00"), "PPT · 09:00")
         self.assertEqual(painel_inst.classificar_apuracao("2026-12-23", "21:00"), "COR/Corujinha · 21:00")

@@ -629,7 +629,7 @@ def eventos_federal_ptrio(raiz):
                 str(item.get("concurso") or ""), str(item.get("serie") or ""),
                 str(item.get("data") or ""), str(item.get("horario_jogo_bicho") or "")
             )))
-            bucket = buckets.setdefault(event_id, {"rows": {}, "conflict": False})
+            bucket = buckets.setdefault(event_id, {"rows": {}, "conflict": False, "meta": item})
             try:
                 pos = int(item.get("posicao"))
                 group = int(item.get("grupo_derivado"))
@@ -637,7 +637,10 @@ def eventos_federal_ptrio(raiz):
             except (TypeError, ValueError):
                 bucket["conflict"] = True
                 continue
-            if pos not in range(1, 6) or group not in range(1, 26) or len(milhar) != 4 or not milhar.isdigit():
+            dezena = int(milhar[-2:]) if len(milhar) == 4 and milhar.isdigit() else -1
+            derived = 25 if dezena == 0 else ((dezena - 1) // 4 + 1 if dezena > 0 else -1)
+            if (pos not in range(1, 6) or group not in range(1, 26)
+                    or len(milhar) != 4 or not milhar.isdigit() or derived != group):
                 bucket["conflict"] = True
                 continue
             previous = bucket["rows"].get(pos)
@@ -651,21 +654,7 @@ def eventos_federal_ptrio(raiz):
         if bucket["conflict"] or set(rows) != {1, 2, 3, 4, 5}:
             continue
         positions = [rows[i][0] for i in range(1, 6)]
-        first = next(
-            item for item in [] 
-        ) if False else None
-        # Recupera metadados da primeira linha do evento sem inferir data ou horário.
-        with open(path, encoding="utf-8") as fh:
-            for line in fh:
-                try:
-                    item = json.loads(line)
-                except (TypeError, ValueError):
-                    continue
-                if str(item.get("evento_id") or "") == event_id:
-                    first = item
-                    break
-        if not first:
-            continue
+        first = bucket["meta"]
         dia = str(first.get("data") or "")
         hora = str(first.get("horario_jogo_bicho") or first.get("horario_oficial") or "")
         try:

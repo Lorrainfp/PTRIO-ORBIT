@@ -277,7 +277,7 @@ class DashboardPairAudit(unittest.TestCase):
             rows.append(dict(rows[0], evento_id="legado", modalidade="FEDERAL_JOGO_BICHO",
                              fonte_primaria="TERCEIRO", fonte_secundaria="OUTRA_FONTE"))
             federal_path.write_text(
-                "\\n".join(json.dumps(x, ensure_ascii=False) for x in rows) + "\\n",
+                "\n".join(json.dumps(x, ensure_ascii=False) for x in rows) + "\n",
                 encoding="utf-8",
             )
             html = painel_inst.secao_comparador(con, tmp)

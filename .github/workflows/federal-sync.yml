@@ -6,6 +6,11 @@ on:
     paths:
       - ".github/workflows/federal-sync.yml"
       - "nova_orbit/federal.py"
+      - "nova_orbit/universes.py"
+      - "nova_orbit/strategies.py"
+      - "nova_orbit/dashboard.py"
+      - "nova_orbit/cli.py"
+      - "nova_orbit/test_strategies.py"
   workflow_dispatch:
     inputs:
       start:

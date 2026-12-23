@@ -236,7 +236,7 @@ def group_from_milhar(m):
 
 def audit_lab(con, store_con):
     out = {"available":con is not None, "schema":{}, "by_target":[], "strategy_coverage":[], "legacy":[],
-           "unscored_live":0, "unscored_reasons":[], "safe_score_candidates":0,
+           "unscored_live":0, "unscored_reasons":[], "unscored_breakdown":[], "safe_score_candidates":0,
            "orphan_outcomes":0, "warnings":[]}
     if con is None:
         out["warnings"].append("lab.db ausente")
@@ -283,7 +283,9 @@ def audit_lab(con, store_con):
       FROM preds p LEFT JOIN outcomes o ON o.pred_id=p.id
       WHERE p.mode='LIVE' AND o.pred_id IS NULL ORDER BY p.id""")
     counts={}
+    breakdown={}
     candidates=0
+    potential_hits=0
     pos_index={"G1":1,"G2":2,"G3":3,"G4":4,"G5":5}
     for p in pending:
         event=ev.get((p["draw_date"],p["draw_slot"]))
@@ -312,10 +314,28 @@ def audit_lab(con, store_con):
                         actual=[group_from_milhar(m)]
                         reason="RESULTADO_VALIDO"
         counts[reason]=counts.get(reason,0)+1
-        if reason=="RESULTADO_VALIDO": candidates+=1
+        key=(p["target"],p["draw_date"],p["draw_slot"],reason)
+        item=breakdown.setdefault(key,{"alvo":p["target"],"data":p["draw_date"],
+          "horario":p["draw_slot"],"motivo":reason,"previsoes":0,
+          "candidatos_validos":0,"acertos_potenciais":0,"erros_potenciais":0,"estrategias":[]})
+        item["previsoes"]+=1
+        if p["predictor"] not in item["estrategias"]:
+            item["estrategias"].append(p["predictor"])
+        if reason=="RESULTADO_VALIDO":
+            candidates+=1
+            picks=json.loads(p["picks"])
+            hit=any(g in picks for g in actual)
+            item["candidatos_validos"]+=1
+            if hit:
+                potential_hits+=1
+                item["acertos_potenciais"]+=1
+            else:
+                item["erros_potenciais"]+=1
     out["unscored_live"]=len(pending)
     out["safe_score_candidates"]=candidates
+    out["potential_hits_if_scored"]=potential_hits
     out["unscored_reasons"]=[{"motivo":k,"previsoes":v} for k,v in sorted(counts.items())]
+    out["unscored_breakdown"]=sorted(breakdown.values(),key=lambda x:(x["data"],x["horario"],x["alvo"],x["motivo"]))
     return out
 
 def main():
@@ -371,6 +391,10 @@ def main():
     lines.append(f"- Com resultado unico e valido para pontuacao: {l['safe_score_candidates']}")
     for x in l["unscored_reasons"]:
         lines.append(f"- {x['motivo']}: {x['previsoes']}")
+    lines.append(f"- Acertos potenciais entre candidatos ainda sem outcome: {l.get('potential_hits_if_scored',0)}")
+    lines += ["","### Pendencias detalhadas por data, horario e alvo"]
+    for x in l["unscored_breakdown"]:
+        lines.append(f"- {x['data']} {x['horario']} / {x['alvo']} / {x['motivo']}: {x['previsoes']} previsoes; estrategias: {', '.join(x['estrategias'])}; hits potenciais: {x['acertos_potenciais']}")
     lines += ["","### Cobertura por alvo"]
     for x in l["by_target"]:
         lines.append(f"- {x['mode']} {x['target']}: {x['previsoes']} previsoes / {x['eventos']} eventos")

@@ -365,7 +365,7 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertIn("4º prêmio · G4", html)
         self.assertIn("5º prêmio · G5", html)
         self.assertIn("Todos os prêmios · 1º ao 5º", html)
-        self.assertIn("TODOS é o alvo agregado", html)
+        self.assertIn("TODOS é o agregado dos cinco prêmios", html)
 
         # BACKTEST aparece como reconstrução histórica, nunca como previsão LIVE.
         self.assertIn('"date":"2026-12-21"', html)

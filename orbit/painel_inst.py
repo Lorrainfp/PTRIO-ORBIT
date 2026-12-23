@@ -608,8 +608,9 @@ def eventos_coocorrencia(st):
     has_classification = "event_classification" in objects
     if has_raw:
         modality_expr = "c.modalidade" if has_classification else "NULL"
+        banca_expr = "COALESCE(v.banca,'')" if "banca" in cols else "''"
         query = (
-            "SELECT v.id,COALESCE(v.banca,''),v.draw_date,v.draw_time,v.position,"
+            "SELECT v.id," + banca_expr + ",v.draw_date,v.draw_time,v.position,"
             "v.milhar,v.grupo,r.source_name,r.original_name," + modality_expr + " "
             "FROM v_clean_results v JOIN raw_sources r ON r.id=v.raw_id "
             + ("LEFT JOIN event_classification c ON c.observation_id=v.id " if has_classification else "")
@@ -719,7 +720,7 @@ def secao_coocorrencia(st):
           <output id=co-fim-value>Último evento · {E(eventos[-1]["date"])} {E(eventos[-1]["time"])}</output></label>
         <label>De <input id=co-de type=date></label>
         <label>Até <input id=co-ate type=date></label>
-        <label>Banca / horário (vazio = todos)
+        <label>Banca / horário · máximo 3 (vazio = todos)
           <select id=co-bancas multiple size=3>{options(horarios)}</select></label>
         <label>Modalidade PT/PTN (vazio = todas)
           <select id=co-modalidades multiple size=3>{options(modalidades)}</select></label>
@@ -807,7 +808,8 @@ def secao_coocorrencia(st):
             '</tbody></table>';
           NOTE.textContent="Par analisado: "+String(a).padStart(2,"0")+" "+NAMES[a-1]+". Cada linha é um par independente; nunca há comparação simultânea de três bichos. Fonte e modalidade são filtros separados. Fontes concordantes são deduplicadas; conflitos entre fontes ficam fora da associação consolidada. Amostra: "+first.date+" "+first.time+" até "+last.date+" "+last.time+". Associação histórica não é previsão.";
         }}
-        [A,PCT,MODS,SOURCES,BANKS,WEEK,MONTH,FROM,TO].forEach(el=>el.addEventListener("change",()=>render(true)));
+        [A,PCT,MODS,SOURCES,WEEK,MONTH,FROM,TO].forEach(el=>el.addEventListener("change",()=>render(true)));
+        BANKS.addEventListener("change",()=>{const chosen=selected(BANKS);if(chosen.length>3){const keep=new Set(chosen.slice(0,3));Array.from(BANKS.options).forEach(o=>o.selected=keep.has(o.value));NOTE.textContent="Limite de três horários simultâneos respeitado.";}render(true);});
         END.addEventListener("input",()=>render(false));PCT.addEventListener("input",()=>render(false));
         render(true);
       }})();

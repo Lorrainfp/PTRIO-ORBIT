@@ -1,7 +1,7 @@
 import sqlite3
 import unittest
 
-from estudo_desvios import position_metrics, lab_metrics, LEGACY
+from orbit.estudo_desvios import position_metrics, lab_metrics, LEGACY
 
 
 class StudyDeviationTests(unittest.TestCase):

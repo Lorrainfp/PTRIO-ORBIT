@@ -108,6 +108,7 @@ def _events_for_universe(con, universe):
             slot=str(p.get("horario_oficial") or "HORARIO_NAO_HOMOLOGADO")
             event_key=f"{contest}|{series}"
             date_value=day; time_value=slot
+            agenda_status=p.get("agenda_status"); schedule_source=p.get("horario_source_url")
             pos=p.get("posicao")
         elif universe=="DESCONHECIDA" and domain=="unknown_extraction":
             day=_date(p.get("data") or p.get("draw_date"))
@@ -133,8 +134,13 @@ def _events_for_universe(con, universe):
             continue
         item={"milhar":milhar,"group":derived,"supplied_group":supplied_int,"record_id":int(row["id"]),"classification_status":row["classification_status"]}
         event=grouped.setdefault(event_key,{"event_key":event_key,"event_date":date_value,
-            "event_time":time_value,"positions":{},"statuses":set()})
+            "event_time":time_value,"positions":{},"statuses":set(),"times":set(),
+            "agenda_statuses":set(),"schedule_sources":set()})
         event["statuses"].add(row["classification_status"])
+        event["times"].add(time_value)
+        if universe=="FEDERAL_OFICIAL":
+            if p.get("agenda_status"): event["agenda_statuses"].add(p.get("agenda_status"))
+            if p.get("horario_source_url"): event["schedule_sources"].add(p.get("horario_source_url"))
         event["positions"].setdefault(pos_int,[]).append(item)
     complete=[]; incomplete=0; conflict=0; conflict_details=[]
     for key,event in sorted(grouped.items(),key=lambda x:(x[1]["event_date"],x[1]["event_time"],x[0])):
@@ -142,6 +148,8 @@ def _events_for_universe(con, universe):
         if set(positions)!={1,2,3,4,5}:
             incomplete+=1; continue
         groups=[]; milhares=[]; bad=False; bad_positions=[]
+        if len(event["times"])>1:
+            bad=True; bad_positions.append({"position":0,"horarios":sorted(event["times"])})
         for pos in range(1,6):
             values=positions[pos]
             milhars={x["milhar"] for x in values}
@@ -154,7 +162,9 @@ def _events_for_universe(con, universe):
             conflict+=1; conflict_details.append({"event_key":key,"event_date":event["event_date"],"event_time":event["event_time"],"positions":bad_positions}); continue
         complete.append({"event_key":key,"event_date":event["event_date"],
             "event_time":event["event_time"],"groups":groups,"milhares":milhares,
-            "classification_status":"CONFIRMADA" if event["statuses"]=={"CONFIRMADA"} else "PROVISORIA"})
+            "classification_status":"CONFIRMADA" if event["statuses"]=={"CONFIRMADA"} else "PROVISORIA",
+            "agenda_status":next(iter(event["agenda_statuses"])) if len(event["agenda_statuses"])==1 else ("HORARIO_CONFLITANTE" if event["agenda_statuses"] else None),
+            "horario_source_urls":sorted(event["schedule_sources"])})
     return complete,{"candidate_events":len(grouped),"complete_events":len(complete),
         "incomplete_events":incomplete,"conflict_events":conflict,
         "quarantined_records":excluded_quarantine,"time_slots":dict(Counter(e["event_time"] for e in complete)),"conflict_details":conflict_details[:100]}

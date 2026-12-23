@@ -45,13 +45,18 @@ Cada resposta JSON direta é arquivada por concurso e SHA-256. No fallback, o CS
 O arquivo público independente `jogobichosorte.com/dados-abertos` documenta uma série de 394 concursos/1.970 prêmios entre 04/01/2023 e 29/11/2026, com derivação dos quatro últimos dígitos e grupo. Como o endpoint CAIXA retornou 403 nesta execução, o ORBIT usa esse arquivo somente como fonte secundária provisória dentro do universo Federal; ele não é apresentado como captura direta nem como dado confirmado pela CAIXA:
 https://jogobichosorte.com/dados-abertos/
 
-## 4. Três mundos, três históricos
+## 4. Federal integrada ao conjunto de resultados do jogo do bicho
 
-- **PT-RIO regular:** apenas eventos regulares com data, horário e cinco posições consistentes.
-- **Federal oficial:** resultados da modalidade Loteria Federal, separados por concurso e série; cada linha informa se veio diretamente da CAIXA ou de espelho secundário. O espelho secundário permanece PROVISÓRIO até confronto direto.
-- **Desconhecida:** resultados de terceiros que não demonstram ser a Federal oficial. Permanecem em índice próprio e provisório; não alimentam a Federal CAIXA.
+A Federal **não é tratada como um produto ou sistema de palpites separado**. Seus cinco prêmios alimentam o histórico de resultados do jogo do bicho: cada prêmio é convertido em milhar, dezena e grupo, e aparece na mesma visão operacional dos resultados regulares. A tabela unificada identifica explicitamente a origem Federal, a data, o horário e a posição G1–G5.
 
-Cada universo tem fingerprint, contagem de eventos, cobertura por horário, conflitos, incompletos, previsões e métricas próprios. Nenhuma frequência, atraso, repetição, sorteio ou resultado é emprestado de outro universo.
+Para auditoria, a proveniência técnica continua registrada em uma classificação própria (`FEDERAL_OFICIAL`), sem duplicar os concursos nem perder o bilhete original, a série, o concurso, a fonte ou o hash. Isso é um índice de origem e qualidade, não um segundo aplicativo nem um conjunto de palpites independente.
+
+Os cálculos estatísticos mantêm recortes próprios por origem:
+- **PT-RIO regular:** eventos regulares com data, horário e cinco posições consistentes.
+- **Resultados derivados da Federal:** concursos e séries da Loteria Federal, com cinco prêmios por evento e horário da apuração quando homologado.
+- **Desconhecida:** extrações de terceiros sem comprovação suficiente de origem. Permanecem em quarentena ou provisórias e não são promovidas a Federal.
+
+A visão operacional reúne os resultados elegíveis de PT-RIO e Federal. Já o walk-forward calcula cada estratégia dentro do histórico da respectiva origem, evitando misturar calendários e populações diferentes. Assim, a Federal alimenta o conjunto do jogo do bicho sem apagar a sua procedência ou contaminar a avaliação de outro recorte.
 
 ## 5. Estratégias e avaliação
 

@@ -25,6 +25,11 @@ class WorkspaceUXTests(unittest.TestCase):
         self.assertIn("Os filtros são aplicados dentro do universo", painel_ux.SCRIPT)
         self.assertIn("g.button.hidden=false", painel_ux.SCRIPT)
         self.assertIn('root.dataset.orbitWorkspace="2"', painel_ux.SCRIPT)
+        self.assertIn('orbit-pinned-today', painel_ux.SCRIPT)
+        self.assertIn('root.replaceChildren(...masthead,...pinned,nav,tools,status,scope', painel_ux.SCRIPT)
+        self.assertIn('@media(max-width:650px)', painel_ux.CSS)
+        self.assertIn('overflow-x:auto', painel_ux.CSS)
+        self.assertIn('min-height:40px', painel_ux.CSS)
 
     def test_enhance_is_idempotent(self):
         source = "<html><head></head><body><main></main></body></html>"

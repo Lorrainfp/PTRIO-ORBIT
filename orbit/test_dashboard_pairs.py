@@ -265,7 +265,7 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertEqual(len(data["federal"]), 1)
         self.assertEqual(data["regular"][0]["origin"], "OUTRAS")
         self.assertEqual(data["federal"][0]["origin"], "FEDERAL")
-        self.assertEqual(data["regular"][0]["groups"], regular_groups)
+        self.assertEqual(data["regular"][0]["groups"], sorted(regular_groups))
         self.assertEqual(data["federal"][0]["groups"], federal_groups)
         con.close()
 

@@ -88,4 +88,23 @@ class NewOrbitTests(unittest.TestCase):
   keys={r[0] for r in self.con.execute("select comparison_key from comparison_runs")}
   self.assertTrue({"uniformity_analysis","collection_health"}.issubset(keys))
 
+ def test_legacy_g5_aggregate_maps_only_to_new_todos(self):
+  sid=self.con.execute("insert into sources(kind,label,source_path,sha256,imported_at,status,row_count,details_json) values('fixture','legacy','legacy','legacy','now','OK',3,'{}')").lastrowid
+  old={"id":1,"mode":"BACKTEST","target":"G5","predictor":"gap_v1","k":3,"draw_date":"2026-01-02","draw_slot":"09:00","picks":"[1,2,3]"}
+  new_todos={"id":2,"mode":"BACKTEST","target":"TODOS","predictor":"gap_v1","k":3,"draw_date":"2026-01-02","draw_slot":"09:00","picks":"[1,2,3]"}
+  new_g5={"id":3,"mode":"BACKTEST","target":"G5","predictor":"gap_v1","k":3,"draw_date":"2026-01-02","draw_slot":"09:00","picks":"[4,5,6]"}
+  for domain,key,payload in [("preds_legacy","old",old),("preds","todos",new_todos),("preds","g5",new_g5)]:
+   self.con.execute("insert into records(source_id,domain,record_key,event_at,payload_json) values(?,?,?,?,?)",(sid,domain,key,"2026-01-02",__import__("json").dumps(payload)))
+  for pred_id in (1,2,3):
+   outcome={"pred_id":pred_id,"hit":1,"actual":"[1,2,3,4,5]"}
+   self.con.execute("insert into records(source_id,domain,record_key,event_at,payload_json) values(?,?,?,?,?)",(sid,"outcomes",str(pred_id),None,__import__("json").dumps(outcome)))
+  self.con.commit()
+  from nova_orbit.core import calculate_legacy_engine_comparison
+  result=calculate_legacy_engine_comparison(self.con)
+  self.assertEqual(result["paired"],1)
+  row=self.con.execute("select result_json from comparison_runs where comparison_key='legacy_engine_transfer'").fetchone()
+  payload=__import__("json").loads(row[0])
+  self.assertEqual(payload["mapping"]["legacy_G5_aggregate"],"new_TODOS")
+  self.assertNotEqual(payload["comparisons"]["BACKTEST|G5|gap_v1"]["new_target"],"G5")
+
 if __name__=="__main__": unittest.main()

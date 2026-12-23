@@ -118,3 +118,8 @@ O estado de PR, CI e revisão visual precisa ser atualizado após os testes. Nã
 - A branch está aberta para revisão; não foi mesclada.
 - O link público continua apontando para a versão anterior de main até merge autorizado e workflow de Pages bem-sucedido.
 - A revisão visual em navegador e impressão real permanece necessária; inspeção estática de HTML não substitui isso.
+
+
+### Resultado de CI — PR #73
+
+No commit ca6bdfa, PR Check, CI de documentos, testes forenses e validação ORBIT passaram. O HTML final foi inspecionado estaticamente e contém a navegação UX v2, os filtros agrupados e a seção de tentativas. A renderização Chromium headless excedeu o tempo limite; portanto, a revisão visual real e a impressão em navegador ainda não foram homologadas. O PR permanece aberto, sem merge.

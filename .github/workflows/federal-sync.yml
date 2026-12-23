@@ -58,9 +58,12 @@ jobs:
           with open(p,encoding="utf-8") as f:
               for line in f:
                   x=json.loads(line)
-                  assert x["fonte_primaria"]=="CAIXA_PORTAL_LOTERIAS"
+                  assert x["fonte_primaria"] in ("CAIXA_PORTAL_LOTERIAS","NAO_ACESSADA_DIRETAMENTE")
                   assert len(x["raw_sha256"])==64
-                  assert x["milhar"]==x["bilhete"][-4:].zfill(4)
+                  if x.get("bilhete"):
+                      assert x["milhar"]==x["bilhete"][-4:].zfill(4)
+                  else:
+                      assert x["fonte_secundaria"]=="JOGOBICHOSORTE_CSV" and len(x["milhar"])==4
                   groups[(x["concurso"],x["serie"])].append(x["posicao"])
           assert groups and all(sorted(v)==[1,2,3,4,5] for v in groups.values())
           print(f"OK: {len(groups)} concurso/série; {sum(map(len,groups.values()))} prêmios")

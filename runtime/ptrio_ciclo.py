@@ -57,7 +57,7 @@ def salvar_dataset_federal(raw_id, source, path, rows):
         seen.add(key)
     if novos:
         with dest.open("a", encoding="utf-8") as fh:
-            fh.write("\\n".join(novos) + "\\n")
+            fh.write("\n".join(novos) + "\n")
     return len(novos)
 
 

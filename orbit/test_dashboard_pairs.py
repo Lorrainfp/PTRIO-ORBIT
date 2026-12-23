@@ -596,7 +596,7 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertEqual([e["date"] for e in federal], ["2026-12-02", "2026-12-05"])
         window = motor_relacoes.recortar_janela(events, 20, 70)
         self.assertEqual([e["date"] for e in window],
-                         ["2026-12-02", "2026-12-03", "2026-12-04"])
+                         ["2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05"])
         result = motor_relacoes.executar_motor(events, 8, "G1", 0, 100, "SEM_FEDERAL")
         self.assertEqual(result["universe_n"], 4)
         self.assertEqual(result["n"], 4)

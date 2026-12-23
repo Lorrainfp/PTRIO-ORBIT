@@ -1376,7 +1376,11 @@ def render(D, raiz, g_h1, g_dias, g_horas):
         if d >= hoje or (hit is None and d < hoje):
             slot = normalizar_horario(s)
             try:
-                alvo = datetime.strptime(str(d) + " " + slot, "%Y-%m-%d %H:%M").replace(tzinfo=D["generated"].tzinfo)
+                try:
+                    alvo = datetime.strptime(str(d) + " " + slot, "%Y-%m-%d %H:%M")
+                except ValueError:
+                    alvo = datetime.strptime(str(d) + " " + slot, "%Y-%m-%d %H:%M:%S")
+                alvo = alvo.replace(tzinfo=D["generated"].tzinfo)
             except (TypeError, ValueError):
                 alvo = None
             if hit is not None:

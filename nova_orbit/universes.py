@@ -97,7 +97,8 @@ def import_federal_caixa_jsonl(con: sqlite3.Connection, path: Path) -> dict:
             inserted+=con.execute(
               "INSERT INTO records(source_id,domain,record_key,event_at,payload_json) VALUES(?,?,?,?,?)",
               (source_id,"federal_caixa",key,str(x.get("data","")),payload)).rowcount
-        con.execute("UPDATE sources SET row_count=? WHERE id=?",(inserted,source_id))
+        stored_count=con.execute("SELECT COUNT(*) FROM records WHERE source_id=?",(source_id,)).fetchone()[0]
+        con.execute("UPDATE sources SET row_count=? WHERE id=?",(stored_count,source_id))
         con.commit()
     return {"source_id":source_id,"sha256":digest,"valid_rows":len(rows),
             "inserted":inserted if rows else 0,"rejected":rejected,

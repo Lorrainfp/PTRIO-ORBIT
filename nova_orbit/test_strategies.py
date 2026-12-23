@@ -101,7 +101,18 @@ class UniverseStrategyTests(unittest.TestCase):
         self.assertEqual({r["concurso"] for r in rows},{6128})
         self.assertTrue(all(r["serie"]=="SERIES_AGREGADAS" for r in rows))
         self.assertTrue(all(r["series_fonte"]==["A","B"] for r in rows))
+        self.assertTrue(all(r["horario_oficial"]=="20:00" for r in rows))
         self.assertEqual(sorted(r["posicao"] for r in rows),[1,2,3,4,5])
+
+    def test_two_series_with_different_prizes_are_rejected_not_double_counted(self):
+        lines=["concurso,data,dia_semana,serie,posicao,premio,dezena,grupo,animal"]
+        for series in ("A","B"):
+            for pos in range(1,6):
+                milhar=f"{'12' if series=='A' else '13'}{pos:02d}"; dezena=int(milhar[-2:])
+                group=25 if dezena==0 else (dezena-1)//4+1
+                lines.append(f"6128,2026-12-23,quarta-feira,{series},{pos},{milhar},{dezena:02d},{group},Animal")
+        with self.assertRaisesRegex(ValueError,"séries publicam prêmios divergentes"):
+            parse_secondary_csv(("\\n".join(lines)+"\\n").encode())
 
     def test_append_only_calendar_revision_supersedes_old_schedule_without_false_conflict(self):
         lines=["concurso,data,dia_semana,posicao,premio,dezena,grupo,animal"]

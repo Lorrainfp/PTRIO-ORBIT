@@ -18,6 +18,7 @@ import dashboard
 import painel_inst
 import painel_ux
 import artefatos_documentos
+import pacote_0048
 from ptrio_lab_core import binom_sf
 from ptrio_data import DataStore
 
@@ -392,7 +393,10 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertIn("AGUARDANDO RESULTADO", dashboard_source)
         panel_source = (ROOT / "orbit/painel_inst.py").read_text(encoding="utf-8")
         self.assertIn("futuro · não sorteado", panel_source)
-        self.assertIn("Palpites de hoje · passados, aguardando e próximos", panel_source)
+        self.assertIn("Palpites LIVE · futuros, aguardando e atrasados", panel_source)
+        self.assertIn("ATRASADO · sem resultado vinculado", panel_source)
+        self.assertIn("FUTURO · não sorteado", panel_source)
+        self.assertIn("AGUARDANDO resultado", panel_source)
         self.assertIn("orbit-pinned-today", panel_source)
 
     def test_predictions_filter_is_multiselect_and_separates_live_from_backtest(self):
@@ -514,6 +518,46 @@ class ApuracaoAndCollectionAttemptTests(unittest.TestCase):
         self.assertIn('root.dataset.orbitWorkspace="2"', rendered)
         self.assertEqual(painel_ux.enhance(rendered), rendered)
 
+    def test_time_normalization_is_format_only_and_never_guesses_an_apuracao(self):
+        self.assertEqual(painel_inst.normalizar_horario("9:00"), "09:00")
+        self.assertEqual(painel_inst.normalizar_horario("09h20"), "09:20")
+        self.assertEqual(painel_inst.normalizar_horario("09:20:00"), "09:20")
+        self.assertEqual(painel_inst.normalizar_horario("25:00"), "25:00")
+        self.assertEqual(painel_inst.normalizar_horario("hora incerta"), "hora incerta")
+        self.assertEqual(
+            painel_inst.classificar_apuracao("2026-12-23", "09:20"),
+            "NÃO IDENTIFICADA · 09:20",
+        )
+
+    def test_frequency_ranks_share_position_when_counts_tie(self):
+        source = inspect.getsource(painel_inst.secao_frequencia_posicional)
+        self.assertIn("initial_positions[group] = current_position", source)
+        self.assertIn("r.rank=displayRank", source)
+        self.assertIn("r.rank+'</td>", source)
+
+    def test_health_reads_epoch_ts_and_reports_captures_separately(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            (root / "data/raw_in/COLETA_AUTOMATICA").mkdir(parents=True)
+            now = 1_800_000_000
+            from datetime import timezone
+            captured = datetime.fromtimestamp(now - 1800, timezone.utc).isoformat().replace("+00:00", "Z")
+            (root / "data/runs.jsonl").write_text(
+                json.dumps({"ts": now - 3600, "modo": "auto", "rc": 0, "seg": 120}) + "\n"
+                + json.dumps({"ts": now - 90000, "modo": "auto", "rc": 0, "seg": 60}) + "\n",
+                encoding="utf-8",
+            )
+            (root / "data/raw_in/COLETA_AUTOMATICA/COLETA_LOG.jsonl").write_text(
+                json.dumps({"ts": captured, "site": "PIXNOBICHO", "resultado": "salvo"}) + "\n"
+                + json.dumps({"ts": captured, "site": "RESULTADO_FACIL", "resultado": "robots.txt indisponivel: pulado"}) + "\n",
+                encoding="utf-8",
+            )
+            health = pacote_0048.health(str(root), now=now)
+            self.assertEqual(health["runs24"], 1)
+            self.assertEqual(health["attempts24"], 2)
+            self.assertEqual(health["captures24"], 1)
+            self.assertAlmostEqual(health["minutes24"], 2.0)
+
     def test_apuracao_names_are_derived_from_day_and_slot(self):
         self.assertEqual(painel_inst.classificar_apuracao("2026-12-23", "09:00"), "PPT · 09:00")
         self.assertEqual(painel_inst.classificar_apuracao("2026-12-23", "21:00"), "COR/Corujinha · 21:00")
@@ -554,8 +598,8 @@ class ApuracaoAndCollectionAttemptTests(unittest.TestCase):
             self.assertIn("Horário futuro", view)
             self.assertIn("08:22:26", view)
             self.assertIn("08:18", view)
-            self.assertIn("PPT · 09:00", view)
-            self.assertIn("COR/Corujinha · 21:00", view)
+            self.assertIn("NÃO IDENTIFICADA · 09:20", view)
+            self.assertIn("NÃO IDENTIFICADA · 21:20", view)
             self.assertIn("Horário futuro", view)
             self.assertIn("Bloqueado: robots.txt indisponível", view)
             self.assertIn("Página capturada", view)

@@ -265,8 +265,50 @@ def secao_frequencia_posicional(st, janela=107):
             "quinta-feira", "sexta-feira", "sábado"]
     def options(values):
         return "".join(f'<option value="{E(v)}">{E(v)}</option>' for v in values)
+
+    # Conteúdo inicial renderizado no servidor: frequências não somem se o JS falhar.
+    initial_map = {}
+    for ev in eventos:
+        key = (ev["date"], ev["time"], ev["modality"])
+        if key not in initial_map:
+            initial_map[key] = {"event": ev, "conflict": False}
+        elif initial_map[key]["event"]["positions"] != ev["positions"]:
+            initial_map[key]["conflict"] = True
+    initial_sample = [v["event"] for v in initial_map.values() if not v["conflict"]]
+    initial_counts = [0] * 26
+    for ev in initial_sample:
+        initial_counts[ev["positions"][0]] += 1
+    initial_ranked = sorted(range(1, 26), key=lambda g: (-initial_counts[g], g))
+    initial_rows = []
+    for rank, group in enumerate(initial_ranked, 1):
+        count = initial_counts[group]
+        initial_rows.append(
+            "<tr>"
+            f"<td>G1</td><td>{group:02d} {E(B[group-1])}</td><td>{count}</td>"
+            f"<td>{(100*count/len(initial_sample)) if initial_sample else 0:.2f}%</td>"
+            f"<td>{rank}</td><td>—</td><td>—</td><td>Calculando tendência…</td>"
+            "</tr>"
+        )
+    initial_top = " · ".join(
+        f"{g:02d} {B[g-1]} ({initial_counts[g]})" for g in initial_ranked[:5]
+    )
+    first_event = initial_sample[0] if initial_sample else None
+    last_event = initial_sample[-1] if initial_sample else None
+    initial_summary = (
+        f'<div class="k"><span>Eventos válidos na base</span><b>{len(initial_sample)}</b>'
+        f'<span>{E(first_event["date"] if first_event else "—")} até {E(last_event["date"] if last_event else "—")}</span></div>'
+        f'<div class="k"><span>Mais frequentes em G1</span><b style="font-size:13px">{E(initial_top or "—")}</b>'
+        '<span>Contagem inicial; filtros e alvo atualizam a tabela.</span></div>'
+    )
+    initial_table = (
+        '<table><thead><tr><th>Posição</th><th>Grupo</th><th>Ocorrências</th>'
+        '<th>Participação</th><th>Ranking</th><th>Contagem por recorte</th>'
+        '<th>Posição por recorte</th><th>Tendência geral / recente</th></tr></thead><tbody>'
+        + "".join(initial_rows)
+        + "</tbody></table>"
+    )
     body = f"""
-      <p class=n>Frequência observada em sorteios completos. Defina livremente o início e o fim da janela: os dois limites percorrem todo o histórico, inclusive períodos intermediários. O ranking é recalculado somente com os eventos entre esses limites. G1–G5 contam a posição correspondente; TODOS conta as cinco posições.</p>
+      <p class=n>Frequência observada em sorteios completos. Defina livremente o início e o fim da janela. G1–G5 contam somente a posição correspondente; TODOS agrega as cinco. A linha de contagem mostra o total em cada recorte cronológico; a linha de posição mostra a evolução no ranking (1 = melhor). Tendência geral e recente são descritivas, não garantem resultado futuro. Base disponível: {len(eventos)} eventos válidos, de {E(eventos[0]["date"])} a {E(eventos[-1]["date"])}.</p>
       <span id=premio-1></span><span id=premio-2></span><span id=premio-3></span>
       <span id=premio-4></span><span id=premio-5></span><span id=premio-todos></span>
       <div class="g freq-controls"><div class=orbit-filter-set><h3>Janela e período</h3><div class=orbit-filter-grid>
@@ -294,8 +336,8 @@ def secao_frequencia_posicional(st, janela=107):
           <select id=freq-mes multiple size=4>{''.join(f'<option value="{i}">{i:02d}</option>' for i in range(1, 32))}</select></label>
         </div></div>
       </div>
-      <div id=freq-resumo class=g aria-live=polite></div>
-      <div id=freq-ranking style="overflow-x:auto"></div>
+      <div id=freq-resumo class=g aria-live=polite>{initial_summary}</div>
+      <div id=freq-ranking style="overflow-x:auto">{initial_table}</div>
       <style>
         .freq-controls{{grid-template-columns:1fr;gap:10px}}
         .freq-controls label{{display:flex;flex-direction:column;gap:6px;min-width:0}}
@@ -364,22 +406,29 @@ def secao_frequencia_posicional(st, janela=107):
             .sort((a,b)=>b.count-a.count||a.id-b.id);
           const empty=sample.filter(e=>e.original_banks.includes("[VAZIA]")).length;
           // Tendência de posição calculada em recortes cronológicos do intervalo filtrado.
-          const trendN=Math.min(10,sample.length), trendRanks=[];
+          const trendN=Math.min(10,sample.length), trendRanks=[],trendCounts=[];
           for(let k=0;k<trendN;k++){{
             const a=Math.floor(k*sample.length/trendN),b=Math.floor((k+1)*sample.length/trendN),sub=sample.slice(a,b),f=Array(26).fill(0);
             sub.forEach(e=>{{if(target==='TODOS')e.positions.forEach(g=>f[g]++);else f[e.positions[Number(target.slice(1))-1]]++;}});
             const order=Array.from({{length:25}},(_,i)=>i+1).sort((x,y)=>f[y]-f[x]||x-y),r=Array(26).fill(0);
-            for(let i=0;i<order.length;){{let j=i+1;while(j<order.length&&f[order[j]]===f[order[i]])j++;const avg=((i+1)+j)/2;for(let z=i;z<j;z++)r[order[z]]=avg;i=j;}}trendRanks.push(r);
+            for(let i=0;i<order.length;){{let j=i+1;while(j<order.length&&f[order[j]]===f[order[i]])j++;const avg=((i+1)+j)/2;for(let z=i;z<j;z++)r[order[z]]=avg;i=j;}}trendRanks.push(r);trendCounts.push(f.slice());
           }}
           const trendSlope=vals=>{{if(vals.length<2)return null;const mx=(vals.length-1)/2,my=vals.reduce((a,b)=>a+b,0)/vals.length;let n=0,d=0;vals.forEach((v,i)=>{{n+=(i-mx)*(v-my);d+=(i-mx)*(i-mx);}});return d?n/d:null;}};
           const trendLabel=v=>v===null?'SEM BASE':v<-.12?'SUBINDO':v>.12?'CAINDO':'ESTÁVEL';
-          const trendData=Array.from({{length:25}},(_,i)=>{{const all=trendRanks.map(r=>r[i+1]);return {{id:i+1,all,general:trendLabel(trendSlope(all)),recent:trendLabel(trendSlope(all.slice(-Math.min(4,all.length))))}};}});
+          const trendData=Array.from({{length:25}},(_,i)=>{{const all=trendRanks.map(r=>r[i+1]),counts=trendCounts.map(f=>f[i+1]),generalSlope=trendSlope(all),recentSlope=trendSlope(all.slice(-Math.min(4,all.length)));return {{id:i+1,all,counts,generalSlope,recentSlope,general:trendLabel(generalSlope),recent:trendLabel(recentSlope)}};}});
           const trendMap=Object.fromEntries(trendData.map(t=>[t.id,t]));
           const trendIcon=v=>v==='SUBINDO'?'⬆️':v==='CAINDO'?'⬇️':v==='ESTÁVEL'?'⏹️':'·';
+          const slopeText=v=>v===null?'—':(v>0?'+':'')+v.toFixed(2)+' pos./recorte';
           const trendSpark=t=>{{
             if(t.all.length<2)return '—';
             const w=84,h=26,p=3,pts=t.all.map((v,i)=>(p+i*(w-2*p)/(t.all.length-1)).toFixed(1)+','+(p+(v-1)*(h-2*p)/24).toFixed(1)).join(' ');
             return "<svg viewBox='0 0 "+w+" "+h+"' width='84' height='26' role='img' aria-label='Posição por recorte; topo representa melhor posição'><polyline points='"+pts+"' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/></svg>";
+          }};
+          const countSpark=t=>{{
+            if(t.counts.length<2)return '—';
+            const w=100,h=28,p=3,mn=Math.min(...t.counts),mx=Math.max(...t.counts),span=mx-mn||1;
+            const pts=t.counts.map((v,i)=>(p+i*(w-2*p)/(t.counts.length-1)).toFixed(1)+','+(h-p-(v-mn)*(h-2*p)/span).toFixed(1)).join(' ');
+            return "<svg viewBox='0 0 "+w+" "+h+"' width='100' height='28' role='img' aria-label='Contagens por recorte: "+t.counts.join(', ')+"'><polyline points='"+pts+"' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/></svg>";
           }};
           const first=sample[0],last=sample[sample.length-1];
           SUMMARY.innerHTML=[
@@ -388,8 +437,8 @@ def secao_frequencia_posicional(st, janela=107):
             '<div class=k><span>Período</span><b style="font-size:14px">'+(first?first.date:"—")+'</b><span>até '+(last?last.date:"—")+'</span></div>',
             '<div class=k><span>Banca original vazia preservada</span><b>'+empty+'</b><span>eventos; não foram excluídos</span></div>'
           ].join("");
-          TABLE.innerHTML=sample.length?'<table><thead><tr><th>Posição</th><th>Grupo</th><th>Ocorrências</th><th>Participação</th><th>Ranking</th><th>Trajetória por recorte</th><th>Tendência geral / recente</th></tr></thead><tbody>'+
-            ranked.map((r,i)=>{{const t=trendMap[r.id];return '<tr><td>'+(target==="TODOS"?"1º–5º":target)+'</td><td>'+String(r.id).padStart(2,"0")+' '+EMOJIS[r.id-1]+' '+NAMES[r.id-1]+'</td><td>'+r.count+'</td><td>'+(100*r.rate).toFixed(2)+'%</td><td>'+(i+1)+'</td><td>'+trendSpark(t)+'</td><td>'+trendIcon(t.general)+' '+t.general+' / '+trendIcon(t.recent)+' '+t.recent+'</td></tr>';}}).join("")+
+          TABLE.innerHTML=sample.length?'<table><thead><tr><th>Posição</th><th>Grupo</th><th>Ocorrências</th><th>Participação</th><th>Ranking</th><th>Contagem por recorte</th><th>Posição por recorte</th><th>Tendência geral / recente</th></tr></thead><tbody>'+
+            ranked.map((r,i)=>{{const t=trendMap[r.id];return '<tr><td>'+(target==="TODOS"?"1º–5º":target)+'</td><td>'+String(r.id).padStart(2,"0")+' '+EMOJIS[r.id-1]+' '+NAMES[r.id-1]+'</td><td>'+r.count+'</td><td>'+(100*r.rate).toFixed(2)+'%</td><td>'+(i+1)+'</td><td>'+countSpark(t)+'</td><td>'+trendSpark(t)+'</td><td>'+trendIcon(t.general)+' '+t.general+'<br><small>G '+slopeText(t.generalSlope)+' · R '+slopeText(t.recentSlope)+'</small> / '+trendIcon(t.recent)+' '+t.recent+'</td></tr>';}}).join("")+
             '</tbody></table>':'<p class=n>Sem eventos completos para os filtros e o corte temporal escolhidos.</p>';
         }}
         [TARGET,APURACOES,MODS,SOURCES,WEEK,MONTH,FROM,TO].forEach(el=>el.addEventListener("change",()=>render(true)));

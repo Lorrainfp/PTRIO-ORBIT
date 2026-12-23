@@ -111,7 +111,7 @@ class Lab(LabRead):
         with self._tx() as con:
             have = {(r["d"], r["t"], r["target"]) for r in con.execute(
                 "SELECT draw_date d, draw_slot t, target FROM preds WHERE mode='BACKTEST' AND k=? "
-                "GROUP BY draw_date, draw_slot, target HAVING COUNT(*)=?", (k, len(PREDICTORS))}
+                "GROUP BY draw_date, draw_slot, target HAVING COUNT(*)=?", (k, len(PREDICTORS)))}
             todo = [i for i in range(min_hist, len(draws))
                     if any(groups_of(draws[i], tg) and (draws[i][0], draws[i][1], tg) not in have
                            for tg in TARGETS)]

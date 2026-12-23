@@ -308,7 +308,7 @@ def secao_frequencia_posicional(st, janela=107):
         + "</tbody></table>"
     )
     body = f"""
-      <p class=n>Frequência observada em sorteios completos. Defina livremente o início e o fim da janela. G1–G5 contam somente a posição correspondente; TODOS agrega as cinco. A linha de contagem mostra o total em cada recorte cronológico; a linha de posição mostra a evolução no ranking (1 = melhor). Tendência geral e recente são descritivas, não garantem resultado futuro. Base disponível: {len(eventos)} eventos válidos, de {E(eventos[0]["date"])} a {E(eventos[-1]["date"])}.</p>
+      <p class=n>Frequência observada em sorteios completos. Defina livremente o início e o fim da janela. G1–G5 contam somente a posição correspondente; TODOS agrega as cinco. A linha de contagem mostra os totais em cada recorte cronológico; a linha de posição mostra a evolução no ranking (1 = melhor). A classificação de tendência usa inclinação de ±0,12 posição por recorte; inclinações e contagens ficam visíveis. Tendências são descritivas, não garantem resultado futuro. Base disponível: {len(eventos)} eventos válidos, de {E(eventos[0]["date"])} a {E(eventos[-1]["date"])}.</p>
       <span id=premio-1></span><span id=premio-2></span><span id=premio-3></span>
       <span id=premio-4></span><span id=premio-5></span><span id=premio-todos></span>
       <div class="g freq-controls"><div class=orbit-filter-set><h3>Janela e período</h3><div class=orbit-filter-grid>
@@ -428,7 +428,7 @@ def secao_frequencia_posicional(st, janela=107):
             if(t.counts.length<2)return '—';
             const w=100,h=28,p=3,mn=Math.min(...t.counts),mx=Math.max(...t.counts),span=mx-mn||1;
             const pts=t.counts.map((v,i)=>(p+i*(w-2*p)/(t.counts.length-1)).toFixed(1)+','+(h-p-(v-mn)*(h-2*p)/span).toFixed(1)).join(' ');
-            return "<svg viewBox='0 0 "+w+" "+h+"' width='100' height='28' role='img' aria-label='Contagens por recorte: "+t.counts.join(', ')+"'><polyline points='"+pts+"' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/></svg>";
+            return "<svg viewBox='0 0 "+w+" "+h+"' width='100' height='28' role='img' aria-label='Contagens por recorte: "+t.counts.join(', ')+"'><title>Contagens por recorte: "+t.counts.join(', ')+"</title><polyline points='"+pts+"' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/></svg><small>"+t.counts.join(' · ')+"</small>";
           }};
           const first=sample[0],last=sample[sample.length-1];
           SUMMARY.innerHTML=[
@@ -1385,7 +1385,11 @@ def render(D, raiz, g_h1, g_dias, g_horas):
         candidates.sort(key=lambda x: (-x["bt_rate"], -x["bt_n"], x["predictor"]))
         if candidates:
             best = candidates[0]
-            label = "Maior taxa observada · base mínima atingida" if best["bt_n"] >= 30 else "Líder provisório · amostra insuficiente"
+            label = (
+                "Maior taxa · acima do acaso após ajuste" if best["bt_n"] >= 30 and best.get("bt_pa") is not None and best["bt_pa"] < 0.05
+                else "Maior taxa observada · sem evidência de superioridade" if best["bt_n"] >= 30
+                else "Líder provisório · n<30"
+            )
             bt_cards.append(
                 f'<div class="k"><span>{E(target)} · 3 grupos</span>'
                 f'<b>{100*best["bt_rate"]:.1f}%</b>'
@@ -1401,7 +1405,8 @@ def render(D, raiz, g_h1, g_dias, g_horas):
                     item["bt_n"], item["bt_hits"], f'{100*item["bt_rate"]:.1f}%',
                     f'{100*lo:.1f}–{100*hi:.1f}%',
                     f'{100*item["bt_p0"]:.1f}%' if item.get("bt_p0") is not None else "—",
-                    f'{100*delta:+.1f} p.p.' if delta is not None else "—", mark,
+                    f'{100*delta:+.1f} p.p.' if delta is not None else "—",
+                    f'{item["bt_pa"]:.4f}' if item.get("bt_pa") is not None else "—", mark,
                 ))
         else:
             bt_cards.append(
@@ -1412,14 +1417,14 @@ def render(D, raiz, g_h1, g_dias, g_horas):
         '<div class="g">' + "".join(bt_cards) + '</div>'
         + tab(
             ["Alvo", "Estratégia", "n backtest", "Acertos", "Taxa de acerto",
-             "IC 95%", "Chance-base", "Diferença", "Destaque"],
+             "IC 95%", "Chance-base", "Diferença", "p ajustado", "Destaque"],
             bt_rows,
         )
         + '<p class=n>Comparação walk-forward: cada palpite usa somente informação anterior ao sorteio avaliado. '
           'A taxa é específica de G1, G2, G3, G4, G5 ou TODOS; não se mistura uma posição com outra. '
           '“Maior taxa” é o melhor resultado histórico observado entre os métodos com 3 grupos, não uma garantia. '
-          'Abaixo de n=30, o líder é apenas provisório. O painel mede acerto, não lucro líquido: sem tabela de premiação, '
-          'custo e valor apostado não é possível afirmar rentabilidade financeira.</p>'
+          'Abaixo de n=30, o líder é apenas provisório. p ajustado usa Bonferroni para 30 combinações (5 métodos × 6 alvos). '
+          'O painel mede acerto, não lucro líquido: sem tabela de premiação, custo e valor apostado não é possível afirmar rentabilidade financeira.</p>'
     )
 
     pend = lab.execute("""SELECT p.draw_date,p.draw_slot,COUNT(*) FROM preds p LEFT JOIN outcomes o ON o.pred_id=p.id

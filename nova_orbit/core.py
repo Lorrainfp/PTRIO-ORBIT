@@ -83,6 +83,10 @@ CATALOG = [
  ("cooccurrence", "Coocorrência", "Histórico de pares, janelas e condições de ocorrência.", "painel_inst.py"),
  ("propagation", "Propagação", "Relações e transições temporais calculadas pelo laboratório.", "painel_inst.py"),
  ("frequency_rankings", "Frequência e rankings", "Frequência por posição, janela e grupo.", "painel_inst.py"),
+ ("prediction_stability", "Estabilidade das previsões", "Conjuntos distintos e mudanças consecutivas por estratégia e alvo.", "painel_estudo.py"),
+ ("strategy_overlap", "Sobreposição entre estratégias", "Jaccard por pares de estratégias no mesmo sorteio e alvo.", "painel_estudo.py"),
+ ("h1_cohort", "H1 · coorte confirmatória", "Histórico da hipótese formalizada, sem previsões anteriores ao registro.", "painel_estudo.py"),
+ ("data_quality", "Qualidade e cobertura", "Sorteios completos, parciais e posições válidas por período.", "painel_estudo.py"),
  ("calendar_slots", "Calendário e horários", "Cobertura, lacunas, bloqueios e resultados por horário.", "painel_inst.py"),
  ("legacy_deviations", "Desvios do estudo antigo", "G1 antigo ↔ G1 novo; G5 legado agregado ↔ TODOS novo.", "estudo_desvios.py"),
  ("predictions_live", "Previsões LIVE", "Somente previsões pré-registradas antes do evento.", "ptrio_lab.py"),
@@ -525,3 +529,152 @@ def calculate_store_history(con: sqlite3.Connection) -> dict:
 
     return {"status":"CALCULADO","rows":len(raw),"valid_position_rows":len(valid),
             "draw_slots":len(slots),"runs":runs,"source_fingerprint":fingerprint}
+
+
+def calculate_lab_auxiliary(con: sqlite3.Connection) -> dict:
+    """Reconstrói estabilidade, sobreposição, coorte H1 e propagação do painel legado."""
+    pred_rows=[json.loads(r["payload_json"]) for r in con.execute("SELECT payload_json FROM records WHERE domain='preds'")]
+    out_rows=[json.loads(r["payload_json"]) for r in con.execute("SELECT payload_json FROM records WHERE domain='outcomes'")]
+    outcomes={str(x.get("pred_id")):x for x in out_rows}
+    fingerprint=fingerprint_sources(con); runs=0
+    live=[]
+    for p in pred_rows:
+        if p.get("mode")!="LIVE": continue
+        try: picks=sorted({int(x) for x in json.loads(p.get("picks","[]")) if 1<=int(x)<=25})
+        except (ValueError,TypeError): continue
+        live.append({**p,"pick_set":picks})
+    # Estabilidade por estratégia/alvo, com série temporal mensal independente.
+    stability={}; stability_periods={}
+    buckets={}
+    for p in live:
+        buckets.setdefault((p.get("predictor"),p.get("target")),[]).append(p)
+    for (predictor,target),seq in sorted(buckets.items()):
+        seq.sort(key=lambda x:(str(x.get("draw_date")),str(x.get("draw_slot")),int(x.get("id",0))))
+        stability[f"{predictor}|{target}"]={"n":len(seq),"unique_sets":len({tuple(x["pick_set"]) for x in seq}),
+          "changes":sum(a["pick_set"]!=b["pick_set"] for a,b in zip(seq,seq[1:]))}
+        for month in sorted({str(x.get("draw_date",""))[:7] for x in seq}):
+            part=[x for x in seq if str(x.get("draw_date","")).startswith(month)]
+            stability_periods.setdefault(month,{"sample_n":0,"series":{}})
+            stability_periods[month]["sample_n"]+=len(part)
+            stability_periods[month]["series"][f"{predictor}|{target}"]={
+              "n":len(part),"unique_sets":len({tuple(x["pick_set"]) for x in part}),
+              "changes":sum(a["pick_set"]!=b["pick_set"] for a,b in zip(part,part[1:]))}
+    if stability:
+        add_comparison_run(con,"prediction_stability",stability,stability_periods,
+          sum(x["n"] for x in stability.values()),"DESCRITIVO · estabilidade não mede acerto",fingerprint); runs+=1
+    # Sobreposição Jaccard: exatamente dois métodos em cada linha.
+    slot_methods={}
+    for p in live:
+        key=(str(p.get("draw_date")),str(p.get("draw_slot")),str(p.get("target")))
+        slot_methods.setdefault(key,{})[str(p.get("predictor"))]=set(p["pick_set"])
+    overlap={}
+    overlap_periods={}
+    from itertools import combinations
+    for (day,slot,target),methods in slot_methods.items():
+        for a,b in combinations(sorted(methods),2):
+            union=methods[a]|methods[b]
+            score=len(methods[a]&methods[b])/len(union) if union else None
+            if score is None: continue
+            key=f"{target}|{a}|{b}"
+            overlap.setdefault(key,[]).append(score)
+            month=day[:7]
+            overlap_periods.setdefault(month,{"sample_n":0,"pairs":{}})
+            overlap_periods[month]["sample_n"]+=1
+            overlap_periods[month]["pairs"].setdefault(key,[]).append(score)
+    overlap_result={k:{"n":len(v),"mean_jaccard":sum(v)/len(v)} for k,v in overlap.items()}
+    overlap_history={m:{"sample_n":v["sample_n"],"pairs":{k:{"n":len(vals),"mean_jaccard":sum(vals)/len(vals)}
+                       for k,vals in v["pairs"].items()}} for m,v in overlap_periods.items()}
+    if overlap_result:
+        add_comparison_run(con,"strategy_overlap",overlap_result,overlap_history,
+          sum(x["n"] for x in overlap_result.values()),"DESCRITIVO · similaridade de palpites não é vantagem",fingerprint); runs+=1
+    # Coorte H1 formalizada: gap_v1/G1/k=3 apenas após o evento HIPOTESE.
+    hypothesis=con.execute("SELECT MIN(CAST(json_extract(payload_json,'$.event_time') AS INTEGER)) FROM records WHERE domain='lab_log' AND json_extract(payload_json,'$.event')='HIPOTESE'").fetchone()[0]
+    h1=[]
+    for p in pred_rows:
+        if p.get("mode")!="LIVE" or p.get("predictor")!="gap_v1" or p.get("target")!="G1" or int(p.get("k",0) or 0)!=3: continue
+        try:
+            if hypothesis is not None and int(p.get("created_at",0) or 0)<=int(hypothesis): continue
+        except (ValueError,TypeError): continue
+        o=outcomes.get(str(p.get("id")))
+        if not o or o.get("hit") is None: continue
+        h1.append((str(p.get("draw_date",""))[:7],int(o["hit"])))
+    h1_periods={}
+    for month in sorted({x[0] for x in h1}):
+        vals=[x[1] for x in h1 if x[0]==month]; n=len(vals); hits=sum(vals)
+        h1_periods[month]={"sample_n":n,"hits":hits,"rate":hits/n if n else None,
+                           "chance":.12,"delta_pp":100*(hits/n-.12) if n else None}
+    if h1:
+        n=len(h1); hits=sum(x[1] for x in h1)
+        add_comparison_run(con,"h1_cohort",{"n":n,"hits":hits,"rate":hits/n,"chance":.12,
+          "delta_pp":100*(hits/n-.12),"hypothesis_event_time":hypothesis},
+          h1_periods,n,"COORTE H1 · resultado descritivo; confirmar fora da amostra",fingerprint); runs+=1
+    # Propagação: reprodução do método legado, quatro estratégias BACKTEST e k=3.
+    predictors=("freq_all_v1","freq_recent20_v1","gap_v1","repeat_prev_v1")
+    by_target={t:{} for t in ("G1","G2","G3","G4","G5","TODOS")}
+    for p in pred_rows:
+        if p.get("mode")!="BACKTEST" or p.get("k")!=3 or p.get("predictor") not in predictors or p.get("target") not in by_target: continue
+        if str(p.get("id")) not in outcomes: continue
+        key=(str(p.get("draw_date")),str(p.get("draw_slot")))
+        slot=by_target[p["target"]].setdefault(key,{})
+        try: pk=sorted({int(x) for x in json.loads(p.get("picks","[]")) if 1<=int(x)<=25})
+        except (ValueError,TypeError): continue
+        if len(pk)==3: slot[p["predictor"]]=pk
+    def propagation_summary(events,size):
+        if len(events)<size: return {"available":False,"n":len(events)}
+        step=max(1,size//4); ends=list(range(size,len(events)+1,step))
+        if not ends or ends[-1]!=len(events): ends.append(len(events))
+        ends=ends[-12:]; profiles=[]; rankings=[]
+        for end in ends:
+            sample=events[end-size:end]; matrix={}
+            for pred in predictors:
+                freq=[0]*26
+                for ev in sample:
+                    for g in ev[pred]: freq[g]+=1
+                rates=[freq[g]/len(sample) for g in range(1,26)]
+                top=set(sorted(range(1,26),key=lambda g:(-rates[g-1],g))[:6])
+                matrix[pred]={"rates":rates,"top":top}
+            prof={}; rank=[]
+            for g in range(1,26):
+                vec=[matrix[pred]["rates"][g-1] for pred in predictors]
+                strong=sum(g in matrix[pred]["top"] for pred in predictors)
+                prof[g]=vec; rank.append({"id":g,"strong":strong,"total":sum(vec),
+                                          "methods":[pred for pred in predictors if g in matrix[pred]["top"]]})
+            rank.sort(key=lambda x:(-x["strong"],-x["total"],x["id"]))
+            profiles.append(prof); rankings.append(rank)
+        improved=tested=0
+        for i in range(len(profiles)-1):
+            before,after,rank=profiles[i],profiles[i+1],rankings[i]
+            source,leader=rank[1]["id"],rank[0]["id"]
+            d0=sum(abs(a-b) for a,b in zip(before[source],before[leader]))
+            d1=sum(abs(a-b) for a,b in zip(after[source],before[leader]))
+            tested+=1; improved+=int(d1<d0)
+        latest=rankings[-1]
+        return {"available":True,"used":size,"windows":len(profiles),
+          "rank":latest[:10],"transition":{"improved":improved,"tested":tested,
+          "rate":improved/tested if tested else None}}
+    propagation={}; propagation_periods={}
+    for target,slots in by_target.items():
+        events=[]
+        for (day,slot),methods in sorted(slots.items()):
+            if set(methods)==set(predictors):
+                events.append({"date":day,"slot":slot,**methods})
+        target_result={"n":len(events),"windows":{}}
+        for size in range(10,min(len(events),120)+1):
+            target_result["windows"][str(size)]=propagation_summary(events,size)
+        propagation[target]=target_result
+        for month in sorted({x["date"][:7] for x in events}):
+            prefix=[x for x in events if x["date"][:7]<=month]
+            chosen=min(40,len(prefix))
+            if chosen>=10:
+                item=propagation_summary(prefix,chosen)
+                propagation_periods.setdefault(month,{"sample_n":0,"targets":{}})
+                propagation_periods[month]["sample_n"]+=len(prefix)
+                propagation_periods[month]["targets"][target]={"n":len(prefix),"window":chosen,
+                    "rank":item.get("rank",[])[:3],"transition":item.get("transition")}
+    if any(x["n"] for x in propagation.values()):
+        add_comparison_run(con,"propagation",{"predictors":list(predictors),"targets":propagation},
+          propagation_periods,sum(x["n"] for x in propagation.values()),
+          "RECONSTRUÇÃO DO MÉTODO LEGADO · associação descritiva, não causalidade",fingerprint); runs+=1
+    return {"status":"CALCULADO" if runs else "SEM_DADOS","runs":runs,
+            "h1_n":len(h1),"stability_series":len(stability),"overlap_pairs":len(overlap),
+            "propagation_targets":sum(x["n"]>0 for x in propagation.values())}

@@ -3,8 +3,8 @@
 from __future__ import annotations
 import argparse, json
 from pathlib import Path
-from .core import (connect, import_sqlite, import_csv, import_xlsx, register_evidence,
-                   calculate_lab_history, calculate_store_history, calculate_lab_auxiliary, register_panel_snapshot, register_raw_asset, inventory)
+from .core import (connect, import_sqlite, import_csv, import_xlsx, import_jsonl, register_evidence,
+                   calculate_lab_history, calculate_store_history, calculate_lab_auxiliary, calculate_operational_panels, register_panel_snapshot, register_raw_asset, inventory)
 from .dashboard import render
 
 def transfer(con, root: Path, spreadsheet: str | None, evidence_dir: str | None, snapshots_dir: str | None, out: str):
@@ -21,9 +21,11 @@ def transfer(con, root: Path, spreadsheet: str | None, evidence_dir: str | None,
         for path in sorted(raw_folder.rglob("*")):
             if path.is_file():
                 actions.append({"raw_asset":register_raw_asset(con,path,str(path.relative_to(root)))})
-    for path in (root/"data/runs.jsonl",):
+    for path in (root/"data/runs.jsonl",root/"data/raw_in/COLETA_AUTOMATICA/COLETA_LOG.jsonl"):
         if path.is_file():
             actions.append({"raw_asset":register_raw_asset(con,path,str(path.relative_to(root)))})
+            domain="runs" if path.name=="runs.jsonl" else "collection_log"
+            actions.append({"jsonl":import_jsonl(con,path,path.name,domain)})
     if spreadsheet:
         path=Path(spreadsheet)
         if path.suffix.lower()==".xlsx": actions.append({"spreadsheet":import_xlsx(con,path,"Planilha histórica fornecida")})
@@ -41,7 +43,7 @@ def transfer(con, root: Path, spreadsheet: str | None, evidence_dir: str | None,
         for path in sorted(folder.rglob("*.json")):
             actions.append({"snapshot":register_panel_snapshot(con,path.stem,path)})
     calculations={"motor":calculate_lab_history(con),"historico":calculate_store_history(con),
-                   "auxiliary":calculate_lab_auxiliary(con)}
+                   "auxiliary":calculate_lab_auxiliary(con),"operational":calculate_operational_panels(con)}
     output=Path(out); output.parent.mkdir(parents=True,exist_ok=True)
     output.write_text(render(con,Path("data/nova_orbit/nova.db")),encoding="utf-8")
     return {"actions":actions,"calculations":calculations,"dashboard":str(output),"inventory":inventory(con)}
@@ -68,7 +70,7 @@ def main():
         elif a.cmd=="evidence": result=register_evidence(con,Path(a.path),a.label,a.type,a.captured_at,a.transcription)
         elif a.cmd=="calculate-lab":
             result={"lab":calculate_lab_history(con),"store":calculate_store_history(con),
-                    "auxiliary":calculate_lab_auxiliary(con)}
+                    "auxiliary":calculate_lab_auxiliary(con),"operational":calculate_operational_panels(con)}
         elif a.cmd=="transfer": result=transfer(con,Path(a.root),a.spreadsheet,a.evidence_dir,a.snapshots_dir,a.out)
         elif a.cmd=="dashboard":
             out=Path(a.out); out.parent.mkdir(parents=True,exist_ok=True)

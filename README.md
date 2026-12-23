@@ -27,6 +27,7 @@ A agenda automática só executa quando a variável de repositório `ORBIT_ATIVO
 
 - Não editar manualmente arquivos em `data/`: ali ficam bancos, resultados, previsões e evidências originais.
 - Não transformar ausência de coleta (`0000`) em grupo 25.
+- Capturas com timestamp anterior ao sorteio ficam na visão de quarentena temporal e não entram em `v_clean_results`; os arquivos brutos e as observações originais permanecem preservados.
 - G1, G2, G3, G4 e G5 são posições individuais; TODOS é o agregado das posições válidas disponíveis.
 - O estudo antigo tinha G5 agregado. Essa referência histórica corresponde a TODOS, não ao novo G5 individual.
 - As comparações entre grupos são sempre pareadas: exatamente dois grupos por análise.

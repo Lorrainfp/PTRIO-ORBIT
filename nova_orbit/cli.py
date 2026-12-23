@@ -19,7 +19,7 @@ def transfer(con, root: Path, spreadsheet: str | None, evidence_dir: str | None,
     if lab.is_file():
         actions.append({"lab":import_sqlite(con,lab,"Banco completo do motor",None)})
     else: actions.append({"lab":"AUSENTE"})
-    raw_folders=[root/"raw",root/"data/raw_in",root/"data/store/raw",root/"data/raw_federal_caixa"]
+    raw_folders=[root/"raw",root/"data/raw_in",root/"data/store/raw",root/"data/raw_federal_caixa",root/"nova_orbit/data/raw_federal_caixa"]
     if raw_dir: raw_folders.append(Path(raw_dir))
     seen=set()
     for raw_folder in raw_folders:
@@ -63,6 +63,7 @@ def transfer(con, root: Path, spreadsheet: str | None, evidence_dir: str | None,
         actions.append({"federal_caixa":import_federal_caixa_jsonl(con,federal_caixa)})
     federal_default=root/"nova_orbit/data/federal_caixa_dataset.jsonl"
     if federal_default.is_file():
+        actions.append({"federal_caixa_raw_asset":register_raw_asset(con,federal_default,"nova_orbit/data/federal_caixa_dataset.jsonl")})
         actions.append({"federal_caixa_dataset":import_federal_caixa_jsonl(con,federal_default)})
     legacy_capture=root/"nova_orbit/data/legacy_predictions_capture_20261223.jsonl"
     legacy_evidence=import_legacy_predictions(con,legacy_capture)

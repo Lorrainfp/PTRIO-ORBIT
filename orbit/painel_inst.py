@@ -871,6 +871,7 @@ def eventos_coocorrencia(st):
 def calcular_coocorrencia(eventos, grupo_a, quantidade, fim):
     """Compatibilidade de API: recorta por índice e delega as métricas ao motor único."""
     grupo_a, quantidade, fim = int(grupo_a), int(quantidade), int(fim)
+    eventos = motor_relacoes.consolidar_eventos(eventos)
     if not 1 <= grupo_a <= 25:
         raise ValueError("grupo A deve estar entre 1 e 25")
     if quantidade < 1 or not eventos:

@@ -269,11 +269,11 @@ def import_xlsx(target: sqlite3.Connection, source_path: Path, label: str) -> di
     digest=sha256_file(p); wb=load_workbook(p,read_only=True,data_only=True)
     inserted=0; normalized=0; sheets=[]
     aliases={
-      "draw_date":{"draw_date","data","date"},
-      "draw_time":{"draw_time","horario","hora","time"},
-      "position":{"position","posicao","premio","ordem"},
-      "milhar":{"milhar","numero","resultado","number"},
-      "grupo":{"grupo","group","bicho"}}
+      "draw_date":{"draw_date","data","date","data_sorteio"},
+      "draw_time":{"draw_time","horario","hora","time","horario_sorteio","hora_sorteio"},
+      "position":{"position","posicao","premio","ordem","posicao_premio"},
+      "milhar":{"milhar","numero","resultado","number","numero_sorteado"},
+      "grupo":{"grupo","group","bicho","grupo_bicho"}}
     def norm(v):
         return "".join(ch for ch in unicodedata.normalize("NFKD",str(v or "").strip().lower())
                        if not unicodedata.combining(ch)).replace(" ","_")

@@ -11,6 +11,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import sqlite3
 import zipfile
 from datetime import datetime, timezone, timedelta
@@ -391,8 +392,10 @@ def calculate_store_history(con: sqlite3.Connection) -> dict:
         try:
             day=str(p.get("draw_date") or p.get("data") or "")
             slot=str(p.get("draw_time") or p.get("horario") or p.get("hora") or "")
-            pos_text=str(p.get("position") or p.get("posicao") or "").strip().replace("º","").replace("°","")
-            pos=int(pos_text)
+            pos_text=str(p.get("position") or p.get("posicao") or "").strip()
+            pos_match=re.search(r"\d+",pos_text)
+            if not pos_match: continue
+            pos=int(pos_match.group(0))
             group=int(p.get("grupo"))
             milhar=str(p.get("milhar") or "").zfill(4)
             if pos not in range(1,6) or group not in range(1,26) or milhar=="0000" or len(day)<7: continue

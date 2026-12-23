@@ -19,11 +19,11 @@ Não despejar novas ideias nem abrir frentes laterais enquanto os problemas cent
 
 ## Dimensões de dados: não misturar
 
-- PT-RIO é a banca.
+- PT-RIO é a identificação de origem/sistema quando assim registrada em raw_sources.source_name; não assumir que equivale ao campo observations.banca, que pode estar vazio.
 - PPT, PTM, PT, PTV, PTN e COR/Corujinha são apurações nomeadas.
 - O horário operacional é uma dimensão separada; os parsers podem normalizar minutos para HH:00.
 - modality PT/PTN é classificação técnica separada.
-- source identifica o site de coleta (PIXNOBICHO, OJOGODOBICHO, RESULTADO_FACIL etc.).
+- source_name identifica a origem/sistema registrada em raw_sources; os sites coletores são rastreados separadamente em COLETA_LOG.jsonl.
 - G1–G5 são posições/prêmios individuais; TODOS agrega as cinco posições.
 - A Federal pode aparecer em exceções de calendário e não deve ser confundida com uma das seis apurações regulares.
 

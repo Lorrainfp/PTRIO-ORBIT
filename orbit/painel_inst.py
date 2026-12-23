@@ -1742,9 +1742,22 @@ def render(D, raiz, g_h1, g_dias, g_horas):
     )
     proximo_label = (proximos[0][0].strftime("%d/%m/%Y %H:%M") if proximos else "não identificado nas previsões LIVE")
     qualidade = "REVISAR" if (not ok or au["div"] > 0) else "OK"
+    idade_min = D.get("last_complete_age_min")
+    idade_label = (f"{idade_min // 60}h {idade_min % 60}min" if isinstance(idade_min, int) else "idade não disponível")
+    gerado_label = D["generated"].strftime("%d/%m/%Y %H:%M")
+    estados_resumo = (
+        '<div class="orbit-state-strip" aria-label="Estados independentes do sistema">'
+        f'<article><span>Dados observados</span><strong>Último resultado completo: {E(ultimo)}</strong>'
+        f'<small>Idade registrada: {E(idade_label)} · Integridade do motor: {"OK" if ok else "REVISAR"}</small></article>'
+        f'<article><span>Painel</span><strong>HTML gerado às {E(gerado_label)}</strong>'
+        '<small>Publicação externa: não verificada nesta execução.</small></article>'
+        f'<article><span>Estatísticas</span><strong>H1 em avaliação · {h1["n"]}/{h1["goal"]}</strong>'
+        '<small>Cálculos executados nesta geração; isso não significa desempenho validado.</small></article>'
+        '</div>'
+    )
     partes = [f"<header><h1>PT-RIO ORBIT</h1><p class=sub>Central de monitoramento e inteligência · posição em {D['generated'].strftime('%d/%m/%Y %H:%M')} (Brasília)</p>"
-              f"<p><span class=tag>PAINEL PUBLICADO</span> <span class=tag>H1 em avaliação · {h1['n']}/{h1['goal']}</span> <span class=tag>Qualidade dos dados: {qualidade}</span></p>"
-              f"<p><b>Conclusão:</b> {E(veredito)}</p><p><b>Próximo sorteio:</b> {E(proximo_label)} · <b>Alertas:</b> {len(D['alerts'])} · <b>Integridade:</b> {'OK' if ok else 'REVISAR'}</p></header>",
+              f"<p><span class=tag>PAINEL GERADO</span> <span class=tag>Publicação externa não verificada</span> <span class=tag>H1 em avaliação · {h1['n']}/{h1['goal']}</span> <span class=tag>Qualidade dos dados: {qualidade}</span></p>"
+              f"{estados_resumo}<p><b>Conclusão:</b> {E(veredito)}</p><p><b>Próximo sorteio:</b> {E(proximo_label)} · <b>Alertas:</b> {len(D['alerts'])} · <b>Integridade:</b> {'OK' if ok else 'REVISAR'}</p></header>",
         nav,
         '<div class="g">' + "".join(f'<div class=k><span>{a}</span><b>{b}</b><span>{c}</span></div>' for a, b, c in kpis) + '</div>',
         palpites_hoje_secao,

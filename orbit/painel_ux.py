@@ -276,7 +276,6 @@ SCRIPT = r"""
     drawer.querySelectorAll("[data-close-drawer]").forEach(el=>el.addEventListener("click",()=>closeDrawer(true)));
     drawer.querySelector("#orbit-filter-apply").addEventListener("click",()=>{const p=filterState.find(x=>x.id===scopeSelect.value);if(p){emitFilters(p);appliedState.set(p.id,stateOf(p));}closeDrawer(false);});
     drawer.querySelector("#orbit-filter-restore").addEventListener("click",()=>{const p=filterState.find(x=>x.id===scopeSelect.value);if(p){setState(p,p.defaults);emitFilters(p);appliedState.set(p.id,stateOf(p));}});
-    groups.forEach(g=>g.button.addEventListener("click",()=>{const preferred=g.id==="analysis"?"analysis-frequency":g.id==="strategies"?"strategy-live":null;if(preferred&&filterState.some(p=>p.id===preferred))scopeSelect.value=preferred;showFilterPanel();}));
     root.appendChild(drawer);
     if(!filterState.length)tools.querySelector("#orbit-filter-open").disabled=true;
 
@@ -314,6 +313,7 @@ SCRIPT = r"""
       nav.appendChild(button);
       g.button=button;
     });
+    groups.forEach(g=>g.button.addEventListener("click",()=>{const preferred=g.id==="analysis"?"analysis-frequency":g.id==="strategies"?"strategy-live":null;if(preferred&&filterState.some(p=>p.id===preferred))scopeSelect.value=preferred;showFilterPanel();}));
 
     const input=tools.querySelector("input");
     let active="today";

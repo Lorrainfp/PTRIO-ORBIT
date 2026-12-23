@@ -50,6 +50,10 @@ class UniverseIsolationTests(unittest.TestCase):
         self.assertEqual(result["inserted"],5)
         again=import_federal_caixa_jsonl(self.con,p)
         self.assertEqual(again["inserted"],0)
+        changed_capture=[dict(x,raw_sha256="c"*64) for x in rows]
+        p.write_text("\\n".join(json.dumps(x) for x in changed_capture)+"\\n",encoding="utf-8")
+        reingest=import_federal_caixa_jsonl(self.con,p)
+        self.assertEqual(reingest["inserted"],0)
         self.assertEqual(self.con.execute("SELECT COUNT(*) FROM records WHERE domain='federal_caixa'").fetchone()[0],5)
         classify_records(self.con)
         row=self.con.execute("SELECT universe_id,classification_status FROM universe_assignments LIMIT 1").fetchone()

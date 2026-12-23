@@ -1485,8 +1485,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
     palpites_hoje_secao = (
         sec("Palpites de hoje · passados, aguardando e próximos",
             tab(["Horário-alvo", "Estratégia", "Alvo", "Grupos", "Situação"], dia),
-            "Quadro operacional fixo: mantém juntos os horários já ocorridos, os que aguardam conferência e os próximos horários do dia. O estado é temporal e não presume resultado.")
-        .replace("<section>", '<section class="orbit-pinned-today">', 1)
+            "Quadro operacional fixo: mantém juntos os horários já ocorridos, os que aguardam conferência e os próximos horários do dia. O estado é temporal e não presume resultado.").replace("<section>", '<section class="orbit-pinned-today">', 1)
     )
     hoje_secao = (
         sec("Resultados de hoje · grupos 01–25", hoje_table,

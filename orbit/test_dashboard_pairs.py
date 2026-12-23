@@ -9,6 +9,9 @@ import unittest
 from datetime import datetime
 import json
 import inspect
+import re
+import shutil
+import subprocess
 import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -268,6 +271,66 @@ class DashboardPairAudit(unittest.TestCase):
             painel_inst.calcular_coocorrencia(events, 26, 3, 4)
         with self.assertRaises(ValueError):
             painel_inst.calcular_coocorrencia(events, 8, 3, 6)
+        con.close()
+
+    def test_generated_panel_scripts_filters_charts_and_buttons_parse(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("Node.js não está disponível neste executor")
+        con = sqlite3.connect(":memory:")
+        con.executescript("""
+            CREATE TABLE observations(draw_date TEXT,draw_time TEXT,position INTEGER,milhar TEXT,grupo INTEGER);
+            CREATE VIEW v_clean_results AS SELECT * FROM observations;
+            CREATE TABLE preds(
+                id INTEGER PRIMARY KEY,draw_date TEXT,draw_slot TEXT,predictor TEXT,target TEXT,
+                k INTEGER,picks TEXT,mode TEXT,created_at INTEGER
+            );
+            CREATE TABLE outcomes(pred_id INTEGER PRIMARY KEY,hit INTEGER,actual TEXT);
+        """)
+        predictors = ("freq_all_v1", "freq_recent20_v1", "gap_v1", "repeat_prev_v1")
+        pid = 1
+        for day in range(1, 13):
+            groups = [8, 24, (day % 25) + 1, ((day + 1) % 25) + 1, ((day + 2) % 25) + 1]
+            for pos, group in enumerate(groups, 1):
+                con.execute("INSERT INTO observations VALUES(?,?,?,?,?)",
+                            (f"2026-12-{day:02d}", "09:00", pos, f"{group:04d}", group))
+            for target in ("G1", "TODOS"):
+                for method in predictors:
+                    picks = json.dumps([((day + j) % 25) + 1 for j in range(3)])
+                    con.execute("INSERT INTO preds VALUES(?,?,?,?,?,?,?,?,?)",
+                                (pid, f"2026-12-{day:02d}", "09:00", method, target, 3,
+                                 picks, "BACKTEST", 100 + pid))
+                    con.execute("INSERT INTO outcomes VALUES(?,?,?)",
+                                (pid, 0, json.dumps([groups[0]] if target == "G1" else groups)))
+                    pid += 1
+        html_sections = [
+            painel_inst.secao_frequencia_posicional(con),
+            painel_inst.secao_coocorrencia(con),
+            painel_inst.secao_comparador(con),
+            painel_inst.secao_mapa_propagacao(con),
+            painel_inst.secao_previsoes(con),
+            painel_inst.secao_filtros_calendario(con),
+        ]
+        freq, co, pair, propagation, predictions, calendar = html_sections
+        self.assertIn("Calculando tendência…", freq)
+        self.assertIn("countSpark", freq)
+        self.assertIn("trendSpark", freq)
+        for control in ("freq-alvo", "freq-apuracoes", "freq-modalidades", "freq-fontes", "freq-semana", "freq-mes"):
+            self.assertIn(f"id={control}", freq)
+        self.assertIn("par-grafico", pair)
+        self.assertIn("pf-todos", predictions)
+        self.assertIn("pf-limpar", predictions)
+        self.assertIn("addEventListener", predictions)
+        self.assertIn("cal-ranking", calendar)
+        scripts = [painel_ux.SCRIPT]
+        for html in html_sections:
+            scripts.extend(re.findall(r"<script>(.*?)</script>", html, re.S))
+        with tempfile.TemporaryDirectory() as tmp:
+            for index, script in enumerate(scripts):
+                path = pathlib.Path(tmp) / f"script_{index}.js"
+                path.write_text(script, encoding="utf-8")
+                result = subprocess.run([node, "--check", str(path)], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, f"JavaScript inválido em {path.name}: {result.stderr}")
         con.close()
 
     def test_propagation_windows_cover_every_available_size(self):

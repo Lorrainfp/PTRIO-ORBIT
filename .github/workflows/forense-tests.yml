@@ -71,3 +71,15 @@ jobs:
           test -s site/plots/heatmap.png
           test -s site/plots/draws.png
           test -s site/relatorio.pdf
+
+      - name: Disponibilizar evidências da auditoria para revisão
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ptrio-auditoria-forense-${{ github.run_number }}
+          path: |
+            site/forense.json
+            site/forense.html
+            site/forense_resumo.txt
+          if-no-files-found: warn
+          retention-days: 14

@@ -24,7 +24,7 @@ class TargetSemanticsTests(unittest.TestCase):
     def test_chance_base(self):
         self.assertAlmostEqual(chance("G1",3), .12)
         self.assertAlmostEqual(chance("G5",3), .12)
-        self.assertAlmostEqual(chance("TODOS",3), 1 - (22*21*20*19*18)/(25*24*23*22*21))
+        self.assertAlmostEqual(chance("TODOS",3), 1 - (1 - 3/25) ** 5)
         self.assertGreater(chance("TODOS",3), .5)
 
     def test_legacy_migration_preserves_and_relabels_old_aggregate(self):

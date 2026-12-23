@@ -116,13 +116,13 @@ def is_hit(draw, target, picks):
 
 
 def chance(target, k):
-    """Chance-base sob grupos uniformes; TODOS considera cinco grupos distintos."""
+    """Chance-base sob cinco posições independentes; não presume grupos distintos."""
     if target not in TARGETS:
         raise ValueError(f"alvo desconhecido: {target}")
     p = k / 25
     if target != "TODOS":
         return p
-    return 1 - math.comb(25 - k, 5) / math.comb(25, 5)
+    return 1 - (1 - p) ** 5
 
 
 # ---------------- estatistica ----------------

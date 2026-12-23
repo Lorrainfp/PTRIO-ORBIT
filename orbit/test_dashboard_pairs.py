@@ -81,7 +81,7 @@ class DashboardPairAudit(unittest.TestCase):
     def test_chance_uses_selected_k(self):
         self.assertAlmostEqual(dashboard.p_acaso("G1", 2), 2 / 25)
         self.assertAlmostEqual(dashboard.p_acaso("G5", 1), 1 / 25)
-        self.assertAlmostEqual(dashboard.p_acaso("TODOS", 1), 1 - (24*23*22*21*20)/(25*24*23*22*21))
+        self.assertAlmostEqual(dashboard.p_acaso("TODOS", 1), 1 - (24 / 25) ** 5)
         with self.assertRaises(ValueError):
             dashboard.p_acaso("G5", 25)
 

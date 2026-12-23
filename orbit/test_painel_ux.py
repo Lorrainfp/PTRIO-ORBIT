@@ -21,7 +21,7 @@ class WorkspaceUXTests(unittest.TestCase):
         self.assertIn("Resultados e palpites", painel_ux.SCRIPT)
         self.assertIn("comparação estritamente pareada", painel_ux.SCRIPT)
         self.assertIn("controles pertencem a cada análise", painel_ux.SCRIPT)
-        self.assertIn('data-orbit-workspace="1"', painel_ux.SCRIPT)
+        self.assertIn('root.dataset.orbitWorkspace="1"', painel_ux.SCRIPT)
 
     def test_enhance_is_idempotent(self):
         source = "<html><head></head><body><main></main></body></html>"

@@ -312,7 +312,7 @@ def secao_frequencia_posicional(st, janela=107):
       <span id=premio-1></span><span id=premio-2></span><span id=premio-3></span>
       <span id=premio-4></span><span id=premio-5></span><span id=premio-todos></span>
       <div class="g freq-controls"><div class=orbit-filter-set><h3>Janela e período</h3><div class=orbit-filter-grid>
-        <label>Alvo <select id=freq-alvo>{alvos}</select></label>
+        <label>Alvo <select id=freq-alvo>{alvos}</select></label><label>Grupo de referência <select id=freq-top-n><option value="3">Top 3</option><option value="5">Top 5</option><option value="6" selected>Top 6</option><option value="10">Top 10</option></select></label>
         <div class="freq-window-control">
           <div class="freq-window-head"><b>Janela histórica flutuante</b><span>Limites móveis: 0%–100%</span></div>
           <div class="freq-window-labels">
@@ -436,6 +436,19 @@ def secao_frequencia_posicional(st, janela=107):
           const trendMap=Object.fromEntries(trendData.map(t=>[t.id,t]));
           const trendIcon=v=>v==='SUBINDO'?'⬆️':v==='CAINDO'?'⬇️':v==='ESTÁVEL'?'⏹️':'·';
           const slopeText=v=>v===null?'—':(v>0?'+':'')+v.toFixed(2)+' pos./recorte';
+          // Walk-forward: cada caso usa uma janela passada e mede saída apenas na janela seguinte.
+          const topN=Number(document.getElementById("freq-top-n")?.value)||6;
+          const w=Math.max(5,Math.min(30,Math.floor(sample.length/5)||5));
+          const rankOf=arr=>{const f=Array(26).fill(0);arr.forEach(e=>{if(target==="TODOS")e.positions.forEach(g=>f[g]++);else f[e.positions[Number(target.slice(1))-1]]++;});return Array.from({length:25},(_,i)=>i+1).sort((a,b)=>f[b]-f[a]||a-b);};
+          const features=arr=>{const half=Math.floor(arr.length/2),r=rankOf(arr),a=rankOf(arr.slice(0,half)),b=rankOf(arr.slice(half)),pos=Array(26).fill(0),pa=Array(26).fill(0),pb=Array(26).fill(0);r.forEach((g,i)=>pos[g]=i+1);a.forEach((g,i)=>pa[g]=i+1);b.forEach((g,i)=>pb[g]=i+1);const dir=Array(26).fill("FLAT");for(let g=1;g<=25;g++)dir[g]=pb[g]<pa[g]?"UP":pb[g]>pa[g]?"DOWN":"FLAT";return {rank:pos,dir};};
+          const band=r=>r<=topN-2?"INTERIOR":r<=topN+2?"BORDA":r<=topN+6?"PROXIMO":"DISTANTE";
+          const current=features(sample.slice(-w)),train=Array.from({length:26},()=>[]),currentStart=sample.length-w,step=Math.max(1,Math.floor(w/4));
+          for(let origin=w;origin+w<=currentStart;origin+=step){const past=features(sample.slice(origin-w,origin)),future=rankOf(sample.slice(origin,origin+w)),fp=Array(26).fill(0);future.forEach((g,i)=>fp[g]=i+1);for(let g=1;g<=25;g++)if(past.rank[g]<=topN)train[g].push({band:band(past.rank[g]),dir:past.dir[g],exit:fp[g]>topN,origin});}
+          const wilson=(h,n)=>{const z=1.96,p=h/n,d=1+z*z/n,c=p+z*z/(2*n),a=z*Math.sqrt(p*(1-p)/n+z*z/(4*n));return [(c-a)/d,(c+a)/d];};
+          const decisions=Array.from({length:26},(_,g)=>{if(!g||current.rank[g]>topN)return null;const cases=train[g].filter(x=>x.band===band(current.rank[g])&&x.dir===current.dir[g]),n=cases.length,h=cases.filter(x=>x.exit).length;if(n<20)return {state:"BASE",n,rate:n?h/n:null};const ci=wilson(h,n);return {state:ci[0]>.5?"EXIT":ci[1]<.5?"STAY":"UNCERTAIN",n,rate:h/n,lo:ci[0],hi:ci[1]};});
+          let wfN=0,wfHits=0;
+          for(let origin=w*2;origin+w<=currentStart;origin+=step){const feat=features(sample.slice(origin-w,origin)),future=rankOf(sample.slice(origin,origin+w)),fp=Array(26).fill(0);future.forEach((g,i)=>fp[g]=i+1);for(let g=1;g<=25;g++)if(feat.rank[g]<=topN){const prior=train[g].filter(x=>x.origin<origin&&x.band===band(feat.rank[g])&&x.dir===feat.dir[g]),n=prior.length,h=prior.filter(x=>x.exit).length;if(n<20)continue;const ci=wilson(h,n);if(ci[0]<=.5&&ci[1]>=.5)continue;wfN++;if((ci[0]>.5)===(fp[g]>topN))wfHits++;}}
+
           const trendSpark=t=>{{
             if(t.all.length<2)return '—';
             const w=84,h=26,p=3,pts=t.all.map((v,i)=>(p+i*(w-2*p)/(t.all.length-1)).toFixed(1)+','+(p+(v-1)*(h-2*p)/24).toFixed(1)).join(' ');

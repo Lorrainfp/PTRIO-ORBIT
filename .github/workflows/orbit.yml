@@ -48,7 +48,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Testes de homologacao e auditoria forense
-        run: python3 -m unittest orbit/test_homologacao.py orbit/test_forense.py orbit/test_painel_ux.py
+        run: python3 -m unittest orbit/test_homologacao.py orbit/test_forense.py orbit/test_painel_ux.py orbit/test_painel_ux.py
   rotina:
     if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'push' || (github.event_name == 'schedule' && vars.ORBIT_ATIVO == 'true') }}
     runs-on: ubuntu-latest

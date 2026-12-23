@@ -113,9 +113,7 @@ Para obter os resultados Federal, execute `python -m nova_orbit.federal --start 
 Cada universo mantém histórico append-only de configuração (`universe_strategy_config_history`). Os padrões começam em k=3, histórico mínimo=20 e janela recente=20, mas a configuração de PT-RIO, Federal e Desconhecida pode evoluir sem alterar as outras. Exemplo para ajustar apenas a Federal:
 
 ```bash
-python -m nova_orbit.cli --db data/nova_orbit/nova.db set-strategy-config \\
-  --universe FEDERAL_OFICIAL --k 2 --min-history 25 \\
-  --reason "ajuste após validação walk-forward da Federal"
+python -m nova_orbit.cli --db data/nova_orbit/nova.db set-strategy-config --universe FEDERAL_OFICIAL --k 2 --min-history 25 --reason "ajuste após validação walk-forward da Federal"
 ```
 
 O motor registra a versão da configuração em cada execução. `freq_recent20_v1` permanece com janela 20 para não mudar o significado do nome.

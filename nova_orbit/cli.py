@@ -4,10 +4,10 @@ from __future__ import annotations
 import argparse, json
 from pathlib import Path
 from .core import (connect, import_sqlite, import_csv, import_xlsx, register_evidence,
-                   calculate_lab_history, calculate_store_history, calculate_lab_auxiliary, inventory)
+                   calculate_lab_history, calculate_store_history, calculate_lab_auxiliary, register_panel_snapshot, inventory)
 from .dashboard import render
 
-def transfer(con, root: Path, spreadsheet: str | None, evidence_dir: str | None, out: str):
+def transfer(con, root: Path, spreadsheet: str | None, evidence_dir: str | None, snapshots_dir: str | None, out: str):
     root=root.resolve(); actions=[]
     store=root/"data/store/data.db"; lab=root/"data/lab/lab.db"
     if store.is_file():
@@ -27,6 +27,11 @@ def transfer(con, root: Path, spreadsheet: str | None, evidence_dir: str | None,
         for path in sorted(folder.rglob("*")):
             if path.is_file() and path.suffix.lower() in {".png",".jpg",".jpeg",".webp"}:
                 actions.append({"evidence":register_evidence(con,path,path.name,"screenshot")})
+    if snapshots_dir:
+        folder=Path(snapshots_dir)
+        if not folder.is_dir(): raise NotADirectoryError(folder)
+        for path in sorted(folder.rglob("*.json")):
+            actions.append({"snapshot":register_panel_snapshot(con,path.stem,path)})
     calculations={"motor":calculate_lab_history(con),"historico":calculate_store_history(con),
                    "auxiliary":calculate_lab_auxiliary(con)}
     output=Path(out); output.parent.mkdir(parents=True,exist_ok=True)
@@ -44,7 +49,7 @@ def main():
     x=sub.add_parser("evidence"); x.add_argument("path"); x.add_argument("--label",required=True); x.add_argument("--type",default="screenshot"); x.add_argument("--captured-at"); x.add_argument("--transcription",default="")
     sub.add_parser("calculate-lab")
     x=sub.add_parser("dashboard"); x.add_argument("--out",default="site-novo/index.html")
-    x=sub.add_parser("transfer"); x.add_argument("--root",default="."); x.add_argument("--spreadsheet"); x.add_argument("--evidence-dir"); x.add_argument("--out",default="site-novo/index.html")
+    x=sub.add_parser("transfer"); x.add_argument("--root",default="."); x.add_argument("--spreadsheet"); x.add_argument("--evidence-dir"); x.add_argument("--snapshots-dir"); x.add_argument("--out",default="site-novo/index.html")
     sub.add_parser("status")
     a=p.parse_args(); db=Path(a.db); con=connect(db)
     try:
@@ -56,7 +61,7 @@ def main():
         elif a.cmd=="calculate-lab":
             result={"lab":calculate_lab_history(con),"store":calculate_store_history(con),
                     "auxiliary":calculate_lab_auxiliary(con)}
-        elif a.cmd=="transfer": result=transfer(con,Path(a.root),a.spreadsheet,a.evidence_dir,a.out)
+        elif a.cmd=="transfer": result=transfer(con,Path(a.root),a.spreadsheet,a.evidence_dir,a.snapshots_dir,a.out)
         elif a.cmd=="dashboard":
             out=Path(a.out); out.parent.mkdir(parents=True,exist_ok=True)
             out.write_text(render(con,db),encoding="utf-8"); result={"html":str(out),"bytes":out.stat().st_size}

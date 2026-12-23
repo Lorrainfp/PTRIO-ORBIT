@@ -322,3 +322,97 @@ def calculate_lab_history(con: sqlite3.Connection) -> dict:
         total_runs+=1
     return {"status":"CALCULADO","groups":len(groups),"runs":total_runs,
             "observations":sum(len(v) for v in groups.values()),"source_fingerprint":fingerprint}
+
+
+def _ensure_comparison(con, key, title, description, panel):
+    con.execute("INSERT OR IGNORE INTO comparisons(comparison_key,title,description,source_panel,status,created_at) VALUES(?,?,?,?,?,?)",
+                (key,title,description,panel,"PENDENTE",now_utc()))
+
+def calculate_store_history(con: sqlite3.Connection) -> dict:
+    """Reconstrói os quadros históricos a partir da visão limpa já importada."""
+    raw=con.execute("SELECT payload_json FROM records WHERE domain='v_clean_results' ORDER BY event_at,record_key").fetchall()
+    if not raw:
+        return {"status":"SEM_BASE_LIMPA","rows":0,"runs":0}
+    slots={}
+    for item in raw:
+        p=json.loads(item["payload_json"])
+        try:
+            day=str(p.get("draw_date") or p.get("data") or "")
+            slot=str(p.get("draw_time") or p.get("horario") or p.get("hora") or "")
+            pos=int(p.get("position") or p.get("posicao"))
+            group=int(p.get("grupo"))
+            milhar=str(p.get("milhar") or "").zfill(4)
+            if pos not in range(1,6) or group not in range(1,26) or milhar=="0000" or len(day)<7: continue
+        except (TypeError,ValueError): continue
+        slots.setdefault((day,slot),{}).setdefault(pos,[]).append((milhar,group))
+    valid=[]
+    for (day,slot),positions in sorted(slots.items()):
+        for pos,values in positions.items():
+            unique_m={x[0] for x in values}; unique_g={x[1] for x in values}
+            if len(unique_m)==1 and len(unique_g)==1:
+                valid.append((day,slot,pos,next(iter(unique_g))))
+    fingerprint=fingerprint_sources(con); runs=0
+    keys=sorted({(d,t) for d,t,_,_ in valid})
+    keep=set(keys[-107:])
+    for target,pos in [("G1",1),("G2",2),("G3",3),("G4",4),("G5",5),("TODOS",None)]:
+        selected=[x for x in valid if (pos is None or x[2]==pos) and (x[0],x[1]) in keep]
+        counts={g:0 for g in range(1,26)}
+        by={}
+        for day,slot,position,group in selected:
+            counts[group]+=1
+            month=day[:7]
+            by.setdefault(month,[]).append(group)
+        n=len(selected); top=max(counts.values()) if n else 0
+        top_group=next((g for g,v in counts.items() if v==top),None) if n else None
+        result={"target":target,"window_slots":len(keep),"n":n,"counts":counts,
+                "top_group":top_group,"top_count":top,
+                "top_rate":top/n if n else None,
+                "uniform_reference":.04 if n else None,
+                "top_delta_pp":100*(top/n-.04) if n else None}
+        periods={}
+        for month,values in by.items():
+            cts={g:values.count(g) for g in range(1,26)}
+            pn=len(values); mx=max(cts.values()) if pn else 0
+            tg=next((g for g,v in cts.items() if v==mx),None)
+            periods[month]={"sample_n":pn,"top_group":tg,"top_count":mx,
+                            "rate":mx/pn if pn else None,
+                            "delta_pp":100*(mx/pn-.04) if pn else None}
+        key="positions_todos" if target=="TODOS" else f"positions_{target.lower()}"
+        add_comparison_run(con,key,result,periods,n,"DESCRITIVO · frequência observada não é previsão",fingerprint)
+        runs+=1
+    # Cobertura por horário: registra quantas posições únicas foram observadas.
+    by_month={}
+    for (day,slot),positions in slots.items():
+        valid_n=sum(1 for pos,values in positions.items()
+                    if len({x[0] for x in values})==1 and len({x[1] for x in values})==1)
+        by_month.setdefault(day[:7],[]).append(valid_n)
+    periods={m:{"sample_n":len(v),"mean_positions":sum(v)/len(v),
+                "complete_slots":sum(x==5 for x in v),"partial_slots":sum(0<x<5 for x in v)}
+             for m,v in by_month.items()}
+    nslots=sum(len(v) for v in by_month.values())
+    add_comparison_run(con,"calendar_slots",{"slots":nslots,"valid_positions":len(valid),
+        "complete_slots":sum(x==5 for v in by_month.values() for x in v),
+        "partial_slots":sum(0<x<5 for v in by_month.values() for x in v)},
+        periods,nslots,"COBERTURA · não preencher lacunas como ausência de evento",fingerprint)
+    # Coocorrência: exatamente dois grupos por par dentro do mesmo horário.
+    from itertools import combinations
+    co={}
+    events={}
+    for day,slot,pos,group in valid:
+        events.setdefault((day,slot),set()).add(group)
+    for (day,slot),groups in events.items():
+        for a,b in combinations(sorted(groups),2):
+            co.setdefault((a,b),{}).setdefault(day[:7],0)
+            co[(a,b)][day[:7]]+=1
+    periods={}
+    for month in sorted({m for v in co.values() for m in v}):
+        counts=[v.get(month,0) for v in co.values()]
+        periods[month]={"sample_n":sum(counts),"pairs_observed":sum(x>0 for x in counts),
+                        "max_pair_count":max(counts) if counts else 0}
+    add_comparison_run(con,"cooccurrence",{"pairs":len(co),"top_pairs":[
+        {"groups":[a,b],"count":sum(v.values())} for (a,b),v in
+        sorted(co.items(),key=lambda x:(-sum(x[1].values()),x[0]))[:25]]},
+        periods,len(events),"DESCRITIVO · coocorrência não implica causalidade",fingerprint)
+    runs+=2
+    return {"status":"CALCULADO","rows":len(raw),"valid_position_rows":len(valid),
+            "draw_slots":len(slots),"runs":runs,"source_fingerprint":fingerprint}

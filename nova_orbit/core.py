@@ -90,6 +90,8 @@ CATALOG = [
  ("strategy_overlap", "Sobreposição entre estratégias", "Jaccard por pares de estratégias no mesmo sorteio e alvo.", "painel_estudo.py"),
  ("h1_cohort", "H1 · coorte confirmatória", "Histórico da hipótese formalizada, sem previsões anteriores ao registro.", "painel_estudo.py"),
  ("data_quality", "Qualidade e cobertura", "Sorteios completos, parciais e posições válidas por período.", "painel_estudo.py"),
+ ("uniformity_analysis", "Uniformidade dos grupos", "Qui-quadrado G1 e agregado em 25 categorias equiprováveis.", "pacote_0048.py"),
+ ("collection_health", "Saúde da coleta e rotina", "Execuções, logs, registros inválidos, frescor e lacunas candidatas.", "pacote_0048.py"),
  ("calendar_slots", "Calendário e horários", "Cobertura, lacunas, bloqueios e resultados por horário.", "painel_inst.py"),
  ("legacy_deviations", "Desvios do estudo antigo", "G1 antigo ↔ G1 novo; G5 legado agregado ↔ TODOS novo.", "estudo_desvios.py"),
  ("predictions_live", "Previsões LIVE", "Somente previsões pré-registradas antes do evento.", "ptrio_lab.py"),
@@ -798,3 +800,108 @@ def register_raw_asset(target: sqlite3.Connection, raw_path: Path, label: str) -
                 {"size_bytes":p.stat().st_size,"extension":p.suffix.lower()})
     target.commit()
     return {"source_id":sid,"path":str(p),"sha256":digest,"size_bytes":p.stat().st_size}
+
+def import_jsonl(target: sqlite3.Connection, source_path: Path, label: str, domain: str) -> dict:
+    """Importa JSONL preservando registros válidos e contabilizando linhas inválidas."""
+    if source_path.is_symlink(): raise ValueError(f"JSONL simbólico recusado: {source_path}")
+    p=source_path.resolve()
+    if not p.is_file(): raise FileNotFoundError(p)
+    digest=sha256_file(p); valid=[]; bad=0
+    with p.open("r",encoding="utf-8") as f:
+        for i,line in enumerate(f,1):
+            if not line.strip(): continue
+            try:
+                value=json.loads(line)
+                if not isinstance(value,dict): bad+=1; continue
+                valid.append((i,value))
+            except (ValueError,TypeError): bad+=1
+    sid=_source(target,"jsonl",label,p,digest,"IMPORTADO",0,{"invalid_lines":bad})
+    inserted=0
+    for i,value in valid:
+        key=str(value.get("id") or value.get("seq") or value.get("timestamp") or i)
+        event_at=next((str(value[k]) for k in ("created_at","started_at","timestamp","time","event_time")
+                       if value.get(k) is not None),None)
+        inserted+=target.execute(
+          "INSERT OR IGNORE INTO records(source_id,domain,record_key,event_at,payload_json) VALUES(?,?,?,?,?)",
+          (sid,domain,key,event_at,canonical(value))).rowcount
+    target.execute("UPDATE sources SET row_count=? WHERE id=?",(inserted,sid)); target.commit()
+    return {"source_id":sid,"sha256":digest,"inserted":inserted,"invalid_lines":bad}
+
+def _chi_square_25(counts):
+    n=sum(counts)
+    if n<=0: return {"n":0,"chi2":None,"df":24,"p":None}
+    expected=n/25
+    chi2=sum((x-expected)**2/expected for x in counts)
+    z=chi2/2; term=1.0; total=1.0
+    for i in range(1,12):
+        term*=z/i; total+=term
+    p=min(1.0,max(0.0,math.exp(-z)*total))
+    return {"n":n,"chi2":chi2,"df":24,"p":p}
+
+def calculate_operational_panels(con: sqlite3.Connection) -> dict:
+    """Recria uniformidade e saúde da rotina a partir dos dados e logs transferidos."""
+    raw=con.execute("SELECT payload_json FROM records WHERE domain='v_clean_results'").fetchall()
+    slots={}
+    for row in raw:
+        p=json.loads(row["payload_json"])
+        try:
+            day=str(p.get("draw_date") or p.get("data") or "")
+            slot=str(p.get("draw_time") or p.get("horario") or p.get("hora") or "")
+            pos=int(str(p.get("position") or p.get("posicao") or "").replace("º","").replace("°",""))
+            group=int(p.get("grupo")); milhar=str(p.get("milhar") or "").zfill(4)
+            if pos in range(1,6) and group in range(1,26) and milhar!="0000":
+                slots.setdefault((day,slot),{}).setdefault(pos,[]).append((milhar,group))
+        except (ValueError,TypeError): continue
+    complete=[]
+    for key,positions in sorted(slots.items()):
+        vals={}
+        for pos,items in positions.items():
+            if len({x[0] for x in items})==1 and len({x[1] for x in items})==1:
+                vals[pos]=items[0][1]
+        if set(vals)=={1,2,3,4,5}: complete.append((key,vals))
+    def uniform(items):
+        g1=[0]*25; all_groups=[0]*25
+        for _,positions in items:
+            g1[positions[1]-1]+=1
+            for group in positions.values(): all_groups[group-1]+=1
+        return {"draws":len(items),"g1":_chi_square_25(g1),"todos":_chi_square_25(all_groups)}
+    periods={}
+    for month in sorted({key[0][:7] for key,_ in complete}):
+        items=[x for x in complete if x[0][0].startswith(month)]
+        periods[month]={"sample_n":len(items),**uniform(items)}
+    add_comparison_run(con,"uniformity_analysis",uniform(complete),periods,len(complete),
+        "DESCRITIVO · compatibilidade com uniformidade não prova aleatoriedade nem previsão",
+        fingerprint_sources(con))
+    # Saúde dos logs operacionais e de coleta, com datas e duração somente quando explícitas.
+    runs=[json.loads(r["payload_json"]) for r in con.execute("SELECT payload_json FROM records WHERE domain='runs'")]
+    logs=[json.loads(r["payload_json"]) for r in con.execute("SELECT payload_json FROM records WHERE domain='collection_log'")]
+    def stamp(value):
+        try:
+            if isinstance(value,(int,float)): return datetime.fromtimestamp(value,timezone.utc)
+            return datetime.fromisoformat(str(value).replace("Z","+00:00")).astimezone(timezone.utc)
+        except (ValueError,TypeError,OverflowError): return None
+    monthly={}
+    now=datetime.now(timezone.utc)
+    for item in runs:
+        dt=next((stamp(item.get(k)) for k in ("created_at","started_at","timestamp","time") if item.get(k) is not None),None)
+        if dt is None: continue
+        month=dt.strftime("%Y-%m"); m=monthly.setdefault(month,{"sample_n":0,"runs":0,"minutes":0.0})
+        m["sample_n"]+=1; m["runs"]+=1
+        duration=item.get("duration_minutes",item.get("minutes"))
+        if duration is None and item.get("duration_seconds") is not None:
+            duration=float(item["duration_seconds"])/60
+        try: m["minutes"]+=max(0.0,float(duration or 0))
+        except (ValueError,TypeError): pass
+    invalid=sum(int(json.loads(r["details_json"]).get("invalid_lines",0))
+                for r in con.execute("SELECT details_json FROM sources WHERE kind='jsonl'"))
+    result={"runs":len(runs),"collection_log_records":len(logs),"invalid_jsonl_lines":invalid,
+        "runs_last_24h":sum(1 for x in runs if any((dt:=stamp(x.get(k))) is not None and (now-dt).total_seconds()<=86400
+          for k in ("created_at","started_at","timestamp","time"))),
+        "latest_complete_draw":complete[-1][0][0]+" "+complete[-1][0][1] if complete else None,
+        "complete_draws":len(complete),"partial_slots":sum(0<sum(1 for p,items in v.items() if len({x[0] for x in items})==1 and len({x[1] for x in items})==1)<5 for v in slots.values())}
+    health_periods={m:{"sample_n":v["sample_n"],**v} for m,v in monthly.items()}
+    add_comparison_run(con,"collection_health",result,health_periods,len(runs),
+        "OPERACIONAL · minutos contam apenas durações explicitamente registradas",
+        fingerprint_sources(con))
+    return {"uniformity_draws":len(complete),"runs":len(runs),"collection_logs":len(logs),
+            "invalid_jsonl_lines":invalid}

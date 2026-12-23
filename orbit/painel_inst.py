@@ -164,7 +164,7 @@ def dados_mapa_propagacao(st):
     rows = st.execute(
         "SELECT p.draw_date,p.draw_slot,p.predictor,p.target,p.picks,o.actual "
         "FROM preds p JOIN outcomes o ON o.pred_id=p.id "
-        "WHERE p.mode='BACKTEST' AND p.k=3 AND p.predictor IN (?,?,?,?) "
+        "WHERE p.mode='BACKTEST' AND ((p.k=3 AND p.target!='TODOS') OR (p.k=2 AND p.target='TODOS')) AND p.predictor IN (?,?,?,?) "
         "ORDER BY p.draw_date,p.draw_slot,p.predictor", preds
     ).fetchall()
     for d, h, pred, target, picks, actual in rows:
@@ -176,7 +176,7 @@ def dados_mapa_propagacao(st):
             ac = sorted({int(x) for x in json.loads(actual) if 1 <= int(x) <= 25})
         except (TypeError, ValueError, json.JSONDecodeError):
             continue
-        if len(pk) == 3 and ac:
+        if len(pk) == (2 if target == "TODOS" else 3) and ac:
             slot["picks"][pred] = pk
             slot["actual"] = ac
     result = {"predictors": list(preds), "targets": {}}
@@ -1494,7 +1494,7 @@ def secao_dataset_federal(raiz):
                 try:
                     row = json.loads(line)
                     if (row.get("data") and 1 <= int(row.get("posicao", 0)) <= 5
-                            and re.fullmatch(r"\\d{4}", str(row.get("milhar", "")))
+                            and re.fullmatch(r"\d{4}", str(row.get("milhar", "")))
                             and 1 <= int(row.get("grupo", 0)) <= 25):
                         records.append(row)
                 except (ValueError, TypeError, json.JSONDecodeError):

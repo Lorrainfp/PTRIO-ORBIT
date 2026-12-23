@@ -3,7 +3,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from nova_orbit.core import connect
 from nova_orbit.universes import classify_records, import_federal_caixa_jsonl
-from nova_orbit.federal import parse_caixa_response, parse_secondary_csv
+from nova_orbit.federal import parse_caixa_response, parse_secondary_csv, build_recent_web_supplement
 from nova_orbit.strategies import calculate_universe_strategies, import_legacy_predictions
 
 class UniverseStrategyTests(unittest.TestCase):
@@ -63,6 +63,17 @@ class UniverseStrategyTests(unittest.TestCase):
         self.assertEqual(rows[0]["horario_oficial"],"20:00")
         self.assertEqual(rows[0]["fonte_primaria"],"CAIXA_PORTAL_LOTERIAS")
         self.assertEqual(len(rows[0]["raw_sha256"]),64)
+
+    def test_recent_federal_supplement_covers_six_contests_with_sources_and_times(self):
+        rows=build_recent_web_supplement()
+        self.assertEqual(len(rows),30)
+        self.assertEqual(sorted({r["concurso"] for r in rows}),[6122,6123,6124,6125,6126,6127])
+        self.assertTrue(all(r["fonte_secundaria"]=="WEB_RESULT_PAGES" for r in rows))
+        by_contest={n:[r for r in rows if r["concurso"]==n] for n in {r["concurso"] for r in rows}}
+        self.assertEqual(by_contest[6122][0]["horario_oficial"],"20:00")
+        self.assertEqual(by_contest[6123][0]["horario_oficial"],"11:00")
+        self.assertEqual(by_contest[6127][0]["horario_oficial"],"21:00")
+        self.assertTrue(all(len(x["raw_sha256"])==64 and x["source_excerpt"] for x in rows))
 
     def test_secondary_federal_csv_is_explicitly_provisional_and_not_direct_caixa(self):
         lines=["concurso,data,dia_semana,posicao,premio,dezena,grupo,animal"]

@@ -97,7 +97,7 @@ def parse_secondary_csv(raw: bytes, source_url: str = SECONDARY_CSV_URL) -> list
                 "fonte_primaria":"NAO_ACESSADA_DIRETAMENTE",
                 "fonte_secundaria":"JOGOBICHOSORTE_CSV",
                 "fonte_url":source_url,
-                "fonte_status":"ESPELHO_SECUNDARIO_DECLARA_DERIVACAO_DA_API_CAIXA; NAO_CONFERIDO_DIRETAMENTE_NESTA_EXECUCAO",
+                "fonte_status":"FEED_PUBLICO_DO_JOGO_BICHO_SORTE; FONTE_SECUNDARIA_PROVISORIA",
                 "concurso":contest,"data":day,"dia_semana":weekday_actual,
                 "dia_semana_fonte":weekday_source or None,
                 "dia_semana_validacao":"CONFERE" if weekday_source else "DERIVADO_DA_DATA",
@@ -163,7 +163,7 @@ def build_recent_web_supplement(start: int = DEFAULT_START, end: int | None = No
                 "fonte_primaria":"NAO_ACESSADA_DIRETAMENTE",
                 "fonte_secundaria":"WEB_RESULT_PAGES",
                 "fonte_url":item["urls"][0],"fonte_urls":item["urls"],
-                "fonte_status":"TRANSCRICAO_DE_RESULTADO_SECUNDARIO; NAO_CONFERIDO_DIRETAMENTE_CAIXA",
+                "fonte_status":"TRANSCRICAO_COMPLEMENTAR_DE_RESULTADO; FONTE_SECUNDARIA_PROVISORIA",
                 "source_excerpt":excerpt,"raw_capture_kind":"SEARCH_RESULT_EXCERPT",
                 "concurso":contest,"data":day,"dia_semana":weekday_actual,
                 "dia_semana_fonte":None,"dia_semana_validacao":"DERIVADO_DA_DATA",
@@ -173,7 +173,7 @@ def build_recent_web_supplement(start: int = DEFAULT_START, end: int | None = No
                 "agenda_status":schedule["agenda_status"],
                 "horario_source_url":schedule.get("horario_source_url"),
                 "horario_pt_rio":"FEDERAL" if schedule["horario_oficial"] else None,
-                "horario_tipo":"SORTEIO_CAIXA",
+                "horario_jogo_bicho":schedule["horario_oficial"],"horario_tipo":"CALENDARIO_HISTORICO_JOGO_BICHO",
                 "source_evidence_json":json.dumps(evidence,ensure_ascii=False,sort_keys=True),
             })
     return rows

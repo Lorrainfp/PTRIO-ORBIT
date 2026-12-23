@@ -1183,7 +1183,13 @@ def secao_tentativas_atualizacao(raiz, hoje, sorteios, agora=None):
                 status = f"Resultado parcial · {qtd}/5 posições"
             else:
                 try:
-                    momento = agora.astimezone(ZoneInfo("America/Sao_Paulo")) if agora else datetime.now(ZoneInfo("America/Sao_Paulo"))
+                    zona = ZoneInfo("America/Sao_Paulo")
+                    if agora is None:
+                        momento = datetime.now(zona)
+                    elif getattr(agora, "tzinfo", None) is None:
+                        momento = agora.replace(tzinfo=zona)
+                    else:
+                        momento = agora.astimezone(zona)
                 except (AttributeError, ValueError):
                     momento = datetime.now(ZoneInfo("America/Sao_Paulo"))
                 horario_min = hh * 60 + mm

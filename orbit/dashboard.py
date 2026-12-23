@@ -390,8 +390,10 @@ def collect(raiz):
                 p0 = sum(probabilities) / len(probabilities) if probabilities else p_acaso(target, k)
                 pv = poisson_binomial_sf(hh, probabilities) if observations else 1.0
                 pa = min(1.0, pv * m) if observations else 1.0
-                bt_rate = (sum(x[0] for x in bt_observations) / len(bt_observations)
-                           if bt_observations else None)
+                bt_n = len(bt_observations)
+                bt_hits = sum(x[0] for x in bt_observations)
+                bt_rate = (bt_hits / bt_n) if bt_n else None
+                bt_p0 = (sum(x[1] for x in bt_observations) / bt_n) if bt_n else None
                 if nn == 0:
                     reading, tag = "sem previsões LIVE", "muted"
                 elif nn < 30:
@@ -409,7 +411,8 @@ def collect(raiz):
                 D["strategies"].append({
                     "predictor": pred, "target": target, "k": k,
                     "n": nn, "hits": hh, "rate": (hh / nn) if nn else 0,
-                    "bt_rate": bt_rate, "p0": p0, "pv": pv, "pa": pa,
+                    "bt_rate": bt_rate, "bt_n": bt_n, "bt_hits": bt_hits, "bt_p0": bt_p0,
+                    "p0": p0, "pv": pv, "pa": pa,
                     "exposure": exposure_label,
                     "reading": reading, "tag": tag,
                 })

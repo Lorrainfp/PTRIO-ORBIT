@@ -23,7 +23,7 @@ class CaixaFederalTests(unittest.TestCase):
     def test_resume_finds_first_missing_contest(self):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/"fed.jsonl"
-            p.write_text(json.dumps({"concurso":1})+"\\n"+json.dumps({"concurso":3})+"\\n",encoding="utf-8")
+            p.write_text(json.dumps({"concurso":1})+"\n"+json.dumps({"concurso":3})+"\n",encoding="utf-8")
             self.assertEqual(_first_missing_contest(p,5),2)
     def test_append_is_idempotent_and_conflicts_fail(self):
         rows=normalize(self.payload(),"d"*64)

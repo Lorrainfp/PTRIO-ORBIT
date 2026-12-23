@@ -100,7 +100,7 @@ def import_federal_caixa_jsonl(con: sqlite3.Connection, path: Path) -> dict:
             old=con.execute("SELECT payload_json FROM records WHERE domain='federal_caixa' AND record_key=? ORDER BY id LIMIT 1",(key,)).fetchone()
             if old:
                 old_payload=json.loads(old["payload_json"])
-                semantic_fields=("modalidade","concurso","data","dia_semana","serie","posicao","bilhete","milhar","centena","dezena","grupo_derivado","horario_jogo_bicho","horario_oficial")
+                semantic_fields=("modalidade","concurso","data","serie","posicao","bilhete","milhar","centena","dezena","grupo_derivado","horario_oficial")
                 if any(old_payload.get(field)!=x.get(field) for field in semantic_fields):
                     raise ValueError(f"conflito imutável no concurso {x['concurso']} posição {x['posicao']}")
                 continue

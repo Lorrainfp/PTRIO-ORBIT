@@ -106,6 +106,48 @@ class WorkspaceUXTests(unittest.TestCase):
         self.assertIn("PAINEL GERADO", source)
         self.assertNotIn("PAINEL PUBLICADO", source)
 
+    def test_update_timeline_uses_real_log_and_keeps_deploy_unverified(self):
+        import json
+        import tempfile
+        from datetime import datetime, timezone
+        with tempfile.TemporaryDirectory() as tmp:
+            log_dir = pathlib.Path(tmp) / "data" / "raw_in" / "COLETA_AUTOMATICA"
+            log_dir.mkdir(parents=True)
+            log = log_dir / "COLETA_LOG.jsonl"
+            records = [
+                {"ts": "2026-12-23T17:40:00-03:00", "data": "2026-12-23",
+                 "site": "PIXNOBICHO", "resultado": "falha HTTP 503"},
+                {"ts": "2026-12-23T17:42:00-03:00", "data": "2026-12-23",
+                 "site": "OJOGODOBICHO", "resultado": "salvo", "bytes": 1234},
+            ]
+            log.write_text("\\n".join(json.dumps(x) for x in records) + "\\n", encoding="utf-8")
+            html = painel_inst.resumo_linha_tempo(
+                tmp, {("2026-12-23", "14:00"): {1: 12345}},
+                datetime(2026, 12, 23, 18, 0, tzinfo=timezone.utc),
+                "23/12 14:00", 12, 250,
+            )
+            self.assertIn("Linha do tempo de atualização", html)
+            self.assertIn("23/12/2026 17:42:00", html)
+            self.assertIn("OJOGODOBICHO", html)
+            self.assertIn("Página capturada · 1234 bytes", html)
+            self.assertIn("Resultado completo no banco", html)
+            self.assertIn("banco legado não fornece timestamp confiável de gravação", html)
+            self.assertIn("Publicação externa", html)
+            self.assertIn("não verificada", html)
+            self.assertIn("12/250", html)
+
+    def test_update_timeline_does_not_invent_collection_attempts(self):
+        import tempfile
+        from datetime import datetime, timezone
+        with tempfile.TemporaryDirectory() as tmp:
+            html = painel_inst.resumo_linha_tempo(
+                tmp, {}, datetime(2026, 12, 23, 18, 0, tzinfo=timezone.utc),
+                "sem dados", 0, 250,
+            )
+            self.assertIn("não registrado", html)
+            self.assertIn("não verificada", html)
+            self.assertIn("nenhum resultado completo", html)
+
     def test_navigation_groups_cover_existing_panel_sections(self):
         for marker in (
             "hoje", "h1", "estrategias", "rankings", "coocorrencia",

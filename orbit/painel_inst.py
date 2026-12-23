@@ -604,16 +604,105 @@ def secao_mapa_propagacao(st):
     body = body.replace("__BICHOS__", json.dumps(B, ensure_ascii=False))
     return sec("Propagação temporal · janela móvel bidirecional no histórico", body)
 
-def secao_comparador(st):
-    """Compara dois universos independentes: A=Jogo do Bicho regular; B=Federal."""
-    eventos = motor_relacoes.filtrar_eventos(eventos_coocorrencia(st), federal="COM_FEDERAL")
-    regular = [ev for ev in eventos if motor_relacoes.normalizar_evento(ev)["origin"] == "OUTRAS"]
-    federal = [ev for ev in eventos if motor_relacoes.normalizar_evento(ev)["origin"] == "FEDERAL"]
+def eventos_federal_ptrio(raiz):
+    """Lê somente o sidecar PT-RIO FEDERAL_JOGO_BICHO, nunca o legado ou a Caixa."""
+    path = os.path.join(os.fspath(raiz), "nova_orbit", "data", "ptrio_federal_dataset.jsonl")
+    if not os.path.isfile(path) or os.path.islink(path):
+        return []
+    buckets = {}
+    with open(path, encoding="utf-8") as fh:
+        for line in fh:
+            if not line.strip():
+                continue
+            try:
+                item = json.loads(line)
+            except (TypeError, ValueError):
+                continue
+            if (item.get("modalidade") != "FEDERAL_JOGO_BICHO"
+                    or item.get("fonte_primaria") != "PT_RIO_RESULT_PAGE"
+                    or item.get("fonte_secundaria") != "PTRIO_INF_BR"):
+                continue
+            raw_sha = str(item.get("raw_sha256") or "")
+            if len(raw_sha) != 64:
+                continue
+            event_id = str(item.get("evento_id") or "|".join((
+                str(item.get("concurso") or ""), str(item.get("serie") or ""),
+                str(item.get("data") or ""), str(item.get("horario_jogo_bicho") or "")
+            )))
+            bucket = buckets.setdefault(event_id, {"rows": {}, "conflict": False})
+            try:
+                pos = int(item.get("posicao"))
+                group = int(item.get("grupo_derivado"))
+                milhar = str(item.get("milhar") or "").zfill(4)
+            except (TypeError, ValueError):
+                bucket["conflict"] = True
+                continue
+            if pos not in range(1, 6) or group not in range(1, 26) or len(milhar) != 4 or not milhar.isdigit():
+                bucket["conflict"] = True
+                continue
+            previous = bucket["rows"].get(pos)
+            current = (group, milhar)
+            if previous is not None and previous != current:
+                bucket["conflict"] = True
+            bucket["rows"][pos] = current
+    events = []
+    for event_id, bucket in buckets.items():
+        rows = bucket["rows"]
+        if bucket["conflict"] or set(rows) != {1, 2, 3, 4, 5}:
+            continue
+        positions = [rows[i][0] for i in range(1, 6)]
+        first = next(
+            item for item in [] 
+        ) if False else None
+        # Recupera metadados da primeira linha do evento sem inferir data ou horário.
+        with open(path, encoding="utf-8") as fh:
+            for line in fh:
+                try:
+                    item = json.loads(line)
+                except (TypeError, ValueError):
+                    continue
+                if str(item.get("evento_id") or "") == event_id:
+                    first = item
+                    break
+        if not first:
+            continue
+        dia = str(first.get("data") or "")
+        hora = str(first.get("horario_jogo_bicho") or first.get("horario_oficial") or "")
+        try:
+            date.fromisoformat(dia)
+        except ValueError:
+            continue
+        events.append({
+            "date": dia, "time": hora, "time_original": [hora or "[HORÁRIO NÃO INFORMADO]"],
+            "bank": hora or "[HORÁRIO NÃO INFORMADO]",
+            "apuracao": "FEDERAL" + (f" · {hora}" if hora else ""),
+            "origin": "FEDERAL", "source": "PT_RIO_RESULT_PAGE",
+            "original_name": "PTRIO_INF_BR · FEDERAL_JOGO_BICHO",
+            "modality": "FEDERAL_JOGO_BICHO", "positions": positions,
+            "groups": sorted(set(positions)), "event_id": event_id,
+            "contest": first.get("concurso"), "series": first.get("serie"),
+            "source_status": first.get("fonte_status"),
+            "raw_sha256": first.get("raw_sha256"),
+            "milhares": [rows[i][1] for i in range(1, 6)],
+        })
+    return sorted(events, key=lambda x: (x["date"], x["time"], str(x.get("contest") or "")))
+
+
+def secao_comparador(st, raiz="."):
+    """Compara universos independentes: A=regular; B=Federal do jogo do bicho/PT-RIO."""
+    observados = motor_relacoes.filtrar_eventos(
+        eventos_coocorrencia(st), federal="COM_FEDERAL"
+    )
+    regular = [
+        ev for ev in observados
+        if motor_relacoes.normalizar_evento(ev)["origin"] == "OUTRAS"
+    ]
     desconhecidos = sum(
         motor_relacoes.normalizar_evento(ev)["origin"] == "NAO_IDENTIFICADA"
-        for ev in eventos
+        for ev in observados
     )
-    if not eventos:
+    federal = eventos_federal_ptrio(raiz)
+    if not regular and not federal:
         return sec("Comparação independente · Jogo do Bicho × Federal",
                    "<p>Sem eventos completos e classificados para comparar.</p>")
     payload = json.dumps(
@@ -625,7 +714,7 @@ def secao_comparador(st):
         for g in range(1, 26)
     )
     body = f"""
-      <p class=n>Esta comparação usa dois históricos separados. <b>Painel A:</b> somente extrações regulares do jogo do bicho; todas as extrações identificadas como Federal são retiradas. <b>Painel B:</b> somente extrações classificadas como Federal. Nenhum sorteio é compartilhado entre os lados. A janela percentual é aplicada separadamente dentro de cada histórico; por isso, as datas e os tamanhos das amostras podem ser diferentes. As taxas são frequências históricas independentes, não probabilidade condicional nem previsão.</p>
+      <p class=n>São dois históricos independentes. <b>Painel A:</b> extrações regulares do jogo do bicho, com eventos Federal removidos. <b>Painel B:</b> exclusivamente a modalidade FEDERAL_JOGO_BICHO publicada na página do PT-RIO e registrada no dataset próprio. Não entram aqui a Loteria Federal oficial da CAIXA nem o sidecar legado de terceiros. A janela percentual é aplicada separadamente em cada histórico; datas e tamanhos das amostras podem diferir. A fonte PT-RIO é informativa e permanece provisória até conferência independente.</p>
       <div class=g>
         <label>Posição analisada nos dois painéis
           <select id=par-alvo>
@@ -639,15 +728,15 @@ def secao_comparador(st):
       <div class=par-panels>
         <article class=par-panel par-panel-a>
           <h3>Painel A · Jogo do bicho regular</h3>
-          <p>Federal removida. Universo exclusivo de extrações regulares classificadas.</p>
+          <p>Extrações regulares. Eventos Federal são retirados deste universo.</p>
           <label>Grupo A
             <select id=par-a>{opts}</select>
           </label>
           <div id=par-a-result class=par-result></div>
         </article>
         <article class=par-panel par-panel-b>
-          <h3>Painel B · Somente Federal</h3>
-          <p>Universo exclusivo de extrações Federal classificadas. Nenhuma extração regular entra aqui.</p>
+          <h3>Painel B · Federal do jogo do bicho (PT-RIO)</h3>
+          <p>Somente FEDERAL_JOGO_BICHO do dataset PT-RIO; não é a Loteria Federal da CAIXA.</p>
           <label>Grupo B
             <select id=par-b>{opts}</select>
           </label>
@@ -733,24 +822,24 @@ def secao_comparador(st):
           PERIOD.textContent="A: "+dateRange(wa.items)+" ("+wa.items.length+") · B: "+dateRange(wb.items)+" ("+wb.items.length+")";
           const ca=count(wa.items,Number(A.value)),cb=count(wb.items,Number(B.value));
           panel(ABOX,"Jogo do bicho regular",Number(A.value),ca);
-          panel(BBOX,"Federal",Number(B.value),cb);
+          panel(BBOX,"Federal do jogo do bicho",Number(B.value),cb);
           const diff=ca.rate===null||cb.rate===null?null:ca.rate-cb.rate;
           const ratio=ca.rate===null||cb.rate===null||cb.rate===0?null:ca.rate/cb.rate;
           SUMMARY.innerHTML=[
             '<div class=k><span>Extrações no Painel A</span><b>'+wa.items.length+'</b><span>universo regular, sem Federal</span></div>',
-            '<div class=k><span>Extrações no Painel B</span><b>'+wb.items.length+'</b><span>somente Federal</span></div>',
+            '<div class=k><span>Extrações no Painel B</span><b>'+wb.items.length+'</b><span>somente Federal do PT-RIO</span></div>',
             '<div class=k><span>Frequência A</span><b>'+pct(ca.rate)+'</b><span>'+ca.hits+' ocorrências / '+ca.n+'</span></div>',
             '<div class=k><span>Frequência B</span><b>'+pct(cb.rate)+'</b><span>'+cb.hits+' ocorrências / '+cb.n+'</span></div>',
             '<div class=k><span>Diferença A − B</span><b>'+(diff===null?"—":(diff>=0?"+":"")+(100*diff).toFixed(2)+" p.p.")+'</b><span>diferença descritiva entre taxas independentes</span></div>',
             '<div class=k><span>Razão A / B</span><b>'+(ratio===null?"—":ratio.toFixed(3)+"×")+'</b><span>indisponível quando B é zero</span></div>'
           ].join("");
-          const bars=[["A · regular",ca.rate],["B · Federal",cb.rate]];
+          const bars=[["A · regular",ca.rate],["B · Federal PT-RIO",cb.rate]];
           CHART.innerHTML='<h3 style="font-size:14px">Frequência do grupo selecionado em cada universo</h3>'+
             bars.map(([name,value])=>'<div style="margin:10px 0"><div style="display:flex;justify-content:space-between;font-size:12px"><b>'+name+'</b><span>'+pct(value)+'</span></div><div style="height:12px;background:var(--line);border-radius:99px;overflow:hidden"><div style="height:100%;width:'+(value===null?0:100*value)+'%;background:var(--accent)"></div></div></div>').join("");
           TABLE.innerHTML='<table><thead><tr><th>Universo</th><th>Grupo selecionado</th><th>Ocorrências</th><th>Extrações (denominador)</th><th>Frequência</th><th>Período</th></tr></thead><tbody>'+
             '<tr><td>Painel A · Jogo do bicho regular</td><td>'+String(A.value).padStart(2,"0")+' '+NAMES[Number(A.value)-1]+'</td><td>'+ca.hits+'</td><td>'+ca.n+'</td><td>'+pct(ca.rate)+'</td><td>'+dateRange(wa.items)+'</td></tr>'+
-            '<tr><td>Painel B · Federal</td><td>'+String(B.value).padStart(2,"0")+' '+NAMES[Number(B.value)-1]+'</td><td>'+cb.hits+'</td><td>'+cb.n+'</td><td>'+pct(cb.rate)+'</td><td>'+dateRange(wb.items)+'</td></tr></tbody></table>';
-          NOTE.textContent="Amostras independentes: "+wa.items.length+" extrações regulares e "+wb.items.length+" extrações Federal. Origem não identificada excluída dos dois painéis: "+{desconhecidos}+". O mesmo recorte percentual foi aplicado separadamente em cada histórico. Não existe pareamento concurso a concurso nem cálculo de P(B | A); a diferença e a razão comparam frequências marginais.";
+            '<tr><td>Painel B · Federal do jogo do bicho (PT-RIO)</td><td>'+String(B.value).padStart(2,"0")+' '+NAMES[Number(B.value)-1]+'</td><td>'+cb.hits+'</td><td>'+cb.n+'</td><td>'+pct(cb.rate)+'</td><td>'+dateRange(wb.items)+'</td></tr></tbody></table>';
+          NOTE.textContent="Amostras independentes: "+wa.items.length+" extrações regulares e "+wb.items.length+" extrações Federal do PT-RIO. Origem não identificada no banco regular excluída dos dois painéis: "+{desconhecidos}+". A Federal vem somente do dataset próprio PT-RIO; não há pareamento concurso a concurso nem cálculo de P(B | A). A diferença e a razão comparam frequências marginais.";
         }}
         TARGET.addEventListener("change",draw);A.addEventListener("change",draw);B.addEventListener("change",draw);
         START.addEventListener("input",()=>{{START.dataset.changed="1";draw();}});
@@ -1861,7 +1950,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
             "Barra azul: IC95%; ponto: taxa observada; marca vermelha: taxa de acaso."),
         '<div id="rankings"></div>' + secao_frequencia_posicional(st, 107),
         '<div id="coocorrencia"></div>' + secao_coocorrencia(st),
-        '<div id="comparador"></div>' + secao_comparador(st),
+        '<div id="comparador"></div>' + secao_comparador(st, raiz),
 
         '<div id="previsoes-apuracao"></div>' + secao_previsoes(lab),
         '<div id="calendario"></div>' + secao_filtros_calendario(lab),

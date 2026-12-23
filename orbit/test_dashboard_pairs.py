@@ -219,7 +219,7 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertIn('id=par-a', html)
         self.assertIn('id=par-b', html)
         self.assertIn('Painel A · Jogo do bicho regular', html)
-        self.assertIn('Painel B · Somente Federal', html)
+        self.assertIn('Painel B · Federal do jogo do bicho (PT-RIO)', html)
         self.assertIn('par-alvo', html)
         self.assertIn('par-grafico', html)
         self.assertIn('par-inicio type=range', html)
@@ -245,27 +245,54 @@ class DashboardPairAudit(unittest.TestCase):
             INSERT INTO raw_sources VALUES(2, 'FEDERAL', 'Federal');
         """)
         regular_groups = [8, 24, 1, 2, 3]
-        federal_groups = [7, 9, 10, 11, 12]
+        legacy_federal_groups = [7, 9, 10, 11, 12]
         for raw_id, day, hour, groups in (
             (1, "2026-12-22", "09:00", regular_groups),
-            (2, "2026-12-23", "20:00", federal_groups),
+            (2, "2026-12-23", "20:00", legacy_federal_groups),
         ):
             for pos, group in enumerate(groups, 1):
                 con.execute(
                     "INSERT INTO observations VALUES(?,?,?,?,?,?,?,?)",
                     (None, "", day, hour, pos, f"{group:02d}00", group, raw_id),
                 )
-        events_debug = painel_inst.eventos_coocorrencia(con)
-        filtered_debug = motor_relacoes.filtrar_eventos(events_debug, federal="COM_FEDERAL")
-        html = painel_inst.secao_comparador(con)
-        payload = html.split("const DATA=", 1)[1].split(",$=id", 1)[0]
-        data = json.loads(payload)
-        self.assertEqual(len(data["regular"]), 1)
-        self.assertEqual(len(data["federal"]), 1)
-        self.assertEqual(data["regular"][0]["origin"], "OUTRAS")
-        self.assertEqual(data["federal"][0]["origin"], "FEDERAL")
-        self.assertEqual(data["regular"][0]["groups"], sorted(regular_groups))
-        self.assertEqual(data["federal"][0]["groups"], federal_groups)
+        with tempfile.TemporaryDirectory() as tmp:
+            federal_path = pathlib.Path(tmp) / "nova_orbit" / "data" / "ptrio_federal_dataset.jsonl"
+            federal_path.parent.mkdir(parents=True)
+            official_groups = [4, 8, 12, 16, 20]
+            rows = []
+            for pos, group in enumerate(official_groups, 1):
+                dezena = f"{((group - 1) * 4 + 1) % 100:02d}"
+                rows.append({
+                    "evento_id": "2026-12-20|11:00", "concurso": 2026122011,
+                    "serie": "PT_RIO_FEDERAL", "data": "2026-12-20",
+                    "horario_jogo_bicho": "11:00", "horario_oficial": "11:00",
+                    "modalidade": "FEDERAL_JOGO_BICHO", "fonte_primaria": "PT_RIO_RESULT_PAGE",
+                    "fonte_secundaria": "PTRIO_INF_BR", "fonte_status": "PUBLICADO_PT_RIO_PROVISORIO",
+                    "raw_sha256": "a" * 64, "posicao": pos, "grupo_derivado": group,
+                    "milhar": f"{group:02d}{dezena}", "fonte_url": "https://ptrio.inf.br/loteria-federal-jogo-do-bicho/",
+                })
+            # Fonte de CAIXA e sidecar legado não podem entrar no Painel B.
+            rows.append(dict(rows[0], evento_id="caixa", modalidade="LOTERIA_FEDERAL_OFICIAL",
+                             fonte_primaria="CAIXA_PORTAL_LOTERIAS"))
+            rows.append(dict(rows[0], evento_id="legado", modalidade="FEDERAL_JOGO_BICHO",
+                             fonte_primaria="TERCEIRO", fonte_secundaria="OUTRA_FONTE"))
+            federal_path.write_text(
+                "\\n".join(json.dumps(x, ensure_ascii=False) for x in rows) + "\\n",
+                encoding="utf-8",
+            )
+            html = painel_inst.secao_comparador(con, tmp)
+            payload = html.split("const DATA=", 1)[1].split(",$=id", 1)[0]
+            data = json.loads(payload)
+            self.assertEqual(len(data["regular"]), 1)
+            self.assertEqual(len(data["federal"]), 1)
+            self.assertEqual(data["regular"][0]["origin"], "OUTRAS")
+            self.assertEqual(data["regular"][0]["groups"], sorted(regular_groups))
+            self.assertEqual(data["federal"][0]["origin"], "FEDERAL")
+            self.assertEqual(data["federal"][0]["positions"], official_groups)
+            self.assertEqual(data["federal"][0]["source"], "PT_RIO_RESULT_PAGE")
+            self.assertEqual(data["federal"][0]["modality"], "FEDERAL_JOGO_BICHO")
+            self.assertIn("Federal do jogo do bicho (PT-RIO)", html)
+            self.assertIn("não é a Loteria Federal da CAIXA", html)
         con.close()
 
 

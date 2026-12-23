@@ -82,13 +82,16 @@ jobs:
           print(f"OK: {len(groups)} concurso/série; {sum(map(len,groups.values()))} prêmios; Federal de Natal={sum(len(v) for _,v in christmas)} prêmios quando disponível")
           PY
       - name: Alertar horários pendentes no Telegram (se configurado)
-        if: ${{ secrets.TELEGRAM_BOT_TOKEN != '' && secrets.TELEGRAM_CHAT_ID != '' }}
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         shell: bash
         run: |
           set -euo pipefail
+          if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
+            echo "Telegram não configurado; alerta será omitido. Configure TELEGRAM_BOT_TOKEN e TELEGRAM_CHAT_ID nos Secrets do repositório."
+            exit 0
+          fi
           python3 - <<'PY' > /tmp/federal-pending-message.txt
           import json
           from collections import defaultdict

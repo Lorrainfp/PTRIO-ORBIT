@@ -95,6 +95,17 @@ class UniverseStrategyTests(unittest.TestCase):
         self.assertEqual(len(assignments),5)
         self.assertTrue(all(r["universe_id"]=="FEDERAL_OFICIAL" and r["classification_status"]=="PROVISORIA" for r in assignments))
 
+    def test_documented_exception_overrides_schedule_with_provenance(self):
+        lines=["concurso,data,dia_semana,posicao,premio,dezena,grupo,animal"]
+        for pos in range(1,6):
+            milhar=f"78{pos:02d}"; dezena=int(milhar[-2:])
+            group=25 if dezena==0 else (dezena-1)//4+1
+            lines.append(f"6106,2026-10-03,sábado,{pos},{milhar},{dezena:02d},{group},Animal")
+        rows=parse_secondary_csv(("\n".join(lines)+"\n").encode())
+        self.assertTrue(all(r["horario_oficial"]=="21:00" for r in rows))
+        self.assertTrue(all(r["agenda_status"]=="CRONOGRAMA_CAIXA_OFICIAL" for r in rows))
+        self.assertTrue(all("caixa.gov.br" in r["horario_source_url"] for r in rows))
+
     def test_exceptional_weekday_is_not_assigned_a_guessed_time(self):
         rows=parse_caixa_response({"numero":6127,"dataApuracao":"19/12/2026",
           "listaDezenas":["12345","23456","34567","45678","56789"]},b"raw",6127,"https://caixa")

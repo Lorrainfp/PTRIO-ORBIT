@@ -747,6 +747,54 @@ class ApuracaoAndCollectionAttemptTests(unittest.TestCase):
         self.assertEqual(painel_inst.classificar_apuracao("2026-12-27", "11:00"), "FED · 11:00")
         self.assertEqual(painel_inst.classificar_apuracao("2026-12-26", "20:00"), "NÃO IDENTIFICADA · 20:00")
 
+    def test_live_csv_hides_legacy_todos_triple_when_double_exists(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            lab_db = pathlib.Path(tmp) / "lab.db"
+            store_db = pathlib.Path(tmp) / "store.db"
+            con = sqlite3.connect(lab_db)
+            con.executescript("""
+                CREATE TABLE preds(
+                    id INTEGER PRIMARY KEY, mode TEXT, draw_date TEXT, draw_slot TEXT,
+                    predictor TEXT, target TEXT, k INTEGER, picks TEXT, created_at INTEGER
+                );
+                CREATE TABLE outcomes(pred_id INTEGER, hit INTEGER);
+            """)
+            con.execute("INSERT INTO preds VALUES(1,'LIVE','2026-12-23','21:00','freq_all_v1','TODOS',3,'[1,2,3]',1)")
+            con.execute("INSERT INTO preds VALUES(2,'LIVE','2026-12-23','21:00','freq_all_v1','TODOS',2,'[4,5]',2)")
+            con.execute("INSERT INTO preds VALUES(3,'LIVE','2026-12-22','21:00','freq_all_v1','TODOS',3,'[6,7,8]',3)")
+            con.commit()
+            con.close()
+            con = sqlite3.connect(store_db)
+            con.executescript("""
+                CREATE TABLE v_clean_results(draw_date TEXT,draw_time TEXT,position INTEGER,milhar TEXT,grupo INTEGER,raw_id INTEGER);
+                CREATE TABLE raw_sources(id INTEGER,source_name TEXT);
+            """)
+            con.close()
+            pacote_0048.export_csv(tmp, str(store_db), str(lab_db), str(pathlib.Path(tmp) / "exports"))
+            lines = (pathlib.Path(tmp) / "exports/previsoes_live.csv").read_text(encoding="utf-8-sig").splitlines()
+            current = [x for x in lines if x.startswith("2026-12-23;")]
+            legacy = [x for x in lines if x.startswith("2026-12-22;")]
+            self.assertEqual(len(current), 1)
+            self.assertIn(";TODOS;2;", current[0])
+            self.assertEqual(len(legacy), 1)
+            self.assertIn(";TODOS;3;", legacy[0])
+
+    def test_previsoes_oculta_trinca_legacy_quando_dupla_nova_existe(self):
+        class FakeLab:
+            def execute(self, _query):
+                return [
+                    ("LIVE", "2026-12-23", "21:00", "freq_all_v1", "TODOS", 3,
+                     "[1,2,3]", None, "[]"),
+                    ("LIVE", "2026-12-23", "21:00", "freq_all_v1", "TODOS", 2,
+                     "[4,5]", None, "[]"),
+                    ("LIVE", "2026-12-23", "21:00", "freq_all_v1", "G1", 3,
+                     "[6,7,8]", None, "[]"),
+                ]
+        html = painel_inst.secao_previsoes(FakeLab())
+        self.assertIn('"picks":[4,5]', html)
+        self.assertNotIn('"picks":[1,2,3]', html)
+        self.assertIn('"picks":[6,7,8]', html)
+
     def test_federal_dataset_is_rendered_separately_from_regular_draws(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = pathlib.Path(tmp) / "data/store"

@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 0055 — ChatGPT (GPT-6) — 2026-12-23
+- Visualização ativa: quando existe um registro TODOS k=2 para a mesma data, horário, estratégia e modo, a linha legada k=3 deixa de aparecer na tabela, nos resumos e no CSV. O livro-razão histórico permanece intacto.
+- Exportações LIVE aplicam a mesma deduplicação lógica: a dupla nova é a única previsão ativa para o alvo; registros k=3 de datas sem dupla correspondente continuam consultáveis como histórico legado.
+- Ordem operacional corrigida para gerar BACKTEST antes de pontuar, garantindo que as novas previsões k=2 recebam seus resultados no mesmo ciclo.
+- Testes adicionais cobrem supressão de trincas legadas na tabela, nos resumos e no CSV.
+- A publicação desta revisão depende de nova validação e deploy; a versão anterior já está publicada, mas ainda mostrava as linhas legadas lado a lado.
+
+
 ## 0054 — ChatGPT (GPT-6) — 2026-12-23
 - Alvo TODOS: novas previsões usam k=2 (DG/dupla); o acerto binário só é 1 quando os dois grupos previstos aparecem entre os cinco prêmios. Um único grupo correto é contado separadamente como parcial; G1–G5 permanecem com k=3.
 - Compatibilidade: previsões históricas TODOS com k=3 não são reescritas e preservam a regra antiga. Novos registros k=2 têm chance-base específica de dupla.

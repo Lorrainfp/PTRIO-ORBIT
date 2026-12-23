@@ -1,4 +1,7 @@
 import unittest
+import sqlite3
+import tempfile
+import json
 from ptrio_lab_core import TARGETS, grupo, groups_of, chance, is_hit, hit_count, poisson_binomial_sf
 from ptrio_lab_read import LabRead
 
@@ -46,6 +49,36 @@ class TargetSemanticsTests(unittest.TestCase):
         expected = 1 - 2 * (24/25) ** 5 + (23/25) ** 5
         self.assertAlmostEqual(chance("TODOS", 2, positions=5), expected)
         self.assertLess(chance("TODOS", 2), chance("TODOS", 3))
+
+    def test_read_layer_hides_superseded_todos_triple(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db = tmp + "/lab.db"
+            con = sqlite3.connect(db)
+            con.executescript("""
+                CREATE TABLE preds(
+                    id INTEGER PRIMARY KEY, mode TEXT, predictor TEXT, target TEXT,
+                    k INTEGER, draw_date TEXT, draw_slot TEXT, picks TEXT
+                );
+                CREATE TABLE outcomes(pred_id INTEGER, hit INTEGER, actual TEXT);
+            """)
+            actual = json.dumps([1, 2, 3, 4, 5])
+            con.execute("INSERT INTO preds VALUES(1,'LIVE','freq_all_v1','TODOS',3,'2026-12-23','21:00','[1,2,3]')")
+            con.execute("INSERT INTO outcomes VALUES(1,1,?)", (actual,))
+            con.execute("INSERT INTO preds VALUES(2,'LIVE','freq_all_v1','TODOS',2,'2026-12-23','21:00','[1,6]')")
+            con.execute("INSERT INTO outcomes VALUES(2,0,?)", (actual,))
+            con.commit()
+            con.close()
+            reader = LabRead()
+            reader.db = db
+            rows = reader.summary()
+            todos = [r for r in rows if r["target"] == "TODOS"]
+            self.assertEqual(len(todos), 1)
+            self.assertEqual(todos[0]["k"], 2)
+            self.assertEqual(todos[0]["hits"], 0)
+            self.assertEqual(reader.series("LIVE")[("TODOS", "freq_all_v1")], [0])
+            live = reader.live_rows()
+            self.assertEqual(len(live), 1)
+            self.assertEqual(live[0]["k"], 2)
 
     def test_poisson_binomial_tail_handles_mixed_exposure(self):
         probs = [.12, 1 - .88 ** 2, 1 - .88 ** 5]

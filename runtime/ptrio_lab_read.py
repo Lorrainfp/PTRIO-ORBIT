@@ -29,12 +29,18 @@ class LabRead:
         con.row_factory = sqlite3.Row
         grouped = {}
         records = con.execute(
-            "SELECT p.mode,p.predictor,p.target,p.k,o.hit,o.actual "
+            "SELECT p.mode,p.predictor,p.target,p.k,p.draw_date,p.draw_slot,o.hit,o.actual "
             "FROM preds p JOIN outcomes o ON o.pred_id=p.id "
             "ORDER BY p.mode,p.target,p.predictor,p.draw_date,p.draw_slot,p.id"
         ).fetchall()
+        doubles = {(r["mode"], r["predictor"], r["draw_date"], r["draw_slot"])
+                   for r in records if r["target"] == "TODOS" and int(r["k"]) == 2}
         for r in records:
             target, k = r["target"], int(r["k"])
+            if target == "TODOS" and k == 3 and (
+                r["mode"], r["predictor"], r["draw_date"], r["draw_slot"]
+            ) in doubles:
+                continue
             try:
                 actual = json.loads(r["actual"])
             except (TypeError, ValueError) as exc:
@@ -71,9 +77,15 @@ class LabRead:
     def series(self, mode="BACKTEST"):
         con = sqlite3.connect(f"file:{self.db}?mode=ro", uri=True)
         out = {}
-        for pred, tg, hit in con.execute(
-                "SELECT p.predictor, p.target, o.hit FROM preds p JOIN outcomes o ON o.pred_id=p.id "
-                "WHERE p.mode=? ORDER BY p.draw_date, p.draw_slot, p.id", (mode,)):
+        records = con.execute(
+            "SELECT p.predictor,p.target,p.k,p.draw_date,p.draw_slot,o.hit FROM preds p "
+            "JOIN outcomes o ON o.pred_id=p.id WHERE p.mode=? ORDER BY p.draw_date,p.draw_slot,p.id",
+            (mode,),
+        ).fetchall()
+        doubles = {(r[0], r[3], r[4]) for r in records if r[1] == "TODOS" and int(r[2]) == 2}
+        for pred, tg, k, draw_date, draw_slot, hit in records:
+            if tg == "TODOS" and int(k) == 3 and (pred, draw_date, draw_slot) in doubles:
+                continue
             out.setdefault((tg, pred), []).append(hit)
         con.close()
         return out
@@ -82,9 +94,15 @@ class LabRead:
         con = sqlite3.connect(f"file:{self.db}?mode=ro", uri=True)
         con.row_factory = sqlite3.Row
         rows = [dict(r) for r in con.execute(
-            "SELECT p.draw_date, p.draw_slot, p.predictor, p.target, p.picks, o.actual, o.hit FROM preds p "
-            "LEFT JOIN outcomes o ON o.pred_id=p.id WHERE p.mode='LIVE' ORDER BY p.draw_date DESC, p.draw_slot DESC, "
+            "SELECT p.draw_date,p.draw_slot,p.predictor,p.target,p.k,p.picks,o.actual,o.hit FROM preds p "
+            "LEFT JOIN outcomes o ON o.pred_id=p.id WHERE p.mode='LIVE' ORDER BY p.draw_date DESC,p.draw_slot DESC,"
             "p.id LIMIT ?", (limit,))]
+        doubles = {(r["draw_date"], r["draw_slot"], r["predictor"])
+                   for r in rows if r["target"] == "TODOS" and int(r["k"]) == 2}
+        rows = [r for r in rows if not (
+            r["target"] == "TODOS" and int(r["k"]) == 3 and
+            (r["draw_date"], r["draw_slot"], r["predictor"]) in doubles
+        )]
         con.close()
         return rows
 

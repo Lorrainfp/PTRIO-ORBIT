@@ -43,8 +43,8 @@ main() {
   if [ "$H" -ge 23 ] || [ "$H" -le 1 ]; then DIAS=4; fi
   python3 "$RT/ptrio_coletor.py" "$RAW/COLETA_AUTOMATICA" "$DIAS"
   ciclo_py atualizar
-  ciclo_py pontuar
   ciclo_py backtest
+  ciclo_py pontuar
   ciclo_py status
   S="$(python3 "$ORB/sentinela.py" "$STORE/data.db" "$HOJE" || echo "PT-RIO ALERTA: sentinela falhou")"; [ -z "$S" ] || echo "$S"
   echo "== palpites (todos os horarios futuros validos de hoje) =="

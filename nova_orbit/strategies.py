@@ -133,9 +133,38 @@ def _latest_assignments(con):
       ORDER BY r.id
     """).fetchall()
 
+def _slot(value):
+    value=str(value or "SEM_HORARIO").strip()
+    parts=value.split(":")
+    if len(parts)>=2 and parts[0].isdigit() and parts[1].isdigit():
+        return f"{int(parts[0]):02d}:{int(parts[1]):02d}"
+    return value
+
+def _forensic_pt_conflicts(con):
+    try:
+        row=con.execute("SELECT result_json FROM comparison_runs WHERE comparison_key='forensic_audit' ORDER BY id DESC LIMIT 1").fetchone()
+    except sqlite3.OperationalError:
+        return {}
+    if not row: return {}
+    try: data=json.loads(row["result_json"])
+    except Exception: return {}
+    grouped={}
+    for item in data.get("source_conflicts",[]):
+        if item.get("banca")!="PT-RIO": continue
+        day=_date(item.get("draw_date"))
+        slot=_slot(item.get("draw_time"))
+        if not day: continue
+        key=f"{day}|{slot}"
+        grouped.setdefault(key,{"event_key":key,"event_date":day,"event_time":slot,"positions":[]})
+        grouped[key]["positions"].append({"position":int(item.get("position",0)),
+            "values":sorted(str(x) for x in item.get("values",[])),
+            "source_name":str(item.get("source_name") or "fonte não identificada")})
+    return grouped
+
 def _events_for_universe(con, universe):
     rows=_latest_assignments(con)
     grouped={}; excluded_quarantine=0
+    forensic_conflicts=_forensic_pt_conflicts(con) if universe=="PT_RIO_REGULAR" else {}
     for row in rows:
         if row["universe_id"]!=universe: continue
         if row["classification_status"] in ("QUARENTENA","AGUARDANDO_CONFERENCIA"):
@@ -144,7 +173,7 @@ def _events_for_universe(con, universe):
         domain=row["domain"]
         if universe=="PT_RIO_REGULAR" and domain=="v_clean_results":
             day=_date(p.get("draw_date") or p.get("data") or p.get("date"))
-            slot=str(p.get("draw_time") or p.get("horario") or p.get("hora") or "SEM_HORARIO").strip()
+            slot=_slot(p.get("draw_time") or p.get("horario") or p.get("hora") or "SEM_HORARIO")
             pos=p.get("position") or p.get("posicao") or p.get("premio")
             event_key=f"{day}|{slot}"
             date_value=day; time_value=slot
@@ -189,8 +218,9 @@ def _events_for_universe(con, universe):
             if p.get("agenda_status"): event["agenda_statuses"].add(p.get("agenda_status"))
             if p.get("horario_source_url"): event["schedule_sources"].add(p.get("horario_source_url"))
         event["positions"].setdefault(pos_int,[]).append(item)
-    complete=[]; incomplete=0; conflict=0; conflict_details=[]
+    complete=[]; incomplete=0; conflict=len(forensic_conflicts); conflict_details=list(forensic_conflicts.values())
     for key,event in sorted(grouped.items(),key=lambda x:(x[1]["event_date"],x[1]["event_time"],x[0])):
+        if key in forensic_conflicts: continue
         positions=event["positions"]
         if set(positions)!={1,2,3,4,5}:
             incomplete+=1; continue
@@ -214,7 +244,7 @@ def _events_for_universe(con, universe):
             "horario_source_urls":sorted(event["schedule_sources"])})
     return complete,{"candidate_events":len(grouped),"complete_events":len(complete),
         "incomplete_events":incomplete,"conflict_events":conflict,
-        "quarantined_records":excluded_quarantine,"time_slots":dict(Counter(e["event_time"] for e in complete)),"conflict_details":conflict_details[:100]}
+        "quarantined_records":excluded_quarantine,"time_slots":dict(Counter(e["event_time"] for e in complete)),"conflict_details":conflict_details[:100],"conflict_observations":sum(len(x["positions"]) for x in conflict_details)}
 
 
 def universe_event_preview(con: sqlite3.Connection, universe: str, limit: int = 20) -> dict:

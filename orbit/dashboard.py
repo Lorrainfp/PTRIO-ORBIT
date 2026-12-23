@@ -394,6 +394,8 @@ def collect(raiz):
                 bt_hits = sum(x[0] for x in bt_observations)
                 bt_rate = (bt_hits / bt_n) if bt_n else None
                 bt_p0 = (sum(x[1] for x in bt_observations) / bt_n) if bt_n else None
+                bt_pv = poisson_binomial_sf(bt_hits, [x[1] for x in bt_observations]) if bt_n else None
+                bt_pa = min(1.0, bt_pv * 30) if bt_pv is not None else None
                 if nn == 0:
                     reading, tag = "sem previsões LIVE", "muted"
                 elif nn < 30:
@@ -412,6 +414,7 @@ def collect(raiz):
                     "predictor": pred, "target": target, "k": k,
                     "n": nn, "hits": hh, "rate": (hh / nn) if nn else 0,
                     "bt_rate": bt_rate, "bt_n": bt_n, "bt_hits": bt_hits, "bt_p0": bt_p0,
+                    "bt_pv": bt_pv, "bt_pa": bt_pa,
                     "p0": p0, "pv": pv, "pa": pa,
                     "exposure": exposure_label,
                     "reading": reading, "tag": tag,

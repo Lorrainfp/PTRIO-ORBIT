@@ -1496,53 +1496,91 @@ def secao_tentativas_atualizacao(raiz, hoje, sorteios, agora=None):
 
 
 def secao_dataset_federal(raiz):
-    """Apresenta a FED em universo próprio, sem misturar com as seis apurações do Rio."""
-    path = os.path.join(raiz, "data", "store", "federal_dataset.jsonl")
+    """Pesquisa exclusiva da Loteria Federal oficial, alimentada pela CAIXA."""
+    path = os.path.join(raiz, "data", "store", "federal_caixa_dataset.jsonl")
     records = []
     if os.path.isfile(path) and not os.path.islink(path):
         with open(path, encoding="utf-8") as fh:
             for line in fh:
                 try:
                     row = json.loads(line)
-                    if (row.get("data") and 1 <= int(row.get("posicao", 0)) <= 5
-                            and re.fullmatch(r"\d{4}", str(row.get("milhar", "")))
-                            and 1 <= int(row.get("grupo", 0)) <= 25):
+                    if (row.get("modalidade") == "LOTERIA_FEDERAL_OFICIAL"
+                            and row.get("fonte_primaria") == "CAIXA_PORTAL_LOTERIAS"
+                            and int(row.get("concurso", 0)) > 0
+                            and 1 <= int(row.get("posicao", 0)) <= 5
+                            and re.fullmatch(r"\\d{5,6}", str(row.get("bilhete", "")))):
                         records.append(row)
                 except (ValueError, TypeError, json.JSONDecodeError):
                     continue
     grouped = {}
     for row in records:
-        grouped.setdefault((row["data"], int(row["posicao"])), []).append(row)
+        grouped.setdefault((int(row["concurso"]), int(row["posicao"])), []).append(row)
+    rows = []
+    for (contest, pos), values in sorted(grouped.items(), reverse=True):
+        tickets = sorted({str(x["bilhete"]) for x in values})
+        dates = sorted({str(x.get("data", "—")) for x in values})
+        conflict = len(tickets) > 1 or len(dates) > 1
+        rows.append((
+            contest, " / ".join(E(x) for x in dates), pos,
+            " / ".join(E(x) for x in tickets),
+            " / ".join(E(str(x.get("milhar", "—"))) for x in values[:1]),
+            " / ".join(f'{int(x.get("grupo_derivado", 0)):02d}' for x in values[:1]),
+            "DIVERGÊNCIA" if conflict else "CAIXA · REGISTRO VALIDADO",
+            " / ".join(sorted({str(x.get("raw_sha256", ""))[:12] for x in values})),
+        ))
+    body = (
+        "<p class=n><b>Índice oficial independente.</b> Somente entram aqui os cinco bilhetes completos retornados pelo Portal Loterias CAIXA, identificados por concurso e preservados com zeros à esquerda. Milhar, centena, dezena e grupo são derivados do bilhete; nunca substituem o número original.</p>"
+        + (tab(["Concurso", "Data", "Prêmio", "Bilhete oficial", "Milhar derivada", "Grupo derivado", "Validação", "SHA bruto"], rows)
+           if rows else '<p class=empty>Índice oficial ainda sem carga. Execute runtime/ptrio_federal_caixa.py para consultar a CAIXA. O índice antigo de terceiros não será promovido para esta base.</p>')
+        + "<p class=n>A consulta usa o endpoint JSON interno do Portal CAIXA, que não é um contrato público documentado; cada resposta bruta é preservada e validada. A página oficial permite consulta de concursos anteriores e download dos resultados.</p>"
+    )
+    return sec("Pesquisa Federal · Loteria Federal oficial (CAIXA)", body,
+               "Universo próprio por concurso; não entra no histórico PT-RIO nem no índice desconhecido.")
+
+
+def secao_dataset_desconhecida(raiz):
+    """Pesquisa isolada dos resultados FED de fontes terceiras, sem atribuir oficialidade."""
+    base = os.path.join(raiz, "data", "store")
+    paths = [os.path.join(base, "desconhecida_dataset.jsonl"),
+             os.path.join(base, "federal_dataset.jsonl")]
+    records, seen = [], set()
+    for path in paths:
+        if not os.path.isfile(path) or os.path.islink(path):
+            continue
+        with open(path, encoding="utf-8") as fh:
+            for line in fh:
+                try:
+                    row = json.loads(line)
+                    milhar = str(row.get("milhar", ""))
+                    pos = int(row.get("posicao", 0))
+                    day = str(row.get("data", ""))
+                    if not (day and 1 <= pos <= 5 and re.fullmatch(r"\\d{4}", milhar)):
+                        continue
+                    key = (day, pos, milhar, str(row.get("source_name", row.get("source", "—"))))
+                    if key not in seen:
+                        records.append(row); seen.add(key)
+                except (ValueError, TypeError, json.JSONDecodeError):
+                    continue
+    grouped = {}
+    for row in records:
+        grouped.setdefault((str(row["data"]), int(row["posicao"])), []).append(row)
     rows = []
     for (day, pos), values in sorted(grouped.items(), reverse=True):
-        numbers = sorted({str(x["milhar"]) for x in values})
-        groups = sorted({int(x["grupo"]) for x in values})
-        try:
-            day_label = datetime.strptime(day, "%d/%m/%Y").strftime("%d/%m/%Y")
-            weekday = ["segunda-feira", "terça-feira", "quarta-feira", "quinta-feira",
-                       "sexta-feira", "sábado", "domingo"][datetime.strptime(day, "%d/%m/%Y").weekday()]
-        except ValueError:
-            day_label, weekday = day, "dia não identificado"
-        conflict = len(numbers) > 1 or len(groups) > 1
-        status = "DIVERGÊNCIA ENTRE CAPTURAS" if conflict else "CAPTURA REGISTRADA · FONTE ÚNICA"
-        number = " / ".join(E(x) for x in numbers)
-        group = " / ".join(f"{g:02d} {E(B[g-1])}" for g in groups)
-        hora = " / ".join(sorted({str(x.get("hora") or "exceção (horário não inferido)") for x in values}))
-        calendario = " / ".join(sorted({str(x.get("calendario", "—")) for x in values}))
-        rows.append((day_label, weekday, hora, pos, number, group, calendario, status,
-                     ", ".join(sorted({str(x.get("source_name", "—")) for x in values}))))
+        nums = sorted({str(x["milhar"]) for x in values})
+        groups = sorted({int(x["grupo"]) for x in values if str(x.get("grupo", "")).isdigit()})
+        sources = sorted({str(x.get("source_name", x.get("source", "FONTE TERCEIRA"))) for x in values})
+        status = "VALORES DIVERGENTES" if len(nums) > 1 or len(groups) > 1 else "NÃO OFICIAL · NÃO HOMOLOGADO"
+        rows.append((day, pos, " / ".join(E(x) for x in nums),
+                     " / ".join(f"{g:02d} {E(B[g-1])}" for g in groups),
+                     ", ".join(E(x) for x in sources), status))
     body = (
-        "<p class=n>A Federal é um conjunto independente: não entra no histórico das apurações PPT, PTM, PT, PTV, PTN e COR. "
-        "O dataset separado guarda a milhar/grupo por prêmio e mantém referência ao arquivo bruto que originou cada captura.</p>"
-        + (tab(["Data", "Dia", "Horário", "Prêmio", "Milhar", "Grupo", "Calendário", "Estado", "Fonte"], rows)
-           if rows else '<p class=empty>Nenhum resultado Federal foi capturado ainda. O calendário indica os dias esperados, mas não substitui a coleta do resultado.</p>')
-        + "<p class=n>Calendário regular do Rio: quarta-feira, FED por volta das 20h; domingo, FED pela manhã (saída divulgada a partir de 11h30). "
-          "Nos demais dias não há FED regular. Feriados e calendários especiais podem alterar a grade; nesses casos, só registrar como exceção quando a própria fonte trouxer a coluna FED preenchida. "
-          "Ausência de linha no dataset significa dado não coletado, não resultado negativo. Captura de uma única fonte não equivale a confirmação independente.</p>"
+        "<p class=n><b>Índice de origem desconhecida/terceira.</b> Reúne os resultados publicados sob rótulos como “A FEDERAL DO BRASIL” ou a coluna FED de sites terceiros. Esses registros não são bilhetes oficiais da Loteria Federal CAIXA e não podem alimentar a pesquisa Federal oficial.</p>"
+        + (tab(["Data", "Prêmio", "Milhar publicada", "Grupo informado/derivado", "Fonte de captura", "Estado"], rows)
+           if rows else '<p class=empty>Nenhum registro de origem desconhecida disponível.</p>')
+        + "<p class=n>Registros legados em federal_dataset.jsonl são exibidos aqui como dados de terceiros, nunca como Federal oficial. Divergências permanecem visíveis; nenhuma fonte é promovida automaticamente.</p>"
     )
-    return sec("Federal · dataset independente", body,
-               "Separado das apurações regulares do PT-RIO; quarta e domingo são os dias regulares, sujeitos a exceções oficiais.")
-
+    return sec("Pesquisa desconhecida · resultados de terceiros", body,
+               "Índice separado, exploratório e não oficial; sem cruzamento com a Federal CAIXA.")
 
 def render(D, raiz, g_h1, g_dias, g_horas):
     hoje = D["generated"].strftime("%Y-%m-%d")
@@ -1765,7 +1803,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
         '<div id="calendario"></div>' + secao_filtros_calendario(lab),
         '<div id="propagacao"></div>' + secao_mapa_propagacao(lab),
         '<div id="operacao"></div>' + dobra("Últimos resultados · grupos 01–25", tab(["Sorteio", "1º", "2º", "3º", "4º", "5º"], res)),
-        '<div id="federal"></div>' + secao_dataset_federal(raiz),
+        '<div id="federal"></div>' + secao_dataset_federal(raiz),\n        '<div id="desconhecida"></div>' + secao_dataset_desconhecida(raiz),
         dobra("Sorteios por dia", g_dias),
         sec("Cobertura por hora", calor(sorteios), "Cada célula representa posições observadas no sorteio; 5 = completo."),
         dobra("Fontes e cobertura independente", tab(["Fonte", "Páginas", "Registros", "De", "Até", "Sozinha"], [(E(k), *[E(str(v)) for v in t], au["unica"].get(k, 0)) for k, t in D["sources"].items()]),

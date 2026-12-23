@@ -80,6 +80,8 @@ jobs:
           grep -q "Federal oficial" "$OUT/index.html"
           grep -q "Estratégias do jogo do bicho por origem histórica" "$OUT/index.html"
           grep -q "Resultados do jogo do bicho" "$OUT/index.html"
+          grep -q "Federal · calendário mensal" "$OUT/index.html"
+          grep -q "Horário do jogo do bicho" "$OUT/index.html"
           grep -q "Palpites operacionais separados do motor" "$OUT/index.html"
           grep -q "Transcrição da captura legada" "$OUT/index.html"
           echo "OK: transferência real, estratégias isoladas e evidências preservadas"

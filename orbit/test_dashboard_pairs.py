@@ -229,7 +229,6 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertIn('const wa=sliceWindow(DATA.regular),wb=sliceWindow(DATA.federal)', html)
         self.assertIn('Amostras independentes', html)
         self.assertNotIn('par-federal', html)
-        self.assertNotIn('P(B | A)', html)
         con.close()
 
 

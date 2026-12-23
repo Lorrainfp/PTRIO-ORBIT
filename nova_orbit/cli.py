@@ -7,7 +7,7 @@ from .core import (connect, import_sqlite, import_csv, import_xlsx, import_jsonl
                    calculate_lab_history, calculate_store_history, calculate_lab_auxiliary, calculate_operational_panels, calculate_legacy_engine_comparison, calculate_forensic_audit, register_panel_snapshot, register_raw_asset, inventory)
 from .dashboard import render
 
-def transfer(con, root: Path, spreadsheet: str | None, evidence_dir: str | None, snapshots_dir: str | None, out: str):
+def transfer(con, root: Path, spreadsheet: str | None, evidence_dir: str | None, snapshots_dir: str | None, raw_dir: str | None, out: str):
     root=root.resolve(); actions=[]
     store=root/"data/store/data.db"; lab=root/"data/lab/lab.db"
     if store.is_file():
@@ -16,11 +16,17 @@ def transfer(con, root: Path, spreadsheet: str | None, evidence_dir: str | None,
     if lab.is_file():
         actions.append({"lab":import_sqlite(con,lab,"Banco completo do motor",None)})
     else: actions.append({"lab":"AUSENTE"})
-    raw_folder=root/"data/raw_in"
-    if raw_folder.is_dir():
+    raw_folders=[root/"raw",root/"data/raw_in"]
+    if raw_dir: raw_folders.append(Path(raw_dir))
+    seen=set()
+    for raw_folder in raw_folders:
+        if not raw_folder.is_dir(): continue
+        resolved=raw_folder.resolve()
+        if resolved in seen: continue
+        seen.add(resolved)
         for path in sorted(raw_folder.rglob("*")):
             if path.is_file():
-                actions.append({"raw_asset":register_raw_asset(con,path,str(path.relative_to(root)))})
+                actions.append({"raw_asset":register_raw_asset(con,path,str(path))})
     for path in (root/"data/runs.jsonl",root/"data/raw_in/COLETA_AUTOMATICA/COLETA_LOG.jsonl"):
         if path.is_file():
             actions.append({"raw_asset":register_raw_asset(con,path,str(path.relative_to(root)))})
@@ -45,7 +51,7 @@ def transfer(con, root: Path, spreadsheet: str | None, evidence_dir: str | None,
     calculations={"motor":calculate_lab_history(con),"historico":calculate_store_history(con),
                    "auxiliary":calculate_lab_auxiliary(con),"operational":calculate_operational_panels(con),
                     "legacy_transfer":calculate_legacy_engine_comparison(con),
-                   "forensic":calculate_forensic_audit(con,root)}
+                   "forensic":calculate_forensic_audit(con,root,Path(raw_dir) if raw_dir else None)}
     output=Path(out); output.parent.mkdir(parents=True,exist_ok=True)
     output.write_text(render(con,Path("data/nova_orbit/nova.db")),encoding="utf-8")
     return {"actions":actions,"calculations":calculations,"dashboard":str(output),"inventory":inventory(con)}
@@ -61,7 +67,7 @@ def main():
     x=sub.add_parser("evidence"); x.add_argument("path"); x.add_argument("--label",required=True); x.add_argument("--type",default="screenshot"); x.add_argument("--captured-at"); x.add_argument("--transcription",default="")
     sub.add_parser("calculate-lab")
     x=sub.add_parser("dashboard"); x.add_argument("--out",default="site-novo/index.html")
-    x=sub.add_parser("transfer"); x.add_argument("--root",default="."); x.add_argument("--spreadsheet"); x.add_argument("--evidence-dir"); x.add_argument("--snapshots-dir"); x.add_argument("--out",default="site-novo/index.html")
+    x=sub.add_parser("transfer"); x.add_argument("--root",default="."); x.add_argument("--spreadsheet"); x.add_argument("--evidence-dir"); x.add_argument("--snapshots-dir"); x.add_argument("--raw-dir"); x.add_argument("--out",default="site-novo/index.html")
     sub.add_parser("status")
     a=p.parse_args(); db=Path(a.db); con=connect(db)
     try:
@@ -74,7 +80,7 @@ def main():
             result={"lab":calculate_lab_history(con),"store":calculate_store_history(con),
                     "auxiliary":calculate_lab_auxiliary(con),"operational":calculate_operational_panels(con),
                    "legacy_transfer":calculate_legacy_engine_comparison(con)}
-        elif a.cmd=="transfer": result=transfer(con,Path(a.root),a.spreadsheet,a.evidence_dir,a.snapshots_dir,a.out)
+        elif a.cmd=="transfer": result=transfer(con,Path(a.root),a.spreadsheet,a.evidence_dir,a.snapshots_dir,a.raw_dir,a.out)
         elif a.cmd=="dashboard":
             out=Path(a.out); out.parent.mkdir(parents=True,exist_ok=True)
             out.write_text(render(con,db),encoding="utf-8"); result={"html":str(out),"bytes":out.stat().st_size}

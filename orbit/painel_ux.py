@@ -55,6 +55,29 @@ main.orbit-layout, main.orbit-layout.orbit-layout-single {
 .orbit-filter-group label{display:flex;flex-direction:column;gap:5px;min-width:0}
 .orbit-filter-group select,.orbit-filter-group input{width:100%;min-width:0}
 .orbit-filter-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:8px}
+.orbit-filter-open{min-height:42px;padding:8px 13px;font-weight:750}
+.orbit-filter-drawer{position:fixed;inset:0;z-index:1000;pointer-events:none;visibility:hidden}
+.orbit-filter-drawer.is-open{pointer-events:auto;visibility:visible}
+.orbit-drawer-backdrop{position:absolute;inset:0;background:rgba(7,13,24,.52);opacity:0;transition:opacity .18s}
+.orbit-filter-drawer.is-open .orbit-drawer-backdrop{opacity:1}
+.orbit-drawer-sheet{position:absolute;right:0;top:0;height:100%;width:min(470px,94vw);background:var(--surface);color:var(--fg);box-shadow:-14px 0 40px rgba(0,0,0,.2);padding:18px;display:flex;flex-direction:column;gap:12px;transform:translateX(102%);transition:transform .2s;overflow:auto}
+.orbit-filter-drawer.is-open .orbit-drawer-sheet{transform:translateX(0)}
+.orbit-drawer-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.orbit-drawer-head h2{margin:0;font-size:18px}.orbit-drawer-head p{margin:3px 0;color:var(--muted);font-size:12px}
+.orbit-drawer-head button{font-size:22px;min-width:42px;min-height:42px}
+.orbit-drawer-scope{display:flex;flex-direction:column;gap:5px;font-weight:700}
+.orbit-drawer-panels{flex:1;min-height:0;overflow:auto}
+.orbit-drawer-panel[hidden]{display:none!important}
+.orbit-drawer-panel>h3{font-size:13px;margin:4px 0 10px}
+.orbit-drawer-panel .freq-controls,.orbit-drawer-panel .co-controls{display:block}
+.orbit-drawer-panel .freq-controls,.orbit-drawer-panel .co-controls,.orbit-drawer-panel .prediction-filters,.orbit-drawer-panel .calendar-filters{margin:0}
+.orbit-drawer-legacy-actions{display:flex;gap:8px;margin-top:10px}
+.orbit-drawer-actions{display:flex;gap:8px;border-top:1px solid var(--line);padding-top:12px}
+.orbit-drawer-actions button{flex:1;min-height:44px;font-weight:750}
+.orbit-drawer-actions #orbit-filter-apply{background:var(--accent);color:white;border-color:var(--accent)}
+.orbit-filter-placeholder{padding:8px 10px;border:1px dashed var(--line);border-radius:9px;color:var(--muted);font-size:11px}
+.orbit-workspace-panel table.orbit-mobile-cards{min-width:0}
+
 .orbit-pinned-today{border:2px solid var(--accent)!important;box-shadow:0 5px 18px rgba(66,99,235,.09)!important}
 .orbit-pinned-today h2{display:flex;align-items:center;gap:8px}
 .orbit-pinned-today h2:before{content:"HOJE";font-size:9px;letter-spacing:.08em;color:#fff;background:var(--accent);border-radius:5px;padding:3px 6px}
@@ -68,7 +91,19 @@ main.orbit-layout, main.orbit-layout.orbit-layout-single {
  .orbit-workspace-hint{display:none}
  .orbit-content section{padding:12px;margin-top:9px;border-radius:12px;overflow-x:auto}
  .orbit-content section h2{font-size:15px;line-height:1.3}
- .orbit-content table{min-width:600px;font-size:11px}
+ .orbit-content table{min-width:0;font-size:11px}
+ .orbit-content table.orbit-mobile-cards{display:block;width:100%;border:0}
+ .orbit-content table.orbit-mobile-cards thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
+ .orbit-content table.orbit-mobile-cards tbody{display:grid;gap:9px}
+ .orbit-content table.orbit-mobile-cards tr{display:block;border:1px solid var(--line);border-radius:11px;background:var(--surface);padding:5px 9px}
+ .orbit-content table.orbit-mobile-cards td{display:grid;grid-template-columns:minmax(92px,.8fr) minmax(0,1.2fr);gap:8px;border:0;border-bottom:1px solid var(--line);padding:7px 2px;overflow-wrap:anywhere}
+ .orbit-content table.orbit-mobile-cards td:last-child{border-bottom:0}
+ .orbit-content table.orbit-mobile-cards td:before{content:attr(data-label);font-size:10px;font-weight:750;color:var(--muted)}
+ .orbit-content table.orbit-mobile-cards td[colspan]:before{content:none}
+ .orbit-filter-drawer .orbit-drawer-sheet{width:100%;padding:14px}
+ .orbit-drawer-actions{position:sticky;bottom:0;background:var(--surface);padding-bottom:env(safe-area-inset-bottom)}
+ .orbit-content details[open]>*:not(summary){display:none}
+
  .orbit-content th,.orbit-content td{padding:7px 8px}
  .orbit-pinned-today{margin-top:10px!important}
  .orbit-pinned-today table{min-width:540px}
@@ -120,31 +155,30 @@ SCRIPT = r"""
     root.dataset.orbitWorkspace="2";
 
     const groups=[
-      {id:"overview",label:"Visão geral",title:"Visão geral",desc:"Estado do sistema e resumo operacional."},
-      {id:"results",label:"Resultados",title:"Resultados",desc:"Resultados observados, horários e frequências."},
-      {id:"analysis",label:"Desempenho",title:"Desempenho",desc:"Estratégias, amostras, incerteza e referência ao acaso."},
-      {id:"relations",label:"Relações",title:"Relações entre grupos",desc:"Associações e comparações sempre entre dois grupos."},
-      {id:"predictions",label:"Previsões",title:"Previsões e apuração",desc:"Registros LIVE, BACKTEST e resultados vinculados."},
-      {id:"operations",label:"Operação",title:"Operação e integridade",desc:"Coletas, tentativas, cobertura, fontes e auditoria."},
-      {id:"documents",label:"Documentos",title:"Documentos e evidências",desc:"Relatórios, estudos e materiais de transferência."}
+      {id:"today",label:"Hoje",title:"Hoje",desc:"Conclusão operacional, próximo sorteio, palpites e resultados do dia."},
+      {id:"analysis",label:"Análise",title:"Análise",desc:"Frequências, tendências, comparações pareadas e relações históricas."},
+      {id:"strategies",label:"Estratégias",title:"Estratégias",desc:"LIVE, BACKTEST, desempenho e filtros de avaliação."},
+      {id:"data",label:"Dados e Auditoria",title:"Dados e Auditoria",desc:"Qualidade, cobertura, tentativas, fontes, rastreabilidade e alertas."},
+      {id:"help",label:"Ajuda",title:"Ajuda",desc:"Como interpretar H1, p ajustado, IC 95%, LIVE e BACKTEST."}
     ];
     const descriptions={
-      hoje:"results",h1:"analysis",estrategias:"analysis",rankings:"results",
-      coocorrencia:"relations",comparador:"relations",
-      "previsoes-apuracao":"predictions",calendario:"predictions",propagacao:"predictions",
-      operacao:"operations",auditoria:"operations",documentos:"documents"
+      hoje:"today",h1:"analysis",rankings:"analysis",coocorrencia:"analysis",
+      comparador:"analysis",propagacao:"analysis",
+      estrategias:"strategies","previsoes-apuracao":"strategies",calendario:"strategies",
+      operacao:"data",auditoria:"data","dados-auditoria":"data",
+      documentos:"help",ajuda:"help"
     };
     const buckets=Object.fromEntries(groups.map(g=>[g.id,[]]));
     const original=Array.from(root.children);
     const masthead=[], pinned=[];
-    let current="overview", kpiTaken=false;
+    let current="today", kpiTaken=false;
     original.forEach(node=>{
       if(node.matches("nav[aria-label='Navegação do painel']"))return;
       if(node.classList.contains("orbit-pinned-today")){pinned.push(node);return;}
       if(node.tagName==="HEADER"){masthead.push(node);return;}
       if(!kpiTaken&&node.classList.contains("g")){masthead.push(node);kpiTaken=true;return;}
       if(node.id&&descriptions[node.id])current=descriptions[node.id];
-      else if(node.tagName==="FOOTER")current="documents";
+      else if(node.tagName==="FOOTER")current="help";
       buckets[current].push(node);
     });
 
@@ -176,13 +210,89 @@ SCRIPT = r"""
 
     const tools=document.createElement("div");
     tools.className="orbit-workspace-tools";
-    tools.innerHTML='<label class="orbit-workspace-search"><span aria-hidden="true">⌕</span><input type="search" id="orbit-quick-search" placeholder="Buscar módulo, apuração, grupo, fonte ou indicador…" autocomplete="off" aria-label="Buscar no painel"></label><span class="orbit-workspace-hint">/ buscar · Esc limpar</span>';
+    tools.innerHTML='<label class="orbit-workspace-search"><span aria-hidden="true">⌕</span><input type="search" id="orbit-quick-search" placeholder="Buscar módulo, apuração, grupo, fonte ou indicador…" autocomplete="off" aria-label="Buscar no painel"></label><button type="button" id="orbit-filter-open" class="orbit-filter-open">Filtros e configurações</button><span class="orbit-workspace-hint">/ buscar · Esc limpar</span>';
     const status=document.createElement("div");
     status.className="orbit-search-status";
     status.setAttribute("aria-live","polite");
     const scope=document.createElement("div");
     scope.className="orbit-scope-note";
     scope.textContent="Os filtros são aplicados dentro do universo de cada análise. Confira sempre apuração, período, amostra e fonte.";
+
+    // Os filtros originais são movidos, não clonados: seus IDs e listeners permanecem.
+    const drawer=document.createElement("aside");
+    drawer.className="orbit-filter-drawer";
+    drawer.id="orbit-filter-drawer";
+    drawer.setAttribute("aria-label","Filtros e configurações");
+    drawer.innerHTML='<div class="orbit-drawer-backdrop" data-close-drawer></div><div class="orbit-drawer-sheet" role="dialog" aria-modal="true" aria-labelledby="orbit-drawer-title"><header class="orbit-drawer-head"><div><h2 id="orbit-drawer-title">Filtros e configurações</h2><p>Escolha o módulo, ajuste os filtros e aplique.</p></div><button type="button" data-close-drawer aria-label="Fechar filtros">×</button></header><label class="orbit-drawer-scope">Módulo<select id="orbit-filter-scope"></select></label><div class="orbit-drawer-panels"></div><div class="orbit-drawer-actions"><button type="button" id="orbit-filter-restore">Restaurar</button><button type="button" id="orbit-filter-apply">Aplicar filtros</button></div></div>';
+    const drawerPanels=drawer.querySelector(".orbit-drawer-panels");
+    const filterDefs=[
+      ["analysis-frequency","Análise · frequência",".freq-controls"],
+      ["analysis-pairs","Análise · coocorrência",".co-controls"],
+      ["strategy-live","Estratégias · previsões LIVE/BACKTEST",".prediction-filters"],
+      ["strategy-calendar","Estratégias · calendário",".calendar-filters"]
+    ];
+    const filterState=[];
+    filterDefs.forEach(([id,label,selector])=>{
+      const source=groups.map(g=>panels[g.id]).flatMap(p=>Array.from(p.querySelectorAll(selector)))[0];
+      if(!source)return;
+      const wrapper=document.createElement("section");
+      wrapper.className="orbit-drawer-panel";
+      wrapper.dataset.filterPanel=id;
+      const heading=document.createElement("h3");
+      heading.textContent=label;
+      wrapper.appendChild(heading);
+      const placeholder=document.createElement("p");
+      placeholder.className="orbit-filter-placeholder";
+      placeholder.textContent='Ajustes disponíveis na gaveta "Filtros e configurações".';
+      source.parentNode.insertBefore(placeholder,source);
+      wrapper.appendChild(source);
+      if(id==="strategy-live"){
+        const action=document.createElement("div");
+        action.className="orbit-drawer-legacy-actions";
+        ["pf-todos","pf-limpar"].forEach(buttonId=>{const button=document.getElementById(buttonId);if(button)action.appendChild(button);});
+        if(action.children.length)wrapper.appendChild(action);
+      }
+      drawerPanels.appendChild(wrapper);
+      const option=document.createElement("option");
+      option.value=id;option.textContent=label;
+      drawer.querySelector("#orbit-filter-scope").appendChild(option);
+      const controls=Array.from(wrapper.querySelectorAll("input,select,textarea"));
+      filterState.push({id,wrapper,controls,defaults:controls.map(el=>({value:el.value,checked:el.checked,selected:el.options?Array.from(el.options).map(o=>o.selected):null}))});
+    });
+    const scopeSelect=drawer.querySelector("#orbit-filter-scope");
+    let drawerOpen=false,applying=false,appliedState=new Map();
+    const stateOf=panel=>panel.controls.map(el=>({value:el.value,checked:el.checked,selected:el.options?Array.from(el.options).map(o=>o.selected):null}));
+    const setState=(panel,state)=>{panel.controls.forEach((el,i)=>{const v=state[i];if(!v)return;if(el.type==="checkbox"||el.type==="radio")el.checked=v.checked;else if(el.options&&v.selected)Array.from(el.options).forEach((o,j)=>o.selected=!!v.selected[j]);else el.value=v.value;});};
+    const emitFilters=panel=>{applying=true;panel.controls.forEach(el=>{el.dispatchEvent(new Event("input",{bubbles:true}));el.dispatchEvent(new Event("change",{bubbles:true}));});applying=false;};
+    const showFilterPanel=()=>filterState.forEach(p=>p.wrapper.hidden=p.id!==scopeSelect.value);
+    filterState.forEach(p=>appliedState.set(p.id,stateOf(p)));
+    scopeSelect.addEventListener("change",showFilterPanel);
+    showFilterPanel();
+    const openDrawer=()=>{if(!filterState.length)return;drawerOpen=true;drawer.classList.add("is-open");drawer.setAttribute("aria-hidden","false");};
+    const closeDrawer=restore=>{if(restore){const p=filterState.find(x=>x.id===scopeSelect.value);if(p){setState(p,appliedState.get(p.id)||p.defaults);emitFilters(p);}}drawerOpen=false;drawer.classList.remove("is-open");drawer.setAttribute("aria-hidden","true");};
+    document.addEventListener("input",e=>{if(drawerOpen&&!applying&&drawer.contains(e.target)){e.stopImmediatePropagation();}},true);
+    document.addEventListener("change",e=>{if(drawerOpen&&!applying&&drawer.contains(e.target)){e.stopImmediatePropagation();}},true);
+    tools.querySelector("#orbit-filter-open").addEventListener("click",openDrawer);
+    drawer.querySelectorAll("[data-close-drawer]").forEach(el=>el.addEventListener("click",()=>closeDrawer(true)));
+    drawer.querySelector("#orbit-filter-apply").addEventListener("click",()=>{const p=filterState.find(x=>x.id===scopeSelect.value);if(p){emitFilters(p);appliedState.set(p.id,stateOf(p));}closeDrawer(false);});
+    drawer.querySelector("#orbit-filter-restore").addEventListener("click",()=>{const p=filterState.find(x=>x.id===scopeSelect.value);if(p){setState(p,p.defaults);emitFilters(p);appliedState.set(p.id,stateOf(p));}});
+    groups.forEach(g=>g.button.addEventListener("click",()=>{const preferred=g.id==="analysis"?"analysis-frequency":g.id==="strategies"?"strategy-live":null;if(preferred&&filterState.some(p=>p.id===preferred))scopeSelect.value=preferred;showFilterPanel();}));
+    root.appendChild(drawer);
+    if(!filterState.length)tools.querySelector("#orbit-filter-open").disabled=true;
+
+    // Em telas pequenas, tabelas longas passam a cartões rotulados.
+    groups.forEach(g=>panels[g.id].querySelectorAll("table").forEach(table=>{
+      if(table.closest(".hm")||table.classList.contains("no-mobile-cards"))return;
+      const headRow=table.querySelector("thead tr")||Array.from(table.querySelectorAll("tr")).find(tr=>tr.querySelector("th"));
+      if(!headRow)return;
+      const labels=Array.from(headRow.querySelectorAll("th")).map(th=>th.textContent.trim());
+      if(labels.length<3)return;
+      table.classList.add("orbit-mobile-cards");
+      Array.from(table.querySelectorAll("tr")).forEach(tr=>{
+        if(tr===headRow)return;
+        Array.from(tr.children).forEach((cell,i)=>{if(cell.tagName==="TD"&&!cell.hasAttribute("colspan"))cell.dataset.label=labels[i]||"Detalhe";});
+      });
+    }));
     root.replaceChildren(...masthead,...pinned,nav,tools,status,scope,...groups.map(g=>panels[g.id]));
 
     function activate(id){
@@ -206,7 +316,7 @@ SCRIPT = r"""
     });
 
     const input=tools.querySelector("input");
-    let active="overview";
+    let active="today";
     function activateAndRemember(id){
       active=id;
       activate(id);
@@ -254,7 +364,7 @@ SCRIPT = r"""
       if(input.value){input.value="";search("");}
       activateAndRemember(g.id);
     }));
-    activate("overview");
+    activate("today");
   }
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",start,{once:true});
   else start();

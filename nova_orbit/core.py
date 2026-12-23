@@ -8,6 +8,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
+import math
 import os
 import sqlite3
 import zipfile
@@ -469,18 +470,20 @@ def calculate_store_history(con: sqlite3.Connection) -> dict:
     runs+=2
 
 
-    # Ranking de frequência mantém os seis universos sem colapsar posições.
+    # Ranking de frequência: últimos 107 sorteios completos, como no painel legado.
     rank_result={}
     rank_periods={}
+    rank_keys=set(sorted(events)[-107:])
+    rank_valid=[x for x in valid if (x[0],x[1]) in rank_keys]
     for target,pos in [("G1",1),("G2",2),("G3",3),("G4",4),("G5",5),("TODOS",None)]:
-        selected=[x for x in valid if pos is None or x[2]==pos]
+        selected=[x for x in rank_valid if pos is None or x[2]==pos]
         counts={g:sum(1 for x in selected if x[3]==g) for g in range(1,26)}
         rank_result[target]=sorted([{"group":g,"count":n,"rate":n/len(selected) if selected else None}
                                     for g,n in counts.items()],key=lambda x:(-x["count"],x["group"]))
-    all_months=sorted({x[0][:7] for x in valid})
+    all_months=sorted({x[0][:7] for x in rank_valid})
     for month in all_months:
-        rank_periods[month]={"sample_n":sum(1 for x in valid if x[0].startswith(month)),
-          "targets":{tg:sorted([{"group":g,"count":sum(1 for x in valid if x[0].startswith(month) and x[3]==g and (ps is None or x[2]==ps))}
+        rank_periods[month]={"sample_n":sum(1 for x in rank_valid if x[0].startswith(month)),
+          "targets":{tg:sorted([{"group":g,"count":sum(1 for x in rank_valid if x[0].startswith(month) and x[3]==g and (ps is None or x[2]==ps))}
             for g in range(1,26)],key=lambda x:(-x["count"],x["group"]))[:10]
             for tg,ps in [("G1",1),("G2",2),("G3",3),("G4",4),("G5",5),("TODOS",None)]}}
     add_comparison_run(con,"frequency_rankings",rank_result,rank_periods,len(valid),

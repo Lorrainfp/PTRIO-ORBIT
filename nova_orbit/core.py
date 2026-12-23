@@ -254,7 +254,8 @@ def inventory(con: sqlite3.Connection) -> dict:
         comps.append(item)
     return {"sources":sources,"comparisons":comps,
             "records":con.execute("SELECT COUNT(*) FROM records").fetchone()[0],
-            "evidence":con.execute("SELECT COUNT(*) FROM evidence").fetchone()[0]}
+            "evidence":con.execute("SELECT COUNT(*) FROM evidence").fetchone()[0],
+            "snapshots":con.execute("SELECT COUNT(*) FROM panel_snapshots").fetchone()[0]}
 
 
 def import_xlsx(target: sqlite3.Connection, source_path: Path, label: str) -> dict:

@@ -40,6 +40,39 @@ def captured_at(name):
         return None
 
 
+def diagnose_zero_rows(root, source_name, text):
+    """Diagnostico heuristico do HTML; ausencia de linhas nunca vira resultado valido."""
+    if not text:
+        return {"classification": "HTML_INDISPONIVEL", "parsed_rows": 0,
+                "labels": 0, "ignored_tables": 0}
+    runtime = os.path.join(root, "runtime")
+    if runtime not in sys.path:
+        sys.path.insert(0, runtime)
+    try:
+        from ptrio_parsers import PARSERS
+        entry = PARSERS.get(str(source_name or "").strip().upper())
+        if not entry:
+            return {"classification": "FONTE_SEM_PARSER_REGISTRADO", "parsed_rows": 0,
+                    "labels": 0, "ignored_tables": 0}
+        parsed = entry[1](text)
+        rows = len(parsed.get("rows", []))
+        labels = len(parsed.get("labels", []))
+        ignored = int(parsed.get("ignored_tables", 0))
+        if rows:
+            kind = "PARSER_REPROCESSA_LINHAS_VALIDAS"
+        elif labels:
+            kind = "ROTULO_DE_RESULTADO_SEM_LINHAS_VALIDAS"
+        elif ignored:
+            kind = "TABELAS_PRESENTES_SEM_RECONHECIMENTO"
+        else:
+            kind = "SEM_RESULTADO_PT_RIO_RECONHECIDO"
+        return {"classification": kind, "parsed_rows": rows,
+                "labels": labels, "ignored_tables": ignored}
+    except Exception as exc:
+        return {"classification": "ERRO_NO_DIAGNOSTICO_" + type(exc).__name__,
+                "parsed_rows": 0, "labels": 0, "ignored_tables": 0}
+
+
 def resolve_raw(root, stored_rel):
     rel = str(stored_rel or "")
     if not rel:
@@ -213,8 +246,11 @@ def audit(root):
     for raw in raw_sources:
         info = raw_cache[raw["id"]]
         stats = parse_stats.get(raw["id"], {"runs": 0, "ok": 0, "rejected": 0})
+        zero_diag = (diagnose_zero_rows(root, raw["source_name"], info["text"])
+                     if stats["runs"] > 0 and stats["ok"] == 0 else None)
         raw_file_details.append({
             "raw_id": raw["id"], "source_name": raw["source_name"],
+            "zero_row_diagnostic": zero_diag,
             "original_name": raw["original_name"], "stored_rel": raw["stored_rel"],
             "sha256_expected": raw["sha256"], "sha256_actual": info["sha256_actual"],
             "raw_exists": info["raw_exists"], "raw_symlink": info["raw_symlink"],

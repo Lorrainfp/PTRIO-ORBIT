@@ -31,11 +31,11 @@ if cmd != "init":
     store.ensure_views()
 
 
-def salvar_dataset_federal(raw_id, source, path, rows):
-    """Acrescenta resultados FED em sidecar independente; nunca mistura com data.db."""
+def salvar_dataset_desconhecida(raw_id, source, path, rows):
+    """Preserva coluna FED de fonte terceira como indice DESCONHECIDO; nao e Federal oficial CAIXA."""
     if not rows:
         return 0
-    dest = store.root / "federal_dataset.jsonl"
+    dest = store.root / "desconhecida_dataset.jsonl"
     dest.parent.mkdir(parents=True, exist_ok=True)
     if dest.is_symlink():
         raise ValueError("Dataset Federal simbolico: escrita recusada.")
@@ -68,7 +68,7 @@ def atualizar():
     con = sqlite3.connect(f"file:{store.db}?mode=ro", uri=True)
     done = {r[0] for r in con.execute("SELECT DISTINCT raw_id FROM parse_runs")}
     con.close()
-    novos = linhas = div = vazios = falhas = sem_parser = federal_added = 0
+    novos = linhas = div = vazios = falhas = sem_parser = unknown_added = 0
 
     def processar(rid, source, path, parser, name):
         nonlocal novos, linhas, div, vazios, falhas, federal_added
@@ -79,7 +79,7 @@ def atualizar():
             if not out["rows"]:
                 vazios += 1
             res = store.import_rows(rid, out["rows"], name, "1")
-            federal_added += salvar_dataset_federal(rid, source, path, out.get("federal_rows", []))
+            federal_added += salvar_dataset_desconhecida(rid, source, path, out.get("federal_rows", []))
             done.add(rid)
             novos += 1
             linhas += res["ok"]

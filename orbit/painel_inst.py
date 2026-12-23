@@ -1551,8 +1551,7 @@ def resumo_linha_tempo(raiz, sorteios, gerado, ultimo_resultado, h1_n, h1_meta):
             status = "Página capturada · " + str(rec.get("bytes", "?")) + " bytes"
         return f"{site} · {E(status)}"
 
-    ultimo_evento = max(sorteios, default=None)
-    ultimo_evento_label = (f"{ultimo_evento[0]} {ultimo_evento[1]}" if ultimo_evento else "nenhum resultado completo")
+    ultimo_evento_label = str(ultimo_resultado) if ultimo_resultado and ultimo_resultado != "sem dados" else "nenhum resultado completo"
     tent_ts, tent_rec = ultima_tentativa if ultima_tentativa else (None, None)
     cap_ts, cap_rec = ultima_captura if ultima_captura else (None, None)
     linhas = [

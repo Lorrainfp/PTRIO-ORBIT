@@ -48,6 +48,7 @@ jobs:
           python3 -m unittest orbit.test_painel_estudo -v
           python3 -m unittest orbit.test_integracao_sistema -v
           python3 -m unittest orbit.test_dashboard_pairs -v
+          python3 -m unittest orbit.test_estudo_desvios -v
       - name: Testes dos alvos posicionais e migração histórica
         shell: bash
         run: |

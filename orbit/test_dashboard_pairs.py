@@ -758,7 +758,7 @@ class ApuracaoAndCollectionAttemptTests(unittest.TestCase):
                  "grupo":2,"calendario":"REGULAR","source_name":"OJOGODOBICHO","raw_id":10},
             ]
             (base / "federal_dataset.jsonl").write_text(
-                "\\n".join(json.dumps(x, ensure_ascii=False) for x in rows) + "\\n",
+                "\n".join(json.dumps(x, ensure_ascii=False) for x in rows) + "\n",
                 encoding="utf-8",
             )
             html = painel_inst.secao_dataset_federal(tmp)

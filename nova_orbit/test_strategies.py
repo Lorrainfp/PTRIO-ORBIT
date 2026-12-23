@@ -63,7 +63,7 @@ class UniverseStrategyTests(unittest.TestCase):
         self.assertEqual(_game_bicho_schedule("2026-12-09")["horario_oficial"],"20:00")
         self.assertEqual(_game_bicho_schedule("2026-12-13")["horario_oficial"],"11:00")
         self.assertIsNone(_game_bicho_schedule("2026-12-14")["horario_oficial"])
-        self.assertEqual(_game_bicho_schedule("2026-12-19")["horario_oficial"],"21:00")
+        self.assertEqual(_game_bicho_schedule("2026-12-19",6127)["horario_oficial"],"21:00")
 
     def test_contest_overrides_correct_date_and_exception_times(self):
         lines=["concurso,data,dia_semana,posicao,premio,dezena,grupo,animal"]

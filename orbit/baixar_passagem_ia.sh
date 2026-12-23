@@ -5,7 +5,7 @@ set -Eeuo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-for cmd in git gh sha256sum unzip; do
+for cmd in git gh sha256sum python3; do
   command -v "$cmd" >/dev/null 2>&1 || {
     echo "ERRO: comando ausente: $cmd"
     exit 2
@@ -98,7 +98,13 @@ echo "5/5 — Conferindo integridade dos arquivos..."
   cd "$OUT"
   sha256sum * > CHECKSUMS_SHA256.txt
 )
-unzip -t "$OUT/PT-RIO_ORBIT_CODIGO_DADOS_MAIN.zip" >/dev/null
+python3 - "$OUT/PT-RIO_ORBIT_CODIGO_DADOS_MAIN.zip" <<'PY'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as z:
+    bad = z.testzip()
+    if bad:
+        raise SystemExit("ZIP corrompido: " + bad)
+PY
 test -s "$OUT/PT-RIO_ORBIT_PASSAGEM_IA.pdf"
 
 echo

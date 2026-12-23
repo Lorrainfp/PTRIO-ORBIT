@@ -329,15 +329,15 @@ def secao_frequencia_posicional(st, janela=107):
         </div>
         </div></div><div class=orbit-filter-set><h3>Recorte do universo</h3><div class=orbit-filter-grid>
         <label>Apuração / horário (vazio = todas)>
-          <select id=freq-apuracoes multiple size=4>{options(apuracoes)}</select></label>
+          <input type=search class=freq-filter-search data-search-for=freq-apuracoes placeholder="Buscar apuração/horário"><select id=freq-apuracoes multiple size=4>{options(apuracoes)}</select><button type=button class=freq-clear data-clear-filter=freq-apuracoes>Limpar</button></label>
         <label>Modalidade PT/PTN (vazio = todas)
-          <select id=freq-modalidades multiple size=3>{options(modalidades)}</select></label>
+          <input type=search class=freq-filter-search data-search-for=freq-modalidades placeholder="Buscar modalidade"><select id=freq-modalidades multiple size=3>{options(modalidades)}</select><button type=button class=freq-clear data-clear-filter=freq-modalidades>Limpar</button></label>
         <label>Origem do registro (vazio = todas)
-          <select id=freq-fontes multiple size=3>{options(fontes)}</select></label>
+          <input type=search class=freq-filter-search data-search-for=freq-fontes placeholder="Buscar origem"><select id=freq-fontes multiple size=3>{options(fontes)}</select><button type=button class=freq-clear data-clear-filter=freq-fontes>Limpar</button></label>
         <label>Dia da semana (vazio = todos)
-          <select id=freq-semana multiple size=3>{options(dias)}</select></label>
+          <input type=search class=freq-filter-search data-search-for=freq-semana placeholder="Buscar dia da semana"><select id=freq-semana multiple size=3>{options(dias)}</select><button type=button class=freq-clear data-clear-filter=freq-semana>Limpar</button></label>
         <label>Dia do mês (vazio = todos)
-          <select id=freq-mes multiple size=4>{''.join(f'<option value="{i}">{i:02d}</option>' for i in range(1, 32))}</select></label>
+          <input type=search class=freq-filter-search data-search-for=freq-mes placeholder="Buscar dia do mês"><select id=freq-mes multiple size=4>{''.join(f'<option value="{i}">{i:02d}</option>' for i in range(1, 32))}</select><button type=button class=freq-clear data-clear-filter=freq-mes>Limpar</button></label>
         </div></div>
       </div>
       <div id=freq-resumo class=g aria-live=polite>{initial_summary}</div>
@@ -366,7 +366,7 @@ def secao_frequencia_posicional(st, janela=107):
         .freq-controls output{{display:block;min-height:18px;font-variant-numeric:tabular-nums}}
         @media(max-width:600px){{.freq-window-control{{padding:10px}}.freq-window-labels{{gap:7px}}.freq-window-track{{margin-left:4px;margin-right:4px}}}}
         .freq-controls select,.freq-controls input{{width:100%;min-width:0}}
-        .freq-controls select[multiple]{{min-height:76px}}
+        .freq-controls select[multiple]{{min-height:96px;max-height:150px;padding:8px;border-radius:10px;background:var(--surface);border-color:var(--line)}}.freq-filter-search{{min-height:40px;margin:5px 0 7px;width:100%;font-size:12px}}.freq-clear{{min-height:36px;margin-top:5px;padding:5px 10px;font-size:11px;color:var(--muted)}}.freq-controls .orbit-filter-grid{{grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}}
         .freq-controls output{{font-size:11px;color:var(--accent);font-weight:700}}
         #freq-ranking table{{min-width:560px}}
       </style>
@@ -473,6 +473,9 @@ def secao_frequencia_posicional(st, janela=107):
             '</tbody></table>':'<p class=n>Sem eventos completos para os filtros e o corte temporal escolhidos.</p>';
         }}
         [TARGET,APURACOES,MODS,SOURCES,WEEK,MONTH,document.getElementById("freq-top-n")].forEach(el=>el.addEventListener("change",()=>render(true)));
+        document.querySelectorAll("[data-search-for]").forEach(inp=>inp.addEventListener("input",()=>{const sel=document.getElementById(inp.dataset.searchFor),q=inp.value.toLocaleLowerCase();Array.from(sel.options).forEach(o=>o.hidden=!o.text.toLocaleLowerCase().includes(q));}));
+        document.querySelectorAll("[data-clear-filter]").forEach(btn=>btn.addEventListener("click",()=>{const sel=document.getElementById(btn.dataset.clearFilter);Array.from(sel.options).forEach(o=>o.selected=false);render(true);}));
+
         START.addEventListener("input",()=>render(false,"start"));
         END.addEventListener("input",()=>render(false,"end"));document.querySelectorAll(".freq-window-presets button").forEach(btn=>btn.addEventListener("click",()=>{const pair=btn.dataset.range.split(",").map(Number);START.value=pair[0];END.value=pair[1];render(false,"end");}));
         document.querySelectorAll(".orbit-menu a[href^='#premio-']").forEach(a=>a.addEventListener("click",()=>{{

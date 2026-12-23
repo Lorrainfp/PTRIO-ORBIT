@@ -44,3 +44,25 @@ A transcrição pode ser vinculada por `--transcription`. O arquivo original nun
 
 ## Catálogo de transferência
 G1, G2, G3, G4, G5, TODOS, estratégias, comparador pareado, coocorrência, propagação, rankings, calendário/horários, desvios legados, LIVE, BACKTEST e auditoria forense. Cada chave mantém seu próprio registro de execuções e períodos.
+
+## Transferência integrada em uma execução
+Depois de colocar a planilha atual e os prints em pastas locais, a rotina completa pode ser executada assim:
+
+```bash
+python -m nova_orbit.cli transfer \
+  --root . \
+  --spreadsheet "/caminho/planilha_atual.xlsx" \
+  --evidence-dir "/caminho/prints_motor" \
+  --snapshots-dir "/caminho/exports_json_dos_paineis" \
+  --out "site-novo/index.html"
+```
+
+Os parâmetros de planilha, prints e snapshots são opcionais se ainda não estiverem disponíveis. A execução lê os bancos legados sem escrita, cria o banco próprio em `data/nova_orbit/nova.db`, recalcula os históricos possíveis e gera o HTML novo. Prints pequenos são incorporados ao HTML com seu hash; snapshots JSON ficam preservados por painel e data.
+
+## Histórico por quadro
+Cada quadro tem chave independente, versões append-only, fingerprint das fontes e recortes por mês. O painel mostra todas as versões, não apenas a última. A reconstrução de propagação segue a lógica do painel legado (quatro estratégias, BACKTEST pontuado, k=3 e janelas móveis). O comparador pareado mantém A e B direcionais e calcula separadamente os seis universos G1–G5/TODOS.
+
+## Testes
+```bash
+python -m unittest nova_orbit.test_core -v
+```

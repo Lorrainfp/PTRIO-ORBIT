@@ -63,10 +63,10 @@ jobs:
           with open(p,encoding="utf-8") as f:
               for line in f:
                   x=json.loads(line)
-                  assert x["fonte_primaria"] == "NAO_ACESSADA_DIRETAMENTE"
-          assert x["fonte_secundaria"] in ("JOGOBICHOSORTE_CSV","WEB_RESULT_PAGES")
-          assert x["horario_tipo"] == "CALENDARIO_HISTORICO_JOGO_BICHO"
-          assert x["dia_semana"]
+                          assert x["fonte_primaria"] == "NAO_ACESSADA_DIRETAMENTE"
+                  assert x["fonte_secundaria"] in ("JOGOBICHOSORTE_CSV","WEB_RESULT_PAGES")
+                  assert x["horario_tipo"] == "CALENDARIO_HISTORICO_JOGO_BICHO"
+                  assert x["dia_semana"]
                   assert len(x["raw_sha256"])==64
                   if x.get("bilhete"):
                       assert x["milhar"]==x["bilhete"][-4:].zfill(4)
@@ -91,7 +91,7 @@ jobs:
           grep -q "Federal · calendário mensal" "$OUT/index.html"
           grep -q "Dia da semana" "$OUT/index.html"
           grep -q "Horário do jogo do bicho" "$OUT/index.html"
-          grep -q "Federal oficial" "$OUT/index.html"
+          grep -q "origem Federal" "$OUT/index.html"
           grep -q "394" "$OUT/index.html" || true
           echo "Prévia gerada com dados de origem e auditoria."
       - name: Publicar artefato da Nova Central

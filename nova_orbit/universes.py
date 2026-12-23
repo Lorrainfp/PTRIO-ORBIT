@@ -111,7 +111,7 @@ def classify_records(con: sqlite3.Connection) -> dict:
     ensure_schema(con)
     counts={u:0 for u in UNIVERSES}
     existing={int(r[0]) for r in con.execute("SELECT DISTINCT record_id FROM universe_assignments")}
-    rows=con.execute("SELECT id,domain,payload_json,source_id FROM records ORDER BY id").fetchall()
+    rows=con.execute("SELECT id,domain,payload_json,source_id FROM records WHERE domain IN ('v_clean_results','unknown_extraction','federal_caixa') ORDER BY id").fetchall()
     for row in rows:
         rid=int(row["id"])
         if rid in existing: continue

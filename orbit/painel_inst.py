@@ -868,7 +868,7 @@ def eventos_coocorrencia(st):
     ))
 
 def calcular_coocorrencia(eventos, grupo_a, quantidade, fim):
-    """Calcula 24 pares A x B na janela de sorteios completos, com fim inclusivo."""
+    """Compatibilidade de API: recorta por índice e delega as métricas ao motor único."""
     grupo_a, quantidade, fim = int(grupo_a), int(quantidade), int(fim)
     if not 1 <= grupo_a <= 25:
         raise ValueError("grupo A deve estar entre 1 e 25")
@@ -877,28 +877,20 @@ def calcular_coocorrencia(eventos, grupo_a, quantidade, fim):
     if not 1 <= fim <= len(eventos):
         raise ValueError("sorteio final fora da amostra")
     amostra = eventos[max(0, fim - quantidade):fim]
-    n = len(amostra)
-    a_count = sum(grupo_a in ev["groups"] for ev in amostra)
+    calculated = motor_relacoes.calcular_relacoes(amostra, grupo_a, "TODOS")
     linhas = []
-    for b in range(1, 26):
-        if b == grupo_a:
-            continue
-        b_count = sum(b in ev["groups"] for ev in amostra)
-        ambos = sum(grupo_a in ev["groups"] and b in ev["groups"] for ev in amostra)
-        sem_a = n - a_count
-        cond_a = ambos / a_count if a_count else None
-        cond_nao = (b_count - ambos) / sem_a if sem_a else None
-        delta = cond_a - cond_nao if cond_a is not None and cond_nao is not None else None
-        esperado = (a_count * b_count / n) if n else 0
-        lift = ambos / esperado if esperado else None
-        linhas.append({
-            "id": b, "name": B[b - 1], "count": b_count, "both": ambos,
-            "cond_a": cond_a, "cond_not": cond_nao, "delta": delta, "lift": lift,
+    for row in calculated["rows"]:
+        b_count = row["count"]
+        expected = (calculated["a_count"] * b_count / calculated["n"]) if calculated["n"] else 0
+        item = dict(row)
+        item.update({
+            "name": B[item["id"] - 1],
+            "lift": item["both"] / expected if expected else None,
         })
-    linhas.sort(key=lambda x: (-x["both"], -(x["cond_a"] if x["cond_a"] is not None else -1),
-                               -(x["delta"] if x["delta"] is not None else -2), x["id"]))
+        linhas.append(item)
     return {
-        "n": n, "a": grupo_a, "a_count": a_count,
+        "n": calculated["n"], "a": grupo_a, "a_count": calculated["a_count"],
+        "federal_excluded": calculated["federal_excluded"],
         "start": amostra[0]["date"] + " " + amostra[0]["time"],
         "end": amostra[-1]["date"] + " " + amostra[-1]["time"],
         "rows": linhas,

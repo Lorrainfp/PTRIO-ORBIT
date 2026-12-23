@@ -79,10 +79,10 @@ def p_acaso(target, k=3):
     if not 1 <= int(k) <= 24:
         raise ValueError("k deve estar entre 1 e 24")
     p = int(k) / 25
-    if target == "G1":
+    if target in ("G1", "G2", "G3", "G4", "G5"):
         return p
-    if target == "G5":
-        return 1 - (1 - p) ** 5
+    if target == "TODOS":
+        return 1 - math.comb(25 - int(k), 5) / math.comb(25, 5)
     raise ValueError("alvo invalido")
 
 
@@ -343,7 +343,7 @@ def collect(raiz):
             # Familia predefinida: 5 metodos x 2 alvos para cada k observado.
             # Nunca reduzir Bonferroni so porque algumas linhas ainda nao existem.
             ks = {r[3] for r in live}
-            m = max(len(live), 10 * max(len(ks), 1))
+            m = max(len(live), 30 * max(len(ks), 1))
 
             for _, pred, target, k, nn, hh in live:
                 p0 = p_acaso(target, k)
@@ -369,7 +369,7 @@ def collect(raiz):
                 "SELECT p.draw_date, p.draw_slot, p.predictor, p.target, p.k, p.picks, p.created_at, o.hit "
                 "FROM preds p LEFT JOIN outcomes o ON o.pred_id=p.id "
                 "WHERE p.mode='LIVE' AND p.draw_date=? "
-                "ORDER BY p.draw_slot, p.predictor, CASE p.target WHEN 'G1' THEN 1 ELSE 2 END",
+                "ORDER BY p.draw_slot, p.predictor, CASE p.target WHEN 'G1' THEN 1 WHEN 'G2' THEN 2 WHEN 'G3' THEN 3 WHEN 'G4' THEN 4 WHEN 'G5' THEN 5 ELSE 6 END",
                 (hoje,)
             ).fetchall()
             bichos = ("Avestruz", "Aguia", "Burro", "Borboleta", "Cachorro", "Cabra", "Carneiro",
@@ -707,7 +707,7 @@ def render(D):
   <section class="card">
     <h2>Palpites gerados para hoje — {D["generated"].strftime("%d/%m/%Y")}</h2>
     {today_table}
-    <p class="note">A tabela inclui todos os horarios futuros do dia ja gerados, além dos palpites anteriores e resultados confirmados. FUTURO = horario ainda não sorteado; AGUARDANDO = horario passado sem resultado vinculado; RESULTADO CONFIRMADO = outcome consolidado. G1 = 1º premio; G5 = qualquer um dos cinco premios.</p>
+    <p class="note">A tabela inclui todos os horarios futuros do dia ja gerados, além dos palpites anteriores e resultados confirmados. FUTURO = horario ainda não sorteado; AGUARDANDO = horario passado sem resultado vinculado; RESULTADO CONFIRMADO = outcome consolidado. G1–G5 = posições individuais; TODOS = agregado do 1º ao 5º prêmio.</p>
   </section>
 
   <section class="card">

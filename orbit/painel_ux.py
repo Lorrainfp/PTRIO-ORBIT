@@ -55,13 +55,35 @@ main.orbit-layout, main.orbit-layout.orbit-layout-single {
 .orbit-filter-group label{display:flex;flex-direction:column;gap:5px;min-width:0}
 .orbit-filter-group select,.orbit-filter-group input{width:100%;min-width:0}
 .orbit-filter-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:8px}
+.orbit-pinned-today{border:2px solid var(--accent)!important;box-shadow:0 5px 18px rgba(66,99,235,.09)!important}
+.orbit-pinned-today h2{display:flex;align-items:center;gap:8px}
+.orbit-pinned-today h2:before{content:"HOJE";font-size:9px;letter-spacing:.08em;color:#fff;background:var(--accent);border-radius:5px;padding:3px 6px}
 @media(max-width:650px){
- .orbit-content{padding:10px 10px 32px}
- .orbit-workspace-nav{top:0;margin:0;padding:7px 0}
- .orbit-workspace-nav button{padding:8px 10px}
- .orbit-workspace-head h2{font-size:17px}
+ .orbit-content{padding:8px 8px 28px}
+ .orbit-workspace-nav{top:0;margin:0;padding:7px 0;gap:5px}
+ .orbit-workspace-nav button{padding:9px 11px;min-height:40px}
+ .orbit-workspace-head{gap:7px;flex-wrap:wrap}
+ .orbit-workspace-head h2{font-size:16px}
  .orbit-readonly{font-size:9px}
  .orbit-workspace-hint{display:none}
+ .orbit-content section{padding:12px;margin-top:9px;border-radius:12px;overflow-x:auto}
+ .orbit-content section h2{font-size:15px;line-height:1.3}
+ .orbit-content table{min-width:600px;font-size:11px}
+ .orbit-content th,.orbit-content td{padding:7px 8px}
+ .orbit-pinned-today{margin-top:10px!important}
+ .orbit-pinned-today table{min-width:540px}
+ .orbit-content input,.orbit-content select,.orbit-content button{min-height:40px}
+ .orbit-content label{font-size:12px}
+ .orbit-content .g{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .orbit-content .k{padding:10px;min-width:0}
+ .orbit-content .chart,.orbit-content svg{max-width:100%;height:auto}
+ .orbit-content .prediction-filters{grid-template-columns:1fr}
+ .orbit-content .prediction-options{grid-template-columns:repeat(2,minmax(0,1fr));max-height:160px}
+}
+@media(max-width:380px){
+ .orbit-content{padding-left:6px;padding-right:6px}
+ .orbit-content .g{grid-template-columns:1fr 1fr}
+ .orbit-workspace-nav button{font-size:11px;padding:8px 9px}
 }
 @media print{
  @page{margin:14mm 12mm}
@@ -114,9 +136,13 @@ SCRIPT = r"""
     };
     const buckets=Object.fromEntries(groups.map(g=>[g.id,[]]));
     const original=Array.from(root.children);
-    let current="overview";
+    const masthead=[], pinned=[];
+    let current="overview", kpiTaken=false;
     original.forEach(node=>{
       if(node.matches("nav[aria-label='Navegação do painel']"))return;
+      if(node.classList.contains("orbit-pinned-today")){pinned.push(node);return;}
+      if(node.tagName==="HEADER"){masthead.push(node);return;}
+      if(!kpiTaken&&node.classList.contains("g")){masthead.push(node);kpiTaken=true;return;}
       if(node.id&&descriptions[node.id])current=descriptions[node.id];
       else if(node.tagName==="FOOTER")current="documents";
       buckets[current].push(node);
@@ -157,7 +183,7 @@ SCRIPT = r"""
     const scope=document.createElement("div");
     scope.className="orbit-scope-note";
     scope.textContent="Os filtros são aplicados dentro do universo de cada análise. Confira sempre apuração, período, amostra e fonte.";
-    root.replaceChildren(nav,tools,status,scope,...groups.map(g=>panels[g.id]));
+    root.replaceChildren(...masthead,...pinned,nav,tools,status,scope,...groups.map(g=>panels[g.id]));
 
     function activate(id){
       groups.forEach(g=>{

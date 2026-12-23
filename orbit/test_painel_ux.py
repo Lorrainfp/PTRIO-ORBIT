@@ -3,10 +3,12 @@
 import pathlib
 import sys
 import unittest
+import inspect
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "orbit"))
 import painel_ux
+import painel_inst
 
 
 class WorkspaceUXTests(unittest.TestCase):
@@ -25,6 +27,28 @@ class WorkspaceUXTests(unittest.TestCase):
         self.assertIn("Os filtros são aplicados dentro do universo", painel_ux.SCRIPT)
         self.assertIn("g.button.hidden=false", painel_ux.SCRIPT)
         self.assertIn('root.dataset.orbitWorkspace="2"', painel_ux.SCRIPT)
+        self.assertIn('orbit-pinned-today', painel_ux.SCRIPT)
+        self.assertIn('root.replaceChildren(...masthead,...pinned,nav,tools,status,scope', painel_ux.SCRIPT)
+        self.assertIn('@media(max-width:650px)', painel_ux.CSS)
+        self.assertIn('overflow-x:auto', painel_ux.CSS)
+        self.assertIn('min-height:40px', painel_ux.CSS)
+
+    def test_daily_prediction_table_is_pinned_outside_workspace_tabs(self):
+        source = inspect.getsource(painel_inst.render)
+        self.assertIn("Palpites de hoje · passados, aguardando e próximos", source)
+        self.assertIn('class="orbit-pinned-today"', source)
+        self.assertIn("orbit-pinned-today", painel_ux.SCRIPT)
+        self.assertIn("...masthead,...pinned,nav", painel_ux.SCRIPT)
+
+    def test_frequency_window_is_one_double_handle_percentage_window(self):
+        source = inspect.getsource(painel_inst.secao_frequencia_posicional)
+        self.assertIn('min=0 max=100 step=1 value=0', source)
+        self.assertIn('min=0 max=100 step=1 value=100', source)
+        self.assertIn("startPct/100", source)
+        self.assertIn("endPct/100", source)
+        self.assertIn("freq-window-periodo", source)
+        self.assertNotIn('id=freq-de', source)
+        self.assertNotIn('id=freq-ate', source)
 
     def test_enhance_is_idempotent(self):
         source = "<html><head></head><body><main></main></body></html>"

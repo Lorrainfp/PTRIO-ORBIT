@@ -313,16 +313,19 @@ def secao_frequencia_posicional(st, janela=107):
       <span id=premio-4></span><span id=premio-5></span><span id=premio-todos></span>
       <div class="g freq-controls"><div class=orbit-filter-set><h3>Janela e período</h3><div class=orbit-filter-grid>
         <label>Alvo <select id=freq-alvo>{alvos}</select></label>
-        <label>Início da janela · mova livremente no histórico
-          <input id=freq-inicio type=range min=1 max={len(eventos)} value=1>
-          <output id=freq-inicio-valor>1 · {E(eventos[0]["date"])} {E(eventos[0]["time"])}</output>
-        </label>
-        <label>Fim da janela · mova livremente no histórico
-          <input id=freq-fim type=range min=1 max={len(eventos)} value={len(eventos)}>
-          <output id=freq-fim-valor>{len(eventos)} · {E(eventos[-1]["date"])} {E(eventos[-1]["time"])}</output>
-        </label>
-        <label>De <input id=freq-de type=date></label>
-        <label>Até <input id=freq-ate type=date></label>
+        <div class="freq-window-control">
+          <div class="freq-window-head"><b>Janela histórica única</b><span>0% — 100%</span></div>
+          <div class="freq-window-labels">
+            <label for=freq-inicio>Limite inicial <output id=freq-inicio-valor>0%</output></label>
+            <label for=freq-fim>Limite final <output id=freq-fim-valor>100%</output></label>
+          </div>
+          <div class="freq-window-track" aria-label="Uma janela com dois limites móveis">
+            <input id=freq-inicio type=range min=0 max=100 step=1 value=0 aria-label="Mover início da janela entre zero e cem por cento">
+            <input id=freq-fim type=range min=0 max=100 step=1 value=100 aria-label="Mover fim da janela entre zero e cem por cento">
+          </div>
+          <p class=n id=freq-window-periodo>Todo o histórico disponível</p>
+          <p class=n>As duas alças movem os limites da mesma janela. A área entre elas é o intervalo analisado.</p>
+        </div>
         </div></div><div class=orbit-filter-set><h3>Recorte do universo</h3><div class=orbit-filter-grid>
         <label>Apuração / horário (vazio = todas)>
           <select id=freq-apuracoes multiple size=4>{options(apuracoes)}</select></label>
@@ -345,7 +348,22 @@ def secao_frequencia_posicional(st, janela=107):
         .orbit-filter-set h3{{font-size:11px;margin:0 0 9px;color:var(--muted);letter-spacing:.04em}}
         .orbit-filter-grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;align-items:end}}
         .freq-controls input[type=range]{{padding:5px 0;accent-color:var(--accent)}}
+        .freq-window-control{{grid-column:1/-1;min-width:0;padding:13px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}}
+        .freq-window-head{{display:flex;justify-content:space-between;gap:8px;font-size:12px;margin-bottom:10px}}
+        .freq-window-head span{{color:var(--muted);font-variant-numeric:tabular-nums}}
+        .freq-window-labels{{display:grid;grid-template-columns:1fr 1fr;gap:12px}}
+        .freq-window-labels label{{display:flex;flex-direction:column;gap:4px;min-width:0}}
+        .freq-window-track{{position:relative;height:42px;margin:7px 9px 0;touch-action:pan-y}}
+        .freq-window-track:before{{content:"";position:absolute;left:0;right:0;top:18px;height:6px;border-radius:99px;background:var(--line)}}
+        .freq-window-track input[type=range]{{position:absolute;left:0;top:0;width:100%;height:42px;margin:0;padding:0;background:transparent;appearance:none;-webkit-appearance:none;pointer-events:none;border:0}}
+        .freq-window-track input[type=range]::-webkit-slider-runnable-track{{height:6px;background:transparent}}
+        .freq-window-track input[type=range]::-moz-range-track{{height:6px;background:transparent}}
+        .freq-window-track input[type=range]::-webkit-slider-thumb{{appearance:none;-webkit-appearance:none;pointer-events:auto;width:20px;height:20px;border:3px solid var(--surface);border-radius:50%;background:var(--accent);box-shadow:0 0 0 1px var(--accent);margin-top:-7px}}
+        .freq-window-track input[type=range]::-moz-range-thumb{{pointer-events:auto;width:15px;height:15px;border:3px solid var(--surface);border-radius:50%;background:var(--accent);box-shadow:0 0 0 1px var(--accent)}}
+        .freq-window-track input#freq-fim{{z-index:2}}
+        .freq-window-track input#freq-inicio{{z-index:3}}
         .freq-controls output{{display:block;min-height:18px;font-variant-numeric:tabular-nums}}
+        @media(max-width:600px){{.freq-window-control{{padding:10px}}.freq-window-labels{{gap:7px}}.freq-window-track{{margin-left:4px;margin-right:4px}}}}
         .freq-controls select,.freq-controls input{{width:100%;min-width:0}}
         .freq-controls select[multiple]{{min-height:76px}}
         .freq-controls output{{font-size:11px;color:var(--accent);font-weight:700}}
@@ -356,7 +374,7 @@ def secao_frequencia_posicional(st, janela=107):
         const DATA={payload},$=id=>document.getElementById(id);
         const TARGET=$("freq-alvo"),START=$("freq-inicio"),STARTVAL=$("freq-inicio-valor"),END=$("freq-fim"),ENDVAL=$("freq-fim-valor");
         const APURACOES=$("freq-apuracoes"),MODS=$("freq-modalidades"),SOURCES=$("freq-fontes"),WEEK=$("freq-semana"),MONTH=$("freq-mes");
-        const FROM=$("freq-de"),TO=$("freq-ate"),SUMMARY=$("freq-resumo"),TABLE=$("freq-ranking");
+        const PERIOD=$("freq-window-periodo"),SUMMARY=$("freq-resumo"),TABLE=$("freq-ranking");
         const NAMES={json.dumps(B,ensure_ascii=False)},EMOJIS={json.dumps(list(EMOJI),ensure_ascii=False)};
         const selected=s=>Array.from(s.selectedOptions).map(o=>o.value);
         const weekday=e=>{{const [y,m,d]=e.date.split("-").map(Number);return new Date(y,m-1,d).getDay();}};
@@ -365,8 +383,7 @@ def secao_frequencia_posicional(st, janela=107):
           const raw=DATA.filter(e=>(!apuracoes.length||apuracoes.includes(e.apuracao))&&
             (!mods.length||mods.includes(e.modality))&&(!sources.length||sources.includes(e.source))&&
             (!weeks.length||weeks.includes(["domingo","segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado"][weekday(e)]))&&
-            (!months.length||months.includes(String(Number(e.date.slice(8,10)))))&&
-            (!FROM.value||e.date>=FROM.value)&&(!TO.value||e.date<=TO.value));
+            (!months.length||months.includes(String(Number(e.date.slice(8,10))))));
           const map=new Map();
           raw.forEach(e=>{{
             const key=[e.date,e.time,e.modality].join("|"),sig=JSON.stringify(e.positions);
@@ -377,25 +394,24 @@ def secao_frequencia_posicional(st, janela=107):
         }}
         function render(reset=false,changed=""){{
           const list=scoped(),total=list.length;
-          START.max=String(Math.max(1,total));END.max=String(Math.max(1,total));
-          if(reset||!START.dataset.ready)START.value="1";
-          if(reset||!END.dataset.ready)END.value=String(total||1);
-          let start=Math.max(1,Math.min(total||1,Number(START.value)||1));
-          let end=Math.max(1,Math.min(total||1,Number(END.value)||1));
-          if(start>end){{
-            if(changed==="start")end=start;
-            else start=end;
+          if(reset||!START.dataset.ready)START.value="0";
+          if(reset||!END.dataset.ready)END.value="100";
+          let startPct=Math.max(0,Math.min(100,Number(START.value)||0));
+          let endPct=Math.max(0,Math.min(100,Number(END.value)||0));
+          if(startPct>endPct){{
+            if(changed==="start")endPct=startPct;
+            else startPct=endPct;
           }}
-          START.value=String(start);END.value=String(end);
+          START.value=String(startPct);END.value=String(endPct);
           START.disabled=END.disabled=total===0;
           START.dataset.ready=END.dataset.ready="1";
-          const sample=total?list.slice(start-1,end):[];
-          if(sample.length){{
-            STARTVAL.textContent=start+"/"+total+" · "+sample[0].date+" "+sample[0].time;
-            ENDVAL.textContent=end+"/"+total+" · "+sample[sample.length-1].date+" "+sample[sample.length-1].time;
-          }}else{{
-            STARTVAL.textContent=ENDVAL.textContent="Sem eventos para os filtros";
-          }}
+          const start=total?Math.floor(startPct/100*(total-1)):0;
+          const end=total?Math.ceil(endPct/100*(total-1)):0;
+          const sample=total?list.slice(start,end+1):[];
+          const stamp=e=>e.date+" "+e.time;
+          STARTVAL.textContent=startPct+"%"+(sample.length?" · "+stamp(sample[0]):"");
+          ENDVAL.textContent=endPct+"%"+(sample.length?" · "+stamp(sample[sample.length-1]):"");
+          PERIOD.textContent=sample.length?sample.length+" de "+total+" eventos · "+stamp(sample[0])+" até "+stamp(sample[sample.length-1]):"Sem eventos para os filtros";
           const target=TARGET.value,counts=Array(26).fill(0);
           sample.forEach(e=>{{
             if(target==="TODOS")e.positions.forEach(g=>counts[g]++);
@@ -441,7 +457,7 @@ def secao_frequencia_posicional(st, janela=107):
             ranked.map((r,i)=>{{const t=trendMap[r.id];return '<tr><td>'+(target==="TODOS"?"1º–5º":target)+'</td><td>'+String(r.id).padStart(2,"0")+' '+EMOJIS[r.id-1]+' '+NAMES[r.id-1]+'</td><td>'+r.count+'</td><td>'+(100*r.rate).toFixed(2)+'%</td><td>'+(i+1)+'</td><td>'+countSpark(t)+'</td><td>'+trendSpark(t)+'</td><td>'+trendIcon(t.general)+' '+t.general+'<br><small>G '+slopeText(t.generalSlope)+' · R '+slopeText(t.recentSlope)+'</small> / '+trendIcon(t.recent)+' '+t.recent+'</td></tr>';}}).join("")+
             '</tbody></table>':'<p class=n>Sem eventos completos para os filtros e o corte temporal escolhidos.</p>';
         }}
-        [TARGET,APURACOES,MODS,SOURCES,WEEK,MONTH,FROM,TO].forEach(el=>el.addEventListener("change",()=>render(true)));
+        [TARGET,APURACOES,MODS,SOURCES,WEEK,MONTH].forEach(el=>el.addEventListener("change",()=>render(true)));
         START.addEventListener("input",()=>render(false,"start"));
         END.addEventListener("input",()=>render(false,"end"));
         document.querySelectorAll(".orbit-menu a[href^='#premio-']").forEach(a=>a.addEventListener("click",()=>{{
@@ -1466,13 +1482,16 @@ def render(D, raiz, g_h1, g_dias, g_horas):
             ("Efeito detectavel", mde, "com a amostra atual"), ("Ultimo sorteio", ultimo, f"{len(comp)} completos"),
             ("Divergencias", au["div"], f"{au['quar']} em quarentena"), ("Aguardando", D["pending"] - antigos, f"+ {antigos} antigos sem resultado")]
     nav = '<nav aria-label="Navegação do painel"><a href="#hoje">Visão geral</a><a href="#rankings">Prêmios</a><a href="#previsoes-apuracao">Previsões</a><a href="#comparador">Comparador</a><a href="#coocorrencia">Coocorrência</a><a href="#estrategias">Estratégias</a><a href="#auditoria">Auditoria</a></nav>'
+    palpites_hoje_secao = (
+        sec("Palpites de hoje · passados, aguardando e próximos",
+            tab(["Horário-alvo", "Estratégia", "Alvo", "Grupos", "Situação"], dia),
+            "Quadro operacional fixo: mantém juntos os horários já ocorridos, os que aguardam conferência e os próximos horários do dia. O estado é temporal e não presume resultado.")
+        .replace("<section>", '<section class="orbit-pinned-today">', 1)
+    )
     hoje_secao = (
         sec("Resultados de hoje · grupos 01–25", hoje_table,
             "Somente resultados observados e limpos do dia. Parcial significa que nem todas as cinco posições foram observadas.")
         + secao_tentativas_atualizacao(raiz, hoje, sorteios, D["generated"])
-        + sec("Palpites de hoje · grupos 01–25",
-            tab(["Horário-alvo", "Estratégia", "Alvo", "Grupos", "Situação"], dia),
-            "Inclui os palpites futuros do dia, os horários já ocorridos aguardando resultado e os resultados consolidados. Horários futuros são gerados antecipadamente; nenhum palpite é criado retroativamente.")
         + detalhe("Frequência histórica recente · descritiva",
             resumo_freq50,
             "Indicador dos últimos até 50 sorteios completos; frequência passada e atraso não tornam um grupo mais provável no próximo sorteio.")
@@ -1482,6 +1501,7 @@ def render(D, raiz, g_h1, g_dias, g_horas):
               f"<p><b>{E(veredito)}</b></p></header>",
         nav,
         '<div class="g">' + "".join(f'<div class=k><span>{a}</span><b>{b}</b><span>{c}</span></div>' for a, b, c in kpis) + '</div>',
+        palpites_hoje_secao,
         '<div id="hoje"></div>' + hoje_secao,
         '<div id="h1"></div>' + sec("H1 · estratégia Gap · G1 · 3 grupos por palpite", g_h1,
             "Azul: taxa acumulada de acertos. Vermelho tracejado: -log10(p). Referência cinza: acaso; linha vermelha: p=0,05. Meta planejada: n=250. O gráfico não representa três grupos comparados."),

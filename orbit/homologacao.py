@@ -67,7 +67,7 @@ def _active_conflict_counts(report):
     for event in report["events"]:
         values = set()
         for obs in event["observations"]:
-            if obs.get("is_quarantined", False):
+            if obs.get("is_quarantined", False) or obs.get("is_temporally_quarantined", False):
                 continue
             values.add(str(obs.get("milhar") or ""))
             key = (obs.get("source_name"), event["banca"], event["draw_date"],
@@ -98,7 +98,8 @@ def audit_gate(root):
         for obs in event["observations"]:
             issue = temporal_issue(event, obs)
             if issue:
-                if issue.get("reason") == "captura_anterior_ao_evento" and obs.get("is_quarantined", False):
+                if issue.get("reason") == "captura_anterior_ao_evento" and (
+                        obs.get("is_quarantined", False) or obs.get("is_temporally_quarantined", False)):
                     temporal_quarantined.append(issue)
                 else:
                     temporal.append(issue)

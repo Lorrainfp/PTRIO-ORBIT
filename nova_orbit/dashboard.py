@@ -32,10 +32,20 @@ def render(con: sqlite3.Connection, db_path: Path) -> str:
 <div class="scroll"><table><thead><tr><th>Período</th><th>Amostra</th><th>Taxa</th><th>Diferença vs acaso</th></tr></thead><tbody>{''.join(hist) or '<tr><td colspan="4">Sem recorte histórico nesta execução.</td></tr>'}</tbody></table></div>
 <details><summary>Resultado completo desta versão</summary><pre>{esc(pretty_result[:200000])}</pre></details>{''.join(period_details)}</details>""")
         latest=runs[-1] if runs else None
-        status="COM HISTÓRICO" if runs else "AGUARDANDO TRANSFERÊNCIA"
+        status="HISTÓRICO · NÃO HOMOLOGADO" if runs else "AGUARDANDO TRANSFERÊNCIA"
+        summary_html=""
+        if latest and comp["comparison_key"]=="legacy_engine_transfer":
+            payload=json.loads(latest["result_json"]); groups=payload.get("comparisons",{})
+            paired=payload.get("paired",0); same=sum(x.get("same_picks",0) for x in groups.values())
+            summary_html=f'<p class="verdict">Transferência pareada: {paired} linhas; {same} seleções idênticas; {payload.get("pending_outcome",0)} sem apuração. A migração preservou os palpites; isso não é melhora estatística.</p>'
+        if latest and comp["comparison_key"]=="forensic_audit":
+            summary=json.loads(latest["result_json"]).get("summary",{})
+            summary_html=(f'<p class="pending">Divergências: {summary.get("divergent_events",0)} · Quarentena: {summary.get("quarantined_observations",0)} · '
+              f'Quarentena temporal: {summary.get("temporal_quarantined_observations",0)} · Arquivos brutos ausentes: {summary.get("raw_missing_files",0)} · '
+              f'Linhas rejeitadas: {summary.get("parse_rows_rejected",0)}. Não homologar até conferir os arquivos brutos.</p>')
         cards.append(f"""<article class="comparison" id="{esc(comp['comparison_key'])}">
 <div class="cardhead"><div><small>{esc(comp['source_panel'])}</small><h2>{esc(comp['title'])}</h2></div><span class="status">{status}</span></div>
-<p>{esc(comp['description'])}</p><p class="meta">Versões: {len(runs)} · Última execução: {esc(latest['started_at'] if latest else 'ainda não executada')} · Amostra recente: {latest['sample_n'] if latest else 0}</p>
+<p>{esc(comp['description'])}</p>{summary_html}<p class="meta">Versões: {len(runs)} · Última execução: {esc(latest['started_at'] if latest else 'ainda não executada')} · Amostra recente: {latest['sample_n'] if latest else 0}</p>
 {''.join(blocks) if blocks else '<p class="pending">Sem cálculo transferido. Nenhum número será estimado ou inventado.</p>'}</article>""")
     kinds={x["kind"] for x in data["sources"]}
     pending_inputs=[]

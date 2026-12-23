@@ -7,6 +7,8 @@ from .core import (connect, import_sqlite, import_csv, import_xlsx, import_jsonl
                    calculate_lab_history, calculate_store_history, calculate_lab_auxiliary, calculate_operational_panels, calculate_legacy_engine_comparison, calculate_forensic_audit, register_panel_snapshot, register_raw_asset, inventory)
 from .dashboard import render
 from .universes import classify_records, import_federal_caixa_jsonl, universe_summary, reclassify_record
+from .federal import fetch_federal_history
+from .strategies import calculate_universe_strategies, import_legacy_predictions
 
 def transfer(con, root: Path, spreadsheet: str | None, evidence_dir: str | None, snapshots_dir: str | None, raw_dir: str | None, out: str):
     root=root.resolve(); actions=[]
@@ -59,8 +61,15 @@ def transfer(con, root: Path, spreadsheet: str | None, evidence_dir: str | None,
     if federal_caixa.is_file():
         actions.append({"raw_asset":register_raw_asset(con,federal_caixa,"data/store/federal_caixa_dataset.jsonl")})
         actions.append({"federal_caixa":import_federal_caixa_jsonl(con,federal_caixa)})
+    federal_default=root/"nova_orbit/data/federal_caixa_dataset.jsonl"
+    if federal_default.is_file():
+        actions.append({"federal_caixa_dataset":import_federal_caixa_jsonl(con,federal_default)})
+    legacy_capture=root/"nova_orbit/data/legacy_predictions_capture_20261223.jsonl"
+    legacy_evidence=import_legacy_predictions(con,legacy_capture)
     classification=classify_records(con)
     calculations={"motor":calculate_lab_history(con),"historico":calculate_store_history(con),
+                   "estrategias_por_universo":calculate_universe_strategies(con),
+                   "transcricao_legada":legacy_evidence,
                    "auxiliary":calculate_lab_auxiliary(con),"operational":calculate_operational_panels(con),
                     "legacy_transfer":calculate_legacy_engine_comparison(con),
                    "forensic":calculate_forensic_audit(con,root,root/"data/store/raw"),
@@ -82,6 +91,7 @@ def main():
     x=sub.add_parser("dashboard"); x.add_argument("--out",default="site-novo/index.html")
     x=sub.add_parser("transfer"); x.add_argument("--root",default="."); x.add_argument("--spreadsheet"); x.add_argument("--evidence-dir"); x.add_argument("--snapshots-dir"); x.add_argument("--raw-dir"); x.add_argument("--out",default="site-novo/index.html")
     sub.add_parser("status")
+    x=sub.add_parser("sync-federal"); x.add_argument("--start",type=int,default=5728); x.add_argument("--end",type=int); x.add_argument("--out",default="nova_orbit/data/federal_caixa_dataset.jsonl"); x.add_argument("--raw-dir",default="nova_orbit/data/raw_federal_caixa"); x.add_argument("--pause",type=float,default=.18)
     sub.add_parser("classify-universes")
     x=sub.add_parser("reclassify-record"); x.add_argument("record_id",type=int); x.add_argument("--universe",choices=["PT_RIO_REGULAR","FEDERAL_OFICIAL","DESCONHECIDA","NAO_CLASSIFICADA"],required=True); x.add_argument("--status",choices=["PROVISORIA","AGUARDANDO_CONFERENCIA","CONFIRMADA","QUARENTENA"],required=True); x.add_argument("--basis",required=True); x.add_argument("--evidence",default="{}")
     a=p.parse_args(); db=Path(a.db); con=connect(db)
@@ -96,6 +106,12 @@ def main():
                     "auxiliary":calculate_lab_auxiliary(con),"operational":calculate_operational_panels(con),
                    "legacy_transfer":calculate_legacy_engine_comparison(con)}
         elif a.cmd=="transfer": result=transfer(con,Path(a.root),a.spreadsheet,a.evidence_dir,a.snapshots_dir,a.raw_dir,a.out)
+        elif a.cmd=="sync-federal":
+            sync=fetch_federal_history(a.start,a.end,Path(a.out),Path(a.raw_dir),a.pause)
+            imported=import_federal_caixa_jsonl(con,Path(a.out))
+            classified=classify_records(con)
+            strategies=calculate_universe_strategies(con)
+            result={"sync":sync,"import":imported,"classification":classified,"universes":universe_summary(con),"strategies":strategies}
         elif a.cmd=="classify-universes": result={"classification":classify_records(con),"universes":universe_summary(con)}
         elif a.cmd=="reclassify-record": result={"assignment_id":reclassify_record(con,a.record_id,a.universe,a.status,a.basis,json.loads(a.evidence))}
         elif a.cmd=="dashboard":

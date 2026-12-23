@@ -4,7 +4,7 @@ from __future__ import annotations
 import argparse, json
 from pathlib import Path
 from .core import (connect, import_sqlite, import_csv, import_xlsx, register_evidence,
-                   calculate_lab_history, calculate_store_history, calculate_lab_auxiliary, register_panel_snapshot, inventory)
+                   calculate_lab_history, calculate_store_history, calculate_lab_auxiliary, register_panel_snapshot, register_raw_asset, inventory)
 from .dashboard import render
 
 def transfer(con, root: Path, spreadsheet: str | None, evidence_dir: str | None, snapshots_dir: str | None, out: str):
@@ -16,6 +16,14 @@ def transfer(con, root: Path, spreadsheet: str | None, evidence_dir: str | None,
     if lab.is_file():
         actions.append({"lab":import_sqlite(con,lab,"Banco completo do motor",None)})
     else: actions.append({"lab":"AUSENTE"})
+    raw_folder=root/"data/raw_in"
+    if raw_folder.is_dir():
+        for path in sorted(raw_folder.rglob("*")):
+            if path.is_file():
+                actions.append({"raw_asset":register_raw_asset(con,path,str(path.relative_to(root)))})
+    for path in (root/"data/runs.jsonl",):
+        if path.is_file():
+            actions.append({"raw_asset":register_raw_asset(con,path,str(path.relative_to(root)))})
     if spreadsheet:
         path=Path(spreadsheet)
         if path.suffix.lower()==".xlsx": actions.append({"spreadsheet":import_xlsx(con,path,"Planilha histórica fornecida")})

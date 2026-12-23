@@ -392,7 +392,8 @@ class DashboardPairAudit(unittest.TestCase):
         self.assertIn("AGUARDANDO RESULTADO", dashboard_source)
         panel_source = (ROOT / "orbit/painel_inst.py").read_text(encoding="utf-8")
         self.assertIn("futuro · não sorteado", panel_source)
-        self.assertIn("resultados consolidados", panel_source)
+        self.assertIn("Palpites de hoje · passados, aguardando e próximos", panel_source)
+        self.assertIn("orbit-pinned-today", panel_source)
 
     def test_predictions_filter_is_multiselect_and_separates_live_from_backtest(self):
         con = sqlite3.connect(":memory:")

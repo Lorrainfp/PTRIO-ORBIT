@@ -81,7 +81,18 @@ def _append_jsonl(path, records):
             f.write("\n".join(add)+"\n"); f.flush(); os.fsync(f.fileno())
     return len(add)
 
-def collect(root, backfill_from=None, batch_size=1, pause=PAUSE):
+def _first_missing_contest(dataset, latest_n):
+    present=set()
+    if dataset.is_file() and not dataset.is_symlink():
+        for line in dataset.read_text(encoding="utf-8").splitlines():
+            try: present.add(int(json.loads(line)["concurso"]))
+            except Exception: continue
+    for n in range(1,latest_n+1):
+        if n not in present: return n
+    return latest_n
+
+
+def collect(root, backfill_from=None, batch_size=1, pause=PAUSE, resume=False):
     root=Path(root).resolve()
     rawdir=root/"data"/"raw_federal_caixa"
     dataset=root/"data"/"store"/"federal_caixa_dataset.jsonl"
@@ -90,7 +101,10 @@ def collect(root, backfill_from=None, batch_size=1, pause=PAUSE):
     latest_sha=hashlib.sha256(latest_raw).hexdigest()
     latest_rows=normalize(latest,latest_sha)
     latest_n=latest_rows[0]["concurso"]
-    if backfill_from is None:
+    if resume:
+        start=_first_missing_contest(dataset,latest_n)
+        targets=list(range(start,min(latest_n,start+max(1,int(batch_size))-1)+1))
+    elif backfill_from is None:
         targets=[latest_n]
     else:
         start=max(1,int(backfill_from))
@@ -123,10 +137,10 @@ def main():
     ap.add_argument("root")
     ap.add_argument("--backfill-from",type=int,default=None,
                     help="primeiro concurso do lote; omita para atualizar somente o ultimo")
-    ap.add_argument("--batch-size",type=int,default=1)
+    ap.add_argument("--batch-size",type=int,default=1)\n    ap.add_argument("--resume",action="store_true",help="retoma do primeiro concurso ausente, iniciando no 1")
     ap.add_argument("--pause",type=float,default=PAUSE)
     a=ap.parse_args()
-    result=collect(a.root,a.backfill_from,a.batch_size,max(0,a.pause))
+    if a.resume and a.backfill_from is not None: ap.error("--resume e --backfill-from sao mutuamente exclusivos")\n    result=collect(a.root,a.backfill_from,a.batch_size,max(0,a.pause),a.resume)
     print(json.dumps(result,ensure_ascii=False,indent=2))
     if result["erros"]: return 2
     return 0

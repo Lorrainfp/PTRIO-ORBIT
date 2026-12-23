@@ -458,7 +458,7 @@ def collect(raiz):
                         if found == 1:
                             return "ACERTO PARCIAL · 1/2"
                         return "NÃO ACERTOU"
-                    return "RESULTADO CONFIRMADO"
+                    return "ACERTOU" if int(r["hit"]) == 1 else "NÃO ACERTOU"
                 if str(r["draw_date"]) < hoje:
                     return "ATRASADO · SEM RESULTADO VINCULADO"
                 try:
@@ -660,7 +660,7 @@ def render(D):
             "<tr>"
             f'<td>{esc(p["slot"])}</td><td><strong>{esc(p["strategy"])}</strong></td>'
             f'<td>{esc(p["target"])}</td><td>{p["k"]}</td><td>{esc(p["picks"])}</td>'
-            f'<td><span class="tag {"ok" if p["status"] in ("RESULTADO CONFIRMADO", "ACERTO TOTAL · DUPLA") else "warn" if p["status"].startswith(("FUTURO", "ACERTO PARCIAL")) else "danger" if p["status"] == "NÃO ACERTOU" else "muted"}">{esc(p["status"])}</span></td>'
+            f'<td><span class="tag {"ok" if p["status"] in ("ACERTOU", "ACERTO TOTAL · DUPLA") else "warn" if p["status"].startswith(("FUTURO", "ACERTO PARCIAL")) else "danger" if p["status"] == "NÃO ACERTOU" else "muted"}">{esc(p["status"])}</span></td>'
             "</tr>"
         )
     today_table = (
@@ -793,7 +793,7 @@ def render(D):
   <section class="card">
     <h2>Palpites gerados para hoje — {D["generated"].strftime("%d/%m/%Y")}</h2>
     {today_table}
-    <p class="note">A tabela inclui todos os horarios futuros do dia ja gerados, além dos palpites anteriores e resultados confirmados. FUTURO = horario ainda não sorteado; AGUARDANDO = horario passado sem resultado vinculado; RESULTADO CONFIRMADO = outcome consolidado. G1–G5 = posições individuais; TODOS = agregado do 1º ao 5º prêmio.</p>
+    <p class="note">A tabela inclui todos os horarios futuros do dia ja gerados, além dos palpites anteriores e resultados confirmados. FUTURO = horario ainda não sorteado; AGUARDANDO = horario passado sem resultado vinculado; ACERTOU / ACERTO TOTAL · DUPLA = critério de acerto satisfeito; ACERTO PARCIAL = um grupo da dupla; NÃO ACERTOU = resultado pontuado sem atingir o critério. G1–G5 = posições individuais; TODOS = agregado do 1º ao 5º prêmio.</p>
   </section>
 
   <section class="card">

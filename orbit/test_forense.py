@@ -27,7 +27,7 @@ class ForenseTest(unittest.TestCase):
             con.executescript("""
                 CREATE TABLE raw_sources(
                     id INTEGER PRIMARY KEY, source_name TEXT, original_name TEXT,
-                    sha256 TEXT, stored_rel TEXT
+                    sha256 TEXT, stored_rel TEXT, ingested_at INTEGER NOT NULL
                 );
                 CREATE TABLE observations(
                     id INTEGER PRIMARY KEY, draw_date TEXT, draw_time TEXT,
@@ -48,7 +48,7 @@ class ForenseTest(unittest.TestCase):
                 ("OJOGODOBICHO", "20261220T052925Z.html", "1086", 22, 64),
                 ("OJOGODOBICHO", "20261220T193815Z.html", "8374", 19, 73),
                 ("RESULTADO_FACIL", "20261221T024441Z.html", "8374", 19, 86),
-                ("BANCA_TESTE", "20261221T024500Z.html", "1086", 22, 87),
+                ("BANCA_TESTE", "LEGACY.html", "1086", 22, 87),
             ]
             for i, (source, name, milhar, group, run) in enumerate(captures, 1):
                 rel = "raw/" + str(i) + ".html"
@@ -57,8 +57,8 @@ class ForenseTest(unittest.TestCase):
                     f.write(payload)
                 sha = hashlib.sha256(payload).hexdigest()
                 con.execute(
-                    "INSERT INTO raw_sources VALUES(?,?,?,?,?)",
-                    (i, source, name, sha, rel),
+                    "INSERT INTO raw_sources VALUES(?,?,?,?,?,?)",
+                    (i, source, name, sha, rel, 1797782400 + i),
                 )
                 banca = "BANCA_TESTE" if source == "BANCA_TESTE" else "PT-RIO"
                 con.execute(
@@ -76,8 +76,8 @@ class ForenseTest(unittest.TestCase):
             with open(target, "rb") as fh:
                 payload = fh.read()
             sha = hashlib.sha256(payload).hexdigest()
-            con.execute("INSERT INTO raw_sources VALUES(?,?,?,?,?)",
-                        (5, "OJOGODOBICHO", "20261221T030000Z.html", sha, "raw/5.html"))
+            con.execute("INSERT INTO raw_sources VALUES(?,?,?,?,?,?)",
+                        (5, "OJOGODOBICHO", "20261221T030000Z.html", sha, "raw/5.html", 1797782400))
             con.execute(
                 "INSERT INTO observations(draw_date,draw_time,position,milhar,grupo,banca,run_id,raw_id) "
                 "VALUES(?,?,?,?,?,?,?,?)",
@@ -105,6 +105,10 @@ class ForenseTest(unittest.TestCase):
             self.assertEqual(report["summary"]["milhar_not_found_observations"], 0)
             self.assertEqual(report["summary"]["group_mismatch_observations"], 0)
             self.assertTrue(all(x["hash_ok"] for e in report["events"] for x in e["observations"] if not x["raw_symlink"]))
+            legacy = next(x for e in report["events"] for x in e["observations"] if x["raw_id"] == 4)
+            self.assertIsNone(legacy["captured_at_utc"])
+            self.assertEqual(legacy["capture_time_basis"], "ingested_at_only")
+            self.assertEqual(legacy["ingested_at_utc"], "2026-12-20T16:00:04+00:00")
             symlink = next(x for x in report["raw_file_details"] if x["raw_id"] == 5)
             self.assertTrue(symlink["raw_symlink"])
             self.assertEqual(symlink["read_error"], "symlink recusado")

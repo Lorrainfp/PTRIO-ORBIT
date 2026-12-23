@@ -347,7 +347,8 @@ class DashboardPairAudit(unittest.TestCase):
         html_map = painel_inst.secao_mapa_propagacao(con)
         self.assertIn('id=mp-posicao type=range', html_map)
         self.assertIn("d.events.slice(pos-size,pos)", html_map)
-        self.assertNotIn('Evolução acumulada por combinação', painel_inst.__dict__.get("render", lambda *_: "")(None, None))
+        panel_source = (ROOT / "orbit/painel_inst.py").read_text(encoding="utf-8")
+        self.assertNotIn('detalhe("Evolução acumulada por combinação"', panel_source)
         con.close()
 
     def test_orphan_raw_file_is_reused_only_when_hash_matches(self):

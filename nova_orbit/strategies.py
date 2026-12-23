@@ -208,15 +208,13 @@ def _events_for_universe(con, universe):
             supplied_int=int(supplied) if supplied not in (None,"") else derived
         except (TypeError,ValueError,IndexError):
             continue
-        item={"milhar":milhar,"group":derived,"supplied_group":supplied_int,"record_id":int(row["id"]),"classification_status":row["classification_status"]}
+        item={"milhar":milhar,"group":derived,"supplied_group":supplied_int,"record_id":int(row["id"]),
+              "classification_status":row["classification_status"],"event_date":date_value,
+              "event_time":time_value,"agenda_status":p.get("agenda_status"),
+              "schedule_source":p.get("horario_source_url")}
         event=grouped.setdefault(event_key,{"event_key":event_key,"event_date":date_value,
-            "event_time":time_value,"positions":{},"statuses":set(),"times":set(),
-            "agenda_statuses":set(),"schedule_sources":set()})
+            "event_time":time_value,"positions":{},"statuses":set()})
         event["statuses"].add(row["classification_status"])
-        event["times"].add(time_value)
-        if universe=="FEDERAL_OFICIAL":
-            if p.get("agenda_status"): event["agenda_statuses"].add(p.get("agenda_status"))
-            if p.get("horario_source_url"): event["schedule_sources"].add(p.get("horario_source_url"))
         event["positions"].setdefault(pos_int,[]).append(item)
     complete=[]; incomplete=0; conflict=len(forensic_conflicts); conflict_details=list(forensic_conflicts.values())
     for key,event in sorted(grouped.items(),key=lambda x:(x[1]["event_date"],x[1]["event_time"],x[0])):
@@ -224,9 +222,7 @@ def _events_for_universe(con, universe):
         positions=event["positions"]
         if set(positions)!={1,2,3,4,5}:
             incomplete+=1; continue
-        groups=[]; milhares=[]; bad=False; bad_positions=[]
-        if len(event["times"])>1:
-            bad=True; bad_positions.append({"position":0,"horarios":sorted(event["times"])})
+        groups=[]; milhares=[]; bad=False; bad_positions=[]; selected=[]
         for pos in range(1,6):
             values=positions[pos]
             milhars={x["milhar"] for x in values}
@@ -234,15 +230,26 @@ def _events_for_universe(con, universe):
             supplied={x["supplied_group"] for x in values}
             if len(milhars)!=1 or len(derived)!=1 or len(supplied)!=1 or derived!=supplied:
                 bad=True; bad_positions.append({"position":pos,"milhares":sorted(milhars),"groups":sorted(derived),"reported_groups":sorted(supplied)}); continue
+            # Revisões de calendário são append-only: mantém a observação original,
+            # mas usa a versão mais recente quando o prêmio é idêntico.
+            chosen=max(values,key=lambda x:x["record_id"])
+            selected.append(chosen)
             groups.append(next(iter(derived))); milhares.append(next(iter(milhars)))
+        selected_times={x["event_time"] for x in selected}
+        selected_dates={x["event_date"] for x in selected}
+        if len(selected_times)>1 or len(selected_dates)>1:
+            bad=True; bad_positions.append({"position":0,"horarios":sorted(selected_times),"datas":sorted(selected_dates)})
         if bad:
             conflict+=1; conflict_details.append({"event_key":key,"event_date":event["event_date"],"event_time":event["event_time"],"positions":bad_positions}); continue
-        agenda_status=next(iter(event["agenda_statuses"])) if len(event["agenda_statuses"])==1 else ("HORARIO_CONFLITANTE" if event["agenda_statuses"] else None)
-        time_unmapped=(universe=="FEDERAL_OFICIAL" and event["event_time"]=="HORARIO_NAO_HOMOLOGADO")
-        complete.append({"event_key":key,"event_date":event["event_date"],
-            "event_time":event["event_time"],"groups":groups,"milhares":milhares,
+        event_time=next(iter(selected_times)); event_date=next(iter(selected_dates))
+        agenda_statuses={x["agenda_status"] for x in selected if x.get("agenda_status")}
+        schedule_sources={x["schedule_source"] for x in selected if x.get("schedule_source")}
+        agenda_status=next(iter(agenda_statuses)) if len(agenda_statuses)==1 else ("HORARIO_CONFLITANTE" if agenda_statuses else None)
+        time_unmapped=(universe=="FEDERAL_OFICIAL" and event_time=="HORARIO_NAO_HOMOLOGADO")
+        complete.append({"event_key":key,"event_date":event_date,
+            "event_time":event_time,"groups":groups,"milhares":milhares,
             "classification_status":"CONFIRMADA" if event["statuses"]=={"CONFIRMADA"} else "PROVISORIA",
-            "agenda_status":agenda_status,"horario_source_urls":sorted(event["schedule_sources"]),
+            "agenda_status":agenda_status,"horario_source_urls":sorted(schedule_sources),
             "training_eligible":not time_unmapped})
     unmapped_time=sum(1 for e in complete if not e.get("training_eligible",True))
     return complete,{"candidate_events":len(grouped),"complete_events":len(complete),

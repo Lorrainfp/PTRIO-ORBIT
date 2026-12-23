@@ -13,7 +13,7 @@ def render(con: sqlite3.Connection, db_path: Path) -> str:
     strategy_runs=con.execute("SELECT * FROM universe_strategy_runs ORDER BY id").fetchall()
     latest_strategy={r["universe_id"]:r for r in strategy_runs}
     strategy_cards=[]
-    for universe,label in STRATEGY_UNIVERSES.items() if isinstance(STRATEGY_UNIVERSES,dict) else [(u,u) for u in STRATEGY_UNIVERSES]:
+    for universe,label in ((u,u.replace("_"," ")) for u in STRATEGY_UNIVERSES):
         run=latest_strategy.get(universe)
         if not run:
             strategy_cards.append(f'<article class="comparison"><h3>{esc(label)}</h3><p class="pending">Aguardando histórico elegível deste universo. Nenhuma estratégia será alimentada por outro mundo.</p></article>')
@@ -24,7 +24,9 @@ def render(con: sqlite3.Connection, db_path: Path) -> str:
             for strategy in STRATEGY_NAMES:
                 item=results.get(f"{target}|{strategy}",{})
                 rate=item.get("rate"); delta=item.get("delta_pp")
-                result_rows.append(f'<tr><td>{esc(target)}</td><td><code>{esc(strategy)}</code></td><td>{item.get("n",0)}</td><td>{item.get("hits",0)}</td><td>{rate:.1% if isinstance(rate,(int,float)) else "—"}</td><td>{delta:+.2f if isinstance(delta,(int,float)) else "—"}</td></tr>')
+                rate_s=f"{rate:.1%}" if isinstance(rate,(int,float)) else "—"
+                delta_s=f"{delta:+.2f}" if isinstance(delta,(int,float)) else "—"
+                result_rows.append(f'<tr><td>{esc(target)}</td><td><code>{esc(strategy)}</code></td><td>{item.get("n",0)}</td><td>{item.get("hits",0)}</td><td>{rate_s}</td><td>{delta_s}</td></tr>')
         strategy_cards.append(f"""<article class="comparison"><div class="cardhead"><div><h3>{esc(label)}</h3><small>Execução {run["id"]} · {esc(run["started_at"])} · amostra walk-forward</small></div><span class="status">HISTÓRICO ISOLADO</span></div>
 <p>Eventos completos: {run["event_count"]} · avaliados: {run["evaluated_events"]} · incompletos: {run["excluded_incomplete"]} · conflitantes: {run["excluded_conflict"]} · registros em quarentena/pendentes: {run["excluded_quarantine"]}</p>
 <p class="meta">Fingerprint exclusivo do universo: <code>{esc(run["source_fingerprint"])}</code></p>

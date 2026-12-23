@@ -100,9 +100,18 @@ def import_federal_caixa_jsonl(con: sqlite3.Connection, path: Path) -> dict:
             old=con.execute("SELECT payload_json FROM records WHERE domain='federal_caixa' AND record_key=? ORDER BY id LIMIT 1",(key,)).fetchone()
             if old:
                 old_payload=json.loads(old["payload_json"])
-                semantic_fields=("modalidade","concurso","data","serie","posicao","bilhete","milhar","centena","dezena","grupo_derivado","horario_oficial")
-                if any(old_payload.get(field)!=x.get(field) for field in semantic_fields):
+                immutable_fields=("modalidade","concurso","serie","posicao","bilhete","milhar","centena","dezena","grupo_derivado")
+                if any(old_payload.get(field)!=x.get(field) for field in immutable_fields):
                     raise ValueError(f"conflito imutável no concurso {x['concurso']} posição {x['posicao']}")
+                schedule_fields=("data","horario_oficial","horario_jogo_bicho","agenda_status","horario_source_url")
+                if any(old_payload.get(field)!=x.get(field) for field in schedule_fields):
+                    revision=canonical({field:x.get(field) for field in schedule_fields})
+                    revision_key=f"{key}:CALENDARIO:{__import__('hashlib').sha256(revision.encode()).hexdigest()[:12]}"
+                    exists=con.execute("SELECT 1 FROM records WHERE domain='federal_caixa' AND record_key=?",(revision_key,)).fetchone()
+                    if not exists:
+                        inserted+=con.execute(
+                          "INSERT INTO records(source_id,domain,record_key,event_at,payload_json) VALUES(?,?,?,?,?)",
+                          (source_id,"federal_caixa",revision_key,str(x.get("data","")),payload)).rowcount
                 continue
             inserted+=con.execute(
               "INSERT INTO records(source_id,domain,record_key,event_at,payload_json) VALUES(?,?,?,?,?)",

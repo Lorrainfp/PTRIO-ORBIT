@@ -249,7 +249,7 @@ SCRIPT = r"""
       if(id==="strategy-live"){
         const action=document.createElement("div");
         action.className="orbit-drawer-legacy-actions";
-        ["pf-todos","pf-limpar"].forEach(buttonId=>{const button=document.getElementById(buttonId);if(button){const parent=button.parentNode;action.appendChild(button);if(parent&&!parent.children.length)parent.remove();}});
+        ["pf-todos","pf-limpar"].forEach(buttonId=>{const button=source.parentNode.querySelector("#"+buttonId);if(button){const parent=button.parentNode;action.appendChild(button);if(parent&&!parent.children.length)parent.remove();}});
         if(action.children.length)wrapper.appendChild(action);
       }
       drawerPanels.appendChild(wrapper);

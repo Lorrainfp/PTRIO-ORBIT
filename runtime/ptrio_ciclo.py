@@ -31,25 +31,25 @@ if cmd != "init":
     store.ensure_views()
 
 
-def salvar_dataset_federal(raw_id, source, path, rows):
-    """Acrescenta resultados FED em sidecar independente; nunca mistura com data.db."""
+def salvar_dataset_desconhecida(raw_id, source, path, rows):
+    """Preserva coluna FED de fonte terceira como indice DESCONHECIDO; nao e Federal oficial CAIXA."""
     if not rows:
         return 0
-    dest = store.root / "federal_dataset.jsonl"
+    dest = store.root / "desconhecida_dataset.jsonl"
     dest.parent.mkdir(parents=True, exist_ok=True)
     if dest.is_symlink():
-        raise ValueError("Dataset Federal simbolico: escrita recusada.")
+        raise ValueError("Dataset desconhecido simbolico: escrita recusada.")
     seen = set()
     if dest.is_file() and not dest.is_symlink():
         for line in dest.read_text(encoding="utf-8").splitlines():
             try:
                 old = json.loads(line)
-                seen.add((old.get("data"), old.get("posicao"), old.get("milhar"), old.get("grupo")))
+                seen.add((old.get("data"), old.get("posicao"), old.get("milhar"), old.get("grupo"), old.get("source_name", old.get("source"))))
             except (ValueError, TypeError):
                 continue
     novos = []
     for row in rows:
-        key = (row.get("data"), row.get("posicao"), row.get("milhar"), row.get("grupo"))
+        key = (row.get("data"), row.get("posicao"), row.get("milhar"), row.get("grupo"), str(source))
         if key in seen:
             continue
         item = dict(row)
@@ -68,10 +68,10 @@ def atualizar():
     con = sqlite3.connect(f"file:{store.db}?mode=ro", uri=True)
     done = {r[0] for r in con.execute("SELECT DISTINCT raw_id FROM parse_runs")}
     con.close()
-    novos = linhas = div = vazios = falhas = sem_parser = federal_added = 0
+    novos = linhas = div = vazios = falhas = sem_parser = unknown_added = 0
 
     def processar(rid, source, path, parser, name):
-        nonlocal novos, linhas, div, vazios, falhas, federal_added
+        nonlocal novos, linhas, div, vazios, falhas, unknown_added
         try:
             out = parser(Path(path).read_text(encoding="utf-8", errors="replace"))
             if not isinstance(out, dict) or not isinstance(out.get("rows"), list):
@@ -79,7 +79,7 @@ def atualizar():
             if not out["rows"]:
                 vazios += 1
             res = store.import_rows(rid, out["rows"], name, "1")
-            federal_added += salvar_dataset_federal(rid, source, path, out.get("federal_rows", []))
+            unknown_added += salvar_dataset_desconhecida(rid, source, path, out.get("federal_rows", []))
             done.add(rid)
             novos += 1
             linhas += res["ok"]
@@ -97,7 +97,7 @@ def atualizar():
                 if source == "OJOGODOBICHO":
                     try:
                         out = parser(Path(f).read_text(encoding="utf-8", errors="replace"))
-                        federal_added += salvar_dataset_federal(rid, source, f, out.get("federal_rows", []))
+                        unknown_added += salvar_dataset_desconhecida(rid, source, f, out.get("federal_rows", []))
                     except Exception as e:
                         falhas += 1
                         print(f"ERRO_FEDERAL raw_id={rid} arquivo={Path(f).name}: {type(e).__name__}: {e}")
@@ -135,7 +135,7 @@ def atualizar():
         "documentos_novos": novos, "linhas_novas": linhas,
         "divergencias_novas": div, "sem_tabelas": vazios,
         "falhas_parser": falhas, "fontes_sem_parser": sem_parser,
-        "registros_federal_novos": federal_added,
+        "registros_desconhecidos_novos": unknown_added,
     }
 
 

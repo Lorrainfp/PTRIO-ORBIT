@@ -217,3 +217,13 @@ Os feeds Blogger e os parsers foram testados em CI: janeiro/1994 = 80 posts, 71 
 **Classificação das fontes:** são arquivos secundários que reproduzem resultados divulgados em outras mídias. Um deles declara expressamente não ter relação com a organização do jogo. Portanto, nenhuma captura desses arquivos será automaticamente chamada de resultado oficial. Os registros entram como `SINGLE_SOURCE_ARCHIVE`, `CONSENSUS_SECONDARY` ou `CONFLICT`, e só passam a `OFFICIAL_CONFIRMED` depois de homologação humana auditada.
 
 O intervalo histórico pretendido com esses arquivos é 1994–2026, sujeito à disponibilidade real de cada mês e à validação de conflitos. Não há cobertura comprovada para 1988–1993. A lacuna 2011–2024 será medida pelo backfill; meses ausentes serão registrados, não preenchidos por inferência.
+
+## 14. Calendário, pré-registro e avaliação
+
+Depois da migração, `orbit_observed_calendar` resume horários efetivamente observados por fonte, ano e dia da semana. `orbit_create_calendar_proposals()` transforma essas observações em regras DRAFT; não as homologa. Cada regra só passa a VALIDATED após revisão de vigência, exceções e evidência por `orbit_validate_calendar_rule()`.
+
+A rotina diária dos motores cria rankings para os 25 grupos em G1–G5 e TODOS. Se houver regra VALIDATED para um slot futuro, ela também registra previsões imutáveis antes do sorteio, com os 25 escores, top 3, corte temporal, versão do motor e hash do histórico. Depois que o evento é confirmado humanamente, o sistema calcula automaticamente top-1, top-3, rank recíproco e cobertura por posição, gravando o resultado em `orbit_outcome_links`.
+
+**Sem regra VALIDATED não existe previsão futura. Sem evento OFFICIAL_CONFIRMED não existe avaliação oficial.** Isso evita inventar calendário ou pontuar previsão contra resultado não homologado.
+
+O roteiro SQL de revisão está em `supabase/bootstrap/homologation_queries.sql`. Ele primeiro mostra cobertura, horários observados e fila de revisão; comandos de homologação em lote ficam comentados e exigem decisão explícita.

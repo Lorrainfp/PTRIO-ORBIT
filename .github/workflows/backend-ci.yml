@@ -155,7 +155,7 @@ jobs:
       - name: Empacotar projeto validado para entrega
         if: success()
         run: |
-          zip -qr /tmp/PTRIO_ORBIT_CORRIGIDO.zip . -x '.git/*' '.github/*' 'node_modules/*' '.venv/*' '__pycache__/*' '*.pyc'
+          zip -qr /tmp/PTRIO_ORBIT_CORRIGIDO.zip . -x '.git/*' 'node_modules/*' '.venv/*' '__pycache__/*' '*.pyc'
       - name: Publicar pacote ZIP do projeto
         if: success()
         uses: actions/upload-artifact@v4

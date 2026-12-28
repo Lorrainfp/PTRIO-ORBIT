@@ -97,7 +97,7 @@ declare v record;
 begin
  select last_engine_run,latest_snapshot_date,pending_events,single_source_events
  into v
- from public.orbit_service_health;
+ from public.orbit_service_health_complete;
  if v.pending_events is null or v.single_source_events is null then
   raise exception 'Operational health counters must be non-null';
  end if;

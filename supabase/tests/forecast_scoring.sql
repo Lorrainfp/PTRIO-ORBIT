@@ -9,7 +9,7 @@ values
 ('55555555-5555-4555-8555-555555555555','legacy_multi_pick_v1','legacy_v1','LIVE','PTI_REGULAR','G1','12:00','2026-01-01','2026-01-01','2026-01-01 13:59:00+00',repeat('f',64),'{}','{}');
 insert into public.orbit_engine_runs
 (id,engine_id,engine_version,mode,universe,target,slot,date_from,date_to,cutoff_at,dataset_sha256,parameters,result_summary)
-values('66666666-6666-4666-8666-666666666666','frequency_distribution_v1','test_v2','LIVE','PTI_REGULAR','TODOS','12:00','2026-01-01','2026-01-01','2026-01-01 13:59:00+00',repeat('6',64),'{}','{}');
+values('66666666-6666-4666-8666-666666666666','frequency_distribution_v1','test_null_v3','LIVE','PTI_REGULAR','TODOS','12:00','2026-01-01','2026-01-01','2026-01-01 13:59:00+00',repeat('6',64),'{}','{}');
 insert into public.orbit_forecasts
 (id,engine_run_id,universe,engine_id,engine_version,target,target_date,target_slot,registered_at,cutoff_at,dataset_sha256,selected_groups,selected_group,baseline_name,rationale,calendar_status,probability_status,score_semantics)
 values
@@ -20,7 +20,7 @@ values
 ('ffffffff-ffff-4fff-8fff-ffffffffffff','55555555-5555-4555-8555-555555555555','PTI_REGULAR','legacy_multi_pick_v1','legacy_v1','G1','2026-01-01','12:00','2026-01-01 13:58:00+00','2026-01-01 13:59:00+00',repeat('f',64),array[7,8]::smallint[],null,'legacy','{}','VALIDATED','NOT_AVAILABLE','LEGACY_MULTI_PICK');
 insert into public.orbit_forecasts
 (id,engine_run_id,universe,engine_id,engine_version,target,target_date,target_slot,registered_at,cutoff_at,dataset_sha256,selected_groups,selected_group,baseline_name,rationale,calendar_status,probability_status,score_semantics)
-values('12121212-1212-4212-8212-121212121212','66666666-6666-4666-8666-666666666666','PTI_REGULAR','frequency_distribution_v1','test_v2','TODOS','2026-01-01','12:00','2026-01-01 13:58:00+00','2026-01-01 13:59:00+00',repeat('6',64),array[7,8]::smallint[],7,'test','{}','VALIDATED','NORMALIZED_NOT_CALIBRATED','PROBABILITY_ESTIMATE');
+values('12121212-1212-4212-8212-121212121212','66666666-6666-4666-8666-666666666666','PTI_REGULAR','frequency_distribution_v1','test_null_v3','TODOS','2026-01-01','12:00','2026-01-01 13:58:00+00','2026-01-01 13:59:00+00',repeat('6',64),array[7,8]::smallint[],7,'test','{}','VALIDATED','NORMALIZED_NOT_CALIBRATED','PROBABILITY_ESTIMATE');
 -- The legacy scorer still evaluates archived two-pick forecasts from their 25-row score ledger.
 -- Keep this legacy fixture complete while excluding it from the current one-pick performance denominator.
 insert into public.orbit_forecast_scores(forecast_id,animal_group,score,rank)
@@ -396,5 +396,40 @@ begin
     raise exception 'Automated reconciliation changed official event status';
   end if;
 end $$;
+
+-- NULL in either TODOS array position must be rejected with the exact contract error.
+insert into public.orbit_engine_runs
+(id,engine_id,engine_version,mode,universe,target,slot,date_from,date_to,cutoff_at,dataset_sha256,parameters,result_summary)
+values
+('77777777-7777-4777-8777-777777777777','null_second_group_test_v1','test_v1','LIVE','PTI_REGULAR','TODOS','12:00','2026-01-02','2026-01-02','2026-01-02 13:59:00+00',repeat('7',64),'{}','{}'),
+('88888888-8888-4888-8888-888888888888','null_first_group_test_v1','test_v1','LIVE','PTI_REGULAR','TODOS','12:00','2026-01-03','2026-01-03','2026-01-03 13:59:00+00',repeat('8',64),'{}','{}');
+
+do $
+declare rejected boolean:=false;
+begin
+ begin
+  insert into public.orbit_forecasts
+  (id,engine_run_id,universe,engine_id,engine_version,target,target_date,target_slot,registered_at,cutoff_at,dataset_sha256,selected_groups,selected_group,baseline_name,rationale,calendar_status,probability_status,score_semantics)
+  values
+  ('77777777-7777-4777-8777-777777777778','77777777-7777-4777-8777-777777777777','PTI_REGULAR','null_second_group_test_v1','test_v1','TODOS','2026-01-02','12:00','2026-01-02 13:58:00+00','2026-01-02 13:59:00+00',repeat('7',64),array[7,NULL]::smallint[],7,'test','{}','VALIDATED','NORMALIZED_NOT_CALIBRATED','PROBABILITY_ESTIMATE');
+ exception when others then
+  rejected := sqlerrm='TODOS selected_groups must contain two distinct groups, with selected_group first';
+ end;
+ if not rejected then raise exception 'TODOS must reject a null second selected group'; end if;
+end $;
+
+do $
+declare rejected boolean:=false;
+begin
+ begin
+  insert into public.orbit_forecasts
+  (id,engine_run_id,universe,engine_id,engine_version,target,target_date,target_slot,registered_at,cutoff_at,dataset_sha256,selected_groups,selected_group,baseline_name,rationale,calendar_status,probability_status,score_semantics)
+  values
+  ('88888888-8888-4888-8888-888888888889','88888888-8888-4888-8888-888888888888','PTI_REGULAR','null_first_group_test_v1','test_v1','TODOS','2026-01-03','12:00','2026-01-03 13:58:00+00','2026-01-03 13:59:00+00',repeat('8',64),array[NULL,7]::smallint[],7,'test','{}','VALIDATED','NORMALIZED_NOT_CALIBRATED','PROBABILITY_ESTIMATE');
+ exception when others then
+  rejected := sqlerrm='TODOS selected_groups must contain two distinct groups, with selected_group first';
+ end;
+ if not rejected then raise exception 'TODOS must reject a null first selected group'; end if;
+end $;
 
 rollback;

@@ -33,6 +33,21 @@ class StatisticalHomologationTests(unittest.TestCase):
         })
         self.assertIn("DIAGNOSTIC_ONLY", first["interpretation"])
 
+    def test_todos_never_becomes_a_concatenated_transition_sequence(self):
+        report = build_report({
+            "predictions": [],
+            "sequences": {
+                "PTI_REGULAR|TODOS|09:00": [1, 2, 3, 4, 5, 6],
+                "PTI_REGULAR|G1|09:00": [1, 2, 3, 1, 2, 3],
+            },
+        }, repetitions=200, worlds=20)
+        refs = report["synthetic_reference_diagnostics"]
+        self.assertEqual(
+            refs["PTI_REGULAR|TODOS|09:00"]["status"],
+            "NOT_APPLICABLE_EVENT_LEVEL_NO_CROSS_POSITION_SEQUENCE",
+        )
+        self.assertIn("families", refs["PTI_REGULAR|G1|09:00"])
+
     def test_report_compares_only_matched_events_and_hides_uncalibrated_probs(self):
         predictions = []
         for event, engine_status, control_status in [

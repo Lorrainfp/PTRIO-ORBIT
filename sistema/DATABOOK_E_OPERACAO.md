@@ -212,7 +212,7 @@ Além do acervo local, foram identificados três arquivos públicos complementar
 2. **arquivosdojogodobicho.blogspot.com** — arquivo de resultados do Rio anterior a 2011, com posts por data/horário e rótulos mensais.
 3. **obicheiro.blogspot.com** — arquivo mensal de 2011 a 2024. O período 2019–2024 se sobrepõe ao eojogodobicho e permite reconciliação entre arquivos.
 
-Os feeds Blogger foram acessados em teste de leitura. Os testes de extração por mês de 1994 e 2012 foram adicionados à validação automática. A migração integral ainda não foi executada porque o projeto Supabase não está conectado.
+Os feeds Blogger e os parsers foram testados em CI: janeiro/1994 = 80 posts, 71 interpretados, 352 ocorrências e 8 linhas divergentes em quarentena; janeiro/2012 = 108 posts, 100 interpretados, 407 ocorrências e 6 linhas divergentes em quarentena. Janeiro/2024 no eojogodobicho = 30 páginas, 560 ocorrências e zero divergência de grupo. Esses são testes de amostra, não o backfill integral. A migração integral ainda não foi executada porque o projeto Supabase não está conectado.
 
 **Classificação das fontes:** são arquivos secundários que reproduzem resultados divulgados em outras mídias. Um deles declara expressamente não ter relação com a organização do jogo. Portanto, nenhuma captura desses arquivos será automaticamente chamada de resultado oficial. Os registros entram como `SINGLE_SOURCE_ARCHIVE`, `CONSENSUS_SECONDARY` ou `CONFLICT`, e só passam a `OFFICIAL_CONFIRMED` depois de homologação humana auditada.
 

@@ -90,7 +90,7 @@ def main():
         rid,sid,code=rawmap[o["raw_id"]]
         m=str(o["milhar"]).zfill(4)
         if len(m)!=4 or not m.isdigit() or m=="0000" or group(m)!=int(o["grupo"]):
-            quarantine_payload.append({"raw_capture_id":rid,"universe":"PTI_REGULAR","draw_date":o["draw_date"],"draw_slot":o["draw_time"],"position":o["position"],"reason_code":"LEGACY_INVALID_ROW","details":{"legacy_observation_id":o["id"],"milhar":m,"stored_group":o["grupo"]}})
+            quarantine_payload.append({"raw_capture_id":rid,"universe":"PTI_REGULAR","draw_date":o["draw_date"],"draw_slot":o["draw_time"],"position":o["position"],"reason_code":"LEGACY_INVALID_ROW","dedupe_key":"obs:"+str(o["id"])+":INVALID","details":{"legacy_observation_id":o["id"],"milhar":m,"stored_group":o["grupo"]}})
             continue
         pending.append({"raw_capture_id":rid,"source_id":sid,"universe":"PTI_REGULAR" if code in ("PIXNOBICHO","RESULTADO_FACIL","OJOGODOBICHO","JB_PREMIADO") else "DESCONHECIDA",
           "draw_date":o["draw_date"],"draw_slot":o["draw_time"],"position":o["position"],"milhar":m,"animal_group":group(m),"parser_version":"legacy_database_v1"})
@@ -99,11 +99,11 @@ def main():
         if o["id"] in qmap:reason="LEGACY_SOURCE_DIVERGENCE";details["divergence_ids"]=qmap[o["id"]]
         if o["id"] in temporal:reason="LEGACY_TEMPORAL_QUARANTINE"
         if o["id"] in voids:reason="LEGACY_VOID";details["void_reason"]=voids[o["id"]]
-        if reason:quarantine_payload.append({"raw_capture_id":rid,"universe":"PTI_REGULAR","draw_date":o["draw_date"],"draw_slot":o["draw_time"],"position":o["position"],"reason_code":reason,"details":details})
+        if reason:quarantine_payload.append({"raw_capture_id":rid,"universe":"PTI_REGULAR","draw_date":o["draw_date"],"draw_slot":o["draw_time"],"position":o["position"],"reason_code":reason,"dedupe_key":"obs:"+str(o["id"])+":"+reason,"details":details})
     REPORT["legacy_observations"]=len(pending);REPORT["clean_observations"]=len(clean_keys);REPORT["quarantine"]=len(quarantine_payload)
     insert_rows(pending)
     if not DRY:
-        for part in batches(quarantine_payload,250):rest("orbit_quarantine","POST",part,"return=minimal")
+        for part in batches(quarantine_payload,250):rest("orbit_quarantine?on_conflict=dedupe_key","POST",part,"resolution=ignore-duplicates,return=minimal")
     # Preserve all rows from the historical prediction/lab database separately from official results.
     if LAB_DB.is_file():
         labsha=sha(LAB_DB.read_bytes());lab=sqlite3.connect(f"file:{LAB_DB}?mode=ro",uri=True);lab.row_factory=sqlite3.Row
@@ -151,7 +151,7 @@ def main():
         insert_rows(rows);REPORT["raw_in_files"]+=1;REPORT["raw_in_observations"]+=len(rows)
     con.close()
     if not DRY:
-        events=rest("orbit_source_observations?select=draw_date,draw_slot&universe=eq.PTI_REGULAR")
+        events=rest("orbit_source_observations?select=draw_date,draw_slot&universe=eq.PTI_REGULAR&limit=20000")
         keys=sorted({(x["draw_date"],x["draw_slot"]) for x in events})
         for d,t in keys:
             rest("rpc/orbit_reconcile_event","POST",{"p_date":d,"p_slot":t,"p_universe":"PTI_REGULAR"})

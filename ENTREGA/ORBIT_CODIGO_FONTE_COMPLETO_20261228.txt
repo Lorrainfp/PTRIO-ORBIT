@@ -3044,3 +3044,616 @@ join public.orbit_engine_runs er on er.id=fc.engine_run_id
 left join public.orbit_outcome_links ol on ol.forecast_id=fc.id
 group by er.universe,fc.target;
 grant select on public.orbit_forecast_performance_system to anon,authenticated;
+
+
+========================================================================================
+ARQUIVO: supabase/migrations/202612280009_stage_telemetry.sql
+========================================================================================
+
+-- Structured stage telemetry for component-level diagnosis and operational alerts.
+create table if not exists public.orbit_stage_runs (
+  id bigint generated always as identity primary key,
+  correlation_id uuid,
+  component text not null,
+  stage text not null,
+  engine_id text,
+  universe text,
+  target text,
+  slot time,
+  status text not null check(status in ('STARTED','SUCCESS','PARTIAL','FAILED','SKIPPED')),
+  started_at timestamptz not null default now(),
+  finished_at timestamptz,
+  duration_ms integer,
+  records_in integer not null default 0,
+  records_out integer not null default 0,
+  records_rejected integer not null default 0,
+  retry_count integer not null default 0,
+  error_code text,
+  error_message text,
+  details jsonb not null default '{}'::jsonb
+);
+create index if not exists orbit_stage_runs_recent
+  on public.orbit_stage_runs(component,stage,started_at desc);
+create index if not exists orbit_stage_runs_correlation
+  on public.orbit_stage_runs(correlation_id,started_at);
+alter table public.orbit_stage_runs enable row level security;
+
+create or replace view public.orbit_stage_health as
+select component,stage,
+       max(started_at) as last_started_at,
+       max(finished_at) as last_finished_at,
+       (array_agg(status order by started_at desc))[1] as last_status,
+       count(*) filter(where started_at>=now()-interval '24 hours') as runs_24h,
+       count(*) filter(where status='FAILED' and started_at>=now()-interval '24 hours') as failures_24h,
+       count(*) filter(where status='PARTIAL' and started_at>=now()-interval '24 hours') as partial_24h,
+       coalesce(max(duration_ms) filter(where started_at>=now()-interval '24 hours'),0) as max_duration_ms_24h
+from public.orbit_stage_runs
+group by component,stage;
+grant select on public.orbit_stage_health to anon,authenticated;
+
+
+========================================================================================
+ARQUIVO: supabase/migrations/202612280010_performance_excludes_legacy_multi_pick.sql
+========================================================================================
+
+-- Exclude legacy multi-pick rows from official one-pick performance denominators.
+create or replace view public.orbit_forecast_performance_by_engine as
+select er.universe,fc.engine_id,fc.engine_version,fc.target,
+       count(*) as forecasts_total,
+       count(*) filter(where fc.status='SCORED' and ol.metrics->>'status' in ('HIT','MISS')) as evaluable,
+       count(*) filter(where ol.metrics->>'status'='HIT') as hits,
+       count(*) filter(where ol.metrics->>'status'='MISS') as misses,
+       count(*) filter(where fc.status='PREREGISTERED') as pending,
+       count(*) filter(where fc.status='VOID') as void,
+       case when count(*) filter(where ol.metrics->>'status' in ('HIT','MISS'))=0 then null
+            else count(*) filter(where ol.metrics->>'status'='HIT')::double precision /
+                 count(*) filter(where ol.metrics->>'status' in ('HIT','MISS')) end as hit_rate
+from public.orbit_forecasts fc
+join public.orbit_engine_runs er on er.id=fc.engine_run_id
+left join public.orbit_outcome_links ol on ol.forecast_id=fc.id
+where fc.selected_group is not null
+group by er.universe,fc.engine_id,fc.engine_version,fc.target;
+grant select on public.orbit_forecast_performance_by_engine to anon,authenticated;
+
+create or replace view public.orbit_forecast_performance_system as
+select er.universe,fc.target,
+       count(*) as forecasts_total,
+       count(*) filter(where ol.metrics->>'status' in ('HIT','MISS')) as evaluable,
+       count(*) filter(where ol.metrics->>'status'='HIT') as hits,
+       count(*) filter(where ol.metrics->>'status'='MISS') as misses,
+       count(*) filter(where fc.status='PREREGISTERED') as pending,
+       count(*) filter(where fc.status='VOID') as void,
+       count(distinct ol.event_id) filter(where ol.metrics->>'status' in ('HIT','MISS')) as evaluated_events,
+       case when count(*) filter(where ol.metrics->>'status' in ('HIT','MISS'))=0 then null
+            else count(*) filter(where ol.metrics->>'status'='HIT')::double precision /
+                 count(*) filter(where ol.metrics->>'status' in ('HIT','MISS')) end as hit_rate
+from public.orbit_forecasts fc
+join public.orbit_engine_runs er on er.id=fc.engine_run_id
+left join public.orbit_outcome_links ol on ol.forecast_id=fc.id
+where fc.selected_group is not null
+group by er.universe,fc.target;
+grant select on public.orbit_forecast_performance_system to anon,authenticated;
+
+
+========================================================================================
+ARQUIVO: supabase/migrations/202612280011_forecast_identity_by_universe.sql
+========================================================================================
+
+-- Make universe part of forecast identity and enforce one preregistration per engine version/target/slot.
+alter table public.orbit_forecasts
+  add column if not exists universe text;
+
+update public.orbit_forecasts f
+set universe=er.universe
+from public.orbit_engine_runs er
+where er.id=f.engine_run_id and f.universe is null;
+
+alter table public.orbit_forecasts
+  alter column universe set not null;
+
+alter table public.orbit_forecasts
+  add constraint orbit_forecasts_universe_check
+  check(universe in ('PTI_REGULAR','FEDERAL_OFICIAL','DESCONHECIDA'));
+
+drop index if exists public.orbit_forecast_prereg_identity;
+create unique index orbit_forecast_prereg_identity
+  on public.orbit_forecasts(universe,engine_id,engine_version,target_date,target_slot,target,calendar_status);
+
+create index if not exists orbit_forecasts_universe_date_slot
+  on public.orbit_forecasts(universe,target_date,target_slot,target);
+
+
+========================================================================================
+ARQUIVO: supabase/migrations/202612280012_performance_by_slot.sql
+========================================================================================
+
+create or replace view public.orbit_forecast_performance_by_engine_slot as
+select er.universe,fc.engine_id,fc.engine_version,fc.target,fc.target_slot,
+       count(*) as forecasts_total,
+       count(*) filter(where ol.metrics->>'status' in ('HIT','MISS')) as evaluable,
+       count(*) filter(where ol.metrics->>'status'='HIT') as hits,
+       count(*) filter(where ol.metrics->>'status'='MISS') as misses,
+       count(*) filter(where fc.status='PREREGISTERED') as pending,
+       count(*) filter(where fc.status='VOID') as void,
+       case when count(*) filter(where ol.metrics->>'status' in ('HIT','MISS'))=0 then null
+            else count(*) filter(where ol.metrics->>'status'='HIT')::double precision /
+                 count(*) filter(where ol.metrics->>'status' in ('HIT','MISS')) end as hit_rate
+from public.orbit_forecasts fc
+join public.orbit_engine_runs er on er.id=fc.engine_run_id
+left join public.orbit_outcome_links ol on ol.forecast_id=fc.id
+where fc.selected_group is not null
+group by er.universe,fc.engine_id,fc.engine_version,fc.target,fc.target_slot;
+grant select on public.orbit_forecast_performance_by_engine_slot to anon,authenticated;
+
+create or replace view public.orbit_forecast_performance_system_slot as
+select er.universe,fc.target,fc.target_slot,
+       count(*) as forecasts_total,
+       count(*) filter(where ol.metrics->>'status' in ('HIT','MISS')) as evaluable,
+       count(*) filter(where ol.metrics->>'status'='HIT') as hits,
+       count(*) filter(where ol.metrics->>'status'='MISS') as misses,
+       count(*) filter(where fc.status='PREREGISTERED') as pending,
+       count(*) filter(where fc.status='VOID') as void,
+       case when count(*) filter(where ol.metrics->>'status' in ('HIT','MISS'))=0 then null
+            else count(*) filter(where ol.metrics->>'status'='HIT')::double precision /
+                 count(*) filter(where ol.metrics->>'status' in ('HIT','MISS')) end as hit_rate
+from public.orbit_forecasts fc
+join public.orbit_engine_runs er on er.id=fc.engine_run_id
+left join public.orbit_outcome_links ol on ol.forecast_id=fc.id
+where fc.selected_group is not null
+group by er.universe,fc.target,fc.target_slot;
+grant select on public.orbit_forecast_performance_system_slot to anon,authenticated;
+
+
+========================================================================================
+ARQUIVO: supabase/migrations/202612280013_scoring_stage_telemetry.sql
+========================================================================================
+
+-- Extend scoring with a telemetry record after each confirmed event is evaluated.
+-- Automatically score preregistered one-group forecasts only after official confirmation.
+create or replace function public.orbit_score_event_forecasts()
+returns trigger
+language plpgsql
+security definer
+set search_path=public
+as $$
+declare
+  f record;
+  observed smallint[];
+  observed_group smallint;
+  is_hit boolean;
+  event_cutoff timestamptz;
+  scoring_status text;
+  scoring_metrics jsonb;
+  scored_count integer := 0;
+  affected_count integer := 0;
+  attempted_count integer := 0;
+  stage_started_at timestamptz := clock_timestamp();
+begin
+  if new.status <> 'OFFICIAL_CONFIRMED' then
+    return new;
+  end if;
+  if tg_op = 'UPDATE' and old.status = 'OFFICIAL_CONFIRMED' then
+    return new;
+  end if;
+
+  select array_agg(p.animal_group order by p.position)
+    into observed
+  from (
+    select distinct on (position) position,animal_group
+    from public.orbit_draw_prizes
+    where event_id=new.id
+    order by position,version desc
+  ) p;
+
+  if coalesce(cardinality(observed),0) <> 5 then
+    insert into public.orbit_stage_runs(
+      component,stage,universe,status,started_at,finished_at,duration_ms,
+      records_in,records_out,records_rejected,error_code,error_message,details
+    ) values (
+      'SCORING','APPLY_CONFIRMED_OUTCOMES',new.universe,'FAILED',
+      stage_started_at,clock_timestamp(),
+      greatest(0,(extract(epoch from (clock_timestamp()-stage_started_at))*1000)::integer),
+      coalesce(cardinality(observed),0),0,1,'INCOMPLETE_CONFIRMED_EVENT',
+      'Evento confirmado sem cinco posições distintas',
+      jsonb_build_object('event_id',new.id,'observed_positions',coalesce(cardinality(observed),0))
+    );
+    insert into public.orbit_audit_events(entity_type,entity_id,action,reason,payload)
+    values('draw_event',new.id::text,'FORECAST_SCORING_BLOCKED',
+           'Evento confirmado sem cinco posições distintas',
+           jsonb_build_object('observed_positions',coalesce(cardinality(observed),0)));
+    return new;
+  end if;
+
+  event_cutoff := ((new.draw_date + new.draw_slot) at time zone 'America/Sao_Paulo');
+
+  for f in
+    select fc.id,fc.target,fc.selected_group,fc.cutoff_at,er.universe
+    from public.orbit_forecasts fc
+    join public.orbit_engine_runs er on er.id=fc.engine_run_id
+    where er.universe=new.universe
+      and fc.target_date=new.draw_date
+      and fc.target_slot=new.draw_slot
+      and fc.selected_group is not null
+      and fc.status='PREREGISTERED'
+      and fc.cutoff_at < event_cutoff
+      and fc.registered_at < event_cutoff
+  loop
+    observed_group := null;
+    if f.target='TODOS' then
+      is_hit := f.selected_group = any(observed);
+      scoring_status := case when is_hit then 'HIT' else 'MISS' end;
+    else
+      observed_group := observed[substring(f.target from 2)::integer];
+      is_hit := f.selected_group = observed_group;
+      scoring_status := case when is_hit then 'HIT' else 'MISS' end;
+    end if;
+
+    scoring_metrics := jsonb_build_object(
+      'status',scoring_status,
+      'hit',is_hit,
+      'selected_group',f.selected_group,
+      'observed_group',observed_group,
+      'observed_groups',observed,
+      'target',f.target,
+      'universe',new.universe,
+      'scoring_unit',case when f.target='TODOS' then 'EVENT_ANY_POSITION' else 'POSITIONAL_GROUP' end,
+      'event_id',new.id,
+      'event_confirmed_at',new.confirmed_at,
+      'forecast_cutoff_at',f.cutoff_at,
+      'scored_at',now()
+    );
+
+    attempted_count := attempted_count + 1;
+    insert into public.orbit_outcome_links(forecast_id,event_id,metrics)
+    values(f.id,new.id,scoring_metrics)
+    on conflict(forecast_id,event_id) do nothing;
+    get diagnostics affected_count = row_count;
+    scored_count := scored_count + affected_count;
+
+    -- Forecast rows are immutable. Scored state is derived from the append-only outcome link.
+  end loop;
+
+  insert into public.orbit_stage_runs(
+    component,stage,universe,status,started_at,finished_at,duration_ms,
+    records_in,records_out,details
+  ) values (
+    'SCORING','APPLY_CONFIRMED_OUTCOMES',new.universe,
+    case when scored_count>0 then 'SUCCESS' else 'SKIPPED' end,
+    stage_started_at,clock_timestamp(),
+    greatest(0,(extract(epoch from (clock_timestamp()-stage_started_at))*1000)::integer),
+    attempted_count,scored_count,
+    jsonb_build_object('event_id',new.id,'draw_date',new.draw_date,'draw_slot',new.draw_slot,'attempted',attempted_count,'new_outcome_links',scored_count)
+  );
+
+  insert into public.orbit_audit_events(entity_type,entity_id,action,payload)
+  values('draw_event',new.id::text,'FORECASTS_SCORED',
+         jsonb_build_object('universe',new.universe,'draw_date',new.draw_date,'draw_slot',new.draw_slot,'attempted',attempted_count,'new_outcome_links',scored_count));
+  return new;
+end;
+$$;
+
+drop trigger if exists orbit_score_forecasts_after_confirmation on public.orbit_draw_events;
+create trigger orbit_score_forecasts_after_confirmation
+after insert or update of status on public.orbit_draw_events
+for each row
+when (new.status='OFFICIAL_CONFIRMED')
+execute function public.orbit_score_event_forecasts();
+
+create or replace view public.orbit_forecast_dashboard as
+select f.id,f.engine_id,f.engine_version,er.universe,f.target,f.target_date,f.target_slot,
+       f.registered_at,f.cutoff_at,f.dataset_sha256,f.selected_groups,f.selected_group,
+       f.probability_status,f.score_semantics,f.baseline_name,f.rationale,
+       case when ol.metrics->>'status' in ('HIT','MISS') then 'SCORED' else f.status end as status,
+       f.calendar_status,ol.metrics as evaluation_metrics,ol.scored_at,ev.status as event_status
+from public.orbit_forecasts f
+join public.orbit_engine_runs er on er.id=f.engine_run_id
+left join public.orbit_outcome_links ol on ol.forecast_id=f.id
+left join public.orbit_draw_events ev on ev.id=ol.event_id;
+grant select on public.orbit_forecast_dashboard to anon,authenticated;
+
+create or replace view public.orbit_forecast_performance_by_engine as
+select er.universe,fc.engine_id,fc.engine_version,fc.target,
+       count(*) as forecasts_total,
+       count(*) filter(where ol.metrics->>'status' in ('HIT','MISS')) as evaluable,
+       count(*) filter(where ol.metrics->>'status'='HIT') as hits,
+       count(*) filter(where ol.metrics->>'status'='MISS') as misses,
+       count(*) filter(where fc.status='PREREGISTERED' and ol.metrics is null) as pending,
+       count(*) filter(where fc.status='VOID') as void,
+       case when count(*) filter(where ol.metrics->>'status' in ('HIT','MISS'))=0 then null
+            else count(*) filter(where ol.metrics->>'status'='HIT')::double precision /
+                 count(*) filter(where ol.metrics->>'status' in ('HIT','MISS')) end as hit_rate
+from public.orbit_forecasts fc
+join public.orbit_engine_runs er on er.id=fc.engine_run_id
+left join public.orbit_outcome_links ol on ol.forecast_id=fc.id
+where fc.selected_group is not null
+group by er.universe,fc.engine_id,fc.engine_version,fc.target;
+grant select on public.orbit_forecast_performance_by_engine to anon,authenticated;
+
+create or replace view public.orbit_forecast_performance_system as
+select er.universe,fc.target,
+       count(*) as forecasts_total,
+       count(*) filter(where ol.metrics->>'status' in ('HIT','MISS')) as evaluable,
+       count(*) filter(where ol.metrics->>'status'='HIT') as hits,
+       count(*) filter(where ol.metrics->>'status'='MISS') as misses,
+       count(*) filter(where fc.status='PREREGISTERED') as pending,
+       count(*) filter(where fc.status='VOID') as void,
+       count(distinct ol.event_id) filter(where ol.metrics->>'status' in ('HIT','MISS')) as evaluated_events,
+       case when count(*) filter(where ol.metrics->>'status' in ('HIT','MISS'))=0 then null
+            else count(*) filter(where ol.metrics->>'status'='HIT')::double precision /
+                 count(*) filter(where ol.metrics->>'status' in ('HIT','MISS')) end as hit_rate
+from public.orbit_forecasts fc
+join public.orbit_engine_runs er on er.id=fc.engine_run_id
+left join public.orbit_outcome_links ol on ol.forecast_id=fc.id
+where fc.selected_group is not null
+group by er.universe,fc.target;
+grant select on public.orbit_forecast_performance_system to anon,authenticated;
+
+-- Keep slot-level pending counts consistent with append-only outcome links.
+create or replace view public.orbit_forecast_performance_by_engine_slot as
+select er.universe,fc.engine_id,fc.engine_version,fc.target,fc.target_slot,
+       count(*) as forecasts_total,
+       count(*) filter(where ol.metrics->>'status' in ('HIT','MISS')) as evaluable,
+       count(*) filter(where ol.metrics->>'status'='HIT') as hits,
+       count(*) filter(where ol.metrics->>'status'='MISS') as misses,
+       count(*) filter(where fc.status='PREREGISTERED' and ol.metrics is null) as pending,
+       count(*) filter(where fc.status='VOID') as void,
+       case when count(*) filter(where ol.metrics->>'status' in ('HIT','MISS'))=0 then null
+            else count(*) filter(where ol.metrics->>'status'='HIT')::double precision /
+                 count(*) filter(where ol.metrics->>'status' in ('HIT','MISS')) end as hit_rate
+from public.orbit_forecasts fc
+join public.orbit_engine_runs er on er.id=fc.engine_run_id
+left join public.orbit_outcome_links ol on ol.forecast_id=fc.id
+where fc.selected_group is not null
+group by er.universe,fc.engine_id,fc.engine_version,fc.target,fc.target_slot;
+grant select on public.orbit_forecast_performance_by_engine_slot to anon,authenticated;
+
+create or replace view public.orbit_forecast_performance_system_slot as
+select er.universe,fc.target,fc.target_slot,
+       count(*) as forecasts_total,
+       count(*) filter(where ol.metrics->>'status' in ('HIT','MISS')) as evaluable,
+       count(*) filter(where ol.metrics->>'status'='HIT') as hits,
+       count(*) filter(where ol.metrics->>'status'='MISS') as misses,
+       count(*) filter(where fc.status='PREREGISTERED' and ol.metrics is null) as pending,
+       count(*) filter(where fc.status='VOID') as void,
+       case when count(*) filter(where ol.metrics->>'status' in ('HIT','MISS'))=0 then null
+            else count(*) filter(where ol.metrics->>'status'='HIT')::double precision /
+                 count(*) filter(where ol.metrics->>'status' in ('HIT','MISS')) end as hit_rate
+from public.orbit_forecasts fc
+join public.orbit_engine_runs er on er.id=fc.engine_run_id
+left join public.orbit_outcome_links ol on ol.forecast_id=fc.id
+where fc.selected_group is not null
+group by er.universe,fc.target,fc.target_slot;
+grant select on public.orbit_forecast_performance_system_slot to anon,authenticated;
+
+-- Distinguish pooled pick accuracy from the chance that a complete eight-engine set has at least one hit.
+create or replace view public.orbit_forecast_performance_system as
+with pick_performance as (
+ select er.universe,fc.target,
+        count(*) as forecasts_total,
+        count(*) filter(where ol.metrics->>'status' in ('HIT','MISS')) as evaluable,
+        count(*) filter(where ol.metrics->>'status'='HIT') as hits,
+        count(*) filter(where ol.metrics->>'status'='MISS') as misses,
+        count(*) filter(where fc.status='PREREGISTERED' and ol.metrics is null) as pending,
+        count(*) filter(where fc.status='VOID') as void,
+        case when count(*) filter(where ol.metrics->>'status' in ('HIT','MISS'))=0 then null
+             else count(*) filter(where ol.metrics->>'status'='HIT')::double precision /
+                  count(*) filter(where ol.metrics->>'status' in ('HIT','MISS')) end as hit_rate
+ from public.orbit_forecasts fc
+ join public.orbit_engine_runs er on er.id=fc.engine_run_id
+ left join public.orbit_outcome_links ol on ol.forecast_id=fc.id
+ where fc.selected_group is not null
+ group by er.universe,fc.target
+),
+engine_sets as (
+ select er.universe,fc.target,ol.event_id,fc.engine_version,
+        count(distinct fc.engine_id) filter(where ol.metrics->>'status' in ('HIT','MISS')) as engines_evaluable,
+        count(distinct fc.engine_id) filter(where ol.metrics->>'status'='HIT') as engines_hit
+ from public.orbit_forecasts fc
+ join public.orbit_engine_runs er on er.id=fc.engine_run_id
+ join public.orbit_outcome_links ol on ol.forecast_id=fc.id
+ where fc.selected_group is not null and ol.event_id is not null
+ group by er.universe,fc.target,ol.event_id,fc.engine_version
+),
+set_summary as (
+ select universe,target,
+        count(distinct event_id) as evaluated_events,
+        count(*) as evaluated_engine_sets,
+        count(*) filter(where engines_evaluable=8) as complete_engine_sets,
+        count(*) filter(where engines_evaluable=8 and engines_hit>0) as engine_sets_with_any_hit
+ from engine_sets
+ group by universe,target
+)
+select p.universe,p.target,p.forecasts_total,p.evaluable,p.hits,p.misses,p.pending,p.void,
+       coalesce(s.evaluated_events,0) as evaluated_events,
+       p.hit_rate,
+       coalesce(s.evaluated_engine_sets,0) as evaluated_engine_sets,
+       coalesce(s.complete_engine_sets,0) as complete_engine_sets,
+       coalesce(s.engine_sets_with_any_hit,0) as engine_sets_with_any_hit,
+       case when coalesce(s.complete_engine_sets,0)=0 then null
+            else s.engine_sets_with_any_hit::double precision/s.complete_engine_sets end as engine_set_hit_rate
+from pick_performance p
+left join set_summary s on s.universe=p.universe and s.target=p.target;
+grant select on public.orbit_forecast_performance_system to anon,authenticated;
+
+create or replace view public.orbit_forecast_performance_system_slot as
+with pick_performance as (
+ select er.universe,fc.target,fc.target_slot,
+        count(*) as forecasts_total,
+        count(*) filter(where ol.metrics->>'status' in ('HIT','MISS')) as evaluable,
+        count(*) filter(where ol.metrics->>'status'='HIT') as hits,
+        count(*) filter(where ol.metrics->>'status'='MISS') as misses,
+        count(*) filter(where fc.status='PREREGISTERED' and ol.metrics is null) as pending,
+        count(*) filter(where fc.status='VOID') as void,
+        case when count(*) filter(where ol.metrics->>'status' in ('HIT','MISS'))=0 then null
+             else count(*) filter(where ol.metrics->>'status'='HIT')::double precision /
+                  count(*) filter(where ol.metrics->>'status' in ('HIT','MISS')) end as hit_rate
+ from public.orbit_forecasts fc
+ join public.orbit_engine_runs er on er.id=fc.engine_run_id
+ left join public.orbit_outcome_links ol on ol.forecast_id=fc.id
+ where fc.selected_group is not null
+ group by er.universe,fc.target,fc.target_slot
+),
+engine_sets as (
+ select er.universe,fc.target,fc.target_slot,ol.event_id,fc.engine_version,
+        count(distinct fc.engine_id) filter(where ol.metrics->>'status' in ('HIT','MISS')) as engines_evaluable,
+        count(distinct fc.engine_id) filter(where ol.metrics->>'status'='HIT') as engines_hit
+ from public.orbit_forecasts fc
+ join public.orbit_engine_runs er on er.id=fc.engine_run_id
+ join public.orbit_outcome_links ol on ol.forecast_id=fc.id
+ where fc.selected_group is not null and ol.event_id is not null
+ group by er.universe,fc.target,fc.target_slot,ol.event_id,fc.engine_version
+),
+set_summary as (
+ select universe,target,target_slot,
+        count(distinct event_id) as evaluated_events,
+        count(*) as evaluated_engine_sets,
+        count(*) filter(where engines_evaluable=8) as complete_engine_sets,
+        count(*) filter(where engines_evaluable=8 and engines_hit>0) as engine_sets_with_any_hit
+ from engine_sets
+ group by universe,target,target_slot
+)
+select p.*,
+       coalesce(s.evaluated_events,0) as evaluated_events,
+       coalesce(s.evaluated_engine_sets,0) as evaluated_engine_sets,
+       coalesce(s.complete_engine_sets,0) as complete_engine_sets,
+       coalesce(s.engine_sets_with_any_hit,0) as engine_sets_with_any_hit,
+       case when coalesce(s.complete_engine_sets,0)=0 then null
+            else s.engine_sets_with_any_hit::double precision/s.complete_engine_sets end as engine_set_hit_rate
+from pick_performance p
+left join set_summary s on s.universe=p.universe and s.target=p.target and s.target_slot=p.target_slot;
+grant select on public.orbit_forecast_performance_system_slot to anon,authenticated;
+
+
+========================================================================================
+ARQUIVO: supabase/migrations/202612280014_forecast_engine_identity_guard.sql
+========================================================================================
+
+-- Enforce that a forecast cannot claim a universe or engine different from its source run.
+create or replace function public.orbit_validate_forecast_engine_identity()
+returns trigger
+language plpgsql
+set search_path=public
+as $$
+declare
+  run_universe text;
+  run_engine_id text;
+  run_engine_version text;
+begin
+  select universe,engine_id,engine_version
+    into run_universe,run_engine_id,run_engine_version
+  from public.orbit_engine_runs
+  where id=new.engine_run_id;
+
+  if not found then
+    raise exception 'Forecast engine run does not exist' using errcode='23503';
+  end if;
+
+  if new.universe is distinct from run_universe
+     or new.engine_id is distinct from run_engine_id
+     or new.engine_version is distinct from run_engine_version then
+    raise exception 'Forecast identity must match its engine run universe, engine and version'
+      using errcode='23514';
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists orbit_forecast_engine_identity_guard on public.orbit_forecasts;
+create trigger orbit_forecast_engine_identity_guard
+before insert or update of engine_run_id,universe,engine_id,engine_version
+on public.orbit_forecasts
+for each row
+execute function public.orbit_validate_forecast_engine_identity();
+
+
+========================================================================================
+ARQUIVO: supabase/tests/bootstrap_cron.sql
+========================================================================================
+
+-- CI-only integration test for Vault and pg_cron bootstrap. Uses dummy credentials on local Supabase.
+select public.orbit_bootstrap_cron(
+ 'https://abcdefghijklmnopqrst.supabase.co',
+ '0123456789012345678901234567890123456789012345678901234567890123'
+);
+select public.orbit_bootstrap_cron(
+ 'https://abcdefghijklmnopqrst.supabase.co',
+ '0123456789012345678901234567890123456789012345678901234567890123'
+);
+select public.orbit_cleanup_stale_runs();
+do $assert$
+declare n_jobs integer; n_url integer; n_token integer;
+begin
+ select count(*) into n_jobs from cron.job where jobname in ('orbit-collector-every-five-minutes','orbit-engines-daily','orbit-cron-history-cleanup');
+ select count(*) into n_url from vault.decrypted_secrets where name='orbit_collector_url' and decrypted_secret='https://abcdefghijklmnopqrst.supabase.co';
+ select count(*) into n_token from vault.decrypted_secrets where name='orbit_collector_token' and decrypted_secret='0123456789012345678901234567890123456789012345678901234567890123';
+ if n_jobs<>3 then raise exception 'Esperados 3 jobs idempotentes; encontrados %',n_jobs; end if;
+ if n_url<>1 then raise exception 'Esperado 1 segredo URL no Vault; encontrados %',n_url; end if;
+ if n_token<>1 then raise exception 'Esperado 1 token no Vault; encontrados %',n_token; end if;
+end $assert$;
+
+
+========================================================================================
+ARQUIVO: supabase/tests/forecast_scoring.sql
+========================================================================================
+
+begin;
+insert into public.orbit_engine_runs
+(id,engine_id,engine_version,mode,universe,target,slot,date_from,date_to,cutoff_at,dataset_sha256,parameters,result_summary)
+values
+('11111111-1111-4111-8111-111111111111','frequency_distribution_v1','test_v2','LIVE','PTI_REGULAR','G1','12:00','2026-01-01','2026-01-01','2026-01-01 13:59:00+00',repeat('a',64),'{}','{}'),
+('22222222-2222-4222-8222-222222222222','frequency_distribution_v1','test_v2','LIVE','PTI_REGULAR','G2','12:00','2026-01-01','2026-01-01','2026-01-01 13:59:00+00',repeat('b',64),'{}','{}'),
+('33333333-3333-4333-8333-333333333333','frequency_distribution_v1','test_v2','LIVE','PTI_REGULAR','TODOS','12:00','2026-01-01','2026-01-01','2026-01-01 13:59:00+00',repeat('c',64),'{}','{}'),
+('44444444-4444-4444-8444-444444444444','trajectory_race_v1','test_v2','LIVE','PTI_REGULAR','G1','12:00','2026-01-01','2026-01-01','2026-01-01 15:01:00+00',repeat('d',64),'{}','{}'),
+('55555555-5555-4555-8555-555555555555','legacy_multi_pick_v1','legacy_v1','LIVE','PTI_REGULAR','G1','12:00','2026-01-01','2026-01-01','2026-01-01 13:59:00+00',repeat('f',64),'{}','{}');
+insert into public.orbit_forecasts
+(id,engine_run_id,universe,engine_id,engine_version,target,target_date,target_slot,registered_at,cutoff_at,dataset_sha256,selected_groups,selected_group,baseline_name,rationale,calendar_status,probability_status,score_semantics)
+values
+('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','11111111-1111-4111-8111-111111111111','PTI_REGULAR','frequency_distribution_v1','test_v2','G1','2026-01-01','12:00','2026-01-01 13:58:00+00','2026-01-01 13:59:00+00',repeat('a',64),array[7]::smallint[],7,'test','{}','VALIDATED','NORMALIZED_NOT_CALIBRATED','PROBABILITY_ESTIMATE'),
+('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','22222222-2222-4222-8222-222222222222','PTI_REGULAR','frequency_distribution_v1','test_v2','G2','2026-01-01','12:00','2026-01-01 13:58:00+00','2026-01-01 13:59:00+00',repeat('b',64),array[25]::smallint[],25,'test','{}','VALIDATED','NORMALIZED_NOT_CALIBRATED','PROBABILITY_ESTIMATE'),
+('cccccccc-cccc-4ccc-8ccc-cccccccccccc','33333333-3333-4333-8333-333333333333','PTI_REGULAR','frequency_distribution_v1','test_v2','TODOS','2026-01-01','12:00','2026-01-01 13:58:00+00','2026-01-01 13:59:00+00',repeat('c',64),array[7]::smallint[],7,'test','{}','VALIDATED','NORMALIZED_NOT_CALIBRATED','PROBABILITY_ESTIMATE'),
+('dddddddd-dddd-4ddd-8ddd-dddddddddddd','44444444-4444-4444-8444-444444444444','PTI_REGULAR','trajectory_race_v1','test_v2','G1','2026-01-01','12:00','2026-01-01 15:01:00+00','2026-01-01 15:01:00+00',repeat('d',64),array[7]::smallint[],7,'test','{}','VALIDATED','NORMALIZED_NOT_CALIBRATED','PROBABILITY_ESTIMATE'),
+('ffffffff-ffff-4fff-8fff-ffffffffffff','55555555-5555-4555-8555-555555555555','PTI_REGULAR','legacy_multi_pick_v1','legacy_v1','G1','2026-01-01','12:00','2026-01-01 13:58:00+00','2026-01-01 13:59:00+00',repeat('f',64),array[7,8]::smallint[],null,'legacy','{}','VALIDATED','NOT_AVAILABLE','LEGACY_MULTI_PICK');
+insert into public.orbit_draw_events(universe,draw_date,draw_slot,status)
+values('PTI_REGULAR','2026-01-01','12:00','PENDING_RECONCILIATION');
+insert into public.orbit_draw_prizes(event_id,position,version,milhar,animal_group,evidence_source_count,evidence_sources)
+select e.id,v.position,v.version,v.milhar,v.animal_group,2,array['TEST_A','TEST_B']::text[]
+from public.orbit_draw_events e
+cross join (values
+ (1,1,'0025'::char(4),7::smallint),
+ (2,1,'0005'::char(4),2::smallint),
+ (3,1,'0009'::char(4),3::smallint),
+ (4,1,'0013'::char(4),4::smallint),
+ (5,1,'0017'::char(4),5::smallint)
+) as v(position,version,milhar,animal_group)
+where e.universe='PTI_REGULAR' and e.draw_date='2026-01-01' and e.draw_slot='12:00';
+update public.orbit_draw_events
+set status='OFFICIAL_CONFIRMED',confirmed_at='2026-01-01 15:05:00+00'
+where universe='PTI_REGULAR' and draw_date='2026-01-01' and draw_slot='12:00';
+do $$
+begin
+ if (select metrics->>'status' from public.orbit_outcome_links where forecast_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa') <> 'HIT' then raise exception 'G1 forecast should score HIT'; end if;
+ if (select metrics->>'status' from public.orbit_outcome_links where forecast_id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb') <> 'MISS' then raise exception 'G2 forecast should score MISS'; end if;
+ if (select metrics->>'status' from public.orbit_outcome_links where forecast_id='cccccccc-cccc-4ccc-8ccc-cccccccccccc') <> 'HIT' then raise exception 'TODOS forecast should score HIT'; end if;
+ if (select count(*) from public.orbit_forecast_dashboard where id in ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','cccccccc-cccc-4ccc-8ccc-cccccccccccc') and status='SCORED') <> 3 then raise exception 'All eligible forecasts must be presented as SCORED through append-only outcome links'; end if;
+ if (select count(*) from public.orbit_forecasts where id in ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','cccccccc-cccc-4ccc-8ccc-cccccccccccc') and status='PREREGISTERED') <> 3 then raise exception 'Forecast source rows must remain immutable'; end if;
+ if exists(select 1 from public.orbit_outcome_links where forecast_id='dddddddd-dddd-4ddd-8ddd-dddddddddddd') then raise exception 'A forecast registered after the scheduled event cutoff must not be scored'; end if;
+ if (select status from public.orbit_forecasts where id='dddddddd-dddd-4ddd-8ddd-dddddddddddd') <> 'PREREGISTERED' then raise exception 'A late forecast must remain pending, not be scored'; end if;
+ if (select count(*) from public.orbit_stage_runs where component='SCORING' and stage='APPLY_CONFIRMED_OUTCOMES' and status='SUCCESS' and records_out=3) <> 1 then raise exception 'Scoring stage telemetry must record all three new outcomes'; end if;
+ if (select pending from public.orbit_forecast_performance_system_slot where universe='PTI_REGULAR' and target='G1' and target_slot='12:00') <> 1 then raise exception 'Slot-level pending count must exclude forecasts with outcome links'; end if;
+ if exists(select 1 from public.orbit_forecast_performance_by_engine where engine_id='legacy_multi_pick_v1') then raise exception 'Legacy multi-pick forecasts must not enter official performance denominators'; end if;
+end $$;
+
+do $$
+begin
+ begin
+  insert into public.orbit_forecasts
+  (id,engine_run_id,universe,engine_id,engine_version,target,target_date,target_slot,registered_at,cutoff_at,dataset_sha256,selected_groups,selected_group,baseline_name,rationale,calendar_status,probability_status,score_semantics)
+  values
+  ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','11111111-1111-4111-8111-111111111111','FEDERAL_OFICIAL','frequency_distribution_v1','test_v2','G3','2026-01-01','12:00','2026-01-01 13:58:00+00','2026-01-01 13:59:00+00',repeat('e',64),array[7]::smallint[],7,'test','{}','VALIDATED','NORMALIZED_NOT_CALIBRATED','PROBABILITY_ESTIMATE');
+  raise exception 'A forecast with a universe different from its engine run must be rejected';
+ exception when check_violation then
+  null;
+ end;
+end $$;
+rollback;

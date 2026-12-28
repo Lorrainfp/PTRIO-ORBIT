@@ -260,6 +260,7 @@ begin
   if score_count<>25 then raise exception 'Previsão % possui % escores; esperado 25',f.id,score_count; end if;
   select animal_group into top1 from orbit_forecast_scores where forecast_id=f.id order by rank limit 1;
   select array_agg(animal_group order by rank) into selected from orbit_forecast_scores where forecast_id=f.id and rank<=2;
+  if coalesce(array_length(selected,1),0)<>2 then raise exception 'Previsão % precisa conter exatamente dois grupos selecionados',f.id; end if;
   select array_agg(animal_group order by rank) into top3 from orbit_forecast_scores where forecast_id=f.id and rank<=3;
   if f.target='TODOS' then
    select count(*) into hits from unnest(coalesce(selected,'{}'::smallint[])) s where s=any(actuals);

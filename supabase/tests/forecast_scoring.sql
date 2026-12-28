@@ -34,7 +34,8 @@ begin
  if (select metrics->>'status' from public.orbit_outcome_links where forecast_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa') <> 'HIT' then raise exception 'G1 forecast should score HIT'; end if;
  if (select metrics->>'status' from public.orbit_outcome_links where forecast_id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb') <> 'MISS' then raise exception 'G2 forecast should score MISS'; end if;
  if (select metrics->>'status' from public.orbit_outcome_links where forecast_id='cccccccc-cccc-4ccc-8ccc-cccccccccccc') <> 'HIT' then raise exception 'TODOS forecast should score HIT'; end if;
- if (select count(*) from public.orbit_forecasts where id in ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','cccccccc-cccc-4ccc-8ccc-cccccccccccc') and status='SCORED') <> 3 then raise exception 'All eligible forecasts must transition to SCORED'; end if;
+ if (select count(*) from public.orbit_forecast_dashboard where id in ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','cccccccc-cccc-4ccc-8ccc-cccccccccccc') and status='SCORED') <> 3 then raise exception 'All eligible forecasts must be presented as SCORED through append-only outcome links'; end if;
+ if (select count(*) from public.orbit_forecasts where id in ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','cccccccc-cccc-4ccc-8ccc-cccccccccccc') and status='PREREGISTERED') <> 3 then raise exception 'Forecast source rows must remain immutable'; end if;
  if exists(select 1 from public.orbit_outcome_links where forecast_id='dddddddd-dddd-4ddd-8ddd-dddddddddddd') then raise exception 'A forecast registered after the scheduled event cutoff must not be scored'; end if;
  if (select status from public.orbit_forecasts where id='dddddddd-dddd-4ddd-8ddd-dddddddddddd') <> 'PREREGISTERED' then raise exception 'A late forecast must remain pending, not be scored'; end if;
 end $$;

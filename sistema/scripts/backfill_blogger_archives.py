@@ -91,7 +91,8 @@ def entry_list(xml):
  root=ET.fromstring(xml);entries=root.findall("a:entry",NS);out=[]
  for e in entries:
   title=e.findtext("a:title",default="",namespaces=NS)
-  node=e.find("a:content",NS) or e.find("a:summary",NS)
+  node=e.find("a:content",NS)
+  if node is None:node=e.find("a:summary",NS)
   content=node.text if node is not None else ""
   link=""
   for l in e.findall("a:link",NS):

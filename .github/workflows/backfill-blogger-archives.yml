@@ -1,0 +1,39 @@
+name: Backfill histórico PT-RIO 1994-2018
+on:
+  workflow_dispatch:
+    inputs:
+      start_month:
+        description: "Mês inicial AAAA-MM"
+        required: false
+        default: "1994-01"
+      end_month:
+        description: "Mês final AAAA-MM"
+        required: false
+        default: "2018-12"
+  workflow_run:
+    workflows: ["Backfill histórico PT-RIO desde 2019"]
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  backfill:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - name: Importar arquivo Blogger 1994-2018
+        env:
+          SUPABASE_URL: https://${{ vars.SUPABASE_PROJECT_REF }}.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ORBIT_BLOGGER_START: ${{ inputs.start_month || '1994-01' }}
+          ORBIT_BLOGGER_END: ${{ inputs.end_month || '2018-12' }}
+        run: python sistema/scripts/backfill_blogger_archives.py
+      - name: Publicar relatório do arquivo Blogger
+        uses: actions/upload-artifact@v4
+        with:
+          name: ptrio-blogger-historical-backfill
+          path: blogger-backfill-report.json
+          retention-days: 90

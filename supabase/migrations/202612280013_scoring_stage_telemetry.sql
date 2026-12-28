@@ -246,6 +246,7 @@ engine_sets as (
 ),
 set_summary as (
  select universe,target,
+        count(distinct event_id) as evaluated_events,
         count(*) as evaluated_engine_sets,
         count(*) filter(where engines_evaluable=8) as complete_engine_sets,
         count(*) filter(where engines_evaluable=8 and engines_hit>0) as engine_sets_with_any_hit
@@ -253,6 +254,7 @@ set_summary as (
  group by universe,target
 )
 select p.*,
+       coalesce(s.evaluated_events,0) as evaluated_events,
        coalesce(s.evaluated_engine_sets,0) as evaluated_engine_sets,
        coalesce(s.complete_engine_sets,0) as complete_engine_sets,
        coalesce(s.engine_sets_with_any_hit,0) as engine_sets_with_any_hit,
@@ -292,6 +294,7 @@ engine_sets as (
 ),
 set_summary as (
  select universe,target,target_slot,
+        count(distinct event_id) as evaluated_events,
         count(*) as evaluated_engine_sets,
         count(*) filter(where engines_evaluable=8) as complete_engine_sets,
         count(*) filter(where engines_evaluable=8 and engines_hit>0) as engine_sets_with_any_hit
@@ -299,6 +302,7 @@ set_summary as (
  group by universe,target,target_slot
 )
 select p.*,
+       coalesce(s.evaluated_events,0) as evaluated_events,
        coalesce(s.evaluated_engine_sets,0) as evaluated_engine_sets,
        coalesce(s.complete_engine_sets,0) as complete_engine_sets,
        coalesce(s.engine_sets_with_any_hit,0) as engine_sets_with_any_hit,

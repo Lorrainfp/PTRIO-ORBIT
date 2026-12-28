@@ -366,7 +366,7 @@ class UniverseStrategyTests(unittest.TestCase):
         self.assertTrue(all(r["history_n"]==20+i for i,r in enumerate(rows)))
         summary=pt["results"]["16:00|G1|freq_all_v1"]
         self.assertEqual(summary["n"],5)
-        self.assertNotIn("14:20|G1|freq_all_v1",pt["results"])
+        self.assertIn("14:20|G1|freq_all_v1",pt["results"])\n        self.assertEqual(pt["slot_quality"]["14:20"]["evaluated_events"],4)
 
     def test_legacy_capture_is_evidence_only_and_not_training(self):
         p=self.root/"legacy.jsonl"

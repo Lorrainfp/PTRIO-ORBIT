@@ -1,0 +1,12 @@
+"use strict";
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+const context = { window: {} };
+vm.runInNewContext(fs.readFileSync("sistema/security.js", "utf8"), context);
+const escapeHtml = context.window.ORBIT_SECURITY.escapeHtml;
+assert.equal(escapeHtml('<script>alert("x") & \'y\'</script>'), "&lt;script&gt;alert(&quot;x&quot;) &amp; &#39;y&#39;&lt;/script&gt;");
+assert.equal(escapeHtml(null), "");
+assert.equal(escapeHtml(25), "25");
+assert.equal(escapeHtml("safe text"), "safe text");
+console.log("HTML output encoding tests passed.");

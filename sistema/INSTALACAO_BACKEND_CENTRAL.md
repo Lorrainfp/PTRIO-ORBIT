@@ -11,9 +11,11 @@ Para operação 24/7 sem pausa automática, use projeto Supabase em plano pago. 
 ## Recursos já preparados no repositório
 
 - `supabase/migrations/202612280001_orbit_core.sql`: banco central, evidências, observações por fonte, eventos, G1–G5, quarentena, calendário, referências sintéticas, oito motores, previsões, snapshots e auditoria.
-- `supabase/functions/collect-pt-rio/index.ts`: coletor inicial das fontes web PT-RIO (OJOGODOBICHO, Resultado Fácil e PixNoBicho), respeitando robots.txt, guardando HTML/hash e reconciliando por consenso de fontes.
+- `supabase/functions/collect-pt-rio/index.ts`: coletor PTI regular (O Jogo do Bicho, Resultado Fácil e PixNoBicho), respeitando robots.txt, guardando HTML/hash e reconciliando por consenso de fontes.
+- `supabase/functions/run-engines/index.ts`: execução diária dos oito motores, com 25 escores por execução, entropia, dependência condicional, tendências, walk-forward e snapshots; usa apenas eventos oficialmente confirmados.
 - `.github/workflows/deploy-orbit-backend.yml`: implantação automática de migrações e coletor quando os segredos GitHub estiverem configurados.
-- `supabase/bootstrap/enable_collector.sql`: agenda o coletor a cada cinco minutos.
+- `supabase/bootstrap/enable_collector.sql`: agenda o coletor a cada cinco minutos e os oito motores diariamente às 00:15 de Brasília.
+- `sistema/scripts/migrate_legacy_to_supabase.py`: migra os bancos, HTMLs preservados, observações, quarentenas e estudos antigos de forma idempotente. O workflow de migração dispara após o deploy do backend.
 
 **Regra de segurança dos dados:** consenso entre fontes secundárias é marcado como `CONSENSUS_SECONDARY`, nunca como `OFFICIAL_CONFIRMED`. A confirmação oficial é uma etapa explícita e auditada. Federal permanece separado; este primeiro coletor só coleta PTI regular.
 
@@ -26,10 +28,10 @@ Para operação 24/7 sem pausa automática, use projeto Supabase em plano pago. 
    - `SUPABASE_DB_PASSWORD`: senha do banco definida ao criar o projeto.
    - `SUPABASE_SERVICE_ROLE_KEY`: chave secreta de serviço do projeto (nunca publicar no código).
    - `ORBIT_COLLECTOR_TOKEN`: token aleatório longo, exclusivo para o cron.
-3. O push deste repositório fará o workflow aplicar a migração e publicar a Edge Function.
-4. Abrir Supabase → SQL Editor, abrir o arquivo `supabase/bootstrap/enable_collector.sql`, substituir os dois marcadores pelo Project Ref e pelo mesmo `ORBIT_COLLECTOR_TOKEN`, e executar uma única vez.
+3. O push deste repositório fará o workflow aplicar as migrações e publicar as duas Edge Functions. Após o deploy bem-sucedido, o workflow de migração importa automaticamente o acervo legado; ele é idempotente.
+4. Abrir Supabase → SQL Editor, abrir `supabase/bootstrap/enable_collector.sql`, substituir o Project Ref e o token pelos valores do projeto, e executar uma única vez. Isso ativa o coletor a cada 5 minutos e o processamento diário.
 5. Confirmar em Supabase → Database → Extensions que `pg_cron`, `pg_net` e Vault estão disponíveis.
-6. Conferir `cron.job`, `cron.job_run_details`, `orbit_collector_runs` e `orbit_service_health`.
+6. Conferir `cron.job`, `cron.job_run_details`, `orbit_collector_runs`, `orbit_engine_runs`, `orbit_daily_snapshots` e `orbit_service_health`.
 
 ## Segurança
 
@@ -42,3 +44,15 @@ Para operação 24/7 sem pausa automática, use projeto Supabase em plano pago. 
 ## Limitações que ainda exigem homologação
 
 O coletor inicial precisa ser validado contra páginas atuais reais e o calendário por vigência. Não transforma consenso de agregadores em fonte oficial. O histórico antigo precisa ser migrado a partir de `legado_orbit/data/store/data.db` e dos arquivos brutos após a auditoria de conteúdo, cobertura, hashes e conflitos. Não importar o banco de previsões `data/lab/lab.db` como se fosse histórico de resultados.
+
+
+## Resultado da auditoria de acervo antes da migração
+
+A simulação somente leitura no GitHub Actions confirmou:
+
+- Banco histórico `data/store/data.db`: integridade SQLite `ok`; 4.490 observações PT-RIO de 2026-11-01 a 2026-12-27; 4.135 observações na view limpa; 355 observações sinalizadas para quarentena/temporal/anulação.
+- Fontes históricas: PIXNOBICHO 3.070 linhas, RESULTADO_FACIL 770, OJOGODOBICHO 390 e JB_PREMIADO 260.
+- 241 originais HTML no armazenamento deduplicado; 586 HTMLs automáticos adicionais analisados pelo parser, gerando 10.915 observações de origem (essas ocorrências incluem repetições de snapshots e não são 10.915 sorteios únicos).
+- A simulação identificou 14.815 registros de laboratório/JSONL preservados, incluindo previsões, avaliações e dados Federal em arquivo separado. A próxima versão da migração também arquiva as tabelas dos três bancos SQLite.
+
+**Limite de cobertura:** a base relacional histórica disponível no repositório começa em 1º de novembro de 2026 e termina em 27 de dezembro de 2026. Portanto, ela não é o histórico completo de todos os anos. O sistema não vai inventar resultados anteriores; será necessário importar fontes históricas adicionais verificáveis para ampliar esse período.

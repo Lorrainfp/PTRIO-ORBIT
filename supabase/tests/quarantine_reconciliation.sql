@@ -5,7 +5,7 @@ do $$
 declare
   src_a uuid; src_b uuid; src_c uuid;
   raw_a uuid; raw_b uuid; raw_c uuid;
-  obs_id uuid; result jsonb; event_id uuid;
+  obs_id uuid; result jsonb; v_event_id uuid;
   pos integer; milhar char(4); grp integer;
 begin
   insert into public.orbit_sources(code,label,base_url,universe,enabled,reconciliation_eligible)
@@ -13,7 +13,9 @@ begin
     ('TEST_QUARANTINE_A','Test A','test://a','PTI_REGULAR',true,true),
     ('TEST_QUARANTINE_B','Test B','test://b','PTI_REGULAR',true,true),
     ('TEST_DISABLED_C','Test C','test://c','PTI_REGULAR',false,false)
-  returning id into src_a;
+  on conflict(code) do update set enabled=excluded.enabled,
+    reconciliation_eligible=excluded.reconciliation_eligible;
+  select id into src_a from public.orbit_sources where code='TEST_QUARANTINE_A';
   select id into src_b from public.orbit_sources where code='TEST_QUARANTINE_B';
   select id into src_c from public.orbit_sources where code='TEST_DISABLED_C';
 
@@ -50,11 +52,11 @@ begin
   end if;
 
   result:=public.orbit_reconcile_event('2098-01-01','12:00','PTI_REGULAR');
-  event_id:=(result->>'event_id')::uuid;
+  v_event_id:=(result->>'event_id')::uuid;
   if result->>'status'<>'PENDING_RECONCILIATION' then
     raise exception 'Quarantine/disabled sources must not create consensus: %',result;
   end if;
-  if exists(select 1 from public.orbit_draw_prizes where event_id=event_id) then
+  if exists(select 1 from public.orbit_draw_prizes where event_id=v_event_id) then
     raise exception 'No prize may be consolidated from only one eligible source';
   end if;
   if (select count(*) from public.orbit_clean_observations

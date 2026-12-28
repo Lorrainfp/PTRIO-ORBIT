@@ -31,11 +31,11 @@ jobs:
           test -s sistema/app.js
           test -s sistema/README.md
           test -s sistema/cloud-config.js
-          grep -q 'data-page="pti"' sistema/index.html
-          grep -q 'data-page="federal"' sistema/index.html
-          grep -q 'data-page="import"' sistema/index.html
-          grep -q 'data-page="calendar"' sistema/index.html
-          grep -q 'data-page="real"' sistema/index.html
+          grep -q 'data-route=.?pti' sistema/app.js
+          grep -q 'data-route=.?federal' sistema/app.js
+          grep -q 'data-route=.?import' sistema/app.js
+          grep -q 'data-route=.?calendar' sistema/app.js
+          grep -q 'data-route=.?real' sistema/app.js
           grep -q 'data-page="motors"' sistema/index.html
           ! grep -E 'legado_orbit/' sistema/index.html sistema/app.js sistema/styles.css
           node --check sistema/app.js

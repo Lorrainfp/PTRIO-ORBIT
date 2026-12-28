@@ -27,6 +27,17 @@ jobs:
         env:
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
         run: supabase db push --password "$SUPABASE_DB_PASSWORD"
+      - name: Ativar agendamentos 24/7 pelo Vault
+        env:
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          curl --fail --silent --show-error \
+            -X POST "https://$SUPABASE_PROJECT_REF.supabase.co/functions/v1/bootstrap-cron" \
+            -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
+            -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
+            -H "Content-Type: application/json" \
+            --data '{}'
       - name: Configurar token privado das Edge Functions
         env:
           SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
@@ -42,3 +53,4 @@ jobs:
         env:
           SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
         run: supabase functions deploy run-engines --project-ref "$SUPABASE_PROJECT_REF"
+          supabase functions deploy bootstrap-cron --project-ref "$SUPABASE_PROJECT_REF"

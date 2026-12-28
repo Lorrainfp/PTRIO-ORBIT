@@ -75,4 +75,32 @@ begin
   null;
  end;
 end $$;
+
+-- New forecasts must have one principal group; Top-3 is auxiliary metadata only.
+do $
+declare rejected boolean:=false;
+begin
+ begin
+  insert into public.orbit_forecasts
+  (id,engine_run_id,universe,engine_id,engine_version,target,target_date,target_slot,registered_at,cutoff_at,dataset_sha256,selected_groups,selected_group,baseline_name,rationale,calendar_status,probability_status,score_semantics)
+  values
+  ('99999999-9999-4999-8999-999999999999','11111111-1111-4111-8111-111111111111','PTI_REGULAR','frequency_distribution_v1','test_v2','G4','2026-01-02','12:00','2026-01-02 13:58:00+00','2026-01-02 13:59:00+00',repeat('9',64),array[7,8]::smallint[],7,'test','{}','VALIDATED','NORMALIZED_NOT_CALIBRATED','PROBABILITY_ESTIMATE');
+ exception when others then
+  rejected := sqlerrm='selected_groups must contain exactly selected_group';
+ end;
+ if not rejected then raise exception 'New forecast must reject multiple principal selections'; end if;
+end $;
+
+-- The audit panel's health contract must expose all indicators it requests.
+do $
+declare v record;
+begin
+ select last_engine_run,latest_snapshot_date,pending_events,single_source_events
+ into v
+ from public.orbit_service_health;
+ if v.pending_events is null or v.single_source_events is null then
+  raise exception 'Operational health counters must be non-null';
+ end if;
+end $;
+
 rollback;

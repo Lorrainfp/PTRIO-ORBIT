@@ -1,7 +1,8 @@
 # PT-RIO ORBIT — PACOTE TEXTUAL DE CÓDIGO-FONTE
 # Base funcional validada: 313fc2ac8be314ffd2035fe9b9ddacbc65daeb12
 # Atualização posterior incluída: migration 0013, commit caa112b8a3b9c175c174f50b0d4dd4dae8525fa6 (coortes de horário/calendário isoladas).
-# Demais arquivos do pacote foram conferidos sem alteração em relação à base funcional.
+# Teste de regressão posterior incluído: forecast_scoring.sql, commit 48ddd86aa2ba3926b3cfd2975133e9c53a7a10a3 (impede misturar coortes de calendário).
+# Demais arquivos incluídos foram conferidos em relação à base funcional indicada.
 # Branch-fonte: redesign-central-hoje-motores-20261228
 # Data: 28/12/2026
 # Este documento concatena os arquivos listados abaixo, preservando os caminhos originais.

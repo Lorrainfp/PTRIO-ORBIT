@@ -209,3 +209,8 @@ left join lateral (
 where e.status<>'OFFICIAL_CONFIRMED'
 group by e.id;
 grant select on public.orbit_review_queue to anon,authenticated;
+
+-- Private bucket for encrypted/controlled database dumps. No public read policy is created.
+insert into storage.buckets(id,name,public,file_size_limit)
+values('orbit-backups','orbit-backups',false,1073741824)
+on conflict(id) do nothing;

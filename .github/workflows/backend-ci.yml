@@ -41,6 +41,10 @@ jobs:
           DB_PORT="$(python -c 'import socket; s=socket.socket(); s.bind(("0.0.0.0", 0)); print(s.getsockname()[1]); s.close()')"
           printf '\n[db]\nport = %s\n' "$DB_PORT" >> supabase/config.toml
           echo "PostgreSQL de teste usará a porta $DB_PORT"
+      - name: Preparar token temporário do coletor no runtime local
+        run: |
+          mkdir -p supabase/functions
+          printf 'ORBIT_COLLECTOR_TOKEN=orbit-ci-integration-token\n' > supabase/functions/.env
       - name: Subir Supabase local descartável
         run: supabase start -x studio,mailpit,imgproxy
       - name: Aplicar todas as migrações no PostgreSQL real
@@ -63,23 +67,12 @@ jobs:
           STATUS_ENV="$(supabase status -o env)"
           API_URL="$(printf '%s\n' "$STATUS_ENV" | sed -n 's/^API_URL=//p' | tr -d '"')"
           DB_URL="$(printf '%s\n' "$STATUS_ENV" | sed -n 's/^DB_URL=//p' | tr -d '"')"
-          SERVICE_ROLE_KEY="$(printf '%s\n' "$STATUS_ENV" | sed -n 's/^SERVICE_ROLE_KEY=//p' | tr -d '"')"
+          ANON_KEY="$(printf '%s\n' "$STATUS_ENV" | sed -n 's/^ANON_KEY=//p' | tr -d '"')"
           test -n "$API_URL"
           test -n "$DB_URL"
-          test -n "$SERVICE_ROLE_KEY"
-          ANON_KEY="$(printf '%s\n' "$STATUS_ENV" | sed -n 's/^ANON_KEY=//p' | tr -d '"')"
           test -n "$ANON_KEY"
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/engine_pipeline_seed.sql
-          ENV_FILE="$(mktemp)"
           TOKEN="orbit-ci-integration-token"
-          printf 'SUPABASE_URL=%s\nSUPABASE_SERVICE_ROLE_KEY=%s\nORBIT_COLLECTOR_TOKEN=%s\n' "$API_URL" "$SERVICE_ROLE_KEY" "$TOKEN" > "$ENV_FILE"
-          supabase functions serve run-engines --env-file "$ENV_FILE" > /tmp/orbit-run-engines.log 2>&1 &
-          FUNCTION_PID=$!
-          cleanup() {
-            kill "$FUNCTION_PID" 2>/dev/null || true
-            rm -f "$ENV_FILE"
-          }
-          trap cleanup EXIT
           HTTP_CODE="000"
           for attempt in $(seq 1 60); do
             HTTP_CODE="$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H "apikey: $ANON_KEY" -H "Authorization: Bearer $ANON_KEY" "$API_URL/functions/v1/run-engines" 2>/dev/null || true)"
@@ -88,7 +81,7 @@ jobs:
           done
           test "$HTTP_CODE" = "401"
           HTTP_CODE="$(curl -sS -o /tmp/orbit-run-engines-response.json -w '%{http_code}' -X POST -H "apikey: $ANON_KEY" -H "Authorization: Bearer $ANON_KEY" -H "x-orbit-collector-token: $TOKEN" -H 'content-type: application/json' -d '{}' "$API_URL/functions/v1/run-engines")"
-          if [ "$HTTP_CODE" != "200" ]; then cat /tmp/orbit-run-engines-response.json; cat /tmp/orbit-run-engines.log; exit 1; fi
+          if [ "$HTTP_CODE" != "200" ]; then cat /tmp/orbit-run-engines-response.json; exit 1; fi
           python -c 'import json; d=json.load(open("/tmp/orbit-run-engines-response.json")); assert d.get("ok") is True, d; print("run-engines:", json.dumps(d.get("summary",{}), ensure_ascii=False))'
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/engine_pipeline_finish.sql
       - name: Testar exclusão de quarentena e fontes inelegíveis

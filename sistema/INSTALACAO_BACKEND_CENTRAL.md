@@ -98,3 +98,5 @@ São amostras de parser. O backfill integral de 1994–2026 só começa depois q
 O sistema não promove automaticamente um arquivo secundário a resultado oficial. Conflitos permanecem em conflito até serem resolvidos com evidência.
 
 **Atenção à fonte Resultado Fácil:** o runner do GitHub recebeu HTTP 403 no teste ao vivo. O coletor registra esse caso como PARTIAL/HTTP_ERROR, sem promover dados. Após o backend subir, valide o primeiro acesso do Supabase Edge; se também receber 403, a fonte será desativada e substituída. O Jogo do Bicho e PixNoBicho passaram no teste ao vivo.
+
+O deploy configura somente `ORBIT_COLLECTOR_TOKEN` como segredo customizado da Edge Function. `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY` são variáveis gerenciadas pelo Supabase e não devem ser cadastradas como secrets customizados com prefixo `SUPABASE_`.

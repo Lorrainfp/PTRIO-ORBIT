@@ -5,12 +5,14 @@ begin
   if new.selected_group is not null then
     if new.target='TODOS' then
       if coalesce(cardinality(new.selected_groups),0) <> 2
-         or new.selected_groups[1] <> new.selected_group
-         or new.selected_groups[2] = new.selected_groups[1] then
+         or new.selected_groups[1] is null
+         or new.selected_groups[2] is null
+         or new.selected_groups[1] is distinct from new.selected_group
+         or new.selected_groups[2] is not distinct from new.selected_groups[1] then
         raise exception 'TODOS selected_groups must contain two distinct groups, with selected_group first';
       end if;
     elsif coalesce(cardinality(new.selected_groups),0) <> 1
-       or new.selected_groups[1] <> new.selected_group then
+       or new.selected_groups[1] is distinct from new.selected_group then
       raise exception 'selected_groups must contain exactly selected_group';
     end if;
   end if;

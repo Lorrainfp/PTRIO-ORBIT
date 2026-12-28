@@ -1,0 +1,34 @@
+name: Migrar histórico preservado para o banco central
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Deploy backend central PT-RIO ORBIT"]
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  migrate:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verificar credenciais e banco
+        env:
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          test -n "$SUPABASE_PROJECT_REF"
+          test -n "$SUPABASE_SERVICE_ROLE_KEY"
+      - name: Importar evidências, observações, quarentenas e arquivos antigos
+        env:
+          SUPABASE_URL: https://${{ vars.SUPABASE_PROJECT_REF }}.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python sistema/scripts/migrate_legacy_to_supabase.py
+      - name: Publicar relatório da migração
+        uses: actions/upload-artifact@v4
+        with:
+          name: ptrio-central-migration-report
+          path: orbit-migration-report.json
+          retention-days: 90

@@ -38,7 +38,7 @@ jobs:
         if: always() && steps.setup-supabase-cli.outcome == 'success'
         run: supabase stop --no-backup
       - name: Verificar sintaxe e tipos das Edge Functions
-        run: deno check supabase/functions/collect-pt-rio/index.ts supabase/functions/run-engines/index.ts
+        run: deno check supabase/functions/collect-pt-rio/index.ts supabase/functions/run-engines/index.ts supabase/functions/bootstrap-cron/index.ts
       - name: Testar parsers contra páginas reais das fontes PT-RIO
         run: deno test --allow-net=www.ojogodobicho.com,www.resultadofacil.com.br,www.pixnobicho.com supabase/functions/_shared/pt-rio-parsers_test.ts
       - name: Compilar scripts de migração e auditoria

@@ -1,17 +1,13 @@
 // Daily descriptive/statistical engine batch. Reads only OFFICIAL_CONFIRMED events.
 import { isEventAvailableAtCutoff } from "../_shared/engine-temporal.ts";
 import { ENGINE_IDS } from "../_shared/engine-catalog.ts";
+import { probabilityVector } from "../_shared/engine-probabilities.ts";
 const VERSION="orbit_engines_v5";
 const LOG25=Math.log2(25);
 const targets=["G1","G2","G3","G4","G5","TODOS"];
 const engineIds: string[]=[...ENGINE_IDS];
 function H(counts:number[]){const n=counts.reduce((a,b)=>a+b,0);return n?counts.filter(x=>x>0).reduce((s,x)=>{const p=x/n;return s-p*Math.log2(p)},0):0;}
 function counts25(a:number[]){const c=Array(25).fill(0);a.forEach(g=>{if(Number.isInteger(g)&&g>=1&&g<=25)c[g-1]++});return c;}
-function softmax(a:number[]){const finite=a.map(x=>Number.isFinite(x)?x:0);const m=Math.max(...finite);const ex=finite.map(x=>Math.exp(Math.max(-60,Math.min(60,x-m))));const z=ex.reduce((x,y)=>x+y,0);return z?ex.map(x=>x/z):Array(25).fill(1/25);}
-function probabilityVector(engine:string,scores:number[],target?:string){
- if(target==="TODOS"&&engine!==engineIds[7])return softmax(scores);
- return [engineIds[0],engineIds[3],engineIds[6],engineIds[7]].includes(engine)?scores:softmax(scores);
-}
 function scoreType(engine:string,target?:string){if(engine===engineIds[7])return "UNIFORM_BASELINE";if(target==="TODOS"&&[engineIds[0],engineIds[3],engineIds[6]].includes(engine))return "EVENT_PRESENCE_SCORE";if([engineIds[0],engineIds[3],engineIds[6],engineIds[7]].includes(engine))return "PROBABILITY_ESTIMATE";if(engine===engineIds[1])return "TRAJECTORY_SLOPE";if(engine===engineIds[2])return "STANDARDIZED_DEVIATION";if(engine===engineIds[4])return "INFORMATION_WEIGHTED_SIGNAL";if(engine===engineIds[5])return "WINDOW_DIFFERENCE";return "DESCRIPTIVE_SCORE";}
 function slope(a:number[]){const n=a.length;if(n<2)return 0;const xbar=(n-1)/2,ybar=a.reduce((x,y)=>x+y,0)/n;let num=0,den=0;a.forEach((y,i)=>{num+=(i-xbar)*(y-ybar);den+=(i-xbar)*(i-xbar)});return den?num/den:0;}
 function transitions(a:number[]){const mat=Array.from({length:25},()=>Array(25).fill(0));for(let i=1;i<a.length;i++)mat[a[i-1]-1][a[i]-1]++;return mat;}

@@ -42,6 +42,7 @@ Deno.serve(async(req)=>{
  try{
   run=(await rest(base,key,"orbit_collector_runs",{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify({status:"RUNNING"})}))[0];
   const sources=await rest(base,key,"orbit_sources?select=id,code,base_url&enabled=eq.true&universe=eq.PTI_REGULAR");
+  if(!sources.length){errors++;sourceResults.NO_ENABLED_SOURCES={status:"FAILED",reason:"Nenhuma fonte PT-RIO habilitada"};}
   const today=new Date(new Date().toLocaleString("en-US",{timeZone:"America/Sao_Paulo"}));
   const iso=(d:Date)=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
   const candidates:{source_id:string;date:string;slot:string;position:number;milhar:string;group:number;raw_id:string}[]=[];
@@ -60,6 +61,7 @@ Deno.serve(async(req)=>{
      const digest=await sha(html);
      if(!response.ok)errors++;
      let parsed:Obs[]=response.ok?(src.code==="OJOGODOBICHO"?parseOjogo(html):src.code==="RESULTADO_FACIL"?parseResult(html):parsePix(html)):[];
+     if(response.ok&&!parsed.length)errors++;
      const capture=await rest(base,key,"orbit_raw_captures?on_conflict=source_id,content_sha256",{method:"POST",headers:{Prefer:"return=representation,resolution=ignore-duplicates"},body:JSON.stringify({source_id:src.id,requested_url:url,http_status:response.status,content_type:response.headers.get("content-type"),content_sha256:digest,byte_length:new TextEncoder().encode(html).length,body_text:html,capture_status:response.ok?(parsed.length?"FETCHED":"PARSE_ERROR"):"HTTP_ERROR",parser_version:VERSION,error_text:parsed.length?null:"Nenhuma linha reconhecida"})});
      let raw=capture?.[0];
      if(!raw){const existing=await rest(base,key,"orbit_raw_captures?select=id&source_id=eq."+src.id+"&content_sha256=eq."+digest);raw=existing[0];}

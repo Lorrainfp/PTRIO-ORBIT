@@ -52,7 +52,7 @@ Para operação 24/7 sem pausa automática, use projeto Supabase em plano pago. 
 
 ## Limitações que ainda exigem homologação
 
-O coletor inicial precisa ser validado contra páginas atuais reais e o calendário por vigência. Não transforma consenso de agregadores em fonte oficial. O histórico antigo precisa ser migrado a partir de `legado_orbit/data/store/data.db` e dos arquivos brutos após a auditoria de conteúdo, cobertura, hashes e conflitos. Não importar o banco de previsões `data/lab/lab.db` como se fosse histórico de resultados.
+O coletor inicial precisa ser validado contra páginas atuais reais. A agenda inferida fica PROVISIONAL até existir regra VALIDATED; isso não impede a coleta nem os cálculos diários. O sistema não transforma consenso de agregadores em fonte oficial. O histórico antigo precisa ser migrado a partir de `legado_orbit/data/store/data.db` e dos arquivos brutos após a auditoria de conteúdo, cobertura, hashes e conflitos. Não importar o banco de previsões `data/lab/lab.db` como se fosse histórico de resultados.
 
 
 ## Resultado da auditoria de acervo antes da migração
@@ -97,7 +97,7 @@ São amostras de parser. O backfill integral de 1994–2026 só começa depois q
 1. Abra Supabase → SQL Editor e execute primeiro `supabase/bootstrap/homologation_queries.sql` apenas nas consultas de leitura e na criação de propostas DRAFT.
 2. Revise `orbit_observed_calendar` por ano, fonte, dia e horário; revise `orbit_review_queue` por evento e fonte.
 3. Só então valide regras específicas com `orbit_validate_calendar_rule(UUID, justificativa)`.
-4. Após validar calendário, o motor diário passa a preregistrar previsões para os próximos slots elegíveis.
+4. Sem validar calendário, o motor já preregistra previsões PROVISIONAL usando horários observados recentemente. Quando você validar uma regra, ela passa a ter prioridade e as previsões ficam marcadas VALIDATED.
 5. Homologue resultados com `orbit_confirm_event` individualmente ou use `orbit_confirm_range` somente depois de auditar todo o intervalo. A confirmação dispara a pontuação automática das previsões correspondentes.
 
 O sistema não promove automaticamente um arquivo secundário a resultado oficial. Conflitos permanecem em conflito até serem resolvidos com evidência.

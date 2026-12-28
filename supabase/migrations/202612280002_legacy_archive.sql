@@ -395,8 +395,21 @@ begin
     body := '{}'::jsonb
   ); $job$);
  perform cron.schedule('orbit-cron-history-cleanup','20 4 * * *',
-  $cleanup$ delete from cron.job_run_details where end_time < now() - interval '30 days' $cleanup$);
+  $cleanup$ select public.orbit_cleanup_stale_runs(); $cleanup$);
  return jsonb_build_object('status','SCHEDULED','collector','*/5 * * * *','engines','15 3 * * * UTC','cleanup','20 4 * * * UTC');
 end $$;
 revoke all on function public.orbit_bootstrap_cron(text,text) from public,anon,authenticated;
 grant execute on function public.orbit_bootstrap_cron(text,text) to service_role;
+
+create or replace function public.orbit_cleanup_stale_runs()
+returns integer language plpgsql security definer set search_path=public,cron as $$
+declare n integer;
+begin
+ update orbit_collector_runs
+ set status='FAILED',finished_at=now(),error_text=coalesce(error_text,'Execução sem encerramento; marcada como timeout pelo monitor.')
+ where status='RUNNING' and started_at<now()-interval '15 minutes';
+ get diagnostics n=row_count;
+ delete from cron.job_run_details where end_time<now()-interval '30 days';
+ return n;
+end $$;
+grant execute on function public.orbit_cleanup_stale_runs() to service_role;

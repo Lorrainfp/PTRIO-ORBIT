@@ -19,9 +19,10 @@ function bounded(values: number[]): number[] {
  * they must not be transformed with softmax.
  */
 export function probabilityVector(engine: string, scores: number[], target?: string): number[] {
-  const probabilityEngines = [ENGINE_IDS[0], ENGINE_IDS[3], ENGINE_IDS[6], ENGINE_IDS[7]];
-  if (target === "TODOS" && [ENGINE_IDS[0], ENGINE_IDS[3], ENGINE_IDS[6]].includes(engine as typeof ENGINE_IDS[number])) {
+  const probabilityEngines: string[] = [ENGINE_IDS[0], ENGINE_IDS[3], ENGINE_IDS[6], ENGINE_IDS[7]];
+  const todosPresenceEngines: string[] = [ENGINE_IDS[0], ENGINE_IDS[3], ENGINE_IDS[6]];
+  if (target === "TODOS" && todosPresenceEngines.includes(engine)) {
     return bounded(scores);
   }
-  return probabilityEngines.includes(engine as typeof ENGINE_IDS[number]) ? bounded(scores) : softmax(scores);
+  return probabilityEngines.includes(engine) ? bounded(scores) : softmax(scores);
 }

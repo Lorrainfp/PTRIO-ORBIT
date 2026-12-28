@@ -85,3 +85,14 @@ O backup adicional do GitHub Actions é guardado em bucket privado dentro do pr�
 - Arquivo eojogodobicho janeiro/2024: 30 páginas diárias, 560 observações, zero divergência de grupo.
 
 São amostras de parser. O backfill integral de 1994–2026 só começa depois que o banco central estiver provisionado e os workflows tiverem credenciais.
+
+
+## Homologação após o backfill
+
+1. Abra Supabase → SQL Editor e execute primeiro `supabase/bootstrap/homologation_queries.sql` apenas nas consultas de leitura e na criação de propostas DRAFT.
+2. Revise `orbit_observed_calendar` por ano, fonte, dia e horário; revise `orbit_review_queue` por evento e fonte.
+3. Só então valide regras específicas com `orbit_validate_calendar_rule(UUID, justificativa)`.
+4. Após validar calendário, o motor diário passa a preregistrar previsões para os próximos slots elegíveis.
+5. Homologue resultados com `orbit_confirm_event` individualmente ou use `orbit_confirm_range` somente depois de auditar todo o intervalo. A confirmação dispara a pontuação automática das previsões correspondentes.
+
+O sistema não promove automaticamente um arquivo secundário a resultado oficial. Conflitos permanecem em conflito até serem resolvidos com evidência.

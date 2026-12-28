@@ -302,6 +302,14 @@ def build_report(payload: dict[str, Any], repetitions: int = 2000, worlds: int =
     comparisons = paired_engine_comparisons(predictions, repetitions=repetitions)
     references = {}
     for key, sequence in payload.get("sequences", {}).items():
+        parts = str(key).split("|")
+        target = parts[1] if len(parts) > 1 else ""
+        if target == "TODOS":
+            references[key] = {"status": "NOT_APPLICABLE_EVENT_LEVEL_NO_CROSS_POSITION_SEQUENCE"}
+            continue
+        if target not in {"G1", "G2", "G3", "G4", "G5"}:
+            references[key] = {"status": "SKIPPED_UNKNOWN_OR_UNSPECIFIED_TARGET"}
+            continue
         if isinstance(sequence, list) and len(sequence) >= 2:
             references[key] = simulate_reference_worlds(sequence, worlds=worlds)
     return {

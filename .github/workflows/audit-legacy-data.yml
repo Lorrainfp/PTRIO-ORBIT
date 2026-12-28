@@ -23,5 +23,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ptrio-legacy-audit
-          path: |\n            legacy-audit.json\n            orbit-migration-report.json
+          path: |
+            legacy-audit.json
+            orbit-migration-report.json
           retention-days: 30

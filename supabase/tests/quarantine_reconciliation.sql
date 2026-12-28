@@ -4,8 +4,8 @@ begin;
 do $$
 declare
   src_a uuid; src_b uuid; src_c uuid;
-  raw_a uuid; raw_b uuid; raw_c uuid;
-  obs_id uuid; result jsonb; v_event_id uuid;
+  raw_a uuid; raw_b uuid; raw_c uuid; raw_archive uuid;
+  obs_id uuid; result jsonb; v_event_id uuid; archive_event_id uuid;
   pos integer; milhar char(4); grp integer;
 begin
   insert into public.orbit_sources(code,label,base_url,universe,enabled,reconciliation_eligible)
@@ -62,6 +62,45 @@ begin
   if (select count(*) from public.orbit_clean_observations
       where source_id=src_b or source_id=src_c) <> 0 then
     raise exception 'Quarantined or ineligible observations leaked into clean view';
+  end if;
+
+  -- A source assigned to the regular universe must not contribute Federal observations.
+  insert into public.orbit_source_observations
+    (raw_capture_id,source_id,universe,draw_date,draw_slot,position,milhar,animal_group,parser_version)
+  values(raw_a,src_a,'FEDERAL_OFICIAL','2098-01-03','12:00',1,'0004',1,'test');
+  if exists(select 1 from public.orbit_clean_observations
+      where source_id=src_a and universe='FEDERAL_OFICIAL' and draw_date='2098-01-03') then
+    raise exception 'A regular source leaked observations into the Federal universe';
+  end if;
+  result:=public.orbit_reconcile_event('2098-01-03','12:00','FEDERAL_OFICIAL');
+  v_event_id:=(result->>'event_id')::uuid;
+  if result->>'status'<>'PENDING_RECONCILIATION'
+     or exists(select 1 from public.orbit_draw_prizes where event_id=v_event_id) then
+    raise exception 'Cross-universe observations must not create Federal prizes: %',result;
+  end if;
+
+  -- A complete one-source archive remains a candidate, not an automatic official result.
+  insert into public.orbit_raw_captures(source_id,requested_url,content_sha256,byte_length,capture_status)
+  values(src_a,'test://archive',repeat('d',64),1,'FETCHED') returning id into raw_archive;
+  for pos in 1..5 loop
+    milhar:=lpad((pos*4)::text,4,'0')::char(4);
+    grp:=case when right(milhar,2)='00' then 25 else ((right(milhar,2)::int-1)/4)+1 end;
+    insert into public.orbit_source_observations
+      (raw_capture_id,source_id,universe,draw_date,draw_slot,position,milhar,animal_group,parser_version)
+    values(raw_archive,src_a,'PTI_REGULAR','2098-01-02','13:00',pos,milhar,grp,'test');
+  end loop;
+  result:=public.orbit_reconcile_event('2098-01-02','13:00','PTI_REGULAR');
+  archive_event_id:=(result->>'event_id')::uuid;
+  if result->>'status'<>'SINGLE_SOURCE_ARCHIVE' then
+    raise exception 'Five positions from one archive source must remain SINGLE_SOURCE_ARCHIVE: %',result;
+  end if;
+  if (select status from public.orbit_draw_events where id=archive_event_id)<>'SINGLE_SOURCE_ARCHIVE'
+     or (select count(*) from public.orbit_draw_prizes where event_id=archive_event_id and evidence_source_count=1)<>5 then
+    raise exception 'Single-source archive evidence must be preserved as an unconfirmed candidate';
+  end if;
+  perform public.orbit_confirm_event(archive_event_id,'Homologação humana auditada de arquivo histórico de teste');
+  if (select status from public.orbit_draw_events where id=archive_event_id)<>'OFFICIAL_CONFIRMED' then
+    raise exception 'Explicit human confirmation must be able to homologate a complete archive candidate';
   end if;
 end $$;
 rollback;

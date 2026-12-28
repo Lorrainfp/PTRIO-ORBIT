@@ -25,6 +25,8 @@ async function api(base:string,key:string,path:string,method="GET",payload?:unkn
  const t=await r.text();if(!r.ok)throw new Error("REST "+r.status+" "+t.slice(0,300));return t?JSON.parse(t):[];
 }
 async function digest(v:unknown){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(v)));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");}
+function brtNow(){const now=new Date();const p=Object.fromEntries(new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",weekday:"short",hourCycle:"h23"}).formatToParts(now).map(x=>[x.type,x.value]));const wd:Record<string,number>={Sun:0,Mon:1,Tue:2,Wed:3,Thu:4,Fri:5,Sat:6};return{date:p.year+"-"+p.month+"-"+p.day,time:p.hour+":"+p.minute,weekday:wd[p.weekday]};}
+function addDays(iso:string,days:number){const [y,m,d]=iso.split("-").map(Number);const x=new Date(Date.UTC(y,m-1,d+days));return x.toISOString().slice(0,10);}
 Deno.serve(async(req)=>{
  const token=Deno.env.get("ORBIT_COLLECTOR_TOKEN")||"";
  if(!token||req.headers.get("x-orbit-collector-token")!==token)return new Response("Unauthorized",{status:401});
@@ -36,7 +38,7 @@ Deno.serve(async(req)=>{
    const normalized=events.map((e:any)=>({...e,prizes:(e.prizes||[]).sort((a:any,b:any)=>a.position-b.position)})).filter((e:any)=>e.prizes.length===5);
    if(!normalized.length){summary[universe]={events:0,status:"NO_CONFIRMED_HISTORY"};continue;}
    const datasetHash=await digest(normalized);const slotValues:string[]=[...new Set<string>(normalized.map((e:any)=>String(e.draw_slot).slice(0,5)))].sort();const slots:(string|null)[]=[null,...slotValues];
-   const runIds:string[]=[];const runPayloads:any[]=[];const scoreRows:any[]=[];
+   const runIds:string[]=[];const runPayloads:any[]=[];const scoreRows:any[]=[];const runMap:Record<string,any>={};
    for(const slot of slots){
     const evs=slot?normalized.filter((e:any)=>String(e.draw_slot).slice(0,5)===slot):normalized;
     for(const target of targets){
@@ -49,7 +51,7 @@ Deno.serve(async(req)=>{
       const score=scoresFor(engine,series,mat);
       const refs=engine===engineIds[6]?await api(base,key,"orbit_synthetic_references?select=id,metric,metric_value,version&engine_id=eq."+engine+"&universe=eq."+universe+"&target=eq."+target+"&limit=100"):[];
       const summaryJson={sample_size:series.length,events:evs.length,entropy_marginal_bits:h,entropy_rate_bits:hr,conditional_mutual_information_bits:mi,uniform_logloss_bits:uniform,frequency_walkforward_logloss_bits:ll,uniform_minus_model_gain_bits:gain,reference_available:refs.length>0,reference_count:refs.length,score_semantics:engine===engineIds[6]&&!refs.length?"DESCRIPTIVE_FALLBACK_REFERENCE_MISSING":"DESCRIPTIVE_SCORE_NOT_HOMOLOGATED"};
-      const runId=crypto.randomUUID();runIds.push(runId);
+      const runId=crypto.randomUUID();runIds.push(runId);runMap[engine+"|"+target+"|"+(slot||"ALL")]={id:runId,scores:score,cutoffAt:new Date().toISOString(),sampleSize:series.length};
       runPayloads.push({id:runId,engine_id:engine,engine_version:VERSION,mode:"LIVE",universe,target,slot:slot?slot:null,date_from:evs[0].draw_date,date_to:evs.at(-1).draw_date,cutoff_at:new Date().toISOString(),dataset_sha256:datasetHash,parameters:{version:VERSION,window:20,laplace_alpha:0.5,source:"OFFICIAL_CONFIRMED_ONLY"},result_summary:summaryJson});
       const ordered=score.map((v:number,i:number)=>({animal_group:i+1,score:Number.isFinite(v)?v:0})).sort((a:any,b:any)=>b.score-a.score||a.animal_group-b.animal_group);
       const rankMap=new Map(ordered.map((x:any,i:number)=>[x.animal_group,i+1]));
@@ -59,9 +61,33 @@ Deno.serve(async(req)=>{
    }
    for(let i=0;i<runPayloads.length;i+=100)await api(base,key,"orbit_engine_runs","POST",runPayloads.slice(i,i+100),"return=minimal");
    for(let i=0;i<scoreRows.length;i+=500)await api(base,key,"orbit_engine_scores","POST",scoreRows.slice(i,i+500),"return=minimal");
+   const rules=await api(base,key,"orbit_calendar_rules?select=universe,source_code,effective_from,effective_to,weekday,draw_slot&universe=eq."+universe+"&status=eq.VALIDATED&limit=2000");
+   const local=brtNow();const usedSlots=new Set<string>();const forecastRows:any[]=[];const forecastScoreRows:any[]=[];
+   for(const rule of rules){
+    if(rule.weekday===null||rule.weekday===undefined)continue;
+    const slotKey=String(rule.draw_slot).slice(0,5);const dedupe=String(rule.weekday)+"|"+slotKey;
+    if(usedSlots.has(dedupe))continue;usedSlots.add(dedupe);
+    let delta=(Number(rule.weekday)-local.weekday+7)%7;if(delta===0&&slotKey<=local.time)delta=7;
+    const targetDate=addDays(local.date,delta);
+    if(targetDate<rule.effective_from||(rule.effective_to&&targetDate>rule.effective_to))continue;
+    const existing=await api(base,key,"orbit_forecasts?select=id,engine_id,engine_version,target&target_date=eq."+targetDate+"&target_slot=eq."+slotKey+"&dataset_sha256=eq."+datasetHash+"&limit=1000");
+    const existingKeys=new Set(existing.map((x:any)=>x.engine_id+"|"+x.engine_version+"|"+x.target));
+    for(const engine of engineIds)for(const target of targets){
+     const keyRun=runMap[engine+"|"+target+"|"+slotKey];const identity=engine+"|"+VERSION+"|"+target;
+     if(!keyRun||existingKeys.has(identity))continue;
+     const ordered=keyRun.scores.map((v:number,i:number)=>({animal_group:i+1,score:Number.isFinite(v)?v:0})).sort((a:any,b:any)=>b.score-a.score||a.animal_group-b.animal_group);
+     const top3=ordered.slice(0,3).map((x:any)=>x.animal_group);const forecastId=crypto.randomUUID();
+     forecastRows.push({id:forecastId,engine_run_id:keyRun.id,engine_id:engine,engine_version:VERSION,event_id:null,target,target_date:targetDate,target_slot:slotKey,registered_at:new Date().toISOString(),cutoff_at:keyRun.cutoffAt,dataset_sha256:datasetHash,selected_groups:top3,baseline_name:"uniform_1_25",rationale:{engine_id:engine,engine_version:VERSION,sample_size:keyRun.sampleSize,top3_scores:ordered.slice(0,3),preregistration:"Scores are research rankings; no predictive advantage is asserted."}});
+     ordered.forEach((x:any,i:number)=>forecastScoreRows.push({forecast_id:forecastId,animal_group:x.animal_group,score:x.score,rank:i+1}));
+    }
+   }
+   const insertedForecastIds=new Set<string>();
+   for(let i=0;i<forecastRows.length;i+=100){const inserted=await api(base,key,"orbit_forecasts?on_conflict=engine_id,engine_version,target_date,target_slot,target,dataset_sha256","POST",forecastRows.slice(i,i+100),"resolution=ignore-duplicates,return=representation");inserted.forEach((x:any)=>insertedForecastIds.add(x.id));}
+   const newForecastScores=forecastScoreRows.filter(x=>insertedForecastIds.has(x.forecast_id));
+   for(let i=0;i<newForecastScores.length;i+=500)await api(base,key,"orbit_forecast_scores","POST",newForecastScores.slice(i,i+500),"return=minimal");
    const snapshot={event_count:normalized.length,date_from:normalized[0].draw_date,date_to:normalized.at(-1).draw_date,dataset_sha256:datasetHash,engine_runs:runIds.length,engines:engineIds,targets,slots_processed:slots.length};
    await api(base,key,"orbit_daily_snapshots?on_conflict=snapshot_date,universe,dataset_sha256","POST",{snapshot_date:new Date().toISOString().slice(0,10),universe,dataset_sha256:datasetHash,metrics:snapshot,engine_run_ids:runIds},"resolution=ignore-duplicates,return=minimal");
-   summary[universe]={...snapshot,status:"SNAPSHOT_WRITTEN"};
+   summary[universe]={...snapshot,forecasts_preregistered:insertedForecastIds.size,status:"SNAPSHOT_WRITTEN"};
   }
   return Response.json({ok:true,summary});
  }catch(e){return Response.json({ok:false,error:String(e)},{status:500});}

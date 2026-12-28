@@ -22,9 +22,22 @@ function scoresFor(engine:string,a:number[],mat:number[][]){
  if(engine===engineIds[3])return prob;
  if(engine===engineIds[4]){const hr=entropyRate(mat);return prob.map(p=>p*(1-hr/Math.log2(25)));}
  if(engine===engineIds[5]){const w=Math.max(1,Math.min(20,Math.floor(n/2)));const recent=counts25(a.slice(-w)),prior=counts25(a.slice(-2*w,-w));return recent.map((x,i)=>x/w-prior[i]/w);}
- if(engine===engineIds[6])return recencyScores(a,20);
+ if(engine===engineIds[6])return predictiveValidationScores(a);
  if(engine===engineIds[7])return Array(25).fill(1/25);
  return c.map(x=>(x+0.5)/(n+12.5));
+}
+function predictiveValidationScores(a:number[]){
+ const min=20;if(a.length<=min)return recencyScores(a,20);
+ let frequencyLoss=0,recencyLoss=0,k=0;
+ for(let i=min;i<a.length;i++){
+  const prefix=a.slice(0,i),observed=a[i]-1;
+  const fp=scoresFor(engineIds[0],prefix,transitions(prefix));
+  const rp=recencyScores(prefix,20);
+  frequencyLoss-=Math.log2(Math.max(1e-12,fp[observed]));
+  recencyLoss-=Math.log2(Math.max(1e-12,rp[observed]));
+  k++;
+ }
+ return recencyLoss<frequencyLoss?recencyScores(a,20):scoresFor(engineIds[0],a,transitions(a));
 }
 function scoresForTodos(engine:string,events:any[],flat:number[]){
  const per=events.map(ev=>counts25((ev.prizes||[]).map((p:any)=>Number(p.group)).filter((g:number)=>g>=1&&g<=25)));

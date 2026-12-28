@@ -35,7 +35,7 @@ jobs:
         with:
           version: 3.0.0
       - name: Subir Supabase local descartável
-        run: supabase start -x studio,inbucket,imgproxy,edge-runtime
+        run: supabase start -x studio,mailpit,imgproxy,edge-runtime
       - name: Aplicar todas as migrações no PostgreSQL real
         run: supabase db reset
       - name: Instalar cliente PostgreSQL para teste de integração

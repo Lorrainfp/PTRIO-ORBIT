@@ -1,5 +1,5 @@
 // Daily descriptive/statistical engine batch. Reads only OFFICIAL_CONFIRMED events.
-const VERSION="orbit_engines_v1";
+const VERSION="orbit_engines_v2";
 const LOG25=Math.log2(25);
 const targets=["G1","G2","G3","G4","G5","TODOS"];
 const engineIds=["frequency_distribution_v1","trajectory_race_v1","equilibrium_deviation_v1","conditional_dependence_v1","entropy_rate_v1","trend_windows_v1","predictive_validation_v1","uniform_control_v1"];
@@ -27,7 +27,7 @@ function scoresFor(engine:string,a:number[],mat:number[][]){
  return c.map(x=>(x+0.5)/(n+12.5));
 }
 function predictiveValidationScores(a:number[]){
- const min=20;if(a.length<=min)return recencyScores(a,20);
+ const min=20;if(a.length<=min)return scoresFor(engineIds[0],a,transitions(a));
  let frequencyLoss=0,recencyLoss=0,k=0;
  for(let i=min;i<a.length;i++){
   const prefix=a.slice(0,i),observed=a[i]-1;

@@ -12,6 +12,9 @@ on:
       - "supabase/**"
       - "sistema/scripts/**"
       - ".github/workflows/backend-ci.yml"
+concurrency:
+  group: backend-ci-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:

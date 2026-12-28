@@ -2,7 +2,7 @@
 -- Existing columns are retained in their original order for CREATE OR REPLACE compatibility.
 create or replace view public.orbit_service_health_complete as
 select
- (select max(finished_at) from public.orbit_collector_runs where status in ('SUCCESS','PARTIAL')) as last_collector_success,
+ (select max(finished_at) from public.orbit_collector_runs where status='SUCCESS') as last_collector_success,
  (select max(started_at) from public.orbit_collector_runs) as last_collector_run,
  (select status from public.orbit_collector_runs order by started_at desc limit 1) as last_collector_status,
  (select count(*) from public.orbit_quarantine) as quarantine_count,
@@ -18,7 +18,7 @@ select
       from public.orbit_draw_prizes
       order by event_id,position,version desc
     ) latest_prizes
-    where evidence_source_count=1
     group by event_id
+    having count(*)=5 and bool_and(evidence_source_count=1)
   ) single_source) as single_source_events;
 grant select on public.orbit_service_health_complete to anon,authenticated;

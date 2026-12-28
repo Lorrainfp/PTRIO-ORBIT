@@ -8,7 +8,7 @@ const url=cfg.url.replace(/\/$/,"");
 const dp=Object.fromEntries(new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date()).map(x=>[x.type,x.value]));const today=dp.year+"-"+dp.month+"-"+dp.day;
 const [events,health,coverage,calendar,backfill,engineRuns,forecasts,performanceByEngine,performanceSystem,performanceByEngineSlot,performanceSystemSlot,stageHealth]=await Promise.all([
 fetch(url+"/rest/v1/orbit_dashboard_events?select=id,universe,draw_date,draw_slot,status,prizes&universe=in.(PTI_REGULAR,FEDERAL_OFICIAL)&status=eq.OFFICIAL_CONFIRMED&order=draw_date.asc,draw_slot.asc&limit=40000",{headers}),
-fetch(url+"/rest/v1/orbit_service_health?select=*",{headers}),
+fetch(url+"/rest/v1/orbit_service_health_complete?select=*",{headers}),
 fetch(url+"/rest/v1/orbit_historical_coverage?select=*",{headers}),
 fetch(url+"/rest/v1/orbit_observed_calendar?select=*&order=observed_year.asc,weekday.asc,draw_slot.asc&limit=1000",{headers}),
 fetch(url+"/rest/v1/orbit_backfill_coverage?select=*",{headers}),

@@ -26,12 +26,14 @@ Para operação 24/7 sem pausa automática, use projeto Supabase em plano pago. 
 1. Criar um projeto Supabase em plano que não pause por inatividade. Guarde a senha do banco.
 2. No GitHub, abrir Settings → Secrets and variables → Actions → New repository secret e criar:
    - `SUPABASE_ACCESS_TOKEN`: token pessoal do Supabase.
+   - `SUPABASE_SERVICE_ROLE_KEY`: chave secreta de serviço do projeto, usada apenas pelos workflows de migração/backfill/backup (nunca publicar no código). O Supabase injeta sua variável gerenciada automaticamente nas Edge Functions.
    - Variable `SUPABASE_PROJECT_REF` (Settings → Secrets and variables → Actions → Variables): identificador do projeto.
+   - Variable `SUPABASE_ANON_KEY`: chave pública/anon para o painel.
    - `SUPABASE_DB_PASSWORD`: senha do banco definida ao criar o projeto.
    - `SUPABASE_SERVICE_ROLE_KEY`: chave secreta de serviço do projeto, usada apenas pelos workflows de migração/backfill/backup (nunca publicar no código). O Supabase injeta sua variável gerenciada automaticamente nas Edge Functions.
    - `ORBIT_COLLECTOR_TOKEN`: token aleatório longo, exclusivo para o cron.
    - `SUPABASE_DB_URL`: connection string do Session Pooler, para o backup diário privado.
-3. O push deste repositório fará o workflow aplicar as migrações, publicar o coletor, os motores e a função interna `bootstrap-cron`. Em seguida, a função configura o Vault e agenda automaticamente o coletor a cada 5 minutos, os motores às 00:15 de Brasília e a limpeza de logs técnicos.
+3. Depois de cadastrar as variáveis e segredos, abra GitHub → Actions → `Deploy backend central PT-RIO ORBIT` → `Run workflow`. O workflow aplica as migrações, publica o coletor, os motores e a função interna `bootstrap-cron`. Em seguida, a função configura o Vault e agenda automaticamente o coletor a cada 5 minutos, os motores às 00:15 de Brasília e a limpeza de logs técnicos.
 4. Após o deploy do backend, o workflow de migração importa o acervo local; depois, os backfills históricos 2019+ e 1994–2024 rodam em sequência. Todos são idempotentes e deixam os resultados como candidatos até homologação.
 5. Conferir em Supabase → Database → Extensions que `pg_cron`, `pg_net` e Vault estão disponíveis e consultar `cron.job`, `cron.job_run_details`, `orbit_collector_runs`, `orbit_engine_runs`, `orbit_daily_snapshots` e `orbit_service_health`.
 6. `supabase/bootstrap/enable_collector.sql` é somente uma consulta de auditoria; não precisa substituir placeholders nem colar segredos no SQL Editor.

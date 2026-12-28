@@ -20,7 +20,7 @@ values('PTI_REGULAR','2026-01-01','12:00','PENDING_RECONCILIATION');
 -- Build the event from two independent source observations and run the real
 -- reconciliation path. Confirmation must never accept manually seeded consensus
 -- rows that have no corresponding, current source-observation history.
-do $
+do $$
 declare
   source_a uuid;
   source_b uuid;
@@ -61,7 +61,7 @@ begin
   if v_result->>'status'<>'CONSENSUS_SECONDARY' or (v_result->>'positions_consensus')::integer<>5 then
     raise exception 'Fixture must create five reconciled positions from two sources: %',v_result;
   end if;
-end $;
+end $$;
 -- Eight forecasts split across two calendar cohorts must not be combined into a false 8/8 set.
 insert into public.orbit_engine_runs
 (id,engine_id,engine_version,mode,universe,target,slot,date_from,date_to,cutoff_at,dataset_sha256,parameters,result_summary)
@@ -117,7 +117,7 @@ begin
 end $$;
 
 -- New forecasts must have one principal group; Top-3 is auxiliary metadata only.
-do $
+do $$
 declare rejected boolean:=false;
 begin
  begin
@@ -129,10 +129,10 @@ begin
   rejected := sqlerrm='selected_groups must contain exactly selected_group';
  end;
  if not rejected then raise exception 'New forecast must reject multiple principal selections'; end if;
-end $;
+end $$;
 
 -- The audit panel's health contract must expose all indicators it requests.
-do $
+do $$
 declare v record;
 begin
  select last_engine_run,latest_snapshot_date,pending_events,single_source_events
@@ -141,10 +141,10 @@ begin
  if v.pending_events is null or v.single_source_events is null then
   raise exception 'Operational health counters must be non-null';
  end if;
-end $;
+end $$;
 
 -- Repeated confirmation must not create duplicate outcome links or scoring telemetry.
-do $
+do $$
 declare
  v_links_before integer;
  v_stage_before integer;
@@ -159,10 +159,10 @@ begin
  select count(*) into v_stage_after from public.orbit_stage_runs where component='SCORING' and stage='APPLY_CONFIRMED_OUTCOMES';
  if v_links_after<>v_links_before then raise exception 'Repeated confirmation duplicated outcome links'; end if;
  if v_stage_after<>v_stage_before then raise exception 'Repeated confirmation duplicated scoring telemetry'; end if;
-end $;
+end $$;
 
 -- Five stored positions are not sufficient when one position lacks independent-source consensus.
-do $
+do $$
 declare
  v_event uuid;
  v_rejected boolean:=false;
@@ -191,7 +191,7 @@ begin
   v_rejected:=true;
  end;
  if not v_rejected then raise exception 'Conflicted event must not be confirmed'; end if;
-end $;
+end $$;
 
 -- Revisions from one source must not create a false conflict; newer evidence must invalidate stale consensus.
 do $$

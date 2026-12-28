@@ -7,7 +7,8 @@ select public.orbit_bootstrap_cron(
  'https://abcdefghijklmnopqrst.supabase.co',
  '0123456789012345678901234567890123456789012345678901234567890123'
 );
-do $$
+select public.orbit_cleanup_stale_runs();
+do $
 declare n_jobs integer; n_url integer; n_token integer;
 begin
  select count(*) into n_jobs from cron.job where jobname in ('orbit-collector-every-five-minutes','orbit-engines-daily','orbit-cron-history-cleanup');

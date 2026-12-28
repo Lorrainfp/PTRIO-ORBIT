@@ -71,7 +71,7 @@ Deno.serve(async(req)=>{
     const targetDate=addDays(local.date,delta);
     if(targetDate<rule.effective_from||(rule.effective_to&&targetDate>rule.effective_to))continue;
     usedSlots.add(dedupe);
-    const existing=await api(base,key,"orbit_forecasts?select=id,engine_id,engine_version,target&target_date=eq."+targetDate+"&target_slot=eq."+slotKey+"&dataset_sha256=eq."+datasetHash+"&limit=1000");
+    const existing=await api(base,key,"orbit_forecasts?select=id,engine_id,engine_version,target&target_date=eq."+targetDate+"&target_slot=eq."+slotKey+"&limit=1000");
     const existingKeys=new Set(existing.map((x:any)=>x.engine_id+"|"+x.engine_version+"|"+x.target));
     for(const engine of engineIds)for(const target of targets){
      const keyRun=runMap[engine+"|"+target+"|"+slotKey];const identity=engine+"|"+VERSION+"|"+target;
@@ -83,7 +83,7 @@ Deno.serve(async(req)=>{
     }
    }
    const insertedForecastIds=new Set<string>();
-   for(let i=0;i<forecastRows.length;i+=100){const inserted=await api(base,key,"orbit_forecasts?on_conflict=engine_id,engine_version,target_date,target_slot,target,dataset_sha256","POST",forecastRows.slice(i,i+100),"resolution=ignore-duplicates,return=representation");inserted.forEach((x:any)=>insertedForecastIds.add(x.id));}
+   for(let i=0;i<forecastRows.length;i+=100){const inserted=await api(base,key,"orbit_forecasts?on_conflict=engine_id,engine_version,target_date,target_slot,target","POST",forecastRows.slice(i,i+100),"resolution=ignore-duplicates,return=representation");inserted.forEach((x:any)=>insertedForecastIds.add(x.id));}
    const newForecastScores=forecastScoreRows.filter(x=>insertedForecastIds.has(x.forecast_id));
    for(let i=0;i<newForecastScores.length;i+=500)await api(base,key,"orbit_forecast_scores","POST",newForecastScores.slice(i,i+500),"return=minimal");
    const snapshot={event_count:normalized.length,date_from:normalized[0].draw_date,date_to:normalized.at(-1).draw_date,dataset_sha256:datasetHash,engine_runs:runIds.length,engines:engineIds,targets,slots_processed:slots.length};

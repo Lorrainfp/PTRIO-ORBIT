@@ -36,6 +36,17 @@ begin
   ) p;
 
   if coalesce(cardinality(observed),0) <> 5 then
+    insert into public.orbit_stage_runs(
+      component,stage,universe,status,started_at,finished_at,duration_ms,
+      records_in,records_out,records_rejected,error_code,error_message,details
+    ) values (
+      'SCORING','APPLY_CONFIRMED_OUTCOMES',new.universe,'FAILED',
+      stage_started_at,clock_timestamp(),
+      greatest(0,(extract(epoch from (clock_timestamp()-stage_started_at))*1000)::integer),
+      coalesce(cardinality(observed),0),0,1,'INCOMPLETE_CONFIRMED_EVENT',
+      'Evento confirmado sem cinco posições distintas',
+      jsonb_build_object('event_id',new.id,'observed_positions',coalesce(cardinality(observed),0))
+    );
     insert into public.orbit_audit_events(entity_type,entity_id,action,reason,payload)
     values('draw_event',new.id::text,'FORECAST_SCORING_BLOCKED',
            'Evento confirmado sem cinco posições distintas',

@@ -5,7 +5,9 @@ Entrada JSON:
 {
   "predictions": [{
     "universe":"PTI_REGULAR", "target":"G1", "slot":"09:00",
-    "event_id":"...", "event_date":"YYYY-MM-DD", "event_slot":"09:00",\n    "calendar_status":"VALIDATED", "engine_version":"orbit_engines_v5",\n    "engine_id":"frequency_distribution_v1",
+    "event_id":"...", "event_date":"YYYY-MM-DD", "event_slot":"09:00",
+    "calendar_status":"VALIDATED", "engine_version":"orbit_engines_v5",
+    "engine_id":"frequency_distribution_v1",
     "status":"HIT|MISS|PENDING|VOID", "probability_status":"...",
     "selected_group":7, "observed_group":7, "probabilities":[...25...]
   }],

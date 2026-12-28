@@ -330,7 +330,7 @@ begin raise exception 'Registro imutável: insira nova versão e mantenha a tril
 do $$
 declare t text;
 begin
- foreach t in array array['orbit_raw_captures','orbit_source_observations','orbit_draw_prizes','orbit_engine_runs','orbit_engine_scores','orbit_forecasts','orbit_forecast_scores','orbit_outcome_links','orbit_daily_snapshots','orbit_audit_events'] loop
+ foreach t in array array['orbit_raw_captures','orbit_source_observations','orbit_draw_prizes','orbit_synthetic_references','orbit_engine_runs','orbit_engine_scores','orbit_forecasts','orbit_forecast_scores','orbit_outcome_links','orbit_daily_snapshots','orbit_audit_events'] loop
   execute format('drop trigger if exists %I on public.%I',t||'_immutable',t);
   execute format('create trigger %I before update or delete on public.%I for each row execute function public.orbit_reject_mutation()',t||'_immutable',t);
  end loop;

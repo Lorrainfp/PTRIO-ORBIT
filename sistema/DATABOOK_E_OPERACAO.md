@@ -317,7 +317,7 @@ O script `sistema/scripts/statistical_homologation.py` recebe exportação de pr
 - mundos diagnósticos uniforme IID, marginal empírico IID, Markov empírico e bootstrap em blocos;
 - log-loss/Brier somente para previsões explicitamente marcadas como CALIBRATED.
 
-Essas rotinas e seus testes são executados no CI. A execução com dados históricos reconciliados ainda depende da carga e da homologação dos eventos. Bootstrap e mundos sintéticos não substituem teste final intocado fora da amostra e não autorizam, isoladamente, alegação de vantagem preditiva.
+Essas rotinas e seus testes são executados no CI. Para TODOS, a comparação de acertos é feita por evento, mas a simulação de transições entre grupos é suprimida: não se concatena G1–G5 nem se cria sequência artificial entre posições. A execução com dados históricos reconciliados ainda depende da carga e da homologação dos eventos. Bootstrap e mundos sintéticos não substituem teste final intocado fora da amostra e não autorizam, isoladamente, alegação de vantagem preditiva.
 
 ### 18.5 Limites que permanecem
 

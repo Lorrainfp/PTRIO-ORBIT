@@ -74,8 +74,8 @@ begin
     if f.target='TODOS' then
       selected_groups := f.selected_groups;
       select count(*) into hit_count
-      from unnest(selected_groups) g
-      where g = any(observed);
+      from unnest(selected_groups) as picked(group_id)
+      where picked.group_id = any(observed);
       is_hit := hit_count=2;
       scoring_status := case when hit_count=2 then 'HIT' when hit_count=1 then 'PARTIAL' else 'MISS' end;
     else

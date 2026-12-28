@@ -432,4 +432,24 @@ begin
  if not rejected then raise exception 'TODOS must reject a null first selected group'; end if;
 end $null_test$;
 
+-- Positional G1-G5 forecasts must reject a NULL pick as well.
+insert into public.orbit_engine_runs
+(id,engine_id,engine_version,mode,universe,target,slot,date_from,date_to,cutoff_at,dataset_sha256,parameters,result_summary)
+values
+('99999999-9999-4999-8999-999999999998','null_positional_group_test_v1','test_v1','LIVE','PTI_REGULAR','G4','12:00','2026-01-04','2026-01-04','2026-01-04 13:59:00+00',repeat('9',64),'{}','{}');
+
+do $null_test$
+declare rejected boolean:=false;
+begin
+ begin
+  insert into public.orbit_forecasts
+  (id,engine_run_id,universe,engine_id,engine_version,target,target_date,target_slot,registered_at,cutoff_at,dataset_sha256,selected_groups,selected_group,baseline_name,rationale,calendar_status,probability_status,score_semantics)
+  values
+  ('99999999-9999-4999-8999-999999999997','99999999-9999-4999-8999-999999999998','PTI_REGULAR','null_positional_group_test_v1','test_v1','G4','2026-01-04','12:00','2026-01-04 13:58:00+00','2026-01-04 13:59:00+00',repeat('9',64),array[NULL]::smallint[],7,'test','{}','VALIDATED','NORMALIZED_NOT_CALIBRATED','PROBABILITY_ESTIMATE');
+ exception when others then
+  rejected := sqlerrm='selected_groups must contain exactly selected_group';
+ end;
+ if not rejected then raise exception 'G1-G5 must reject a null selected group'; end if;
+end $null_test$;
+
 rollback;

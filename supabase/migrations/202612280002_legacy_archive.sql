@@ -250,7 +250,7 @@ begin
  where p.event_id=p_event_id and p.version=(select max(p2.version) from orbit_draw_prizes p2 where p2.event_id=p.event_id and p2.position=p.position);
  if coalesce(array_length(actuals,1),0)<>5 then raise exception 'Evento confirmado precisa conter G1-G5'; end if;
  for f in
-  select fc.id,fc.target,fc.engine_run_id
+  select fc.id,fc.target,fc.engine_run_id,fc.calendar_status
   from orbit_forecasts fc join orbit_engine_runs er on er.id=fc.engine_run_id
   where er.universe=ev.universe and fc.target_date=ev.draw_date and fc.target_slot=ev.draw_slot
  loop
@@ -262,12 +262,12 @@ begin
   if f.target='TODOS' then
    select count(*) into hits from unnest(actuals) a where a=any(coalesce(top3,'{}'::smallint[]));
    select count(*) into top1hits from unnest(actuals) a where a=top1;
-   metrics=jsonb_build_object('target','TODOS','actual_groups',actuals,'top1_positions_hit',top1hits,'top3_positions_hit',hits,'positions_total',5,'top3_position_coverage',hits/5.0,'selected_top3',top3);
+   metrics=jsonb_build_object('target','TODOS','calendar_status',f.calendar_status,'actual_groups',actuals,'top1_positions_hit',top1hits,'top3_positions_hit',hits,'positions_total',5,'top3_position_coverage',hits/5.0,'selected_top3',top3);
   else
    pos=substring(f.target from 2)::integer;
    actual_group=actuals[pos];
    select rank into actual_rank from orbit_forecast_scores where forecast_id=f.id and animal_group=actual_group;
-   metrics=jsonb_build_object('target',f.target,'actual_group',actual_group,'actual_rank',actual_rank,'top1_hit',(actual_rank=1),'top3_hit',(actual_rank<=3),'reciprocal_rank',case when actual_rank>0 then 1.0/actual_rank else 0 end,'selected_top3',top3);
+   metrics=jsonb_build_object('target',f.target,'calendar_status',f.calendar_status,'actual_group',actual_group,'actual_rank',actual_rank,'top1_hit',(actual_rank=1),'top3_hit',(actual_rank<=3),'reciprocal_rank',case when actual_rank>0 then 1.0/actual_rank else 0 end,'selected_top3',top3);
   end if;
   insert into orbit_outcome_links(forecast_id,event_id,metrics) values(f.id,p_event_id,metrics)
   on conflict(forecast_id,event_id) do nothing;

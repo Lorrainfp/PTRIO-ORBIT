@@ -93,7 +93,11 @@ Deno.serve(async(req)=>{
   for(const universe of universes){
    const events=await api(base,key,"orbit_dashboard_events?select=id,universe,draw_date,draw_slot,status,prizes&universe=eq."+universe+"&status=eq.OFFICIAL_CONFIRMED&order=draw_date.asc,draw_slot.asc&limit=20000");
    const normalized=events.map((e:any)=>({...e,prizes:(e.prizes||[]).sort((a:any,b:any)=>a.position-b.position)})).filter((e:any)=>e.prizes.length===5);
-   if(!normalized.length){summary[universe]={events:0,status:"NO_CONFIRMED_HISTORY"};continue;}
+   if(!normalized.length){
+    const skippedAt=new Date().toISOString();
+    await api(base,key,"orbit_stage_runs","POST",{component:"ENGINE_BATCH",stage:"RUN_ENGINES",universe,status:"SKIPPED",started_at:skippedAt,finished_at:skippedAt,records_in:0,records_out:0,details:{reason:"NO_CONFIRMED_HISTORY",universe}},"return=minimal");
+    summary[universe]={events:0,status:"NO_CONFIRMED_HISTORY"};continue;
+   }
    const datasetHash=await digest(normalized);const runDay=brtNow().date;const slotValues:string[]=[...new Set<string>(normalized.map((e:any)=>String(e.draw_slot).slice(0,5)))].sort();const slots:(string|null)[]=[null,...slotValues];
    const runIds:string[]=[];const runPayloads:any[]=[];const scoreRows:any[]=[];const stageRows:any[]=[];const runMap:Record<string,any>={};const runMapById=new Map<string,any>();
    for(const slot of slots){

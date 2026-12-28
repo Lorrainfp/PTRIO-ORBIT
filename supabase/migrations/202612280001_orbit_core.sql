@@ -14,12 +14,12 @@ create table if not exists public.orbit_sources (
   created_at timestamptz not null default now()
 );
 
-insert into public.orbit_sources(code,label,base_url,universe) values
- ('OJOGODOBICHO','O Jogo do Bicho','https://www.ojogodobicho.com','PTI_REGULAR'),
- ('RESULTADO_FACIL','Resultado Fácil','https://www.resultadofacil.com.br','PTI_REGULAR'),
- ('PIXNOBICHO','PixNoBicho','https://www.pixnobicho.com','PTI_REGULAR'),
- ('JB_PREMIADO','JB Premiado (arquivo legado)','legacy://JB_PREMIADO','PTI_REGULAR'),
- ('EOJOGODOBICHO_ARCHIVE','Arquivo histórico eojogodobicho.com','https://www.eojogodobicho.com','PTI_REGULAR')
+insert into public.orbit_sources(code,label,base_url,universe,enabled) values
+ ('OJOGODOBICHO','O Jogo do Bicho','https://www.ojogodobicho.com','PTI_REGULAR',true),
+ ('RESULTADO_FACIL','Resultado Fácil','https://www.resultadofacil.com.br','PTI_REGULAR',true),
+ ('PIXNOBICHO','PixNoBicho','https://www.pixnobicho.com','PTI_REGULAR',true),
+ ('JB_PREMIADO','JB Premiado (arquivo legado)','legacy://JB_PREMIADO','PTI_REGULAR',false),
+ ('EOJOGODOBICHO_ARCHIVE','Arquivo histórico eojogodobicho.com','https://www.eojogodobicho.com','PTI_REGULAR',false)
 on conflict(code) do nothing;
 
 create table if not exists public.orbit_raw_captures (

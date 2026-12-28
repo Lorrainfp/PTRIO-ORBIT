@@ -49,3 +49,15 @@ A auditoria também descreveu duas seleções principais. O contrato atual da br
 - **H3:** validação estatística e temporal sem vazamento.
 - **H4:** operação, disponibilidade, recuperação e backup.
 - **H5:** homologação final do conjunto, com evidências de H1 a H4.
+
+## Complementos da reauditoria
+9. **Corte temporal dos motores:** a execução diária agora consulta somente eventos cuja data/horário já passou e cuja confirmação foi registrada até o instante do processamento. A regra foi extraída para `engine-temporal.ts` e tem testes para evento futuro, mesmo dia, confirmação posterior e timestamp ausente.
+10. **Catálogo dos motores:** os oito identificadores foram centralizados em `engine-catalog.ts`, com teste de quantidade, unicidade e separação da camada `synthetic_to_real_v1`. Os oito outputs são: frequência, trajetória, equilíbrio, dependência condicional, entropia, tendências, validação preditiva e controle uniforme. O controle uniforme é baseline, não uma estratégia aprendida; sintético→real é diagnóstico transversal, não um nono motor.
+11. **Auditoria estatística reprodutível:** criado `sistema/scripts/statistical_homologation.py`, com taxa e intervalo de Wilson, comparação pareada dos motores contra o controle uniforme, bootstrap em blocos com sementes independentes, ajuste de Holm para múltiplas comparações e quatro famílias de mundos sintéticos (uniforme IID, marginal empírico IID, Markov empírico e bootstrap circular em blocos). O relatório suprime log-loss/Brier se a previsão não estiver marcada como CALIBRATED. Testes unitários foram incluídos no CI.
+12. **Fonte única:** o indicador agora conta somente eventos com cinco posições atuais e todas sustentadas por exatamente uma fonte; não conta um evento apenas porque uma posição isolada teve uma fonte.
+
+## Correção expressa de três afirmações do parecer externo
+- O filtro fixo PTI das views na migration 0004 é substituído pela migration 0006, que recria as views expondo `universe`; portanto, o painel pode consultar PT-RIO e Federal sem filtro embutido. Federal ainda não tem coletor independente.
+- A implementação atual gera `selected_group` único e `selected_groups=[selected]`; o Top-3 fica em `rationale` como alternativa. A migration 0006 guarda a regra para novos pré-registros. Os palpites legados múltiplos permanecem preservados e excluídos da avaliação oficial.
+- A lista de oito motores não inclui o módulo sintético. O motor 7 é `predictive_validation_v1` e emite palpite; o motor 8 é `uniform_control_v1`, baseline aleatório reproduzível. A camada sintético→real é transversal. Assim, são oito saídas operacionais, sendo sete métodos candidatos e um controle uniforme.
+

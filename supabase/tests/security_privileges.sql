@@ -3,6 +3,7 @@ begin;
 do $$
 declare
   f regprocedure;
+  view_name text;
   protected regprocedure[] := array[
     'public.orbit_reconcile_month(date,date,text)'::regprocedure,
     'public.orbit_reconcile_event(date,time,text)'::regprocedure,
@@ -68,24 +69,24 @@ begin
     raise exception 'RLS is not enabled on every private table';
   end if;
 
-  foreach f in array array[
-    'public.orbit_dashboard_events'::regclass::text,
-    'public.orbit_service_health_complete'::regclass::text,
-    'public.orbit_historical_coverage'::regclass::text,
-    'public.orbit_observed_calendar'::regclass::text,
-    'public.orbit_backfill_coverage'::regclass::text,
-    'public.orbit_engine_dashboard'::regclass::text,
-    'public.orbit_engine_score_dashboard'::regclass::text,
-    'public.orbit_forecast_dashboard'::regclass::text,
-    'public.orbit_forecast_score_dashboard'::regclass::text,
-    'public.orbit_forecast_performance_by_engine'::regclass::text,
-    'public.orbit_forecast_performance_system'::regclass::text,
-    'public.orbit_forecast_performance_by_engine_slot'::regclass::text,
-    'public.orbit_forecast_performance_system_slot'::regclass::text,
-    'public.orbit_stage_health'::regclass::text
+  foreach view_name in array array[
+    'public.orbit_dashboard_events',
+    'public.orbit_service_health_complete',
+    'public.orbit_historical_coverage',
+    'public.orbit_observed_calendar',
+    'public.orbit_backfill_coverage',
+    'public.orbit_engine_dashboard',
+    'public.orbit_engine_score_dashboard',
+    'public.orbit_forecast_dashboard',
+    'public.orbit_forecast_score_dashboard',
+    'public.orbit_forecast_performance_by_engine',
+    'public.orbit_forecast_performance_system',
+    'public.orbit_forecast_performance_by_engine_slot',
+    'public.orbit_forecast_performance_system_slot',
+    'public.orbit_stage_health'
   ] loop
-    if not has_table_privilege('anon',f,'SELECT') then
-      raise exception 'anon cannot read curated UI view %',f;
+    if not has_table_privilege('anon',view_name,'SELECT') then
+      raise exception 'anon cannot read curated UI view %',view_name;
     end if;
   end loop;
 

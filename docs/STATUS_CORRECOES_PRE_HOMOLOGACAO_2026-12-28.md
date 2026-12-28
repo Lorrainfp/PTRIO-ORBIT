@@ -9,7 +9,7 @@
 3. **Painel:** removido o identificador HTML duplicado do status do banco; os dois indicadores têm IDs próprios e exibem o mesmo estado.
 4. **Integração:** o painel distingue integração completa de integração parcial e verifica respostas das consultas críticas de saúde, motores, previsões, desempenho e telemetria. Falha em consulta crítica não é apresentada como conexão completa.
 5. **Janela histórica móvel:** adicionados recortes de 30, 60, 100, 116, 200 eventos e todo o histórico, com posição percentual de 0 a 100 dentro da população filtrada. O recorte usa eventos oficiais em ordem cronológica.
-6. **Saúde operacional:** nova view mantém as colunas existentes e acrescenta última execução de motor, data do último snapshot, eventos pendentes e eventos com evidência de fonte única.
+6. **Saúde operacional:** nova view separada (`orbit_service_health_complete`) acrescenta última execução de motor, data do último snapshot, eventos pendentes e eventos com evidência de fonte única, sem alterar a view anterior.
 7. **Contrato de palpite:** teste SQL adicional rejeita novo pré-registro com mais de um grupo principal. Top-3 permanece auxiliar.
 8. **Contrato dos motores:** a implementação da branch executa oito IDs de motor, cada um com um grupo principal por alvo/horário. O controle uniforme é o oitavo motor e deve ser avaliado como baseline; a camada sintético→real é transversal e não entra como motor de palpite.
 
@@ -22,7 +22,7 @@ A auditoria também descreveu duas seleções principais. O contrato atual da br
 - Executar todas as migrations em banco descartável na ordem real.
 - Passar no teste de apuração HIT/MISS/TODOS, telemetria e idempotência.
 - Passar na regressão de coortes VALIDATED/PROVISIONAL e conjuntos 8/8.
-- Passar no teste de palpite único e contrato da view de saúde.
+- Passar no teste de palpite único e contrato da view `orbit_service_health_complete`.
 - Passar nas verificações Deno/TypeScript e validação HTML/JavaScript.
 - Confirmar que o pacote TXT de entrega é regenerado a partir do commit final, pois o pacote anterior não contém as alterações desta rodada.
 

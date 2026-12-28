@@ -32,10 +32,14 @@ jobs:
           test -s sistema/README.md
           grep -q 'data-page="pti"' sistema/index.html
           grep -q 'data-page="federal"' sistema/index.html
-          grep -q 'data-page="importacao"' sistema/index.html
-          grep -q 'data-page="historico"' sistema/index.html
+          grep -q 'data-page="import"' sistema/index.html
+          grep -q 'data-page="calendar"' sistema/index.html
+          grep -q 'data-page="real"' sistema/index.html
+          grep -q 'data-page="motors"' sistema/index.html
           ! grep -E 'legado_orbit/' sistema/index.html sistema/app.js sistema/styles.css
           node --check sistema/app.js
+          grep -q 'function apply()' sistema/app.js
+          grep -q 'function render()' sistema/app.js
       - name: Verificar HTML básico
         run: |
           python - <<'PY'

@@ -118,6 +118,98 @@ begin
     'observation_policy','LATEST_ELIGIBLE_NON_QUARANTINED_PER_SOURCE');
 end $$;
 
+-- Legacy two-pick scoring is retained for archived forecasts, but it must obey
+-- the same strict event cutoff as the current one-pick scoring trigger.
+create or replace function public.orbit_score_forecasts_for_event(p_event_id uuid)
+returns integer language plpgsql security definer set search_path=public as $
+declare
+  ev record; f record; actuals smallint[]; actual_group smallint; actual_rank integer;
+  top1 smallint; selected smallint[]; top3 smallint[]; hits integer; top1hits integer;
+  positions_hit integer; metrics jsonb; n integer:=0; pos integer; score_count integer;
+  event_cutoff timestamptz;
+begin
+  select id,universe,draw_date,draw_slot,status
+    into ev from public.orbit_draw_events where id=p_event_id;
+  if not found or ev.status<>'OFFICIAL_CONFIRMED' then
+    raise exception 'Evento precisa estar OFFICIAL_CONFIRMED';
+  end if;
+
+  select array_agg(p.animal_group order by p.position) into actuals
+  from public.orbit_draw_prizes p
+  where p.event_id=p_event_id
+    and p.version=(select max(p2.version) from public.orbit_draw_prizes p2
+                   where p2.event_id=p.event_id and p2.position=p.position);
+  if coalesce(array_length(actuals,1),0)<>5 then
+    raise exception 'Evento confirmado precisa conter G1-G5';
+  end if;
+  event_cutoff := ((ev.draw_date + ev.draw_slot) at time zone 'America/Sao_Paulo');
+
+  for f in
+    select fc.id,fc.target,fc.engine_run_id,fc.calendar_status
+    from public.orbit_forecasts fc
+    join public.orbit_engine_runs er on er.id=fc.engine_run_id
+    where er.universe=ev.universe
+      and fc.target_date=ev.draw_date
+      and fc.target_slot=ev.draw_slot
+      and fc.status='PREREGISTERED'
+      and fc.cutoff_at<event_cutoff
+      and fc.registered_at<event_cutoff
+  loop
+    if exists(select 1 from public.orbit_outcome_links
+              where forecast_id=f.id and event_id=p_event_id) then
+      continue;
+    end if;
+
+    select count(*) into score_count
+    from public.orbit_forecast_scores where forecast_id=f.id;
+    if score_count<>25 then
+      raise exception 'Previsão % possui % escores; esperado 25',f.id,score_count;
+    end if;
+
+    select animal_group into top1
+    from public.orbit_forecast_scores where forecast_id=f.id order by rank limit 1;
+    select array_agg(animal_group order by rank) into selected
+    from public.orbit_forecast_scores where forecast_id=f.id and rank<=2;
+    if coalesce(array_length(selected,1),0)<>2 then
+      raise exception 'Previsão % precisa conter exatamente dois grupos selecionados',f.id;
+    end if;
+    select array_agg(animal_group order by rank) into top3
+    from public.orbit_forecast_scores where forecast_id=f.id and rank<=3;
+
+    if f.target='TODOS' then
+      select count(*) into hits
+      from unnest(coalesce(selected,'{}'::smallint[])) s where s=any(actuals);
+      select count(*) into positions_hit
+      from unnest(actuals) a where a=any(coalesce(selected,'{}'::smallint[]));
+      select count(*) into top1hits from unnest(actuals) a where a=top1;
+      metrics=jsonb_build_object('target','TODOS','calendar_status',f.calendar_status,
+        'actual_groups',actuals,'selection_size',2,'selected_groups',selected,
+        'selected_group_hits',hits,'full_hit',(hits=2),'partial_hit',(hits=1),
+        'no_hit',(hits=0),'positions_covered',positions_hit,
+        'top1_positions_hit',top1hits,'top3_alternative_groups',top3);
+    else
+      pos=substring(f.target from 2)::integer;
+      actual_group=actuals[pos];
+      select rank into actual_rank from public.orbit_forecast_scores
+      where forecast_id=f.id and animal_group=actual_group;
+      metrics=jsonb_build_object('target',f.target,'calendar_status',f.calendar_status,
+        'actual_group',actual_group,'actual_rank',actual_rank,'selection_size',2,
+        'selected_groups',selected,'selected_hit',(actual_group=any(coalesce(selected,'{}'::smallint[]))),
+        'top1_hit',(actual_rank=1),'top2_hit',(actual_rank<=2),
+        'top3_alternative_hit',(actual_rank<=3),
+        'reciprocal_rank',case when actual_rank>0 then 1.0/actual_rank else 0 end,
+        'top3_alternative_groups',top3);
+    end if;
+
+    insert into public.orbit_outcome_links(forecast_id,event_id,metrics)
+    values(f.id,p_event_id,metrics) on conflict(forecast_id,event_id) do nothing;
+    insert into public.orbit_audit_events(entity_type,entity_id,action,payload)
+    values('forecast',f.id::text,'SCORED',jsonb_build_object('event_id',p_event_id,'metrics',metrics));
+    n=n+1;
+  end loop;
+  return n;
+end $;
+
 -- Human-reviewed historical archive records remain candidates until explicitly confirmed.
 -- A single-source archive is never auto-promoted; confirmation requires a reason and five positions.
 create or replace function public.orbit_confirm_event(p_event_id uuid,p_reason text)

@@ -297,3 +297,18 @@ begin
  perform orbit_score_forecasts_for_event(p_event_id);
 end $$;
 grant execute on function public.orbit_confirm_event(uuid,text) to service_role;
+
+create or replace function public.orbit_validate_calendar_rule(p_rule_id uuid,p_reason text)
+returns void language plpgsql security definer set search_path=public as $$
+declare r record;
+begin
+ if coalesce(trim(p_reason),'')='' then raise exception 'Justificativa da homologação do calendário obrigatória'; end if;
+ select * into r from orbit_calendar_rules where id=p_rule_id;
+ if not found then raise exception 'Regra de calendário não encontrada'; end if;
+ if r.status='EXCEPTION' then raise exception 'Regra marcada como exceção não pode ser validada como regra regular'; end if;
+ if r.evidence_note is null or trim(r.evidence_note)='' then raise exception 'A regra precisa de evidência documentada'; end if;
+ update orbit_calendar_rules set status='VALIDATED',evidence_note=evidence_note||' | HOMOLOGADO: '||p_reason where id=p_rule_id;
+ insert into orbit_audit_events(entity_type,entity_id,action,reason,payload)
+ values('calendar_rule',p_rule_id::text,'VALIDATE',p_reason,jsonb_build_object('source_code',r.source_code,'weekday',r.weekday,'draw_slot',r.draw_slot,'effective_from',r.effective_from,'effective_to',r.effective_to));
+end $$;
+grant execute on function public.orbit_validate_calendar_rule(uuid,text) to service_role;

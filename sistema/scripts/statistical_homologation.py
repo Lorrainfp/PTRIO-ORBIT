@@ -146,7 +146,9 @@ def paired_engine_comparisons(
                 "engine_hits": engine_hits,
                 "control_hits": control_hits,
                 "engine_hit_rate": engine_hits / len(common),
+                "engine_hit_rate_ci95": wilson_interval(engine_hits, len(common)),
                 "control_hit_rate": control_hits / len(common),
+                "control_hit_rate_ci95": wilson_interval(control_hits, len(common)),
                 "paired_hit_rate_delta": sum(differences) / len(differences),
                 "paired_delta_ci95": boot["ci95"],
                 "p_two_sided_bootstrap": boot["p_two_sided_bootstrap"],
@@ -204,6 +206,8 @@ def simulate_reference_worlds(
     worlds: int = 500,
     seed: int = 20261228,
 ) -> dict[str, Any]:
+    if worlds < 1:
+        raise ValueError("worlds must be positive")
     if len(sequence) < 2:
         return {"n": len(sequence), "status": "INSUFFICIENT_SEQUENCE"}
     if any(not isinstance(value, int) or not 1 <= value <= 25 for value in sequence):

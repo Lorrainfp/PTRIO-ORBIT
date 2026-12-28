@@ -137,8 +137,16 @@ Deno.serve(async(req)=>{
  try{
   const universes=["PTI_REGULAR","FEDERAL_OFICIAL"];const summary:any={};
   for(const universe of universes){
-   const events=await api(base,key,"orbit_dashboard_events?select=id,universe,draw_date,draw_slot,status,prizes&universe=eq."+universe+"&status=eq.OFFICIAL_CONFIRMED&order=draw_date.asc,draw_slot.asc&limit=20000");
-   const orderedEvents=events.map((e:any)=>({...e,prizes:(e.prizes||[]).slice().sort((a:any,b:any)=>Number(a.position)-Number(b.position))}));
+   const asOf=brtNow();
+   const events=await api(base,key,"orbit_dashboard_events?select=id,universe,draw_date,draw_slot,confirmed_at,status,prizes&universe=eq."+universe+"&status=eq.OFFICIAL_CONFIRMED&draw_date=lte."+asOf.date+"&order=draw_date.asc,draw_slot.asc&limit=20000");
+   const nowMs=Date.now();
+   const eligibleEvents=events.filter((e:any)=>{
+    const slot=String(e.draw_slot).slice(0,5);
+    const drawIsPast=e.draw_date<asOf.date||(e.draw_date===asOf.date&&slot<asOf.time);
+    const confirmationIsPast=!!e.confirmed_at&&Date.parse(e.confirmed_at)<=nowMs;
+    return drawIsPast&&confirmationIsPast;
+   });
+   const orderedEvents=eligibleEvents.map((e:any)=>({...e,prizes:(e.prizes||[]).slice().sort((a:any,b:any)=>Number(a.position)-Number(b.position))}));
    const normalized=orderedEvents.filter((e:any)=>e.prizes.length===5&&e.prizes.every((p:any,i:number)=>Number(p.position)===i+1&&Number.isInteger(Number(p.group))&&Number(p.group)>=1&&Number(p.group)<=25));
    const rejectedEvents=events.length-normalized.length;
    const validationAt=new Date().toISOString();
@@ -148,7 +156,7 @@ Deno.serve(async(req)=>{
     await api(base,key,"orbit_stage_runs","POST",{component:"ENGINE_BATCH",stage:"RUN_ENGINES",universe,status:"SKIPPED",started_at:skippedAt,finished_at:skippedAt,records_in:events.length,records_out:0,records_rejected:rejectedEvents,details:{reason:"NO_ELIGIBLE_CONFIRMED_HISTORY",universe}},"return=minimal");
     summary[universe]={events:0,rejected_events:rejectedEvents,status:"NO_CONFIRMED_HISTORY"};continue;
    }
-   const datasetHash=await digest(normalized);const runDay=brtNow().date;const slotValues:string[]=[...new Set<string>(normalized.map((e:any)=>String(e.draw_slot).slice(0,5)))].sort();const slots:(string|null)[]=[null,...slotValues];
+   const datasetHash=await digest(normalized);const runDay=asOf.date;const slotValues:string[]=[...new Set<string>(normalized.map((e:any)=>String(e.draw_slot).slice(0,5)))].sort();const slots:(string|null)[]=[null,...slotValues];
    const runIds:string[]=[];const runPayloads:any[]=[];const scoreRows:any[]=[];const stageRows:any[]=[];const runMap:Record<string,any>={};const runMapById=new Map<string,any>();
    for(const slot of slots){
     const evs=slot?normalized.filter((e:any)=>String(e.draw_slot).slice(0,5)===slot):normalized;

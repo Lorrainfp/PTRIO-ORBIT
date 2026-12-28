@@ -29,6 +29,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
       - name: Validar estrutura e referências
         run: |
           set -euo pipefail
@@ -40,6 +42,12 @@ jobs:
           test -s sistema/app.webmanifest
           test -s sistema/sw.js
           test -s sistema/icon.svg
+          grep -Fq 'workflow_run:' .github/workflows/pages-novo.yml
+          grep -Fq "workflows: [\"Deploy backend central PT-RIO ORBIT\"]" .github/workflows/pages-novo.yml
+          grep -Fq "github.event.workflow_run.conclusion == 'success'" .github/workflows/pages-novo.yml
+          grep -Fq 'name: production' .github/workflows/deploy-orbit-backend.yml
+          grep -Fq 'SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}' .github/workflows/deploy-orbit-backend.yml
+          ! grep -Fq 'workflows/pages-novo.yml/dispatches' .github/workflows/deploy-orbit-backend.yml
           grep -Fq 'rel="manifest" href="app.webmanifest"' sistema/index.html
           grep -Fq '"display": "standalone"' sistema/app.webmanifest
           grep -Fq 'navigator.serviceWorker.register("./sw.js"' sistema/app.js

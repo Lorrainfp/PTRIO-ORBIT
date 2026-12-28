@@ -1,17 +1,28 @@
-# PT-RIO ORBIT — aplicação nova
+# PT-RIO ORBIT — aplicação integrada
 
-Aplicação independente em `sistema/`; o projeto anterior fica preservado em `legado_orbit/` e não é importado nem executado.
+A aplicação nova está em `sistema/`; o legado permanece preservado em `legado_orbit/`. O painel apresenta resultados, próximos pré-registros, desempenho dos motores, laboratório e auditoria.
 
-- Histórico Oficial é a fonte de verdade; PTI e Federal são universos separados.
-- Laboratório usa referências sintéticas já calculadas, sem gerar mundos artificiais na rotina.
-- Oito motores independentes: seis modelos descritivos/condicionais, um diagnóstico sintético→real com referências históricas globais e um baseline aleatório uniforme. Calibrações sintéticas específicas por motor ainda precisam ser homologadas; o sistema não inventa essas referências.
-- G1–G5 são posições; TODOS é agregado, não sexto prêmio. A seleção principal é de dois grupos; Top 3 fica como alternativa separada.
-- A interface inclui Modo REAL, filtros, gráfico de 25 grupos, ranking, importação CSV, IndexedDB local e exportação JSON.
+## Contrato operacional
+- PT-RIO regular, Federal oficial e Desconhecido são universos separados.
+- G1–G5 são posições individuais; TODOS é presença do grupo em qualquer uma das cinco posições do mesmo evento.
+- Existem oito saídas de motor: frequência, trajetória, equilíbrio, dependência condicional, entropia/informação, tendências, validação preditiva e controle uniforme.
+- Cada motor emite um único grupo principal por universo/horário/alvo. Top-3 é apenas auxiliar.
+- O controle uniforme é baseline reproduzível; sintético→real é diagnóstico transversal e não é um motor de palpite.
+- Scores e distribuições normalizadas não são probabilidades calibradas. Não há vantagem preditiva homologada.
+- Pré-registros são imutáveis e avaliados somente após evento oficial confirmado; previsões tardias e dados futuros são excluídos.
 
-**Estado atual:** a interface está preparada para consultar o backend Supabase. O esquema PostgreSQL, o coletor, o processamento diário dos oito motores e a migração idempotente do acervo legado já estão versionados. Eles ainda não estão ativos em produção porque é necessário conectar um projeto Supabase e ativar o cron. A base histórica existente cobre apenas 01/11/2026 a 27/12/2026; não representa anos completos.
+## Estado de implantação
+O painel consulta o backend central quando configurado e diferencia integração completa de parcial. O backend Supabase, as migrations e as Edge Functions estão versionados, mas não foram ativados em produção. A operação 24/7 depende de projeto Supabase, secrets, deploy e validação real. O coletor Federal independente ainda não está configurado; o painel deve mostrar esse universo como indisponível para coleta contínua até haver fonte autorizada e calendário próprio VALIDATED.
 
-## Documentação operacional
+## Documentação oficial
+- [DataBook e operação](DATABOOK_E_OPERACAO.md)
+- [Instalação do backend central](INSTALACAO_BACKEND_CENTRAL.md)
+- [Arquitetura](ARQUITETURA.md)
+- [Livro técnico institucional](../docs/LIVRO_TECNICO_INSTITUCIONAL_ORBIT.md)
+- [Status das correções pré-homologação](../docs/STATUS_CORRECOES_PRE_HOMOLOGACAO_2026-12-28.md)
 
-- [DataBook, fluxogramas, contrato de dados e critérios de operação 24/7](DATABOOK_E_OPERACAO.md)
-
-- [Instalação do backend central e ativação 24/7](INSTALACAO_BACKEND_CENTRAL.md)
+## Verificações
+- Testes SQL de apuração, identidade, coortes e palpite único.
+- Testes Deno do catálogo dos oito motores e do corte temporal.
+- Testes Python do bootstrap em blocos, comparação pareada, ajuste de Holm e mundos sintéticos.
+- Validação Pages/HTML/JavaScript.

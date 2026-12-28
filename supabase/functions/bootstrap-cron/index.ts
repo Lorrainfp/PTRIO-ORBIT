@@ -1,7 +1,7 @@
 // Internal bootstrap: callable only with a valid Supabase JWT (deployment uses service_role).
 Deno.serve(async (req)=>{
  if(req.method!=="POST")return new Response("Method not allowed",{status:405});
- const base=Deno.env.get("SUPABASE_URL")?.replace(/\\/+$/,"");const key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");const token=Deno.env.get("ORBIT_COLLECTOR_TOKEN");
+ const base=Deno.env.get("SUPABASE_URL")?.replace(/\/+$/,"");const key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");const token=Deno.env.get("ORBIT_COLLECTOR_TOKEN");
  if(!base||!key||!token)return Response.json({error:"Missing managed Supabase or ORBIT environment"}, {status:500});
  const r=await fetch(base+"/rest/v1/rpc/orbit_bootstrap_cron",{
   method:"POST",

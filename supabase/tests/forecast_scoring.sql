@@ -15,6 +15,17 @@ values
 ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','33333333-3333-4333-8333-333333333333','PTI_REGULAR','frequency_distribution_v1','test_v2','TODOS','2026-01-01','12:00','2026-01-01 13:58:00+00','2026-01-01 13:59:00+00',repeat('c',64),array[7]::smallint[],7,'test','{}','VALIDATED','NORMALIZED_NOT_CALIBRATED','PROBABILITY_ESTIMATE'),
 ('dddddddd-dddd-4ddd-8ddd-dddddddddddd','44444444-4444-4444-8444-444444444444','PTI_REGULAR','trajectory_race_v1','test_v2','G1','2026-01-01','12:00','2026-01-01 15:01:00+00','2026-01-01 15:01:00+00',repeat('d',64),array[7]::smallint[],7,'test','{}','VALIDATED','NORMALIZED_NOT_CALIBRATED','PROBABILITY_ESTIMATE'),
 ('ffffffff-ffff-4fff-8fff-ffffffffffff','55555555-5555-4555-8555-555555555555','PTI_REGULAR','legacy_multi_pick_v1','legacy_v1','G1','2026-01-01','12:00','2026-01-01 13:58:00+00','2026-01-01 13:59:00+00',repeat('f',64),array[7,8]::smallint[],null,'legacy','{}','VALIDATED','NOT_AVAILABLE','LEGACY_MULTI_PICK');
+-- The legacy scorer still evaluates archived two-pick forecasts from their 25-row score ledger.
+-- Keep this legacy fixture complete while excluding it from the current one-pick performance denominator.
+insert into public.orbit_forecast_scores(forecast_id,animal_group,score,rank)
+select 'ffffffff-ffff-4fff-8fff-ffffffffffff'::uuid,animal_group,
+       (26-rank)::double precision,rank::smallint
+from (
+  select g::smallint as animal_group,
+         row_number() over(order by case when g=7 then 0 when g=8 then 1 else 2 end,g) as rank
+  from generate_series(1,25) g
+) ranked;
+
 insert into public.orbit_draw_events(universe,draw_date,draw_slot,status)
 values('PTI_REGULAR','2026-01-01','12:00','PENDING_RECONCILIATION');
 -- Build the event from two independent source observations and run the real
@@ -94,7 +105,7 @@ begin
  if exists(select 1 from public.orbit_outcome_links where forecast_id='dddddddd-dddd-4ddd-8ddd-dddddddddddd') then raise exception 'A forecast registered after the scheduled event cutoff must not be scored'; end if;
  if (select status from public.orbit_forecasts where id='dddddddd-dddd-4ddd-8ddd-dddddddddddd') <> 'PREREGISTERED' then raise exception 'A late forecast must remain pending, not be scored'; end if;
  if (select count(*) from public.orbit_stage_runs where component='SCORING' and stage='APPLY_CONFIRMED_OUTCOMES' and status='SUCCESS' and records_in=11 and records_out=11 and details->>'event_id'=(select id::text from public.orbit_draw_events where universe='PTI_REGULAR' and draw_date='2026-01-01' and draw_slot='12:00')) <> 1 then raise exception 'Scoring telemetry must record all eleven eligible forecasts'; end if;
- if (select count(*) from public.orbit_outcome_links ol join public.orbit_forecasts fc on fc.id=ol.forecast_id where ol.event_id=(select id from public.orbit_draw_events where universe='PTI_REGULAR' and draw_date='2026-01-01' and draw_slot='12:00') and fc.status='PREREGISTERED' and ol.metrics->>'status' in ('HIT','MISS')) <> 11 then raise exception 'All eleven eligible forecasts must have persisted outcomes'; end if;
+ if (select count(*) from public.orbit_outcome_links ol join public.orbit_forecasts fc on fc.id=ol.forecast_id where ol.event_id=(select id from public.orbit_draw_events where universe='PTI_REGULAR' and draw_date='2026-01-01' and draw_slot='12:00') and fc.status='PREREGISTERED' and fc.selected_group is not null and ol.metrics->>'status' in ('HIT','MISS')) <> 11 then raise exception 'All eleven eligible forecasts must have persisted outcomes'; end if;
  if (select pending from public.orbit_forecast_performance_system where universe='PTI_REGULAR' and target='G1') <> 1 then raise exception 'System-level pending count must exclude forecasts with outcome links'; end if;
  if (select complete_engine_sets from public.orbit_forecast_performance_system where universe='PTI_REGULAR' and target='G3') <> 0 then raise exception 'Calendar cohorts must not combine into a false complete eight-engine set'; end if;
  if (select evaluated_engine_sets from public.orbit_forecast_performance_system where universe='PTI_REGULAR' and target='G3') <> 2 then raise exception 'System performance must preserve the two separate calendar cohorts'; end if;

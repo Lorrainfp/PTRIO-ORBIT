@@ -6,7 +6,7 @@ from datetime import datetime,timezone
 from pathlib import Path
 
 KEY=os.environ.get("SUPABASE_SERVICE_ROLE_KEY","");SUPA=os.environ.get("SUPABASE_URL","").rstrip();DRY=not(KEY and SUPA)
-START=os.environ.get("ORBIT_BLOGGER_START","1994-01");END=os.environ.get("ORBIT_BLOGGER_END","2018-12")
+START=os.environ.get("ORBIT_BLOGGER_START","1994-01");END=os.environ.get("ORBIT_BLOGGER_END","2024-12")
 UA="PT-RIO-ORBIT/1.0 (historical research archive)"
 MONTHS=["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"]
 NS={"a":"http://www.w3.org/2005/Atom"}
@@ -102,11 +102,11 @@ def entry_list(xml):
 def main():
  sources={
   "BLOG_ARQUIVOS_1994_2010":{"base":"https://arquivosdojogodobicho.blogspot.com","prefix":"Resultado do jogo do bicho " ,"years":range(1994,2011)},
-  "OBICHEIRO_BLOGGER_2011_2018":{"base":"https://obicheiro.blogspot.com","prefix":"Resultados do Jogo do Bicho ","years":range(2011,2019)}
+  "OBICHEIRO_BLOGGER_2011_2024":{"base":"https://obicheiro.blogspot.com","prefix":"Resultados do Jogo do Bicho ","years":range(2011,2025)}
  }
  if DRY:
   delay_a,rp_a=robot_delay(sources["BLOG_ARQUIVOS_1994_2010"]["base"])
-  delay_b,rp_b=robot_delay(sources["OBICHEIRO_BLOGGER_2011_2018"]["base"])
+  delay_b,rp_b=robot_delay(sources["OBICHEIRO_BLOGGER_2011_2024"]["base"])
   REPORT["robots_allowed"]=True
  else:
   source_ids={}
@@ -115,9 +115,9 @@ def main():
    if not got:raise RuntimeError("Fonte não cadastrada: "+code)
    source_ids[code]=got[0]["id"]
   delay_a,rp_a=robot_delay(sources["BLOG_ARQUIVOS_1994_2010"]["base"])
-  delay_b,rp_b=robot_delay(sources["OBICHEIRO_BLOGGER_2011_2018"]["base"])
+  delay_b,rp_b=robot_delay(sources["OBICHEIRO_BLOGGER_2011_2024"]["base"])
  for y,m in month_range(START,END):
-  code="BLOG_ARQUIVOS_1994_2010" if y<=2010 else "OBICHEIRO_BLOGGER_2011_2018"
+  code="BLOG_ARQUIVOS_1994_2010" if y<=2010 else "OBICHEIRO_BLOGGER_2011_2024"
   cfg=sources[code]
   if y not in cfg["years"]:continue
   base=cfg["base"];delay=delay_a if code.startswith("BLOG_") else delay_b;rp=rp_a if code.startswith("BLOG_") else rp_b

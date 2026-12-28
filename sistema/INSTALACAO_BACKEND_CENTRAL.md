@@ -105,3 +105,5 @@ O sistema não promove automaticamente um arquivo secundário a resultado oficia
 **Atenção à fonte Resultado Fácil:** o runner do GitHub recebeu HTTP 403 no teste ao vivo. O coletor registra esse caso como PARTIAL/HTTP_ERROR, sem promover dados. Após o backend subir, valide o primeiro acesso do Supabase Edge; se também receber 403, a fonte será desativada e substituída. O Jogo do Bicho e PixNoBicho passaram no teste ao vivo.
 
 O deploy configura somente `ORBIT_COLLECTOR_TOKEN` como segredo customizado da Edge Function. `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY` são variáveis gerenciadas pelo Supabase e não devem ser cadastradas como secrets customizados com prefixo `SUPABASE_`.
+
+Não é obrigatório homologar o calendário para iniciar a operação: se não houver regras VALIDATED, o motor gera previsões marcadas PROVISIONAL a partir de horários observados recentemente. A coleta e as estatísticas diárias continuam; a classificação provisória fica explícita no painel e na avaliação.

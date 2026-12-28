@@ -40,7 +40,8 @@ jobs:
           ! grep -E 'legado_orbit/' sistema/index.html sistema/app.js sistema/styles.css
           node --check sistema/app.js
           node --check sistema/cloud-config.js
-          node sistema/scripts/test_navigation.cjs
+          node --check sistema/scripts/test_navigation.cjs
+          if ! node sistema/scripts/test_navigation.cjs > /tmp/orbit-navigation-test.log 2>&1; then cat /tmp/orbit-navigation-test.log; exit 1; fi
           grep -q 'function apply()' sistema/app.js
           grep -q 'function render()' sistema/app.js
       - name: Verificar HTML básico

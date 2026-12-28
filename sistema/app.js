@@ -1,4 +1,4 @@
-const $=s=>document.querySelector(s),S={rows:[],filtered:[],universe:"PTI_REGULAR",target:"TODOS",cloudReady:false,cloudHealth:null,historicalCoverage:[],calendarEvidence:[],backfillCoverage:[],engineRuns:[],engineScores:[],forecasts:[],forecastScores:[],forecastPerformanceByEngine:[],forecastPerformanceSystem:[],stageHealth:[],forecastTarget:'TODOS'};const DB="ptrio-orbit-local-v1",STORE="records";
+const $=s=>document.querySelector(s),S={rows:[],filtered:[],universe:"PTI_REGULAR",target:"TODOS",cloudReady:false,cloudHealth:null,historicalCoverage:[],calendarEvidence:[],backfillCoverage:[],engineRuns:[],engineScores:[],forecasts:[],forecastScores:[],forecastPerformanceByEngine:[],forecastPerformanceSystem:[],forecastPerformanceByEngineSlot:[],forecastPerformanceSystemSlot:[],stageHealth:[],forecastTarget:'TODOS'};const DB="ptrio-orbit-local-v1",STORE="records";
 function dbopen(){return new Promise((ok,no)=>{let r=indexedDB.open(DB,1);r.onupgradeneeded=()=>r.result.createObjectStore(STORE,{keyPath:"id"});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
 async function save(rows){let d=await dbopen();await new Promise((ok,no)=>{let t=d.transaction(STORE,"readwrite");rows.forEach(x=>t.objectStore(STORE).put(x));t.oncomplete=ok;t.onerror=()=>no(t.error)});d.close()}
 async function loadCloud(){
@@ -6,7 +6,7 @@ const cfg=window.ORBIT_CONFIG||{};if(!cfg.url||!cfg.anonKey)return null;
 const headers={apikey:cfg.anonKey,Authorization:"Bearer "+cfg.anonKey};
 const url=cfg.url.replace(/\/$/,"");
 const dp=Object.fromEntries(new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date()).map(x=>[x.type,x.value]));const today=dp.year+"-"+dp.month+"-"+dp.day;
-const [events,health,coverage,calendar,backfill,engineRuns,forecasts,performanceByEngine,performanceSystem,stageHealth]=await Promise.all([
+const [events,health,coverage,calendar,backfill,engineRuns,forecasts,performanceByEngine,performanceSystem,performanceByEngineSlot,performanceSystemSlot,stageHealth]=await Promise.all([
 fetch(url+"/rest/v1/orbit_dashboard_events?select=id,universe,draw_date,draw_slot,status,prizes&universe=in.(PTI_REGULAR,FEDERAL_OFICIAL)&status=eq.OFFICIAL_CONFIRMED&order=draw_date.asc,draw_slot.asc&limit=40000",{headers}),
 fetch(url+"/rest/v1/orbit_service_health?select=*",{headers}),
 fetch(url+"/rest/v1/orbit_historical_coverage?select=*",{headers}),
@@ -16,13 +16,15 @@ fetch(url+"/rest/v1/orbit_engine_dashboard?select=*&slot=is.null&order=created_a
 fetch(url+"/rest/v1/orbit_forecast_dashboard?select=*&target_date=gte."+today+"&order=target_date.asc,target_slot.asc&limit=2000",{headers}),
 fetch(url+"/rest/v1/orbit_forecast_performance_by_engine?select=*&order=universe.asc,engine_id.asc,target.asc",{headers}),
 fetch(url+"/rest/v1/orbit_forecast_performance_system?select=*&order=universe.asc,target.asc",{headers}),
+fetch(url+"/rest/v1/orbit_forecast_performance_by_engine_slot?select=*&order=universe.asc,engine_id.asc,target.asc,target_slot.asc",{headers}),
+fetch(url+"/rest/v1/orbit_forecast_performance_system_slot?select=*&order=universe.asc,target.asc,target_slot.asc",{headers}),
 fetch(url+"/rest/v1/orbit_stage_health?select=*&order=component.asc,stage.asc",{headers})
 ]);
 if(!events.ok)throw new Error("Banco central: "+events.status);
 const raw=await events.json();S.cloudHealth=health.ok?(await health.json())[0]||null:null;S.historicalCoverage=coverage.ok?await coverage.json():[];S.calendarEvidence=calendar.ok?await calendar.json():[];S.backfillCoverage=backfill.ok?await backfill.json():[];
 S.engineRuns=engineRuns.ok?await engineRuns.json():[];S.engineScores=[];
 if(S.engineRuns.length){const ids=S.engineRuns.map(x=>x.id);const q=encodeURIComponent("("+ids.join(",")+")");const sr=await fetch(url+"/rest/v1/orbit_engine_score_dashboard?select=*&engine_run_id=in."+q+"&order=engine_id.asc,rank.asc&limit=5000",{headers});S.engineScores=sr.ok?await sr.json():[];}
-const future=forecasts.ok?await forecasts.json():[];S.forecasts=future;S.forecastScores=[];S.forecastPerformanceByEngine=performanceByEngine.ok?await performanceByEngine.json():[];S.forecastPerformanceSystem=performanceSystem.ok?await performanceSystem.json():[];S.stageHealth=stageHealth.ok?await stageHealth.json():[];
+const future=forecasts.ok?await forecasts.json():[];S.forecasts=future;S.forecastScores=[];S.forecastPerformanceByEngine=performanceByEngine.ok?await performanceByEngine.json():[];S.forecastPerformanceSystem=performanceSystem.ok?await performanceSystem.json():[];S.forecastPerformanceByEngineSlot=performanceByEngineSlot.ok?await performanceByEngineSlot.json():[];S.forecastPerformanceSystemSlot=performanceSystemSlot.ok?await performanceSystemSlot.json():[];S.stageHealth=stageHealth.ok?await stageHealth.json():[];
 if(S.forecasts.length){const ids=S.forecasts.map(x=>x.id);const chunks=[];for(let i=0;i<ids.length;i+=100)chunks.push(ids.slice(i,i+100));const pages=await Promise.all(chunks.map(async chunk=>{const q=encodeURIComponent("("+chunk.join(",")+")");const r=await fetch(url+"/rest/v1/orbit_forecast_score_dashboard?select=*&forecast_id=in."+q+"&order=engine_id.asc,target.asc,rank.asc&limit=2500",{headers});return r.ok?await r.json():[]}));S.forecastScores=pages.flat();}
 return raw.map(e=>{const p=Array(5).fill(null);(e.prizes||[]).forEach(x=>{if(x.position>=1&&x.position<=5)p[x.position-1]=x});
 const prizes=p.map(x=>x?.milhar||"");const groups=p.map(x=>x?.group??null);
@@ -112,7 +114,9 @@ function renderPerformance(){
  const fmt=x=>x==null?"—":(100*Number(x)).toFixed(2)+"%";
  const system="<h3>Desempenho geral</h3><div class='table-wrap'><table><thead><tr><th>Universo</th><th>Alvo</th><th>Acertos</th><th>Avaliáveis</th><th>Pendentes</th><th>Taxa</th></tr></thead><tbody>"+sys.map(x=>"<tr><td>"+x.universe+"</td><td>"+x.target+"</td><td>"+x.hits+"</td><td>"+x.evaluable+"</td><td>"+x.pending+"</td><td>"+fmt(x.hit_rate)+"</td></tr>").join("")+"</tbody></table></div>";
  const engines="<h3>Desempenho por motor</h3><div class='table-wrap'><table><thead><tr><th>Universo</th><th>Motor</th><th>Alvo</th><th>Acertos</th><th>Avaliáveis</th><th>Erros</th><th>Pendentes</th><th>Taxa</th></tr></thead><tbody>"+rows.map(x=>"<tr><td>"+x.universe+"</td><td>"+(ENGINE_LABELS[x.engine_id]||x.engine_id)+"</td><td>"+x.target+"</td><td>"+x.hits+"</td><td>"+x.evaluable+"</td><td>"+x.misses+"</td><td>"+x.pending+"</td><td>"+fmt(x.hit_rate)+"</td></tr>").join("")+"</tbody></table></div>";
- return sys.length||rows.length?system+engines:"<p class='muted'>A apuração será exibida após a aplicação da migração de pontuação e a confirmação de resultados futuros. Previsões antigas sem seleção única não são reescritas.</p>";
+ const bySlot=S.forecastPerformanceByEngineSlot||[];
+ const slots="<h3>Desempenho por horário e motor</h3><div class='table-wrap'><table><thead><tr><th>Universo</th><th>Horário</th><th>Motor</th><th>Alvo</th><th>Acertos</th><th>Avaliáveis</th><th>Pendentes</th><th>Taxa</th></tr></thead><tbody>"+bySlot.map(x=>"<tr><td>"+x.universe+"</td><td>"+String(x.target_slot).slice(0,5)+"</td><td>"+(ENGINE_LABELS[x.engine_id]||x.engine_id)+"</td><td>"+x.target+"</td><td>"+x.hits+"</td><td>"+x.evaluable+"</td><td>"+x.pending+"</td><td>"+fmt(x.hit_rate)+"</td></tr>").join("")+"</tbody></table></div>";
+ return sys.length||rows.length?system+engines+slots:"<p class='muted'>A apuração será exibida após a aplicação da migração de pontuação e a confirmação de resultados futuros. Previsões antigas sem seleção única não são reescritas.</p>";
 }
 function renderForecastCards(target){
  const fs=S.forecasts.filter(x=>x.target===target);

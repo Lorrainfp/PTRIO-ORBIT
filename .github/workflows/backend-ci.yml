@@ -39,7 +39,7 @@ jobs:
       - name: Escolher porta PostgreSQL livre para o Supabase de teste
         run: |
           DB_PORT="$(python -c 'import socket; s=socket.socket(); s.bind(("0.0.0.0", 0)); print(s.getsockname()[1]); s.close()')"
-          printf '\\n[db]\\nport = %s\\n' "$DB_PORT" >> supabase/config.toml
+          printf '\n[db]\nport = %s\n' "$DB_PORT" >> supabase/config.toml
           echo "PostgreSQL de teste usará a porta $DB_PORT"
       - name: Subir Supabase local descartável
         run: supabase start -x studio,mailpit,imgproxy,edge-runtime

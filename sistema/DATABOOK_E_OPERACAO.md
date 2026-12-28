@@ -49,15 +49,16 @@ flowchart TD
  A[Histórico oficial homologado] --> B[Snapshot versionado do dataset]
  B --> C[Recorte: universo, slot, alvo e período]
  C --> D[Laboratório estatístico]
- D --> E[Referências sintéticas versionadas]
- D --> F[Oito motores independentes]
- E --> F
- F --> G[Central: comparação, divergência e incerteza]
- G --> H[Preregistro antes do evento]
- H --> I[Resultado posterior confirmado]
- I --> J[Apuração walk-forward]
- J --> K[Log-loss, Brier, Top-k, cobertura e calibração]
- K --> L[Relatório de desempenho e nova versão]
+ D --> E[Oito motores independentes]
+ D --> F[Referências sintéticas versionadas]
+ F --> G[Diagnóstico transversal sintético→real]
+ E --> H[Central: comparação, divergência e incerteza]
+ G --> H
+ H --> I[Preregistro: um grupo principal por motor]
+ I --> J[Resultado posterior confirmado]
+ J --> K[Apuração HIT/MISS]
+ K --> L[Log-loss/Brier somente se calibrado; Top-k auxiliar]
+ L --> M[Relatório de desempenho e nova versão]
 ```
 
 A previsão deve guardar os 25 escores/ranks, seleção, justificativa, baseline, incerteza, versão do motor, hash do histórico, parâmetros e data/hora do corte. Uma previsão não pode ser editada depois do evento; correção deve gerar novo registro auditável.

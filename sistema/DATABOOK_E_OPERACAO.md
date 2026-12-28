@@ -227,3 +227,9 @@ A rotina diária dos motores cria rankings para os 25 grupos em G1–G5 e TODOS.
 **Sem regra VALIDATED não existe previsão futura. Sem evento OFFICIAL_CONFIRMED não existe avaliação oficial.** Isso evita inventar calendário ou pontuar previsão contra resultado não homologado.
 
 O roteiro SQL de revisão está em `supabase/bootstrap/homologation_queries.sql`. Ele primeiro mostra cobertura, horários observados e fila de revisão; comandos de homologação em lote ficam comentados e exigem decisão explícita.
+
+## 15. Teste de acesso das fontes de coleta diária
+
+O teste automatizado confirmou parsing ao vivo em O Jogo do Bicho e PixNoBicho. O acesso do runner GitHub ao Resultado Fácil retornou HTTP 403. O parser da fonte foi testado com fixture estrutural, e o coletor foi corrigido para registrar HTTP 403/bloqueio de robots como execução PARCIAL — nunca como sucesso sem dados.
+
+**Acesso do runner GitHub não prova o acesso do Supabase Edge.** Depois de provisionar o backend, a primeira coleta precisa confirmar se o IP do Supabase também é aceito. Se não for, a fonte permanece registrada como bloqueada e será substituída por outra fonte que passe no teste. O painel mostrará o estado parcial e não inventará resultados.

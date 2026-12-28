@@ -127,13 +127,14 @@ set_summary as (
  from engine_sets
  group by universe,target,target_slot
 )
-select p.universe,p.target,p.target_slot,p.forecasts_total,p.evaluable,p.hits,p.misses,p.pending,p.void,p.hit_rate,p.partials,
+select p.universe,p.target,p.target_slot,p.forecasts_total,p.evaluable,p.hits,p.misses,p.pending,p.void,p.hit_rate,
        coalesce(s.evaluated_events,0) as evaluated_events,
        coalesce(s.evaluated_engine_sets,0) as evaluated_engine_sets,
        coalesce(s.complete_engine_sets,0) as complete_engine_sets,
        coalesce(s.engine_sets_with_any_hit,0) as engine_sets_with_any_hit,
        case when coalesce(s.complete_engine_sets,0)=0 then null
-            else s.engine_sets_with_any_hit::double precision/s.complete_engine_sets end as engine_set_hit_rate
+            else s.engine_sets_with_any_hit::double precision/s.complete_engine_sets end as engine_set_hit_rate,
+       p.partials
 from pick_performance p
 left join set_summary s on s.universe=p.universe and s.target=p.target and s.target_slot=p.target_slot;
 grant select on public.orbit_forecast_performance_system_slot to anon,authenticated;

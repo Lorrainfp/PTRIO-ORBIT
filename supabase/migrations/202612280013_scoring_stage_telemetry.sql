@@ -1,5 +1,5 @@
 -- Extend scoring with a telemetry record after each confirmed event is evaluated.
--- Automatically score preregistered one-group forecasts only after official confirmation.
+-- Score one positional group for G1-G5 and two required groups for TODOS.
 create or replace function public.orbit_score_event_forecasts()
 returns trigger
 language plpgsql
@@ -11,6 +11,8 @@ declare
   observed smallint[];
   observed_group smallint;
   is_hit boolean;
+  hit_count integer;
+  selected_groups smallint[];
   event_cutoff timestamptz;
   scoring_status text;
   scoring_metrics jsonb;
@@ -57,7 +59,7 @@ begin
   event_cutoff := ((new.draw_date + new.draw_slot) at time zone 'America/Sao_Paulo');
 
   for f in
-    select fc.id,fc.target,fc.selected_group,fc.cutoff_at,er.universe
+    select fc.id,fc.target,fc.selected_group,fc.selected_groups,fc.cutoff_at,er.universe
     from public.orbit_forecasts fc
     join public.orbit_engine_runs er on er.id=fc.engine_run_id
     where er.universe=new.universe
@@ -70,18 +72,26 @@ begin
   loop
     observed_group := null;
     if f.target='TODOS' then
-      is_hit := f.selected_group = any(observed);
-      scoring_status := case when is_hit then 'HIT' else 'MISS' end;
+      selected_groups := f.selected_groups;
+      select count(*) into hit_count
+      from unnest(selected_groups) g
+      where g = any(observed);
+      is_hit := hit_count=2;
+      scoring_status := case when hit_count=2 then 'HIT' when hit_count=1 then 'PARTIAL' else 'MISS' end;
     else
+      selected_groups := array[f.selected_group]::smallint[];
       observed_group := observed[substring(f.target from 2)::integer];
-      is_hit := f.selected_group = observed_group;
+      hit_count := case when f.selected_group = observed_group then 1 else 0 end;
+      is_hit := hit_count=1;
       scoring_status := case when is_hit then 'HIT' else 'MISS' end;
     end if;
 
     scoring_metrics := jsonb_build_object(
       'status',scoring_status,
       'hit',is_hit,
+      'hit_count',hit_count,
       'selected_group',f.selected_group,
+      'selected_groups',selected_groups,
       'observed_group',observed_group,
       'observed_groups',observed,
       'target',f.target,
@@ -107,7 +117,7 @@ begin
   -- efetivamente disponível, sem depender do ROW_COUNT do INSERT ON CONFLICT.
   select count(*) into scored_count
   from public.orbit_outcome_links
-  where event_id=new.id and metrics->>'status' in ('HIT','MISS');
+  where event_id=new.id and metrics->>'status' in ('HIT','MISS','PARTIAL');
 
   insert into public.orbit_stage_runs(
     component,stage,universe,status,started_at,finished_at,duration_ms,
@@ -139,7 +149,7 @@ create or replace view public.orbit_forecast_dashboard as
 select f.id,f.engine_id,f.engine_version,er.universe,f.target,f.target_date,f.target_slot,
        f.registered_at,f.cutoff_at,f.dataset_sha256,f.selected_groups,f.selected_group,
        f.probability_status,f.score_semantics,f.baseline_name,f.rationale,
-       case when ol.metrics->>'status' in ('HIT','MISS') then 'SCORED' else f.status end as status,
+       case when ol.metrics->>'status' in ('HIT','MISS','PARTIAL') then 'SCORED' else f.status end as status,
        f.calendar_status,ol.metrics as evaluation_metrics,ol.scored_at,ev.status as event_status
 from public.orbit_forecasts f
 join public.orbit_engine_runs er on er.id=f.engine_run_id
@@ -150,14 +160,14 @@ grant select on public.orbit_forecast_dashboard to anon,authenticated;
 create or replace view public.orbit_forecast_performance_by_engine as
 select er.universe,fc.engine_id,fc.engine_version,fc.target,
        count(*) as forecasts_total,
-       count(*) filter(where ol.metrics->>'status' in ('HIT','MISS')) as evaluable,
+       count(*) filter(where ol.metrics->>'status' in ('HIT','MISS','PARTIAL')) as evaluable,
        count(*) filter(where ol.metrics->>'status'='HIT') as hits,
        count(*) filter(where ol.metrics->>'status'='MISS') as misses,
        count(*) filter(where fc.status='PREREGISTERED' and ol.metrics is null) as pending,
        count(*) filter(where fc.status='VOID') as void,
-       case when count(*) filter(where ol.metrics->>'status' in ('HIT','MISS'))=0 then null
+       case when count(*) filter(where ol.metrics->>'status' in ('HIT','MISS','PARTIAL'))=0 then null
             else count(*) filter(where ol.metrics->>'status'='HIT')::double precision /
-                 count(*) filter(where ol.metrics->>'status' in ('HIT','MISS')) end as hit_rate
+                 count(*) filter(where ol.metrics->>'status' in ('HIT','MISS','PARTIAL')) end as hit_rate
 from public.orbit_forecasts fc
 join public.orbit_engine_runs er on er.id=fc.engine_run_id
 left join public.orbit_outcome_links ol on ol.forecast_id=fc.id
@@ -168,15 +178,15 @@ grant select on public.orbit_forecast_performance_by_engine to anon,authenticate
 create or replace view public.orbit_forecast_performance_system as
 select er.universe,fc.target,
        count(*) as forecasts_total,
-       count(*) filter(where ol.metrics->>'status' in ('HIT','MISS')) as evaluable,
+       count(*) filter(where ol.metrics->>'status' in ('HIT','MISS','PARTIAL')) as evaluable,
        count(*) filter(where ol.metrics->>'status'='HIT') as hits,
        count(*) filter(where ol.metrics->>'status'='MISS') as misses,
        count(*) filter(where fc.status='PREREGISTERED') as pending,
        count(*) filter(where fc.status='VOID') as void,
-       count(distinct ol.event_id) filter(where ol.metrics->>'status' in ('HIT','MISS')) as evaluated_events,
-       case when count(*) filter(where ol.metrics->>'status' in ('HIT','MISS'))=0 then null
+       count(distinct ol.event_id) filter(where ol.metrics->>'status' in ('HIT','MISS','PARTIAL')) as evaluated_events,
+       case when count(*) filter(where ol.metrics->>'status' in ('HIT','MISS','PARTIAL'))=0 then null
             else count(*) filter(where ol.metrics->>'status'='HIT')::double precision /
-                 count(*) filter(where ol.metrics->>'status' in ('HIT','MISS')) end as hit_rate
+                 count(*) filter(where ol.metrics->>'status' in ('HIT','MISS','PARTIAL')) end as hit_rate
 from public.orbit_forecasts fc
 join public.orbit_engine_runs er on er.id=fc.engine_run_id
 left join public.orbit_outcome_links ol on ol.forecast_id=fc.id
@@ -188,14 +198,14 @@ grant select on public.orbit_forecast_performance_system to anon,authenticated;
 create or replace view public.orbit_forecast_performance_by_engine_slot as
 select er.universe,fc.engine_id,fc.engine_version,fc.target,fc.target_slot,
        count(*) as forecasts_total,
-       count(*) filter(where ol.metrics->>'status' in ('HIT','MISS')) as evaluable,
+       count(*) filter(where ol.metrics->>'status' in ('HIT','MISS','PARTIAL')) as evaluable,
        count(*) filter(where ol.metrics->>'status'='HIT') as hits,
        count(*) filter(where ol.metrics->>'status'='MISS') as misses,
        count(*) filter(where fc.status='PREREGISTERED' and ol.metrics is null) as pending,
        count(*) filter(where fc.status='VOID') as void,
-       case when count(*) filter(where ol.metrics->>'status' in ('HIT','MISS'))=0 then null
+       case when count(*) filter(where ol.metrics->>'status' in ('HIT','MISS','PARTIAL'))=0 then null
             else count(*) filter(where ol.metrics->>'status'='HIT')::double precision /
-                 count(*) filter(where ol.metrics->>'status' in ('HIT','MISS')) end as hit_rate
+                 count(*) filter(where ol.metrics->>'status' in ('HIT','MISS','PARTIAL')) end as hit_rate
 from public.orbit_forecasts fc
 join public.orbit_engine_runs er on er.id=fc.engine_run_id
 left join public.orbit_outcome_links ol on ol.forecast_id=fc.id
@@ -206,14 +216,14 @@ grant select on public.orbit_forecast_performance_by_engine_slot to anon,authent
 create or replace view public.orbit_forecast_performance_system_slot as
 select er.universe,fc.target,fc.target_slot,
        count(*) as forecasts_total,
-       count(*) filter(where ol.metrics->>'status' in ('HIT','MISS')) as evaluable,
+       count(*) filter(where ol.metrics->>'status' in ('HIT','MISS','PARTIAL')) as evaluable,
        count(*) filter(where ol.metrics->>'status'='HIT') as hits,
        count(*) filter(where ol.metrics->>'status'='MISS') as misses,
        count(*) filter(where fc.status='PREREGISTERED' and ol.metrics is null) as pending,
        count(*) filter(where fc.status='VOID') as void,
-       case when count(*) filter(where ol.metrics->>'status' in ('HIT','MISS'))=0 then null
+       case when count(*) filter(where ol.metrics->>'status' in ('HIT','MISS','PARTIAL'))=0 then null
             else count(*) filter(where ol.metrics->>'status'='HIT')::double precision /
-                 count(*) filter(where ol.metrics->>'status' in ('HIT','MISS')) end as hit_rate
+                 count(*) filter(where ol.metrics->>'status' in ('HIT','MISS','PARTIAL')) end as hit_rate
 from public.orbit_forecasts fc
 join public.orbit_engine_runs er on er.id=fc.engine_run_id
 left join public.orbit_outcome_links ol on ol.forecast_id=fc.id
@@ -226,14 +236,14 @@ create or replace view public.orbit_forecast_performance_system as
 with pick_performance as (
  select er.universe,fc.target,
         count(*) as forecasts_total,
-        count(*) filter(where ol.metrics->>'status' in ('HIT','MISS')) as evaluable,
+        count(*) filter(where ol.metrics->>'status' in ('HIT','MISS','PARTIAL')) as evaluable,
         count(*) filter(where ol.metrics->>'status'='HIT') as hits,
         count(*) filter(where ol.metrics->>'status'='MISS') as misses,
         count(*) filter(where fc.status='PREREGISTERED' and ol.metrics is null) as pending,
         count(*) filter(where fc.status='VOID') as void,
-        case when count(*) filter(where ol.metrics->>'status' in ('HIT','MISS'))=0 then null
+        case when count(*) filter(where ol.metrics->>'status' in ('HIT','MISS','PARTIAL'))=0 then null
              else count(*) filter(where ol.metrics->>'status'='HIT')::double precision /
-                  count(*) filter(where ol.metrics->>'status' in ('HIT','MISS')) end as hit_rate
+                  count(*) filter(where ol.metrics->>'status' in ('HIT','MISS','PARTIAL')) end as hit_rate
  from public.orbit_forecasts fc
  join public.orbit_engine_runs er on er.id=fc.engine_run_id
  left join public.orbit_outcome_links ol on ol.forecast_id=fc.id
@@ -242,7 +252,7 @@ with pick_performance as (
 ),
 engine_sets as (
  select er.universe,fc.target,fc.target_slot,fc.calendar_status,ol.event_id,fc.engine_version,
-        count(distinct fc.engine_id) filter(where ol.metrics->>'status' in ('HIT','MISS')) as engines_evaluable,
+        count(distinct fc.engine_id) filter(where ol.metrics->>'status' in ('HIT','MISS','PARTIAL')) as engines_evaluable,
         count(distinct fc.engine_id) filter(where ol.metrics->>'status'='HIT') as engines_hit
  from public.orbit_forecasts fc
  join public.orbit_engine_runs er on er.id=fc.engine_run_id
@@ -275,12 +285,12 @@ create or replace view public.orbit_forecast_performance_system_slot as
 with pick_performance as (
  select er.universe,fc.target,fc.target_slot,
         count(*) as forecasts_total,
-        count(*) filter(where ol.metrics->>'status' in ('HIT','MISS')) as evaluable,
+        count(*) filter(where ol.metrics->>'status' in ('HIT','MISS','PARTIAL')) as evaluable,
         count(*) filter(where ol.metrics->>'status'='HIT') as hits,
         count(*) filter(where ol.metrics->>'status'='MISS') as misses,
         count(*) filter(where fc.status='PREREGISTERED' and ol.metrics is null) as pending,
         count(*) filter(where fc.status='VOID') as void,
-        case when count(*) filter(where ol.metrics->>'status' in ('HIT','MISS'))=0 then null
+        case when count(*) filter(where ol.metrics->>'status' in ('HIT','MISS','PARTIAL'))=0 then null
              else count(*) filter(where ol.metrics->>'status'='HIT')::double precision /
                   count(*) filter(where ol.metrics->>'status' in ('HIT','MISS')) end as hit_rate
  from public.orbit_forecasts fc

@@ -1,0 +1,24 @@
+name: Recalcular corrida dos 25 animais
+on:
+  push:
+    branches: [recalcular-corrida-25-animais-20261228]
+    paths:
+      - "sistema/scripts/rebuild_animal_race.py"
+      - ".github/workflows/rebuild-animal-race.yml"
+      - "legado_orbit/data/store/data.db"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Recalcular a partir do SQLite preservado em modo somente leitura
+        run: python sistema/scripts/rebuild_animal_race.py
+      - name: Disponibilizar CSVs e relatório
+        uses: actions/upload-artifact@v4
+        with:
+          name: corrida-25-animais-recalculada
+          path: animal-race-output/
+          retention-days: 30

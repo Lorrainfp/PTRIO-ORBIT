@@ -16,6 +16,8 @@ Para operação 24/7 sem pausa automática, use projeto Supabase em plano pago. 
 - `.github/workflows/deploy-orbit-backend.yml`: implantação automática de migrações e coletor quando os segredos GitHub estiverem configurados.
 - `supabase/bootstrap/enable_collector.sql`: agenda o coletor a cada cinco minutos e os oito motores diariamente às 00:15 de Brasília.
 - `sistema/scripts/migrate_legacy_to_supabase.py`: migra os bancos, HTMLs preservados, observações, quarentenas e estudos antigos de forma idempotente. O workflow de migração dispara após o deploy do backend.
+- `sistema/scripts/backfill_eojogodobicho_archive.py`: importa o arquivo diário desde julho de 2019, só G1–G5 e sem confirmar automaticamente.
+- `sistema/scripts/backfill_blogger_archives.py`: importa arquivos mensais 1994–2010 e 2011–2024, preservando HTML por post e reconciliando por mês.
 
 **Regra de segurança dos dados:** consenso entre fontes secundárias é marcado como `CONSENSUS_SECONDARY`, nunca como `OFFICIAL_CONFIRMED`. A confirmação oficial é uma etapa explícita e auditada. Federal permanece separado; este primeiro coletor só coleta PTI regular.
 
@@ -28,7 +30,7 @@ Para operação 24/7 sem pausa automática, use projeto Supabase em plano pago. 
    - `SUPABASE_DB_PASSWORD`: senha do banco definida ao criar o projeto.
    - `SUPABASE_SERVICE_ROLE_KEY`: chave secreta de serviço do projeto (nunca publicar no código).
    - `ORBIT_COLLECTOR_TOKEN`: token aleatório longo, exclusivo para o cron.
-3. O push deste repositório fará o workflow aplicar as migrações e publicar as duas Edge Functions. Após o deploy bem-sucedido, o workflow de migração importa automaticamente o acervo legado; ele é idempotente.
+3. O push deste repositório fará o workflow aplicar as migrações e publicar as duas Edge Functions. Após o deploy bem-sucedido, os workflows importam automaticamente, em sequência, o acervo local, o arquivo eojogodobicho (2019+) e os arquivos Blogger (1994–2024). Todos são idempotentes e deixam os resultados como candidatos até homologação.
 4. Abrir Supabase → SQL Editor, abrir `supabase/bootstrap/enable_collector.sql`, substituir o Project Ref e o token pelos valores do projeto, e executar uma única vez. Isso ativa o coletor a cada 5 minutos e o processamento diário.
 5. Confirmar em Supabase → Database → Extensions que `pg_cron`, `pg_net` e Vault estão disponíveis.
 6. Conferir `cron.job`, `cron.job_run_details`, `orbit_collector_runs`, `orbit_engine_runs`, `orbit_daily_snapshots` e `orbit_service_health`.
@@ -56,3 +58,12 @@ A simulação somente leitura no GitHub Actions confirmou:
 - A simulação identificou 14.815 registros de laboratório/JSONL preservados, incluindo previsões, avaliações e dados Federal em arquivo separado. A próxima versão da migração também arquiva as tabelas dos três bancos SQLite.
 
 **Limite de cobertura:** a base relacional histórica disponível no repositório começa em 1º de novembro de 2026 e termina em 27 de dezembro de 2026. Portanto, ela não é o histórico completo de todos os anos. O sistema não vai inventar resultados anteriores; será necessário importar fontes históricas adicionais verificáveis para ampliar esse período.
+
+
+## Fontes de arquivo histórico
+
+- eojogodobicho: https://www.eojogodobicho.com/historico.html
+- Arquivos anteriores a 2011: https://arquivosdojogodobicho.blogspot.com/search/label/resultados
+- Arquivo mensal 2011–2024: https://www.obicheiro-resultadosdojogodobicho.com/p/resultados-do-jogo-do-bicho.html
+
+Os três são fontes secundárias. O backfill respeita `robots.txt`, preserva o HTML bruto e não marca eventos como oficiais automaticamente. O processamento de motores só usa eventos com estado `OFFICIAL_CONFIRMED`.

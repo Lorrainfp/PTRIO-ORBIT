@@ -77,6 +77,9 @@ select md5('cohort-forecast-'||i)::uuid,md5('cohort-run-'||i)::uuid,'PTI_REGULAR
        case when i<=4 then 'VALIDATED' else 'PROVISIONAL' end,
        'NORMALIZED_NOT_CALIBRATED','PROBABILITY_ESTIMATE'
 from generate_series(1,8) i;
+-- Reconcile immediately before confirmation: this is required because confirmation rejects
+-- any source observation newer than the event's last reconciliation timestamp.
+select public.orbit_reconcile_event('2026-01-01','12:00','PTI_REGULAR');
 select public.orbit_confirm_event(
  (select id from public.orbit_draw_events where universe='PTI_REGULAR' and draw_date='2026-01-01' and draw_slot='12:00'),
  'Teste automatizado: cinco posições com consenso de duas fontes'

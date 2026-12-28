@@ -123,7 +123,7 @@ jobs:
       - name: Verificar sintaxe e tipos das Edge Functions
         run: deno check supabase/functions/collect-pt-rio/index.ts supabase/functions/run-engines/index.ts supabase/functions/bootstrap-cron/index.ts
       - name: Testar contrato dos oito motores
-        run: deno test supabase/functions/_shared/engine-catalog_test.ts
+        run: deno test supabase/functions/_shared/engine-catalog_test.ts supabase/functions/_shared/engine-probabilities_test.ts
       - name: Testar corte temporal e prevenção de vazamento futuro
         run: deno test supabase/functions/_shared/engine-temporal_test.ts
       - name: Testar parsers contra páginas reais das fontes PT-RIO

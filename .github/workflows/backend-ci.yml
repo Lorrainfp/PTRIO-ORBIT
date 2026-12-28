@@ -156,6 +156,8 @@ jobs:
         if: success()
         run: |
           zip -qr /tmp/PTRIO_ORBIT_CORRIGIDO.zip . -x '.git/*' 'node_modules/*' '.venv/*' '__pycache__/*' '*.pyc'
+          unzip -Z1 /tmp/PTRIO_ORBIT_CORRIGIDO.zip | grep -Fq '.github/workflows/backend-ci.yml'
+          unzip -Z1 /tmp/PTRIO_ORBIT_CORRIGIDO.zip | grep -Fq 'supabase/migrations/202612280024_todos_two_group_scoring.sql'
       - name: Publicar pacote ZIP do projeto
         if: success()
         uses: actions/upload-artifact@v4

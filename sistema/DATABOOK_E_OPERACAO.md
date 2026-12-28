@@ -233,3 +233,13 @@ O roteiro SQL de revisão está em `supabase/bootstrap/homologation_queries.sql`
 O teste automatizado confirmou parsing ao vivo em O Jogo do Bicho e PixNoBicho. O acesso do runner GitHub ao Resultado Fácil retornou HTTP 403. O parser da fonte foi testado com fixture estrutural, e o coletor foi corrigido para registrar HTTP 403/bloqueio de robots como execução PARCIAL — nunca como sucesso sem dados.
 
 **Acesso do runner GitHub não prova o acesso do Supabase Edge.** Depois de provisionar o backend, a primeira coleta precisa confirmar se o IP do Supabase também é aceito. Se não for, a fonte permanece registrada como bloqueada e será substituída por outra fonte que passe no teste. O painel mostrará o estado parcial e não inventará resultados.
+
+## 16. Ativação automatizada do serviço
+
+Depois que o projeto Supabase e os segredos do repositório forem configurados, o workflow de deploy aplica as migrações, publica três Edge Functions e chama `bootstrap-cron` com a chave service_role. A função aceita somente JWT com papel `service_role`, grava URL e token no Vault e agenda os trabalhos sem exigir que o usuário cole segredos no SQL Editor:
+
+- Coletor: a cada 5 minutos.
+- Motores, snapshots e previsões elegíveis: diariamente às 00:15 no horário de Brasília.
+- Limpeza de histórico técnico do pg_cron: diariamente; dados científicos e trilha de auditoria não são apagados.
+
+A ativação é idempotente: reexecutar o deploy atualiza os segredos do Vault e os jobs nomeados, sem criar uma segunda agenda.

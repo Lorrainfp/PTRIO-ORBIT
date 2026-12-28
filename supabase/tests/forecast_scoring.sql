@@ -17,17 +17,51 @@ values
 ('ffffffff-ffff-4fff-8fff-ffffffffffff','55555555-5555-4555-8555-555555555555','PTI_REGULAR','legacy_multi_pick_v1','legacy_v1','G1','2026-01-01','12:00','2026-01-01 13:58:00+00','2026-01-01 13:59:00+00',repeat('f',64),array[7,8]::smallint[],null,'legacy','{}','VALIDATED','NOT_AVAILABLE','LEGACY_MULTI_PICK');
 insert into public.orbit_draw_events(universe,draw_date,draw_slot,status)
 values('PTI_REGULAR','2026-01-01','12:00','PENDING_RECONCILIATION');
-insert into public.orbit_draw_prizes(event_id,position,version,milhar,animal_group,evidence_source_count,evidence_sources)
-select e.id,v.position,v.version,v.milhar,v.animal_group,2,array['TEST_A','TEST_B']::text[]
-from public.orbit_draw_events e
-cross join (values
- (1,1,'0025'::char(4),7::smallint),
- (2,1,'0005'::char(4),2::smallint),
- (3,1,'0009'::char(4),3::smallint),
- (4,1,'0013'::char(4),4::smallint),
- (5,1,'0017'::char(4),5::smallint)
-) as v(position,version,milhar,animal_group)
-where e.universe='PTI_REGULAR' and e.draw_date='2026-01-01' and e.draw_slot='12:00';
+-- Build the event from two independent source observations and run the real
+-- reconciliation path. Confirmation must never accept manually seeded consensus
+-- rows that have no corresponding, current source-observation history.
+do $
+declare
+  source_a uuid;
+  source_b uuid;
+  raw_a uuid;
+  raw_b uuid;
+  v_result jsonb;
+begin
+  select id into source_a from public.orbit_sources where code='OJOGODOBICHO';
+  select id into source_b from public.orbit_sources where code='RESULTADO_FACIL';
+
+  insert into public.orbit_raw_captures(source_id,requested_url,http_status,content_type,content_sha256,byte_length,capture_status,parser_version)
+  values(source_a,'https://test.invalid/forecast-scoring-a',200,'text/html',repeat('a',64),1,'FETCHED','test')
+  returning id into raw_a;
+  insert into public.orbit_raw_captures(source_id,requested_url,http_status,content_type,content_sha256,byte_length,capture_status,parser_version)
+  values(source_b,'https://test.invalid/forecast-scoring-b',200,'text/html',repeat('b',64),1,'FETCHED','test')
+  returning id into raw_b;
+
+  insert into public.orbit_source_observations(raw_capture_id,source_id,universe,draw_date,draw_slot,position,milhar,animal_group,parser_version,observed_at)
+  select raw_a,source_a,'PTI_REGULAR','2026-01-01','12:00',v.position,v.milhar,v.animal_group,'test',clock_timestamp()
+  from (values
+    (1,'0025'::char(4),7::smallint),
+    (2,'0005'::char(4),2::smallint),
+    (3,'0009'::char(4),3::smallint),
+    (4,'0013'::char(4),4::smallint),
+    (5,'0017'::char(4),5::smallint)
+  ) v(position,milhar,animal_group);
+  insert into public.orbit_source_observations(raw_capture_id,source_id,universe,draw_date,draw_slot,position,milhar,animal_group,parser_version,observed_at)
+  select raw_b,source_b,'PTI_REGULAR','2026-01-01','12:00',v.position,v.milhar,v.animal_group,'test',clock_timestamp()
+  from (values
+    (1,'0025'::char(4),7::smallint),
+    (2,'0005'::char(4),2::smallint),
+    (3,'0009'::char(4),3::smallint),
+    (4,'0013'::char(4),4::smallint),
+    (5,'0017'::char(4),5::smallint)
+  ) v(position,milhar,animal_group);
+
+  v_result:=public.orbit_reconcile_event('2026-01-01','12:00','PTI_REGULAR');
+  if v_result->>'status'<>'CONSENSUS_SECONDARY' or (v_result->>'positions_consensus')::integer<>5 then
+    raise exception 'Fixture must create five reconciled positions from two sources: %',v_result;
+  end if;
+end $;
 -- Eight forecasts split across two calendar cohorts must not be combined into a false 8/8 set.
 insert into public.orbit_engine_runs
 (id,engine_id,engine_version,mode,universe,target,slot,date_from,date_to,cutoff_at,dataset_sha256,parameters,result_summary)
@@ -43,9 +77,6 @@ select md5('cohort-forecast-'||i)::uuid,md5('cohort-run-'||i)::uuid,'PTI_REGULAR
        case when i<=4 then 'VALIDATED' else 'PROVISIONAL' end,
        'NORMALIZED_NOT_CALIBRATED','PROBABILITY_ESTIMATE'
 from generate_series(1,8) i;
-update public.orbit_draw_events
-set status='CONSENSUS_SECONDARY'
-where universe='PTI_REGULAR' and draw_date='2026-01-01' and draw_slot='12:00';
 select public.orbit_confirm_event(
  (select id from public.orbit_draw_events where universe='PTI_REGULAR' and draw_date='2026-01-01' and draw_slot='12:00'),
  'Teste automatizado: cinco posições com consenso de duas fontes'

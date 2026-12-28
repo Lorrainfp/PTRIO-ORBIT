@@ -61,16 +61,16 @@ jobs:
         run: |
           set -euo pipefail
           STATUS_ENV="$(supabase status -o env)"
-          API_URL="$(printf '%s\\n' "$STATUS_ENV" | sed -n 's/^API_URL=//p' | tr -d '"')"
-          DB_URL="$(printf '%s\\n' "$STATUS_ENV" | sed -n 's/^DB_URL=//p' | tr -d '"')"
-          SERVICE_ROLE_KEY="$(printf '%s\\n' "$STATUS_ENV" | sed -n 's/^SERVICE_ROLE_KEY=//p' | tr -d '"')"
+          API_URL="$(printf '%s\n' "$STATUS_ENV" | sed -n 's/^API_URL=//p' | tr -d '"')"
+          DB_URL="$(printf '%s\n' "$STATUS_ENV" | sed -n 's/^DB_URL=//p' | tr -d '"')"
+          SERVICE_ROLE_KEY="$(printf '%s\n' "$STATUS_ENV" | sed -n 's/^SERVICE_ROLE_KEY=//p' | tr -d '"')"
           test -n "$API_URL"
           test -n "$DB_URL"
           test -n "$SERVICE_ROLE_KEY"
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/engine_pipeline_seed.sql
           ENV_FILE="$(mktemp)"
           TOKEN="orbit-ci-integration-token"
-          printf 'SUPABASE_URL=%s\\nSUPABASE_SERVICE_ROLE_KEY=%s\\nORBIT_COLLECTOR_TOKEN=%s\\n' "$API_URL" "$SERVICE_ROLE_KEY" "$TOKEN" > "$ENV_FILE"
+          printf 'SUPABASE_URL=%s\nSUPABASE_SERVICE_ROLE_KEY=%s\nORBIT_COLLECTOR_TOKEN=%s\n' "$API_URL" "$SERVICE_ROLE_KEY" "$TOKEN" > "$ENV_FILE"
           supabase functions serve run-engines --env-file "$ENV_FILE" > /tmp/orbit-run-engines.log 2>&1 &
           FUNCTION_PID=$!
           cleanup() {

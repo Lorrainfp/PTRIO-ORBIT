@@ -3,7 +3,7 @@ function dbopen(){return new Promise((ok,no)=>{let r=indexedDB.open(DB,1);r.onup
 async function save(rows){let d=await dbopen();await new Promise((ok,no)=>{let t=d.transaction(STORE,"readwrite");rows.forEach(x=>t.objectStore(STORE).put(x));t.oncomplete=ok;t.onerror=()=>no(t.error)});d.close()}
 async function loadCloud(){
 const cfg=window.ORBIT_CONFIG||{};if(!cfg.url||!cfg.anonKey)return null;
-const headers={apikey:cfg.anonKey,Authorization:"Bearer "+cfg.anonKey};
+const headers={apikey:cfg.anonKey};
 const url=cfg.url.replace(/\/$/,"");
 const dp=Object.fromEntries(new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date()).map(x=>[x.type,x.value]));const today=dp.year+"-"+dp.month+"-"+dp.day;
 const [events,health,coverage,calendar,backfill,engineRuns,forecasts,performanceByEngine,performanceSystem,performanceByEngineSlot,performanceSystemSlot,stageHealth]=await Promise.all([

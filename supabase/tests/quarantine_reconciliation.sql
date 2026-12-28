@@ -1,5 +1,5 @@
 -- Regression: quarantined observations and reconciliation-ineligible sources
--- must never create a five-position consensus. Run after migrations 0001-0020.
+-- must never create a five-position consensus. Run after all migrations.
 begin;
 do $$
 declare
@@ -7,6 +7,7 @@ declare
   raw_a uuid; raw_b uuid; raw_c uuid; raw_archive uuid;
   obs_id uuid; result jsonb; v_event_id uuid; archive_event_id uuid;
   pos integer; milhar char(4); grp integer;
+  archive_date date := (timezone('America/Sao_Paulo',now()))::date - 1;
 begin
   insert into public.orbit_sources(code,label,base_url,universe,enabled,reconciliation_eligible)
   values
@@ -95,9 +96,9 @@ begin
     grp:=case when right(milhar,2)='00' then 25 else ((right(milhar,2)::int-1)/4)+1 end;
     insert into public.orbit_source_observations
       (raw_capture_id,source_id,universe,draw_date,draw_slot,position,milhar,animal_group,parser_version)
-    values(raw_archive,src_a,'PTI_REGULAR','2098-01-02','13:00',pos,milhar,grp,'test');
+    values(raw_archive,src_a,'PTI_REGULAR',archive_date,'00:01',pos,milhar,grp,'test');
   end loop;
-  result:=public.orbit_reconcile_event('2098-01-02','13:00','PTI_REGULAR');
+  result:=public.orbit_reconcile_event(archive_date,'00:01','PTI_REGULAR');
   archive_event_id:=(result->>'event_id')::uuid;
   if result->>'status'<>'SINGLE_SOURCE_ARCHIVE' then
     raise exception 'Five positions from one archive source must remain SINGLE_SOURCE_ARCHIVE: %',result;
@@ -106,9 +107,17 @@ begin
      or (select count(*) from public.orbit_draw_prizes where event_id=archive_event_id and evidence_source_count=1)<>5 then
     raise exception 'Single-source archive evidence must be preserved as an unconfirmed candidate';
   end if;
-  perform public.orbit_confirm_event(archive_event_id,'Homologação humana auditada de arquivo histórico de teste');
-  if (select status from public.orbit_draw_events where id=archive_event_id)<>'OFFICIAL_CONFIRMED' then
-    raise exception 'Explicit human confirmation must be able to homologate a complete archive candidate';
+  -- A human review does not waive the required two-source consensus.
+  begin
+    perform public.orbit_confirm_event(archive_event_id,'Revisão humana de candidato de fonte única');
+    raise exception 'A fonte única não pode ser promovida sem consenso de duas fontes';
+  exception when others then
+    if position('consenso de pelo menos duas fontes' in sqlerrm)=0 then
+      raise;
+    end if;
+  end;
+  if (select status from public.orbit_draw_events where id=archive_event_id)<>'SINGLE_SOURCE_ARCHIVE' then
+    raise exception 'Single-source archive evidence must remain unconfirmed without two-source consensus';
   end if;
 end $$;
 rollback;

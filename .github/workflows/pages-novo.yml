@@ -74,7 +74,7 @@ jobs:
           ref=os.environ.get("SUPABASE_PROJECT_REF","").strip()
           key=os.environ.get("SUPABASE_ANON_KEY","").strip()
           cfg={"url":f"https://{ref}.supabase.co" if ref and key else "","anonKey":key if ref and key else ""}
-          Path("sistema/cloud-config.js").write_text("window.ORBIT_CONFIG = "+json.dumps(cfg)+";\\n",encoding="utf-8")
+          Path("sistema/cloud-config.js").write_text("window.ORBIT_CONFIG = "+json.dumps(cfg)+";\n",encoding="utf-8")
           print("Banco central configurado" if cfg["url"] else "Sem variáveis do Supabase: painel sem backend")
           PY
       - uses: actions/configure-pages@v5

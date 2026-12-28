@@ -22,7 +22,7 @@ Para operação 24/7 sem pausa automática, use projeto Supabase em plano pago. 
 1. Criar um projeto Supabase em plano que não pause por inatividade. Guarde a senha do banco.
 2. No GitHub, abrir Settings → Secrets and variables → Actions → New repository secret e criar:
    - `SUPABASE_ACCESS_TOKEN`: token pessoal do Supabase.
-   - `SUPABASE_PROJECT_REF`: identificador do projeto.
+   - Variable `SUPABASE_PROJECT_REF` (Settings → Secrets and variables → Actions → Variables): identificador do projeto.
    - `SUPABASE_DB_PASSWORD`: senha do banco definida ao criar o projeto.
    - `SUPABASE_SERVICE_ROLE_KEY`: chave secreta de serviço do projeto (nunca publicar no código).
    - `ORBIT_COLLECTOR_TOKEN`: token aleatório longo, exclusivo para o cron.

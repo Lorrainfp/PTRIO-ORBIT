@@ -1,0 +1,40 @@
+name: Backfill histórico PT-RIO desde 2019
+on:
+  workflow_dispatch:
+    inputs:
+      start_month:
+        description: "Mês inicial AAAA-MM"
+        required: false
+        default: "2019-07"
+      end_month:
+        description: "Mês final AAAA-MM"
+        required: false
+        default: "2026-12"
+  workflow_run:
+    workflows: ["Migrar histórico preservado para o banco central"]
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  backfill:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - name: Importar arquivo histórico por mês
+        env:
+          SUPABASE_URL: https://${{ vars.SUPABASE_PROJECT_REF }}.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ORBIT_BACKFILL_START: ${{ inputs.start_month || '2019-07' }}
+          ORBIT_BACKFILL_END: ${{ inputs.end_month || '2026-12' }}
+          ORBIT_BACKFILL_DELAY: "1.2"
+        run: python sistema/scripts/backfill_eojogodobicho_archive.py
+      - name: Publicar relatório de backfill
+        uses: actions/upload-artifact@v4
+        with:
+          name: ptrio-eojogo-historical-backfill
+          path: eojogo-backfill-report.json
+          retention-days: 90

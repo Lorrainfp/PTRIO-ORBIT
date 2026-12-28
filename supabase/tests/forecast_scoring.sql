@@ -325,14 +325,14 @@ begin
   insert into public.orbit_raw_captures(source_id,requested_url,http_status,content_type,content_sha256,byte_length,capture_status,parser_version)
   values(source_b,'https://test.invalid/new-b',200,'text/html',repeat('8',64),1,'FETCHED','test') returning id into raw_b_new;
   insert into public.orbit_source_observations(raw_capture_id,source_id,universe,draw_date,draw_slot,position,milhar,animal_group,parser_version,observed_at)
-  values(raw_a_old,source_a,'PTI_REGULAR','2026-01-03','12:00',1,'0024',6,'test',now()-interval '10 minutes');
+  values(raw_a_old,source_a,'PTI_REGULAR','2026-01-04','12:00',1,'0024',6,'test',now()-interval '10 minutes');
   insert into public.orbit_source_observations(raw_capture_id,source_id,universe,draw_date,draw_slot,position,milhar,animal_group,parser_version,observed_at)
-  select raw_a_new,source_a,'PTI_REGULAR','2026-01-03','12:00',v.position,v.milhar,v.animal_group,'test',now()-interval '5 minutes'
+  select raw_a_new,source_a,'PTI_REGULAR','2026-01-04','12:00',v.position,v.milhar,v.animal_group,'test',now()-interval '5 minutes'
   from (values (1,'0025'::char(4),7::smallint),(2,'0005'::char(4),2::smallint),(3,'0009'::char(4),3::smallint),(4,'0013'::char(4),4::smallint),(5,'0017'::char(4),5::smallint)) v(position,milhar,animal_group);
   insert into public.orbit_source_observations(raw_capture_id,source_id,universe,draw_date,draw_slot,position,milhar,animal_group,parser_version,observed_at)
-  select raw_b_new,source_b,'PTI_REGULAR','2026-01-03','12:00',v.position,v.milhar,v.animal_group,'test',now()-interval '5 minutes'
+  select raw_b_new,source_b,'PTI_REGULAR','2026-01-04','12:00',v.position,v.milhar,v.animal_group,'test',now()-interval '5 minutes'
   from (values (1,'0025'::char(4),7::smallint),(2,'0005'::char(4),2::smallint),(3,'0009'::char(4),3::smallint),(4,'0013'::char(4),4::smallint),(5,'0017'::char(4),5::smallint)) v(position,milhar,animal_group);
-  v_result:=public.orbit_reconcile_event('2026-01-03','12:00','PTI_REGULAR');
+  v_result:=public.orbit_reconcile_event('2026-01-04','12:00','PTI_REGULAR');
   if v_result->>'status'<>'CONSENSUS_SECONDARY' or (v_result->>'positions_consensus')::integer<>5 then
     raise exception 'Latest-per-source reconciliation should produce five consensual positions: %',v_result;
   end if;
@@ -343,11 +343,11 @@ begin
   insert into public.orbit_raw_captures(source_id,requested_url,http_status,content_type,content_sha256,byte_length,capture_status,parser_version)
   values(source_b,'https://test.invalid/conflict',200,'text/html',repeat('9',64),1,'FETCHED','test') returning id into raw_b_conflict;
   insert into public.orbit_source_observations(raw_capture_id,source_id,universe,draw_date,draw_slot,position,milhar,animal_group,parser_version,observed_at)
-  values(raw_b_conflict,source_b,'PTI_REGULAR','2026-01-03','12:00',2,'0006',2,'test',now()+interval '1 second');
+  values(raw_b_conflict,source_b,'PTI_REGULAR','2026-01-04','12:00',2,'0006',2,'test',now()+interval '1 second');
   begin perform public.orbit_confirm_event(v_event,'Não pode confirmar com observação posterior à reconciliação');
   exception when others then v_rejected:=true; end;
   if not v_rejected then raise exception 'Stale consensus must not be confirmed after a new observation'; end if;
-  v_result:=public.orbit_reconcile_event('2026-01-03','12:00','PTI_REGULAR');
+  v_result:=public.orbit_reconcile_event('2026-01-04','12:00','PTI_REGULAR');
   if v_result->>'status'<>'CONFLICT' then raise exception 'Conflicting latest observations must remain quarantined: %',v_result; end if;
   v_rejected:=false;
   begin perform public.orbit_confirm_event(v_event,'Não pode confirmar evento em conflito');

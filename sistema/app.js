@@ -20,7 +20,7 @@ fetch(url+"/rest/v1/orbit_forecast_performance_by_engine_slot?select=*&order=uni
 fetch(url+"/rest/v1/orbit_forecast_performance_system_slot?select=*&order=universe.asc,target.asc,target_slot.asc",{headers}),
 fetch(url+"/rest/v1/orbit_stage_health?select=*&order=component.asc,stage.asc",{headers})
 ]);
-const critical=[["eventos",events],["saúde",health],["motores",engineRuns],["previsões",forecasts],["desempenho por motor",performanceByEngine],["desempenho geral",performanceSystem],["desempenho por horário",performanceByEngineSlot],["desempenho geral por horário",performanceSystemSlot],["telemetria",stageHealth]];S.cloudIssues=critical.filter(([name,response])=>!response.ok).map(([name,response])=>name+" (HTTP "+response.status+")");S.cloudReady=S.cloudIssues.length===0;
+const critical=[["eventos",events],["saúde",health],["cobertura histórica",coverage],["calendário",calendar],["backfill",backfill],["motores",engineRuns],["previsões",forecasts],["desempenho por motor",performanceByEngine],["desempenho geral",performanceSystem],["desempenho por horário",performanceByEngineSlot],["desempenho geral por horário",performanceSystemSlot],["telemetria",stageHealth]];S.cloudIssues=critical.filter(([name,response])=>!response.ok).map(([name,response])=>name+" (HTTP "+response.status+")");S.cloudReady=S.cloudIssues.length===0;
 if(!events.ok)throw new Error("Banco central: "+events.status);
 const raw=await events.json();S.cloudHealth=health.ok?(await health.json())[0]||null:null;S.historicalCoverage=coverage.ok?await coverage.json():[];S.calendarEvidence=calendar.ok?await calendar.json():[];S.backfillCoverage=backfill.ok?await backfill.json():[];
 S.engineRuns=engineRuns.ok?await engineRuns.json():[];S.engineScores=[];

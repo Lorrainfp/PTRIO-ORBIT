@@ -243,4 +243,38 @@ begin
   if not v_rejected then raise exception 'A conflicted event must not be confirmed'; end if;
 end $$;
 
+-- Automated reconciliation must never rewrite a previously confirmed event.
+do $$
+declare
+  source_a uuid;
+  raw_id uuid;
+  v_event uuid;
+  v_before char(4);
+  v_after char(4);
+  v_result jsonb;
+begin
+  select id into source_a from public.orbit_sources where code='OJOGODOBICHO';
+  select id into v_event from public.orbit_draw_events
+  where universe='PTI_REGULAR' and draw_date='2026-01-01' and draw_slot='12:00';
+  select milhar into v_before from public.orbit_draw_prizes
+  where event_id=v_event and position=1 order by version desc limit 1;
+  insert into public.orbit_raw_captures(source_id,requested_url,http_status,content_type,content_sha256,byte_length,capture_status,parser_version)
+  values(source_a,'https://test.invalid/late-after-confirmation',200,'text/html',repeat('5',64),1,'FETCHED','test')
+  returning id into raw_id;
+  insert into public.orbit_source_observations(raw_capture_id,source_id,universe,draw_date,draw_slot,position,milhar,animal_group,parser_version,observed_at)
+  values(raw_id,source_a,'PTI_REGULAR','2026-01-01','12:00',1,'0024',6,'test',now()+interval '2 seconds');
+  v_result:=public.orbit_reconcile_event('2026-01-01','12:00','PTI_REGULAR');
+  if v_result->>'status'<>'OFFICIAL_CONFIRMED' or v_result->>'blocked_after_confirmation'<>'true' then
+    raise exception 'Automated reconciliation must report that official event was preserved: %',v_result;
+  end if;
+  select milhar into v_after from public.orbit_draw_prizes
+  where event_id=v_event and position=1 order by version desc limit 1;
+  if v_after is distinct from v_before then
+    raise exception 'Automated reconciliation changed a confirmed prize';
+  end if;
+  if (select status from public.orbit_draw_events where id=v_event)<>'OFFICIAL_CONFIRMED' then
+    raise exception 'Automated reconciliation changed official event status';
+  end if;
+end $$;
+
 rollback;

@@ -6,22 +6,56 @@ const engineIds=["frequency_distribution_v1","trajectory_race_v1","equilibrium_d
 function H(counts:number[]){const n=counts.reduce((a,b)=>a+b,0);return n?counts.filter(x=>x>0).reduce((s,x)=>{const p=x/n;return s-p*Math.log2(p)},0):0;}
 function counts25(a:number[]){const c=Array(25).fill(0);a.forEach(g=>{if(Number.isInteger(g)&&g>=1&&g<=25)c[g-1]++});return c;}
 function softmax(a:number[]){const finite=a.map(x=>Number.isFinite(x)?x:0);const m=Math.max(...finite);const ex=finite.map(x=>Math.exp(Math.max(-60,Math.min(60,x-m))));const z=ex.reduce((x,y)=>x+y,0);return z?ex.map(x=>x/z):Array(25).fill(1/25);}
-function probabilityVector(engine:string,scores:number[]){return [engineIds[0],engineIds[3],engineIds[6],engineIds[7]].includes(engine)?scores:softmax(scores);}
+function probabilityVector(engine:string,scores:number[],target?:string){
+ if(target==="TODOS"&&engine!==engineIds[7])return softmax(scores);
+ return [engineIds[0],engineIds[3],engineIds[6],engineIds[7]].includes(engine)?scores:softmax(scores);
+}
 function scoreType(engine:string){if([engineIds[0],engineIds[3],engineIds[6],engineIds[7]].includes(engine))return "PROBABILITY_ESTIMATE";if(engine===engineIds[1])return "TRAJECTORY_SLOPE";if(engine===engineIds[2])return "STANDARDIZED_DEVIATION";if(engine===engineIds[4])return "INFORMATION_WEIGHTED_SIGNAL";if(engine===engineIds[5])return "WINDOW_DIFFERENCE";return "DESCRIPTIVE_SCORE";}
 function slope(a:number[]){const n=a.length;if(n<2)return 0;const xbar=(n-1)/2,ybar=a.reduce((x,y)=>x+y,0)/n;let num=0,den=0;a.forEach((y,i)=>{num+=(i-xbar)*(y-ybar);den+=(i-xbar)*(i-xbar)});return den?num/den:0;}
 function transitions(a:number[]){const mat=Array.from({length:25},()=>Array(25).fill(0));for(let i=1;i<a.length;i++)mat[a[i-1]-1][a[i]-1]++;return mat;}
 function entropyRate(mat:number[][]){let total=0,weighted=0;for(const row of mat){const n=row.reduce((a,b)=>a+b,0);if(n){weighted+=n*H(row);total+=n;}}return total?weighted/total:0;}
+function binaryEntropy(p:number){const q=Math.max(1e-12,Math.min(1-1e-12,p));return-q*Math.log2(q)-(1-q)*Math.log2(1-q);}
+function binaryPresenceSignals(rows:number[][]){
+ const n=rows.length;
+ return Array.from({length:25},(_,g)=>{
+  let n00=0,n01=0,n10=0,n11=0;
+  for(let i=1;i<n;i++){
+   const prev=rows[i-1][g]>0?1:0,next=rows[i][g]>0?1:0;
+   if(prev===0&&next===0)n00++;else if(prev===0&&next===1)n01++;else if(prev===1&&next===0)n10++;else n11++;
+  }
+  const n0=n00+n01,n1=n10+n11;
+  const p0=(n01+0.5)/(n0+1),p1=(n11+0.5)/(n1+1);
+  const probability=(rows.at(-1)?.[g]??0)>0?p1:p0;
+  const conditionalEntropy=(n0*binaryEntropy(p0)+n1*binaryEntropy(p1))/Math.max(1,n-1);
+  const reliability=Math.max(0,n-1)/(Math.max(0,n-1)+20);
+  return{probability,conditionalEntropy,score:probability*Math.max(0,1-conditionalEntropy)*reliability};
+ });
+}
+function balanceScores(rows:number[][]){
+ const n=rows.length,w=Math.max(1,Math.min(20,Math.floor(n/3))),prior=rows.slice(0,Math.max(0,n-w)),recent=rows.slice(-w);
+ return Array.from({length:25},(_,g)=>{
+  const base=(prior.filter(row=>(row[g]||0)>0).length+0.5)/(prior.length+1);
+  const observed=(recent.filter(row=>(row[g]||0)>0).length+0.5)/(recent.length+1);
+  const se=Math.sqrt(Math.max(1e-6,base*(1-base)/Math.max(1,recent.length)));
+  return(observed-base)/se;
+ });
+}
+function trendScores(rows:number[][]){
+ const n=rows.length,w=Math.max(1,Math.min(20,Math.floor(n/2))),recent=rows.slice(-w),prior=rows.slice(-2*w,-w);
+ return Array.from({length:25},(_,g)=>(recent.filter(row=>(row[g]||0)>0).length/Math.max(1,recent.length))-(prior.filter(row=>(row[g]||0)>0).length/Math.max(1,prior.length)));
+}
 function mutualInfo(a:number[]){if(a.length<2)return 0;const prev=counts25(a.slice(0,-1)),next=counts25(a.slice(1)),mat=transitions(a),n=a.length-1;let joint=0;for(const row of mat){for(const x of row){if(x){const p=x/n;joint-=p*Math.log2(p)}}}return H(prev)+H(next)-joint;}
 function seededOrder(seed:string){let h=2166136261;for(let i=0;i<seed.length;i++){h^=seed.charCodeAt(i);h=Math.imul(h,16777619);}const rand=()=>{h+=0x6D2B79F5;let t=h;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296;};const a=Array.from({length:25},(_,i)=>i+1);for(let i=24;i>0;i--){const j=Math.floor(rand()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
 function recencyScores(a:number[],halfLife=20){const decay=Math.exp(Math.log(0.5)/halfLife);const w=Array(25).fill(0);for(const g of a){for(let i=0;i<25;i++)w[i]*=decay;w[g-1]+=1;}const total=w.reduce((x,y)=>x+y,0);return w.map(x=>(x+0.5)/(total+12.5));}
-function scoresFor(engine:string,a:number[],mat:number[][]):number[]{
+function scoresFor(engine:string,a:number[],mat:number[][],eventRows?:number[][]):number[]{
  const n=a.length,c=counts25(a),last=a.at(-1)??1,prob=mat[last-1].map(x=>(x+0.5)/(mat[last-1].reduce((u,v)=>u+v,0)+12.5));
+ const rows=eventRows||a.map(g=>counts25([g]));
  if(engine===engineIds[0])return c.map(x=>(x+0.5)/(n+12.5));
- if(engine===engineIds[1]){const cum=Array.from({length:25},()=>[] as number[]),run=Array(25).fill(0);a.forEach(g=>{run[g-1]++;run.forEach((v,i)=>cum[i].push(v))});return cum.map(x=>slope(x));}
- if(engine===engineIds[2]){const exp=n/25,sd=Math.sqrt(Math.max(1e-9,n*(1/25)*(24/25)));return c.map(x=>(x-exp)/sd);}
+ if(engine===engineIds[1])return Array.from({length:25},(_,g)=>slope(rows.map(row=>row[g]>0?1:0)));
+ if(engine===engineIds[2])return balanceScores(rows);
  if(engine===engineIds[3])return prob;
- if(engine===engineIds[4]){const hr=entropyRate(mat);return prob.map(p=>p*(1-hr/Math.log2(25)));}
- if(engine===engineIds[5]){const w=Math.max(1,Math.min(20,Math.floor(n/2)));const recent=counts25(a.slice(-w)),prior=counts25(a.slice(-2*w,-w));return recent.map((x,i)=>x/w-prior[i]/w);}
+ if(engine===engineIds[4])return binaryPresenceSignals(rows).map(x=>x.score);
+ if(engine===engineIds[5])return trendScores(rows);
  if(engine===engineIds[6])return predictiveValidationScores(a);
  if(engine===engineIds[7])return Array(25).fill(1/25);
  return c.map(x=>(x+0.5)/(n+12.5));
@@ -39,28 +73,40 @@ function predictiveValidationScores(a:number[]):number[]{
  }
  return recencyLoss<frequencyLoss?recencyScores(a,20):scoresFor(engineIds[0],a,transitions(a));
 }
-function scoresForTodos(engine:string,events:any[],flat:number[]){
+function predictivePresenceScores(rows:number[][]):number[]{
+ const n=rows.length,min=20,decay=Math.exp(Math.log(0.5)/20);
+ const frequency=Array(25).fill(0);
+ rows.forEach(row=>row.forEach((v,g)=>{if(v>0)frequency[g]++;}));
+ if(n<=min)return frequency.map(v=>(v+0.5)/(n+1));
+ let frequencyLoss=0,recencyLoss=0;
+ for(let i=min;i<n;i++){
+  const weights=Array(25).fill(0);let totalWeight=0;
+  for(let j=0;j<i;j++){for(let g=0;g<25;g++)weights[g]*=decay;for(let g=0;g<25;g++)if(rows[j][g]>0)weights[g]+=1;totalWeight=totalWeight*decay+1;}
+  for(let g=0;g<25;g++){
+   const y=rows[i][g]>0?1:0;
+   const pf=(frequency.slice(0,25)[g]+0.5)/(i+1);
+   const pr=(weights[g]+0.5)/(totalWeight+1);
+   frequencyLoss-=y*Math.log(Math.max(1e-12,pf))+(1-y)*Math.log(Math.max(1e-12,1-pf));
+   recencyLoss-=y*Math.log(Math.max(1e-12,pr))+(1-y)*Math.log(Math.max(1e-12,1-pr));
+  }
+ }
+ if(recencyLoss<frequencyLoss){
+  const weights=Array(25).fill(0);let totalWeight=0;
+  for(const row of rows){for(let g=0;g<25;g++)weights[g]*=decay;for(let g=0;g<25;g++)if(row[g]>0)weights[g]+=1;totalWeight=totalWeight*decay+1;}
+  return weights.map(v=>(v+0.5)/(totalWeight+1));
+ }
+ return frequency.map(v=>(v+0.5)/(n+1));
+}
+function scoresForTodos(engine:string,events:any[],flat:number[]):number[]{
  const per=events.map(ev=>counts25((ev.prizes||[]).map((p:any)=>Number(p.group)).filter((g:number)=>g>=1&&g<=25)));
  const n=per.length;
- if(engine===engineIds[1]){
-  const cum=Array.from({length:25},()=>[] as number[]),run=Array(25).fill(0);
-  per.forEach(row=>{row.forEach((v:number,i:number)=>run[i]+=v);run.forEach((v:number,i:number)=>cum[i].push(v));});
-  return cum.map(x=>slope(x));
- }
- if(engine===engineIds[5]){
-  const w=Math.max(1,Math.min(20,Math.floor(n/2)));
-  const recent=Array(25).fill(0),prior=Array(25).fill(0);
-  per.slice(-w).forEach(row=>row.forEach((v:number,i:number)=>recent[i]+=v));
-  per.slice(-2*w,-w).forEach(row=>row.forEach((v:number,i:number)=>prior[i]+=v));
-  return recent.map((v:number,i:number)=>v/w-prior[i]/w);
- }
- if(engine===engineIds[3]||engine===engineIds[4])return Array(25).fill(1/25);
- if(engine===engineIds[6]){
-  const decay=Math.exp(Math.log(0.5)/20),w=Array(25).fill(0);
-  for(const row of per){for(let i=0;i<25;i++)w[i]*=decay;for(let i=0;i<25;i++)w[i]+=row[i];}
-  const total=w.reduce((a:number,b:number)=>a+b,0);
-  return w.map(v=>(v+0.5)/(total+12.5));
- }
+ if(engine===engineIds[0])return Array.from({length:25},(_,g)=>(per.filter(row=>row[g]>0).length+0.5)/(n+1));
+ if(engine===engineIds[1])return Array.from({length:25},(_,g)=>slope(per.map(row=>row[g]>0?1:0)));
+ if(engine===engineIds[2])return balanceScores(per);
+ if(engine===engineIds[3])return binaryPresenceSignals(per).map(x=>x.probability);
+ if(engine===engineIds[4])return binaryPresenceSignals(per).map(x=>x.score);
+ if(engine===engineIds[5])return trendScores(per);
+ if(engine===engineIds[6])return predictivePresenceScores(per);
  if(engine===engineIds[7])return Array(25).fill(1/25);
  return scoresFor(engine,flat,transitions(flat));
 }
@@ -117,11 +163,11 @@ Deno.serve(async(req)=>{
      const referenceComparisons=refs.map((r:any)=>{const observed=observedMetrics[r.metric];const reference=Number(r.metric_value);return{study_id:r.study_id,metric:r.metric,reference_value:reference,observed_value:observed??null,delta_observed_minus_reference:typeof observed==="number"?observed-reference:null,method:r.method,sample_size:r.sample_size,ci_low:r.ci_low,ci_high:r.ci_high,parameters:r.parameters,version:r.version};});
      for(const engine of engineIds){
       const engineStartedAt=Date.now();
-      const score=target==="TODOS"?scoresForTodos(engine,evs,series):scoresFor(engine,series,mat);const wf=target!=="TODOS"?logLossForEngine(series,engine,100):null;
+      const eventRows=evs.map((ev:any)=>counts25(target==="TODOS"?ev.prizes.map((p:any)=>Number(p.group)):[Number(ev.prizes[Number(target.slice(1))-1].group)]));const score=target==="TODOS"?scoresForTodos(engine,evs,series):scoresFor(engine,series,mat,eventRows);const wf=target!=="TODOS"?logLossForEngine(series,engine,100):null;
       const semantics=scoreType(engine);const summaryJson={sample_size:series.length,events:evs.length,entropy_marginal_bits:h,entropy_marginal_ratio:h/LOG25,entropy_rate_bits:target==="TODOS"?null:hr,entropy_rate_ratio:target==="TODOS"?null:hr/LOG25,conditional_mutual_information_bits:target==="TODOS"?null:mi,conditional_information_rate_percent:target==="TODOS"?null:mi/LOG25*100,temporal_metrics_applicable:target!=="TODOS",uniform_logloss_bits:uniform,frequency_walkforward_logloss_bits:ll,uniform_minus_model_gain_bits:gain,model_walkforward_logloss_bits:wf?.bits??null,model_walkforward_folds:wf?.folds??0,model_walkforward_start_index:wf?.start_index??null,model_predictive_advantage_rate_percent:wf&&uniform!==null?((uniform-wf.bits)/LOG25*100):null,frequency_predictive_advantage_rate_percent:gain===null?null:gain/LOG25*100,recency_walkforward_logloss_bits:recencyLl,recency_uniform_minus_model_gain_bits:recencyLl===null||uniform===null?null:uniform-recencyLl,recency_predictive_advantage_rate_percent:recencyLl===null||uniform===null?null:(uniform-recencyLl)/LOG25*100,observed_event_metrics:target==="TODOS"?{repeat_rate:repeatRate,mean_distinct_groups:distinctMean}:null,reference_available:refs.length>0,reference_count:refs.length,reference_comparisons:referenceComparisons,synthetic_layer_status:refs.length?"DIAGNOSTIC_ONLY_NOT_CALIBRATION":"REFERENCE_MISSING",calibration_status:"NOT_CALIBRATED",probability_status:"NORMALIZED_NOT_CALIBRATED",score_semantics:semantics,comparison_note:"Distribuição matematicamente normalizada; não equivale a calibração empírica. Sinais descritivos não demonstram vantagem preditiva."};
       const cutoffAt=new Date().toISOString();const runId=await uuidFromSeed([engine,VERSION,"LIVE",universe,target,slot||"ALL",runDay,datasetHash].join("|"));runIds.push(runId);const runEntry={id:runId,scores:score,cutoffAt,sampleSize:series.length};runMap[engine+"|"+target+"|"+(slot||"ALL")]=runEntry;runMapById.set(runId,runEntry);
       runPayloads.push({id:runId,engine_id:engine,engine_version:VERSION,mode:"LIVE",universe,target,slot:slot?slot:null,date_from:evs[0].draw_date,date_to:evs.at(-1).draw_date,cutoff_at:cutoffAt,dataset_sha256:datasetHash,parameters:{version:VERSION,window:20,laplace_alpha:0.5,recency_half_life:20,walkforward_max_folds:100,source:"OFFICIAL_CONFIRMED_ONLY"},result_summary:summaryJson});
-      const probabilities=probabilityVector(engine,score);const ordered=engine===engineIds[7]?seededOrder(datasetHash+"|"+target+"|"+(slot||"ALL")+"|"+engine).map(g=>({animal_group:g,score:1/25,probability:1/25})):score.map((v:number,i:number)=>({animal_group:i+1,score:Number.isFinite(v)?v:0,probability:probabilities[i]})).sort((a:any,b:any)=>b.score-a.score||a.animal_group-b.animal_group);
+      const probabilities=probabilityVector(engine,score,target);const ordered=engine===engineIds[7]?seededOrder(datasetHash+"|"+target+"|"+(slot||"ALL")+"|"+engine).map(g=>({animal_group:g,score:1/25,probability:1/25})):score.map((v:number,i:number)=>({animal_group:i+1,score:Number.isFinite(v)?v:0,probability:probabilities[i]})).sort((a:any,b:any)=>b.score-a.score||a.animal_group-b.animal_group);
       const rankMap=new Map(ordered.map((x:any,i:number)=>[x.animal_group,i+1]));
       score.forEach((v:number,i:number)=>scoreRows.push({engine_run_id:runId,animal_group:i+1,score:Number.isFinite(v)?v:0,probability:probabilities[i],score_type:semantics,probability_status:"NORMALIZED_NOT_CALIBRATED",rank:rankMap.get(i+1),details:engine===engineIds[7]?{baseline:"UNIFORM_1_25",deterministic_seed:datasetHash+"|"+target+"|"+(slot||"ALL")+"|"+engine}:{count:c[i],proportion:c[i]/series.length}}));
       const finishedAt=new Date().toISOString();stageRows.push({correlation_id:runId,component:"ENGINE",stage:engine,engine_id:engine,universe,target,slot:slot||null,status:"SUCCESS",started_at:new Date(engineStartedAt).toISOString(),finished_at:finishedAt,duration_ms:Date.now()-engineStartedAt,records_in:series.length,records_out:25,details:{score_semantics:semantics,probability_status:"NORMALIZED_NOT_CALIBRATED"}});
@@ -157,7 +203,7 @@ Deno.serve(async(req)=>{
      
      const keyRun=runMap[engine+"|"+target+"|"+slotKey];const identity=engine+"|"+VERSION+"|"+target+"|"+rule.calendar_status;
      if(!keyRun){await api(base,key,"orbit_stage_runs","POST",{correlation_id:null,component:"FORECAST",stage:engine,engine_id:engine,universe,target,slot:slotKey,status:"SKIPPED",started_at:new Date().toISOString(),finished_at:new Date().toISOString(),records_in:0,records_out:0,details:{reason:"MISSING_ENGINE_RUN",target_date:targetDate,calendar_status:rule.calendar_status}},"return=minimal");continue;}if(existingKeys.has(identity))continue;
-     const pvec=probabilityVector(engine,keyRun.scores);const ordered=engine===engineIds[7]?seededOrder(datasetHash+"|"+targetDate+"|"+slotKey+"|"+target+"|"+engine).map(g=>({animal_group:g,score:1/25,probability:1/25})):keyRun.scores.map((v:number,i:number)=>({animal_group:i+1,score:Number.isFinite(v)?v:0,probability:pvec[i]})).sort((a:any,b:any)=>b.score-a.score||a.animal_group-b.animal_group);
+     const pvec=probabilityVector(engine,keyRun.scores,target);const ordered=engine===engineIds[7]?seededOrder(datasetHash+"|"+targetDate+"|"+slotKey+"|"+target+"|"+engine).map(g=>({animal_group:g,score:1/25,probability:1/25})):keyRun.scores.map((v:number,i:number)=>({animal_group:i+1,score:Number.isFinite(v)?v:0,probability:pvec[i]})).sort((a:any,b:any)=>b.score-a.score||a.animal_group-b.animal_group);
      const selected=ordered[0].animal_group;const top3=ordered.slice(0,3).map((x:any)=>x.animal_group);const forecastId=await uuidFromSeed(["forecast",engine,VERSION,universe,target,targetDate,slotKey,rule.calendar_status].join("|"));
      forecastRows.push({id:forecastId,engine_run_id:keyRun.id,engine_id:engine,engine_version:VERSION,universe,event_id:null,target,target_date:targetDate,target_slot:slotKey,calendar_status:rule.calendar_status,registered_at:new Date().toISOString(),cutoff_at:keyRun.cutoffAt,dataset_sha256:datasetHash,selected_group:selected,selected_groups:[selected],probability_status:"NORMALIZED_NOT_CALIBRATED",score_semantics:scoreType(engine),baseline_name:engine===engineIds[7]?"uniform_1_25":"engine_specific_score",rationale:{engine_id:engine,engine_version:VERSION,sample_size:keyRun.sampleSize,selection_size:1,selected_score:ordered[0],top3_alternative_groups:top3,top3_alternative_scores:ordered.slice(0,3),random_seed:engine===engineIds[7]?datasetHash+"|"+targetDate+"|"+slotKey+"|"+target+"|"+engine:null,calendar_status:rule.calendar_status,calendar_evidence:rule.calendar_evidence||null,preregistration:"Palpite principal único por motor, distribuição normalizada não calibrada; sem alegação de vantagem preditiva."}});
      ordered.forEach((x:any,i:number)=>forecastScoreRows.push({forecast_id:forecastId,animal_group:x.animal_group,score:x.score,probability:x.probability,rank:i+1}));

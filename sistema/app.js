@@ -79,6 +79,7 @@ function renderOperational(){
   const partial=(S.stageHealth||[]).filter(x=>Number(x.partial_24h)>0||x.last_status==="PARTIAL");
   const collector=S.cloudHealth?.last_collector_status;
   const items=[];
+  if(S.universe==="FEDERAL_OFICIAL")items.push("Coleta Federal independente ainda não está configurada; este universo não está em operação contínua.");
   if(collector==="FAILED")items.push("Coletor com falha na última execução.");
   if(failures.length)items.push(failures.length+" etapa(s) com falha nas últimas 24 horas.");
   if(partial.length)items.push(partial.length+" etapa(s) com execução parcial.");

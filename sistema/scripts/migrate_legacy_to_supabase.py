@@ -104,16 +104,19 @@ def main():
     insert_rows(pending)
     if not DRY:
         for part in batches(quarantine_payload,250):rest("orbit_quarantine?on_conflict=dedupe_key","POST",part,"resolution=ignore-duplicates,return=minimal")
-    # Preserve all rows from the historical prediction/lab database separately from official results.
-    if LAB_DB.is_file():
-        labsha=sha(LAB_DB.read_bytes());lab=sqlite3.connect(f"file:{LAB_DB}?mode=ro",uri=True);lab.row_factory=sqlite3.Row
-        if lab.execute("PRAGMA integrity_check").fetchone()[0]!="ok":raise RuntimeError("integrity_check do lab.db falhou")
-        legacy=[]
-        for tab in [r[0] for r in lab.execute("SELECT name FROM sqlite_master WHERE type='table'")]:
-            for row in lab.execute('SELECT * FROM "'+tab.replace('"','""')+'"'):
-                obj=dict(row);key=str(obj.get("id",obj.get("pred_id",sha(json.dumps(obj,sort_keys=True).encode()))))
-                legacy.append({"dataset_code":"LEGACY_LAB_DB","record_type":tab,"legacy_key":key,"source_file":"legado_orbit/data/lab/lab.db","source_sha256":labsha,"payload":obj})
-        archive_rows(legacy);lab.close()
+    # Archive every SQLite table as a separate dataset. This preserves old audit trails and lab predictions without mixing them into official results.
+    for dbpath,dataset_code in [(DATA_DB,"LEGACY_DATA_DB"),(LAB_DB,"LEGACY_LAB_DB"),(LEGACY/"data/lab/lab.db.pre_targets.bak","LEGACY_LAB_DB_PRE_TARGETS")]:
+        if not dbpath.is_file():continue
+        dbsha=sha(dbpath.read_bytes());dbcon=sqlite3.connect(f"file:{dbpath}?mode=ro",uri=True);dbcon.row_factory=sqlite3.Row
+        if dbcon.execute("PRAGMA integrity_check").fetchone()[0]!="ok":raise RuntimeError("integrity_check falhou: "+str(dbpath))
+        for tabrow in dbcon.execute("SELECT name FROM sqlite_master WHERE type='table'"):
+            tab=tabrow[0];quoted='"'+tab.replace('"','""')+'"';legacy=[]
+            for row in dbcon.execute("SELECT * FROM "+quoted):
+                obj=dict(row);key=str(obj.get("id",obj.get("observation_id",obj.get("pred_id",obj.get("seq",sha(json.dumps(obj,sort_keys=True).encode()))))))
+                if tab=="quarantine":key=str(obj.get("observation_id"))+":"+str(obj.get("divergence_id"))
+                legacy.append({"dataset_code":dataset_code,"record_type":tab,"legacy_key":key,"source_file":str(dbpath.relative_to(ROOT)),"source_sha256":dbsha,"payload":obj})
+            archive_rows(legacy)
+        dbcon.close()
     # Preserve JSONL evidence (including Federal as a separate archive; never merge into PTI).
     for p in LEGACY.rglob("*.jsonl"):
         digest=sha(p.read_bytes()); rows=[]

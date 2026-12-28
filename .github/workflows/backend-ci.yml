@@ -90,7 +90,9 @@ jobs:
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/quarantine_reconciliation.sql
       - name: Encerrar Supabase local
         if: always() && steps.setup-supabase-cli.outcome == 'success'
-        run: supabase stop --no-backup
+        run: |
+          supabase stop --no-backup
+          rm -f supabase/functions/.env
       - name: Verificar sintaxe e tipos das Edge Functions
         run: deno check supabase/functions/collect-pt-rio/index.ts supabase/functions/run-engines/index.ts supabase/functions/bootstrap-cron/index.ts
       - name: Testar contrato dos oito motores

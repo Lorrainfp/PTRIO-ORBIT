@@ -2,9 +2,9 @@
 
 ## Regra de produção
 
-A implantação do backend é manual e exige a confirmação literal `APPLY-PT-RIO-ORBIT` no workflow **Deploy backend central PT-RIO ORBIT**. O merge da branch, por si só, não aplica migrations nem publica Edge Functions. O workflow também executa `supabase db push --dry-run --remote` e guarda a lista de migrations previstas antes de qualquer gravação.
+A implantação do backend é manual e exige a confirmação literal `APPLY-PT-RIO-ORBIT` no workflow **Deploy backend central PT-RIO ORBIT**. O merge da branch, por si só, não aplica migrations nem publica Edge Functions. O workflow executa `supabase db push --remote --dry-run` e guarda a lista de migrations previstas antes de qualquer gravação. O job usa o ambiente GitHub `production`; configure proteção e revisores obrigatórios nas configurações do repositório antes de habilitar a implantação.
 
-O painel só é publicado depois que o workflow do backend termina as migrations, publica as Edge Functions e ativa os agendamentos. A publicação exige `SUPABASE_PROJECT_REF` e uma das variáveis `SUPABASE_PUBLISHABLE_KEY` ou `SUPABASE_ANON_KEY`; se faltar, o deploy do Pages falha em vez de publicar uma tela sem backend.
+O painel é publicado por um gatilho `workflow_run` somente quando o workflow de backend termina com sucesso na branch `main`; o acionamento manual do workflow Pages executa apenas validações e não publica. A configuração exige `SUPABASE_PROJECT_REF` e uma das variáveis `SUPABASE_PUBLISHABLE_KEY` ou `SUPABASE_ANON_KEY`; se faltar, o deploy do Pages falha em vez de publicar uma tela sem backend.
 
 ## Pré-requisitos no GitHub
 
@@ -30,7 +30,7 @@ Antes de executar `supabase db push`, o workflow gera três arquivos:
 
 O workflow verifica se os três arquivos existem e se o dump de schema não está vazio, empacota-os, criptografa o pacote com AES-256 via GPG usando o segredo `SUPABASE_DB_PASSWORD`, testa a descriptografia e o conteúdo do arquivo, gera `SHA256SUMS` e envia apenas o pacote criptografado, a prévia de migrations e os checksums como artefato `orbit-predeploy-backup-<run_id>`, com retenção de 30 dias. Se o dump, a prévia, a criptografia, a validação ou o upload falhar, a etapa de implantação não continua. A mesma senha do banco usada no momento do backup é necessária para descriptografá-lo.
 
-**Limite importante:** o dump da CLI exclui schemas gerenciados pelo Supabase, como Auth e Storage, e schemas criados por extensões. Portanto, esse artefato é uma cópia de segurança do banco de aplicação, não um backup integral do projeto Supabase nem dos objetos armazenados no Storage. Para recuperação integral, use também os mecanismos de backup/PITR disponíveis no plano do projeto.
+**Limite importante:** o dump da CLI exclui schemas gerenciados pelo Supabase, como Auth e Storage, e schemas criados por extensões. Portanto, esse artefato é uma cópia de segurança do banco de aplicação, não um backup integral do projeto Supabase nem dos objetos armazenados no Storage. A rotina verifica criptografia, integridade e conteúdo do pacote, mas não executa uma restauração integral em um projeto isolado. Antes de declarar recuperação homologada, é obrigatório realizar e registrar um ensaio de restauração em projeto descartável, incluindo validação de permissões e contagens. Para recuperação integral, use também os mecanismos de backup/PITR disponíveis no plano do projeto.
 
 ## Verificação do backup
 

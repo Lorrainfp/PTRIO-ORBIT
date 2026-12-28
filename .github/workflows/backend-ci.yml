@@ -25,9 +25,11 @@ jobs:
       - name: Verificar sintaxe e tipos das Edge Functions
         run: deno check supabase/functions/collect-pt-rio/index.ts supabase/functions/run-engines/index.ts
       - name: Compilar scripts de migração e auditoria
-        run: python -m py_compile sistema/scripts/audit_legacy.py sistema/scripts/migrate_legacy_to_supabase.py sistema/scripts/backfill_eojogodobicho_archive.py
+        run: python -m py_compile sistema/scripts/audit_legacy.py sistema/scripts/migrate_legacy_to_supabase.py sistema/scripts/backfill_eojogodobicho_archive.py sistema/scripts/smoke_blogger_feeds.py
       - name: Simular migração sem gravar no banco
         run: python sistema/scripts/migrate_legacy_to_supabase.py
+      - name: Verificar feeds dos arquivos históricos 1994-2018
+        run: python sistema/scripts/smoke_blogger_feeds.py
       - name: Testar parser do arquivo histórico 2019+ (jan/2024)
         env:
           ORBIT_BACKFILL_START: "2024-01"

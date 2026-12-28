@@ -42,6 +42,8 @@ jobs:
           test -s sistema/app.webmanifest
           test -s sistema/sw.js
           test -s sistema/icon.svg
+          test -s sistema/security.js
+          test -s sistema/scripts/test_security.js
           grep -Fq 'workflow_run:' .github/workflows/pages-novo.yml
           grep -Fq "workflows: [\"Deploy backend central PT-RIO ORBIT\"]" .github/workflows/pages-novo.yml
           grep -Fq "github.event.workflow_run.conclusion == 'success'" .github/workflows/pages-novo.yml
@@ -59,6 +61,9 @@ jobs:
           grep -Fq "data-route='real'" sistema/app.js
           grep -q 'data-page="motors"' sistema/index.html
           ! grep -E 'legado_orbit/' sistema/index.html sistema/app.js sistema/styles.css
+          node --check sistema/security.js
+          node --check sistema/scripts/test_security.js
+          node sistema/scripts/test_security.js
           node --check sistema/app.js
           node --check sistema/cloud-config.js
           node --check sistema/sw.js

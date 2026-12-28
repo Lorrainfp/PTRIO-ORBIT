@@ -118,13 +118,25 @@ for each row
 when (new.status='OFFICIAL_CONFIRMED')
 execute function public.orbit_score_event_forecasts();
 
+create or replace view public.orbit_forecast_dashboard as
+select f.id,f.engine_id,f.engine_version,er.universe,f.target,f.target_date,f.target_slot,
+       f.registered_at,f.cutoff_at,f.dataset_sha256,f.selected_groups,f.selected_group,
+       f.probability_status,f.score_semantics,f.baseline_name,f.rationale,
+       case when ol.metrics->>'status' in ('HIT','MISS') then 'SCORED' else f.status end as status,
+       f.calendar_status,ol.metrics as evaluation_metrics,ol.scored_at,ev.status as event_status
+from public.orbit_forecasts f
+join public.orbit_engine_runs er on er.id=f.engine_run_id
+left join public.orbit_outcome_links ol on ol.forecast_id=f.id
+left join public.orbit_draw_events ev on ev.id=ol.event_id;
+grant select on public.orbit_forecast_dashboard to anon,authenticated;
+
 create or replace view public.orbit_forecast_performance_by_engine as
 select er.universe,fc.engine_id,fc.engine_version,fc.target,
        count(*) as forecasts_total,
-       count(*) filter(where fc.status='SCORED' and ol.metrics->>'status' in ('HIT','MISS')) as evaluable,
+       count(*) filter(where ol.metrics->>'status' in ('HIT','MISS')) as evaluable,
        count(*) filter(where ol.metrics->>'status'='HIT') as hits,
        count(*) filter(where ol.metrics->>'status'='MISS') as misses,
-       count(*) filter(where fc.status='PREREGISTERED') as pending,
+       count(*) filter(where fc.status='PREREGISTERED' and ol.metrics is null) as pending,
        count(*) filter(where fc.status='VOID') as void,
        case when count(*) filter(where ol.metrics->>'status' in ('HIT','MISS'))=0 then null
             else count(*) filter(where ol.metrics->>'status'='HIT')::double precision /

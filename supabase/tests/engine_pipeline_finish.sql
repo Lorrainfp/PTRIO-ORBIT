@@ -40,9 +40,20 @@ begin
   from public.orbit_forecasts
   where universe='PTI_REGULAR' and engine_version='orbit_engines_v5'
     and target_date=d and target_slot='00:01'
-    and (selected_group is null or cardinality(selected_groups)<>1
-         or selected_groups[1]<>selected_group);
-  if bad<>0 then raise exception '% forecasts violate the single-pick contract',bad; end if;
+    and (
+      selected_group is null
+      or (target='TODOS' and (
+        cardinality(selected_groups)<>2
+        or selected_groups[1] is distinct from selected_group
+        or selected_groups[2] is null
+        or selected_groups[2] is not distinct from selected_groups[1]
+      ))
+      or (target<>'TODOS' and (
+        cardinality(selected_groups)<>1
+        or selected_groups[1] is distinct from selected_group
+      ))
+    );
+  if bad<>0 then raise exception '% forecasts violate the target-specific pick contract',bad; end if;
 
   select count(*) into bad
   from (
@@ -85,7 +96,7 @@ begin
 
   select count(*) into n
   from public.orbit_outcome_links
-  where event_id=ev and metrics->>'status' in ('HIT','MISS');
+  where event_id=ev and metrics->>'status' in ('HIT','MISS','PARTIAL');
   if n<>48 then raise exception 'Expected 48 persisted HIT/MISS outcome links, got %',n; end if;
 
   select count(*) into bad
@@ -93,7 +104,7 @@ begin
   left join public.orbit_outcome_links ol on ol.forecast_id=f.id and ol.event_id=ev
   where f.universe='PTI_REGULAR' and f.engine_version='orbit_engines_v5'
     and f.target_date=d and f.target_slot='00:01'
-    and (ol.id is null or ol.metrics->>'status' not in ('HIT','MISS'));
+    and (ol.id is null or ol.metrics->>'status' not in ('HIT','MISS','PARTIAL'));
   if bad<>0 then raise exception '% generated forecasts were not scored',bad; end if;
 
   select count(*) into bad

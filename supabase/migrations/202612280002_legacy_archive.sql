@@ -25,3 +25,6 @@ select universe,
 from public.orbit_draw_events
 group by universe;
 grant select on public.orbit_historical_coverage to anon,authenticated;
+
+alter table public.orbit_quarantine add column if not exists dedupe_key text;
+create unique index if not exists orbit_quarantine_dedupe_key on public.orbit_quarantine(dedupe_key) where dedupe_key is not null;

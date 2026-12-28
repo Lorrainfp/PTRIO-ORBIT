@@ -23,6 +23,31 @@ function scoresFor(engine:string,a:number[],mat:number[][]){
  if(engine===engineIds[7])return Array(25).fill(1/25);
  return c.map(x=>(x+0.5)/(n+12.5));
 }
+function scoresForTodos(engine:string,events:any[],flat:number[]){
+ const per=events.map(ev=>counts25((ev.prizes||[]).map((p:any)=>Number(p.group)).filter((g:number)=>g>=1&&g<=25)));
+ const n=per.length;
+ if(engine===engineIds[1]){
+  const cum=Array.from({length:25},()=>[] as number[]),run=Array(25).fill(0);
+  per.forEach(row=>{row.forEach((v:number,i:number)=>run[i]+=v);run.forEach((v:number,i:number)=>cum[i].push(v));});
+  return cum.map(x=>slope(x));
+ }
+ if(engine===engineIds[5]){
+  const w=Math.max(1,Math.min(20,Math.floor(n/2)));
+  const recent=Array(25).fill(0),prior=Array(25).fill(0);
+  per.slice(-w).forEach(row=>row.forEach((v:number,i:number)=>recent[i]+=v));
+  per.slice(-2*w,-w).forEach(row=>row.forEach((v:number,i:number)=>prior[i]+=v));
+  return recent.map((v:number,i:number)=>v/w-prior[i]/w);
+ }
+ if(engine===engineIds[3]||engine===engineIds[4])return Array(25).fill(1/25);
+ if(engine===engineIds[6]){
+  const decay=Math.exp(Math.log(0.5)/20),w=Array(25).fill(0);
+  for(const row of per){for(let i=0;i<25;i++)w[i]*=decay;for(let i=0;i<25;i++)w[i]+=row[i];}
+  const total=w.reduce((a:number,b:number)=>a+b,0);
+  return w.map(v=>(v+0.5)/(total+12.5));
+ }
+ if(engine===engineIds[7])return Array(25).fill(1/25);
+ return scoresFor(engine,flat,transitions(flat));
+}
 function logLossWalk(a:number[],maxFolds=100){const min=20;if(a.length<=min)return null;const start=Math.max(min,a.length-maxFolds);const c=counts25(a.slice(0,start));let loss=0,k=0;for(let i=start;i<a.length;i++){const den=i+12.5;loss-=Math.log2((c[a[i]-1]+0.5)/den);c[a[i]-1]++;k++;}return k?loss/k:null;}
 function logLossRecency(a:number[],halfLife=20,maxFolds=100){const min=20;if(a.length<=min)return null;const decay=Math.exp(Math.log(0.5)/halfLife);const start=Math.max(min,a.length-maxFolds);const w=Array(25).fill(0);for(let i=0;i<start;i++){for(let j=0;j<25;j++)w[j]*=decay;w[a[i]-1]+=1;}let loss=0,k=0;for(let i=start;i<a.length;i++){const den=w.reduce((x,y)=>x+y,0)+12.5;loss-=Math.log2((w[a[i]-1]+0.5)/den);for(let j=0;j<25;j++)w[j]*=decay;w[a[i]-1]+=1;k++;}return k?loss/k:null;}
 function logLossForEngine(a:number[],engine:string,maxFolds=100){const min=20;if(a.length<=min||![engineIds[0],engineIds[3],engineIds[6],engineIds[7]].includes(engine))return null;const start=Math.max(min,a.length-maxFolds);let loss=0,k=0;for(let i=start;i<a.length;i++){const prefix=a.slice(0,i);const mat=transitions(prefix);const probs=scoresFor(engine,prefix,mat);loss-=Math.log2(Math.max(1e-12,probs[a[i]-1]));k++;}return k?{bits:loss/k,folds:k,start_index:start}:null;}
@@ -69,10 +94,10 @@ Deno.serve(async(req)=>{
      const observedMetrics:any={entropy_marginal_ratio:h/LOG25,entropy_rate_bits:hr,entropy_rate_ratio:hr/LOG25,conditional_mi_bits:mi,conditional_information_rate_percent:mi/LOG25*100,uniform_logloss_bits:uniform,frequency_baseline_logloss_bits:ll,frequency_gain_vs_uniform_bits:gain,frequency_gain_rate_percent:gain===null?null:gain/LOG25*100,recency_walkforward_logloss_bits:recencyLl,recency_gain_vs_uniform_bits:recencyLl===null?null:uniform-recencyLl,recency_gain_rate_percent:recencyLl===null?null:(uniform-recencyLl)/LOG25*100};
      if(target==="TODOS"){observedMetrics.repeat_rate_real=repeatRate;observedMetrics.distinct_groups_real=distinctMean;}
      for(const engine of engineIds){
-      const score=scoresFor(engine,series,mat);const wf=target!=="TODOS"?logLossForEngine(series,engine,100):null;
+      const score=target==="TODOS"?scoresForTodos(engine,evs,series):scoresFor(engine,series,mat);const wf=target!=="TODOS"?logLossForEngine(series,engine,100):null;
       const refs:any[]=[];
       const referenceComparisons=refs.map((r:any)=>{const observed=observedMetrics[r.metric];const reference=Number(r.metric_value);return{study_id:r.study_id,metric:r.metric,reference_value:reference,observed_value:observed??null,delta_observed_minus_reference:typeof observed==="number"?observed-reference:null,method:r.method,sample_size:r.sample_size,ci_low:r.ci_low,ci_high:r.ci_high,parameters:r.parameters,version:r.version};});
-      const semantics=scoreType(engine);const summaryJson={sample_size:series.length,events:evs.length,entropy_marginal_bits:h,entropy_marginal_ratio:h/LOG25,entropy_rate_bits:hr,entropy_rate_ratio:hr/LOG25,conditional_mutual_information_bits:mi,conditional_information_rate_percent:mi/LOG25*100,uniform_logloss_bits:uniform,frequency_walkforward_logloss_bits:ll,uniform_minus_model_gain_bits:gain,model_walkforward_logloss_bits:wf?.bits??null,model_walkforward_folds:wf?.folds??0,model_walkforward_start_index:wf?.start_index??null,model_predictive_advantage_rate_percent:wf?((uniform-wf.bits)/LOG25*100):null,frequency_predictive_advantage_rate_percent:gain===null?null:gain/LOG25*100,recency_walkforward_logloss_bits:recencyLl,recency_uniform_minus_model_gain_bits:recencyLl===null?null:uniform-recencyLl,recency_predictive_advantage_rate_percent:recencyLl===null?null:(uniform-recencyLl)/LOG25*100,observed_event_metrics:target==="TODOS"?{repeat_rate:repeatRate,mean_distinct_groups:distinctMean}:null,reference_available:false,reference_count:0,reference_comparisons:[],calibration_status:"NOT_CALIBRATED",probability_status:"NORMALIZED_NOT_CALIBRATED",score_semantics:semantics,comparison_note:"Distribuição matematicamente normalizada; não equivale a calibração empírica. Sinais descritivos não demonstram vantagem preditiva."};
+      const semantics=scoreType(engine);const summaryJson={sample_size:series.length,events:evs.length,entropy_marginal_bits:h,entropy_marginal_ratio:h/LOG25,entropy_rate_bits:target==="TODOS"?null:hr,entropy_rate_ratio:target==="TODOS"?null:hr/LOG25,conditional_mutual_information_bits:target==="TODOS"?null:mi,conditional_information_rate_percent:target==="TODOS"?null:mi/LOG25*100,temporal_metrics_applicable:target!=="TODOS",uniform_logloss_bits:uniform,frequency_walkforward_logloss_bits:ll,uniform_minus_model_gain_bits:gain,model_walkforward_logloss_bits:wf?.bits??null,model_walkforward_folds:wf?.folds??0,model_walkforward_start_index:wf?.start_index??null,model_predictive_advantage_rate_percent:wf?((uniform-wf.bits)/LOG25*100):null,frequency_predictive_advantage_rate_percent:gain===null?null:gain/LOG25*100,recency_walkforward_logloss_bits:recencyLl,recency_uniform_minus_model_gain_bits:recencyLl===null?null:uniform-recencyLl,recency_predictive_advantage_rate_percent:recencyLl===null?null:(uniform-recencyLl)/LOG25*100,observed_event_metrics:target==="TODOS"?{repeat_rate:repeatRate,mean_distinct_groups:distinctMean}:null,reference_available:false,reference_count:0,reference_comparisons:[],calibration_status:"NOT_CALIBRATED",probability_status:"NORMALIZED_NOT_CALIBRATED",score_semantics:semantics,comparison_note:"Distribuição matematicamente normalizada; não equivale a calibração empírica. Sinais descritivos não demonstram vantagem preditiva."};
       const cutoffAt=new Date().toISOString();const runId=await uuidFromSeed([engine,VERSION,"LIVE",universe,target,slot||"ALL",runDay,datasetHash].join("|"));runIds.push(runId);const runEntry={id:runId,scores:score,cutoffAt,sampleSize:series.length};runMap[engine+"|"+target+"|"+(slot||"ALL")]=runEntry;runMapById.set(runId,runEntry);
       runPayloads.push({id:runId,engine_id:engine,engine_version:VERSION,mode:"LIVE",universe,target,slot:slot?slot:null,date_from:evs[0].draw_date,date_to:evs.at(-1).draw_date,cutoff_at:cutoffAt,dataset_sha256:datasetHash,parameters:{version:VERSION,window:20,laplace_alpha:0.5,recency_half_life:20,walkforward_max_folds:100,source:"OFFICIAL_CONFIRMED_ONLY"},result_summary:summaryJson});
       const probabilities=probabilityVector(engine,score);const ordered=engine===engineIds[7]?seededOrder(datasetHash+"|"+target+"|"+(slot||"ALL")+"|"+engine).map(g=>({animal_group:g,score:1/25,probability:1/25})):score.map((v:number,i:number)=>({animal_group:i+1,score:Number.isFinite(v)?v:0,probability:probabilities[i]})).sort((a:any,b:any)=>b.score-a.score||a.animal_group-b.animal_group);

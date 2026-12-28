@@ -4,12 +4,12 @@ returns trigger language plpgsql as $$
 begin
   if new.selected_group is not null then
     if new.target='TODOS' then
-      if cardinality(new.selected_groups) <> 2
+      if coalesce(cardinality(new.selected_groups),0) <> 2
          or new.selected_groups[1] <> new.selected_group
          or new.selected_groups[2] = new.selected_groups[1] then
         raise exception 'TODOS selected_groups must contain two distinct groups, with selected_group first';
       end if;
-    elsif cardinality(new.selected_groups) <> 1
+    elsif coalesce(cardinality(new.selected_groups),0) <> 1
        or new.selected_groups[1] <> new.selected_group then
       raise exception 'selected_groups must contain exactly selected_group';
     end if;

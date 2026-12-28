@@ -76,7 +76,7 @@ jobs:
           grep -Fxq schema.sql /tmp/orbit-predeploy-files.txt
           grep -Fxq data.sql /tmp/orbit-predeploy-files.txt
           rm -f artifacts/predeploy/roles.sql artifacts/predeploy/schema.sql artifacts/predeploy/data.sql artifacts/predeploy/database-backup.tar.gz /tmp/orbit-predeploy-check.tar.gz /tmp/orbit-predeploy-files.txt
-          sha256sum artifacts/predeploy/database-backup.tar.gz.gpg artifacts/predeploy/migrations-preview.txt > artifacts/predeploy/SHA256SUMS
+          (cd artifacts/predeploy && sha256sum database-backup.tar.gz.gpg migrations-preview.txt > SHA256SUMS)
       - name: Guardar backup criptografado como artefato antes da implantação
         uses: actions/upload-artifact@v4
         with:

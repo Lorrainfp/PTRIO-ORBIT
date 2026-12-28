@@ -127,6 +127,16 @@ begin
   where universe='PTI_REGULAR' and engine_version='orbit_engines_v5'
     and evaluable>0;
   if n<>48 then raise exception 'Expected 48 evaluated engine/target combinations, got %',n; end if;
+  select coalesce(sum(complete_engine_sets),0) into n
+  from public.orbit_forecast_performance_system
+  where universe='PTI_REGULAR' and target in ('G1','G2','G3','G4','G5','TODOS');
+  if n<>6 then raise exception 'Expected six complete eight-engine target sets, got %',n; end if;
+
+  select coalesce(sum(complete_engine_sets),0) into n
+  from public.orbit_forecast_performance_system_slot
+  where universe='PTI_REGULAR' and target in ('G1','G2','G3','G4','G5','TODOS')
+    and target_slot='00:01';
+  if n<>6 then raise exception 'Expected six complete eight-engine slot sets, got %',n; end if;
 end;
 $$;
 commit;

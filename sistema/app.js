@@ -12,13 +12,13 @@ fetch(url+"/rest/v1/orbit_service_health?select=*",{headers}),
 fetch(url+"/rest/v1/orbit_historical_coverage?select=*&universe=eq.PTI_REGULAR",{headers}),
 fetch(url+"/rest/v1/orbit_observed_calendar?select=*&universe=eq.PTI_REGULAR&order=observed_year.asc,weekday.asc,draw_slot.asc&limit=500",{headers}),
 fetch(url+"/rest/v1/orbit_backfill_coverage?select=*",{headers}),
-fetch(url+"/rest/v1/orbit_engine_dashboard?select=*&target=eq.TODOS&slot=is.null&order=created_at.desc&limit=8",{headers}),
+fetch(url+"/rest/v1/orbit_engine_dashboard?select=*&slot=is.null&order=created_at.desc&limit=48",{headers}),
 fetch(url+"/rest/v1/orbit_forecast_dashboard?select=*&target_date=gte."+today+"&order=target_date.asc,target_slot.asc&limit=1000",{headers})
 ]);
 if(!events.ok)throw new Error("Banco central: "+events.status);
 const raw=await events.json();S.cloudHealth=health.ok?(await health.json())[0]||null:null;S.historicalCoverage=coverage.ok?await coverage.json():[];S.calendarEvidence=calendar.ok?await calendar.json():[];S.backfillCoverage=backfill.ok?await backfill.json():[];
 S.engineRuns=engineRuns.ok?await engineRuns.json():[];S.engineScores=[];
-if(S.engineRuns.length){const ids=S.engineRuns.map(x=>x.id);const q=encodeURIComponent("("+ids.join(",")+")");const sr=await fetch(url+"/rest/v1/orbit_engine_score_dashboard?select=*&engine_run_id=in."+q+"&order=engine_id.asc,rank.asc&limit=500",{headers});S.engineScores=sr.ok?await sr.json():[];}
+if(S.engineRuns.length){const ids=S.engineRuns.map(x=>x.id);const q=encodeURIComponent("("+ids.join(",")+")");const sr=await fetch(url+"/rest/v1/orbit_engine_score_dashboard?select=*&engine_run_id=in."+q+"&order=engine_id.asc,rank.asc&limit=2000",{headers});S.engineScores=sr.ok?await sr.json():[];}
 const future=forecasts.ok?await forecasts.json():[];S.forecasts=future.length?future.filter(x=>x.target_date===future[0].target_date&&x.target_slot===future[0].target_slot):[];S.forecastScores=[];
 if(S.forecasts.length){const ids=S.forecasts.map(x=>x.id);const q=encodeURIComponent("("+ids.join(",")+")");const fs=await fetch(url+"/rest/v1/orbit_forecast_score_dashboard?select=*&forecast_id=in."+q+"&order=engine_id.asc,target.asc,rank.asc&limit=5000",{headers});S.forecastScores=fs.ok?await fs.json():[];}
 return raw.map(e=>{const p=Array(5).fill(null);(e.prizes||[]).forEach(x=>{if(x.position>=1&&x.position<=5)p[x.position-1]=x});

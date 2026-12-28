@@ -99,7 +99,7 @@ Deno.serve(async(req)=>{
     const targetDate=addDays(local.date,delta);
     if(targetDate<rule.effective_from||(rule.effective_to&&targetDate>rule.effective_to))continue;
     usedSlots.add(dedupe);
-    const existing=await api(base,key,"orbit_forecasts?select=id,engine_id,engine_version,target,calendar_status&target_date=eq."+targetDate+"&target_slot=eq."+slotKey+"&limit=1000");
+    const existing=await api(base,key,"orbit_forecast_dashboard?select=id,engine_id,engine_version,target,calendar_status,universe&universe=eq."+universe+"&target_date=eq."+targetDate+"&target_slot=eq."+slotKey+"&limit=1000");
     const existingKeys=new Set(existing.map((x:any)=>x.engine_id+"|"+x.engine_version+"|"+x.target+"|"+x.calendar_status));
     for(const engine of engineIds)for(const target of targets){
      
@@ -112,7 +112,7 @@ Deno.serve(async(req)=>{
     }
    }
    const insertedForecastIds=new Set<string>();
-   for(let i=0;i<forecastRows.length;i+=100){const inserted=await api(base,key,"orbit_forecasts?on_conflict=engine_id,engine_version,target_date,target_slot,target,calendar_status","POST",forecastRows.slice(i,i+100),"resolution=ignore-duplicates,return=representation");inserted.forEach((x:any)=>insertedForecastIds.add(x.id));}
+   for(let i=0;i<forecastRows.length;i+=100){const inserted=await api(base,key,"orbit_forecasts?on_conflict=engine_run_id,target_date,target_slot,target,calendar_status","POST",forecastRows.slice(i,i+100),"resolution=ignore-duplicates,return=representation");inserted.forEach((x:any)=>insertedForecastIds.add(x.id));}
    const newForecastScores=forecastScoreRows.filter(x=>insertedForecastIds.has(x.forecast_id));
    for(let i=0;i<newForecastScores.length;i+=500)await api(base,key,"orbit_forecast_scores?on_conflict=forecast_id,animal_group","POST",newForecastScores.slice(i,i+500),"resolution=ignore-duplicates,return=minimal");
    const snapshot={event_count:normalized.length,date_from:normalized[0].draw_date,date_to:normalized.at(-1).draw_date,dataset_sha256:datasetHash,engine_runs:runIds.length,engines:engineIds,synthetic_layer:"TRANSVERSAL_NOT_A_FORECAST_ENGINE",targets,slots_processed:slots.length};

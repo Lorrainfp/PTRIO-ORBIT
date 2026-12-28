@@ -2,10 +2,18 @@
 const VERSION = "orbit_collector_v1";
 const UA = "PT-RIO-ORBIT/1.0 (research collector; contact: repository owner)";
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+async function fetchRetry(url:string,init:RequestInit={},attempts=3){
+ let last:unknown;
+ for(let i=0;i<attempts;i++){
+  try{const r=await fetch(url,init);if(i<attempts-1&&(r.status===429||r.status>=500)){await wait(1000*(2**i));continue;}return r;}
+  catch(e){last=e;if(i<attempts-1){await wait(1000*(2**i));continue;}throw e;}
+ }
+ throw last;
+}
 import { parseOjogo, parseResult, parsePix, type Obs } from "../_shared/pt-rio-parsers.ts";
 async function allowedByRobots(base:string,path:string){
  try{
-  const r=await fetch(base+"/robots.txt",{headers:{"user-agent":UA}});
+  const r=await fetchRetry(base+"/robots.txt",{headers:{"user-agent":UA}});
   if(!r.ok&&r.status!==404)return false;
   if(r.status===404)return true;
   const txt=await r.text(); let applies=false,blocked:string[]=[];
@@ -16,7 +24,7 @@ async function allowedByRobots(base:string,path:string){
 async function rest(base:string,key:string,path:string,init:RequestInit={}){
  const headers=new Headers({"apikey":key,"authorization":"Bearer "+key,"content-type":"application/json"});
  if(init.headers)new Headers(init.headers).forEach((v,k)=>headers.set(k,v));
- const r=await fetch(base+"/rest/v1/"+path,{...init,headers});
+ const method=(init.method||"GET").toUpperCase();const safeRetry=method==="GET"||(headers.get("Prefer")||"").includes("resolution=ignore-duplicates");let r:Response|undefined;for(let i=0;i<(safeRetry?3:1);i++){try{r=await fetch(base+"/rest/v1/"+path,{...init,headers});if(safeRetry&&i<2&&(r.status===429||r.status>=500)){await wait(1000*(2**i));continue;}break;}catch(e){if(!safeRetry||i===2)throw e;await wait(1000*(2**i));}}if(!r)throw new Error("Supabase REST sem resposta");
  const body=await r.text(); if(!r.ok)throw new Error("Supabase REST "+r.status+": "+body.slice(0,400));
  return body?JSON.parse(body):null;
 }
@@ -41,7 +49,7 @@ Deno.serve(async(req)=>{
     const url=src.base_url+path;
     if(!await allowedByRobots(src.base_url,path)){errors++;sourceResults[src.code+"_"+iso(d)]={status:"ROBOTS_BLOCKED"};continue;}
     try{
-     const response=await fetch(url,{headers:{"user-agent":UA,"accept":"text/html"},redirect:"follow"});
+     const response=await fetchRetry(url,{headers:{"user-agent":UA,"accept":"text/html"},redirect:"follow"});
      const html=await response.text();
      if(html.length>5*1024*1024)throw new Error("Resposta acima de 5 MB");
      const digest=await sha(html);

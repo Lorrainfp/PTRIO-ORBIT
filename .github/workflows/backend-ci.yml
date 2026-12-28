@@ -82,6 +82,7 @@ jobs:
         run: |
           DB_URL="$(supabase status -o env | sed -n 's/^DB_URL=//p' | tr -d '"')"
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/forecast_scoring.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/confirmation_temporal_guard.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/engine_run_lifecycle.sql
       - name: Testar privilégios e isolamento de dados
         run: |

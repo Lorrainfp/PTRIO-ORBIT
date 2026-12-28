@@ -112,7 +112,7 @@ begin
     perform public.orbit_confirm_event(archive_event_id,'Revisão humana de candidato de fonte única');
     raise exception 'A fonte única não pode ser promovida sem consenso de duas fontes';
   exception when others then
-    if position('consenso de pelo menos duas fontes' in sqlerrm)=0 then
+    if position('Evento não elegível para confirmação' in sqlerrm)=0 then
       raise;
     end if;
   end;

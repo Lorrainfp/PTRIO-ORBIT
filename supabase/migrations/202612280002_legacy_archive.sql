@@ -361,3 +361,42 @@ select s.code as source_code,min(b.month_start) as first_month,max(b.month_start
 from public.orbit_backfill_months b join public.orbit_sources s on s.id=b.source_id
 group by s.code;
 grant select on public.orbit_backfill_coverage to anon,authenticated;
+
+create or replace function public.orbit_bootstrap_cron(p_project_url text,p_collector_token text)
+returns jsonb language plpgsql security definer set search_path=public,vault,cron,net as $$
+declare url_secret_id uuid; token_secret_id uuid;
+begin
+ if p_project_url !~ '^https://[a-z0-9-]+[.]supabase[.]co$' then raise exception 'SUPABASE_URL inválida'; end if;
+ if length(coalesce(p_collector_token,''))<32 then raise exception 'ORBIT_COLLECTOR_TOKEN deve ter ao menos 32 caracteres'; end if;
+ select id into url_secret_id from vault.secrets where name='orbit_collector_url' order by created_at desc limit 1;
+ if url_secret_id is null then
+  perform vault.create_secret(p_project_url,'orbit_collector_url','URL do projeto PT-RIO ORBIT');
+ else
+  perform vault.update_secret(url_secret_id,p_project_url,'orbit_collector_url','URL do projeto PT-RIO ORBIT');
+ end if;
+ select id into token_secret_id from vault.secrets where name='orbit_collector_token' order by created_at desc limit 1;
+ if token_secret_id is null then
+  perform vault.create_secret(p_collector_token,'orbit_collector_token','Token privado do coletor PT-RIO ORBIT');
+ else
+  perform vault.update_secret(token_secret_id,p_collector_token,'orbit_collector_token','Token privado do coletor PT-RIO ORBIT');
+ end if;
+ perform cron.schedule('orbit-collector-every-five-minutes','*/5 * * * *',
+  $job$ select net.http_post(
+    url := (select decrypted_secret from vault.decrypted_secrets where name='orbit_collector_url' order by created_at desc limit 1) || '/functions/v1/collect-pt-rio',
+    headers := jsonb_build_object('Content-Type','application/json','x-orbit-collector-token',
+      (select decrypted_secret from vault.decrypted_secrets where name='orbit_collector_token' order by created_at desc limit 1)),
+    body := '{}'::jsonb
+  ); $job$);
+ perform cron.schedule('orbit-engines-daily','15 3 * * *',
+  $job$ select net.http_post(
+    url := (select decrypted_secret from vault.decrypted_secrets where name='orbit_collector_url' order by created_at desc limit 1) || '/functions/v1/run-engines',
+    headers := jsonb_build_object('Content-Type','application/json','x-orbit-collector-token',
+      (select decrypted_secret from vault.decrypted_secrets where name='orbit_collector_token' order by created_at desc limit 1)),
+    body := '{}'::jsonb
+  ); $job$);
+ perform cron.schedule('orbit-cron-history-cleanup','20 4 * * *',
+  $$ delete from cron.job_run_details where end_time < now() - interval '30 days' $$);
+ return jsonb_build_object('status','SCHEDULED','collector','*/5 * * * *','engines','15 3 * * * UTC','cleanup','20 4 * * * UTC');
+end $$;
+revoke all on function public.orbit_bootstrap_cron(text,text) from public,anon,authenticated;
+grant execute on function public.orbit_bootstrap_cron(text,text) to service_role;

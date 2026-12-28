@@ -134,8 +134,11 @@ def main():
     page_total=0
     for y,m in month_range(START,END):
         ym=f"{y:04d}-{m:02d}";month_url=monthly.get(ym)
-        if not month_url:continue
         REPORT["months"]+=1
+        if not month_url:
+            if not DRY:
+                rest("orbit_backfill_months?on_conflict=source_id,month_start","POST",{"source_id":source_id,"month_start":month_start(y,m),"status":"NO_ARCHIVE","error_text":"Mês ausente no índice histórico da fonte"},"resolution=merge-duplicates,return=minimal")
+            continue
         if not DRY:
             state=rest("orbit_backfill_months?select=status&source_id=eq."+source_id+"&month_start=eq."+month_start(y,m))
             if state and state[0]["status"]=="COMPLETED":

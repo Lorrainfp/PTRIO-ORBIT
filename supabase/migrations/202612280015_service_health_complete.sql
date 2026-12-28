@@ -1,6 +1,6 @@
 -- Complete operational health fields consumed by the audit panel.
 -- Existing columns are retained in their original order for CREATE OR REPLACE compatibility.
-create or replace view public.orbit_service_health as
+create or replace view public.orbit_service_health_complete as
 select
  (select max(finished_at) from public.orbit_collector_runs where status in ('SUCCESS','PARTIAL')) as last_collector_success,
  (select max(started_at) from public.orbit_collector_runs) as last_collector_run,
@@ -21,4 +21,4 @@ select
     where evidence_source_count=1
     group by event_id
   ) single_source) as single_source_events;
-grant select on public.orbit_service_health to anon,authenticated;
+grant select on public.orbit_service_health_complete to anon,authenticated;

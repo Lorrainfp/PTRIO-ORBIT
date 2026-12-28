@@ -30,6 +30,7 @@ jobs:
           test -s sistema/styles.css
           test -s sistema/app.js
           test -s sistema/README.md
+          test -s sistema/cloud-config.js
           grep -q 'data-page="pti"' sistema/index.html
           grep -q 'data-page="federal"' sistema/index.html
           grep -q 'data-page="import"' sistema/index.html
@@ -38,6 +39,7 @@ jobs:
           grep -q 'data-page="motors"' sistema/index.html
           ! grep -E 'legado_orbit/' sistema/index.html sistema/app.js sistema/styles.css
           node --check sistema/app.js
+          node --check sistema/cloud-config.js
           grep -q 'function apply()' sistema/app.js
           grep -q 'function render()' sistema/app.js
       - name: Verificar HTML básico
@@ -61,6 +63,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Gerar configuração pública do banco central
+        env:
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          ref=os.environ.get("SUPABASE_PROJECT_REF","").strip()
+          key=os.environ.get("SUPABASE_ANON_KEY","").strip()
+          cfg={"url":f"https://{ref}.supabase.co" if ref and key else "","anonKey":key if ref and key else ""}
+          Path("sistema/cloud-config.js").write_text("window.ORBIT_CONFIG = "+json.dumps(cfg)+";\\n",encoding="utf-8")
+          print("Banco central configurado" if cfg["url"] else "Sem variáveis do Supabase: painel sem backend")
+          PY
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

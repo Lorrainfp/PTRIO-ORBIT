@@ -43,6 +43,7 @@ export function parseResult(html:string):Obs[]{
 export function parsePix(html:string):Obs[]{
  const out:Obs[]=[];
  for(const section of headingSections(html)){
+  if(/\\bFEDERAL\\b/i.test(section.heading))continue;
   const h=/Deu no poste das\s*(\d{1,2})\s*h\b/i.exec(section.heading);if(!h)continue;
   const dm=/(\d{2}\/\d{2}\/\d{4})/.exec(section.heading);if(!dm)continue;
   const d=dateISO(dm[1]);if(!d)continue;const drawSlot=slot(h[1]);

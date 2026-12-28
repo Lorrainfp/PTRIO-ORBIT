@@ -32,6 +32,7 @@ def fetch(url):
     req=urllib.request.Request(url,headers={"User-Agent":UA,"Accept":"text/html"})
     with urllib.request.urlopen(req,timeout=40) as r:return r.status,r.headers.get("Content-Type",""),r.read()
 def robot_delay():
+    global ROBOTS
     req=urllib.request.Request(BASE_URL+"/robots.txt",headers={"User-Agent":UA})
     try:
         with urllib.request.urlopen(req,timeout=20) as r:txt=r.read().decode("utf-8","replace")
@@ -40,7 +41,8 @@ def robot_delay():
         raise RuntimeError("Não foi possível validar robots.txt: HTTP "+str(e.code))
     rp=urllib.robotparser.RobotFileParser();rp.set_url(BASE_URL+"/robots.txt");rp.parse(txt.splitlines())
     if not rp.can_fetch(UA,BASE_URL+"/historico.html"):raise RuntimeError("robots.txt não autoriza o arquivo histórico")
-    global ROBOTS\n    ROBOTS=rp\n    delay=rp.crawl_delay(UA) or rp.crawl_delay("*") or 1.2
+    ROBOTS=rp
+    delay=rp.crawl_delay(UA) or rp.crawl_delay("*") or 1.2
     REPORT["robots_allowed"]=True
     return max(1.0,float(delay))
 class Links(HTMLParser):

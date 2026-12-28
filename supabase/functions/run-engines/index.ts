@@ -76,7 +76,7 @@ Deno.serve(async(req)=>{
       runPayloads.push({id:runId,engine_id:engine,engine_version:VERSION,mode:"LIVE",universe,target,slot:slot?slot:null,date_from:evs[0].draw_date,date_to:evs.at(-1).draw_date,cutoff_at:cutoffAt,dataset_sha256:datasetHash,parameters:{version:VERSION,window:20,laplace_alpha:0.5,recency_half_life:20,walkforward_max_folds:100,source:"OFFICIAL_CONFIRMED_ONLY"},result_summary:summaryJson});
       const ordered=engine===engineIds[7]?seededOrder(datasetHash+"|"+target+"|"+(slot||"ALL")+"|"+engine).map(g=>({animal_group:g,score:1/25})):score.map((v:number,i:number)=>({animal_group:i+1,score:Number.isFinite(v)?v:0})).sort((a:any,b:any)=>b.score-a.score||a.animal_group-b.animal_group);
       const rankMap=new Map(ordered.map((x:any,i:number)=>[x.animal_group,i+1]));
-      if(engine!==engineIds[6])score.forEach((v:number,i:number)=>scoreRows.push({engine_run_id:runId,animal_group:i+1,score:Number.isFinite(v)?v:0,rank:rankMap.get(i+1),details:{count:c[i],proportion:c[i]/series.length}}));
+      if(engine!==engineIds[6])score.forEach((v:number,i:number)=>scoreRows.push({engine_run_id:runId,animal_group:i+1,score:Number.isFinite(v)?v:0,rank:rankMap.get(i+1),details:engine===engineIds[7]?{baseline:"UNIFORM_1_25",deterministic_seed:datasetHash+"|"+target+"|"+(slot||"ALL")+"|"+engine}:{count:c[i],proportion:c[i]/series.length}}));
      }
     }
    }

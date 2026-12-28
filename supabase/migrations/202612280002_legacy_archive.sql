@@ -241,7 +241,7 @@ create unique index orbit_forecast_prereg_identity
 create or replace function public.orbit_score_forecasts_for_event(p_event_id uuid)
 returns integer language plpgsql security definer set search_path=public as $$
 declare ev record; f record; actuals smallint[]; actual_group smallint; actual_rank integer;
-        top1 smallint; top3 smallint[]; hits integer; top1hits integer; metrics jsonb; n integer:=0; pos integer;
+        top1 smallint; top3 smallint[]; hits integer; top1hits integer; metrics jsonb; n integer:=0; pos integer; score_count integer;
 begin
  select id,universe,draw_date,draw_slot,status into ev from orbit_draw_events where id=p_event_id;
  if not found or ev.status<>'OFFICIAL_CONFIRMED' then raise exception 'Evento precisa estar OFFICIAL_CONFIRMED'; end if;
@@ -255,6 +255,8 @@ begin
   where er.universe=ev.universe and fc.target_date=ev.draw_date and fc.target_slot=ev.draw_slot
  loop
   if exists(select 1 from orbit_outcome_links where forecast_id=f.id and event_id=p_event_id) then continue; end if;
+  select count(*) into score_count from orbit_forecast_scores where forecast_id=f.id;
+  if score_count<>25 then raise exception 'Previsão % possui % escores; esperado 25',f.id,score_count; end if;
   select animal_group into top1 from orbit_forecast_scores where forecast_id=f.id order by rank limit 1;
   select array_agg(animal_group order by rank) into top3 from orbit_forecast_scores where forecast_id=f.id and rank<=3;
   if f.target='TODOS' then

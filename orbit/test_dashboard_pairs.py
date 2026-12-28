@@ -129,7 +129,8 @@ class DashboardPairAudit(unittest.TestCase):
                   (7,'BACKTEST','gap_v1','TODOS',2,98,'2026-12-19','09:00','[1,2]'),
                   (8,'LIVE','gap_v1','G1',3,102,'2026-12-19','09:00','[1,2,3]'),
                   (9,'LIVE','gap_v1','G1',3,103,'2026-12-23','00:00','[1,2,3]'),
-                  (10,'LIVE','gap_v1','G1',3,104,'2026-12-24','09:00','[1,2,3]');
+                  (10,'LIVE','gap_v1','G1',3,104,'2026-12-24','09:00','[1,2,3]'),
+                  (11,'LIVE','random_v1','G2',3,105,'2026-12-20','10:00','[1,2,3]');
                 INSERT INTO outcomes VALUES
                   (1,0,'[1]'),(2,1,'[2]'),(3,0,'[2]'),(4,0,'[3]'),
                   (5,0,'[4]'),(6,0,'[5]'),(7,1,'[1,2,3,4,5]');
@@ -151,13 +152,18 @@ class DashboardPairAudit(unittest.TestCase):
             con.commit()
             con.close()
 
-            old_rev, old_forense = dashboard.REV, dashboard.FORENSE
+            old_rev, old_forense, old_datetime = dashboard.REV, dashboard.FORENSE, dashboard.datetime
+            class FixedDateTime(old_datetime):
+                @classmethod
+                def now(cls, tz=None):
+                    return cls(2026, 12, 20, 10, 0, tzinfo=tz)
             dashboard.REV = None
             dashboard.FORENSE = None
+            dashboard.datetime = FixedDateTime
             try:
                 data = dashboard.collect(str(root))
             finally:
-                dashboard.REV, dashboard.FORENSE = old_rev, old_forense
+                dashboard.REV, dashboard.FORENSE, dashboard.datetime = old_rev, old_forense, old_datetime
 
             self.assertEqual(data["h1"]["n"], 1)
             self.assertEqual(data["h1"]["hits"], 1)

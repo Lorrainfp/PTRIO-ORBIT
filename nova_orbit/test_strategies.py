@@ -341,6 +341,34 @@ class UniverseStrategyTests(unittest.TestCase):
         self.assertEqual(len(fed["results"]),1)
         self.assertEqual(self.con.execute("SELECT COUNT(*) FROM universe_strategy_predictions WHERE universe_id='FEDERAL_OFICIAL'").fetchone()[0],7)
 
+    def test_walk_forward_history_is_strictly_isolated_by_time_slot(self):
+        self.seed_worlds()
+        base=date(2026,1,1)
+        for i in range(25):
+            day=(base+timedelta(days=i)).isoformat()
+            for pos in range(1,6):
+                group=((i*7+pos*3)%25)+1
+                self.add("v_clean_results",f"pt-16h-{i}-{pos}",{
+                    "banca":"PT-RIO","draw_date":day,"draw_time":"16:00",
+                    "position":pos,"milhar":self.group_milhar(group),"grupo":group})
+        self.con.commit()
+        classify_records(self.con)
+        result=calculate_universe_strategies(self.con,min_history=20,k=3)
+        pt=result["universes"]["PT_RIO_REGULAR"]
+        self.assertTrue(result["rules"]["slot_isolation"])
+        self.assertFalse(result["rules"]["cross_slot_data_sharing"])
+        self.assertEqual(pt["slot_quality"]["16:00"]["events"],25)
+        self.assertEqual(pt["slot_quality"]["16:00"]["evaluated_events"],5)
+        rows=self.con.execute("""SELECT event_time,history_n FROM universe_strategy_predictions
+          WHERE universe_id='PT_RIO_REGULAR' AND event_time='16:00' AND target='G1'
+          AND strategy='freq_all_v1' ORDER BY event_date""").fetchall()
+        self.assertEqual(len(rows),5)
+        self.assertTrue(all(r["history_n"]==20+i for i,r in enumerate(rows)))
+        summary=pt["results"]["16:00|G1|freq_all_v1"]
+        self.assertEqual(summary["n"],5)
+        self.assertIn("14:20|G1|freq_all_v1",pt["results"])
+        self.assertEqual(pt["slot_quality"]["14:20"]["evaluated_events"],4)
+
     def test_legacy_capture_is_evidence_only_and_not_training(self):
         p=self.root/"legacy.jsonl"
         p.write_text(json.dumps({"capture_at":"2026-12-23T17:21:00-03:00","row_number":1,

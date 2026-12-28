@@ -1,0 +1,33 @@
+name: Nova Central · validação isolada
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'nova_orbit/**'
+      - '.github/workflows/nova-orbit-validation.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Testar núcleo, universos e estratégias
+        run: python -m unittest nova_orbit.test_core nova_orbit.test_universes nova_orbit.test_strategies -v
+      - name: Validar geração da Nova Central com bancos históricos
+        run: |
+          test -s data/store/data.db
+          test -s data/lab/lab.db
+          TMP="$(mktemp -d)"
+          python -m nova_orbit.cli --db "$TMP/nova.db" transfer --root . --out "$TMP/index.html"
+          test -s "$TMP/index.html"
+          grep -q 'PT-RIO ORBIT · Nova Central' "$TMP/index.html"
+          grep -q 'HORÁRIOS ISOLADOS' "$TMP/index.html"

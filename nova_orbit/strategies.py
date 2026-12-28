@@ -314,6 +314,7 @@ def _fingerprint(universe,events):
 
 def calculate_universe_strategies(con: sqlite3.Connection, min_history: int | None = None,
                                   k: int | None = None) -> dict:
+    """Walk-forward independente por universo E por horário; nunca transfere eventos entre slots."""
     ensure_schema(con)
     configs=current_universe_configs(con)
     outputs={}
@@ -327,51 +328,60 @@ def calculate_universe_strategies(con: sqlite3.Connection, min_history: int | No
         if universe_min<1 or universe_k<1 or universe_k>25 or recent_window<1:
             raise ValueError(f"parâmetros inválidos para {universe}")
         all_events,quality=_events_for_universe(con,universe)
-        # Resultados com horário Federal não homologado continuam visíveis no painel,
-        # mas não entram na ordem temporal nem no walk-forward.
         events=[event for event in all_events if event.get("training_eligible",True)]
-        quality["training_events"]=len(events)
+        by_slot={}
+        for event in events:
+            slot=_slot(event.get("event_time"))
+            by_slot.setdefault(slot,[]).append(event)
+        for slot in by_slot:
+            by_slot[slot].sort(key=lambda e:(e["event_date"],e["event_time"],e["event_key"]))
         fingerprint=_fingerprint(universe,events)
-        predictions=[]; summaries={}
-        for target in targets:
-            history_events=_history_for_target(events,target)
-            for strategy in strategies:
-                observations=[]; periods={}
-                for idx in range(universe_min,len(events)):
-                    prior=history_events[:idx]
-                    event=events[idx]
-                    picks=_picks(strategy,prior,event["event_key"],universe,target,universe_k,recent_window)[:universe_k]
-                    actual=event["groups"] if target=="TODOS" else [event["groups"][int(target[1:])-1]]
-                    hit=int(bool(set(picks)&set(actual)))
-                    chance=(1-(1-universe_k/25)**5) if target=="TODOS" else universe_k/25
-                    obs={"event":event,"picks":picks,"actual":actual,"hit":hit,
-                         "chance":chance,"history_n":idx}
-                    observations.append(obs)
-                    predictions.append((event,target,strategy,idx,picks,actual,hit,chance))
-                    month=event["event_date"][:7]
-                    periods.setdefault(month,[]).append(obs)
-                n=len(observations); hits=sum(x["hit"] for x in observations)
-                expected=sum(x["chance"] for x in observations)
-                summaries[f"{target}|{strategy}"]={
-                    "target":target,"strategy":strategy,"n":n,"hits":hits,
-                    "rate":hits/n if n else None,"expected_hits":expected,
-                    "chance_mean":expected/n if n else None,
-                    "delta_pp":100*(hits-expected)/n if n else None,
-                    "wilson95":_wilson(hits,n),"periods":{
-                        m:{"n":len(items),"hits":sum(x["hit"] for x in items),
-                           "rate":sum(x["hit"] for x in items)/len(items),
-                           "delta_pp":100*(sum(x["hit"] for x in items)-sum(x["chance"] for x in items))/len(items)}
-                        for m,items in sorted(periods.items())}}
+        predictions=[]; summaries={}; slot_quality={}
+        evaluated_total=0
+        for slot,slot_events in sorted(by_slot.items()):
+            evaluated=max(0,len(slot_events)-universe_min)
+            evaluated_total+=evaluated
+            slot_quality[slot]={"events":len(slot_events),"evaluated_events":evaluated}
+            for target in targets:
+                history_events=_history_for_target(slot_events,target)
+                for strategy in strategies:
+                    observations=[]; periods={}
+                    for idx in range(universe_min,len(slot_events)):
+                        prior=history_events[:idx]
+                        event=slot_events[idx]
+                        picks=_picks(strategy,prior,event["event_key"],universe,target,universe_k,recent_window)[:universe_k]
+                        actual=event["groups"] if target=="TODOS" else [event["groups"][int(target[1:])-1]]
+                        hit=int(bool(set(picks)&set(actual)))
+                        chance=(1-(1-universe_k/25)**5) if target=="TODOS" else universe_k/25
+                        obs={"event":event,"picks":picks,"actual":actual,"hit":hit,
+                             "chance":chance,"history_n":idx}
+                        observations.append(obs)
+                        predictions.append((event,target,strategy,idx,picks,actual,hit,chance))
+                        month=event["event_date"][:7]
+                        periods.setdefault(month,[]).append(obs)
+                    n=len(observations); hits=sum(x["hit"] for x in observations)
+                    expected=sum(x["chance"] for x in observations)
+                    summaries[f"{slot}|{target}|{strategy}"]={
+                        "slot":slot,"target":target,"strategy":strategy,"n":n,"hits":hits,
+                        "rate":hits/n if n else None,"expected_hits":expected,
+                        "chance_mean":expected/n if n else None,
+                        "delta_pp":100*(hits-expected)/n if n else None,
+                        "wilson95":_wilson(hits,n),"periods":{
+                            m:{"n":len(items),"hits":sum(x["hit"] for x in items),
+                               "rate":sum(x["hit"] for x in items)/len(items),
+                               "delta_pp":100*(sum(x["hit"] for x in items)-sum(x["chance"] for x in items))/len(items)}
+                            for m,items in sorted(periods.items())}}
         parameters={"config_version":config_version,"k":universe_k,"min_history":universe_min,
             "recent_window":recent_window,"strategies":strategies,"targets":targets,
-            "walk_forward":"somente passado antes de cada evento","universe_id":universe}
+            "walk_forward":"somente passado anterior do mesmo horário e universo",
+            "slot_isolation":True,"slots":sorted(by_slot),"universe_id":universe}
         cur=con.execute("""INSERT INTO universe_strategy_runs
           (universe_id,started_at,source_fingerprint,event_count,evaluated_events,
            excluded_incomplete,excluded_conflict,excluded_quarantine,parameters_json,summary_json)
           VALUES(?,?,?,?,?,?,?,?,?,?)""",
-          (universe,now_utc(),fingerprint,len(events),max(0,len(events)-universe_min),
+          (universe,now_utc(),fingerprint,len(events),evaluated_total,
            quality["incomplete_events"]+quality.get("unmapped_time_events",0),quality["conflict_events"],quality["quarantined_records"],
-           canonical(parameters),canonical({"quality":quality,"results":summaries})))
+           canonical(parameters),canonical({"quality":quality,"slot_quality":slot_quality,"results":summaries})))
         run_id=int(cur.lastrowid)
         for event,target,strategy,history_n,picks,actual,hit,chance in predictions:
             con.execute("""INSERT INTO universe_strategy_predictions
@@ -381,14 +391,14 @@ def calculate_universe_strategies(con: sqlite3.Connection, min_history: int | No
               (run_id,universe,event["event_key"],event["event_date"],event["event_time"],
                target,strategy,history_n,canonical(picks),canonical(actual),hit,chance))
         outputs[universe]={"run_id":run_id,"events":len(events),
-            "evaluated_events":max(0,len(events)-universe_min),"quality":quality,
+            "evaluated_events":evaluated_total,"quality":quality,"slot_quality":slot_quality,
             "source_fingerprint":fingerprint,"config_version":config_version,
             "config":config,"results":summaries}
     con.commit()
     return {"status":"CALCULADO","universes":outputs,
-        "rules":{"walk_forward":True,"cross_universe_data_sharing":False,
+        "rules":{"walk_forward":True,"slot_isolation":True,"cross_slot_data_sharing":False,
+        "cross_universe_data_sharing":False,
         "per_universe_config":{u:{"version":configs[u]["version"],**configs[u]["config"]} for u in UNIVERSES}}}
-
 
 def register_manual_prediction(con: sqlite3.Connection, universe: str, event_key: str,
                                event_date: str, event_time: str, target: str,

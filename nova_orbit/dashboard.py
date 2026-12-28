@@ -24,18 +24,21 @@ def render(con: sqlite3.Connection, db_path: Path) -> str:
         payload=json.loads(run["summary_json"]); quality=payload.get("quality",{}); results=payload.get("results",{})
         parameters=json.loads(run["parameters_json"])
         result_rows=[]
-        for target in parameters.get("targets",STRATEGY_TARGETS):
-            for strategy in parameters.get("strategies",STRATEGY_NAMES):
-                item=results.get(f"{target}|{strategy}",{})
-                rate=item.get("rate"); delta=item.get("delta_pp")
-                rate_s=f"{rate:.1%}" if isinstance(rate,(int,float)) else "—"
-                delta_s=f"{delta:+.2f}" if isinstance(delta,(int,float)) else "—"
-                result_rows.append(f'<tr><td>{esc(target)}</td><td><code>{esc(strategy)}</code></td><td>{item.get("n",0)}</td><td>{item.get("hits",0)}</td><td>{rate_s}</td><td>{delta_s}</td></tr>')
-        strategy_cards.append(f"""<article class="comparison"><div class="cardhead"><div><h3>{esc(label)}</h3><small>Execução {run["id"]} · {esc(run["started_at"])} · amostra walk-forward</small></div><span class="status">HISTÓRICO ISOLADO</span></div>
+        slot_quality=payload.get("slot_quality",{})
+        for slot,slot_info in sorted(slot_quality.items()):
+            result_rows.append(f'<tr><th colspan="7">Horário {esc(slot)} · eventos {slot_info.get("events",0)} · avaliados {slot_info.get("evaluated_events",0)} · histórico exclusivo deste horário</th></tr>')
+            for target in parameters.get("targets",STRATEGY_TARGETS):
+                for strategy in parameters.get("strategies",STRATEGY_NAMES):
+                    item=results.get(f"{slot}|{target}|{strategy}",{})
+                    rate=item.get("rate"); delta=item.get("delta_pp")
+                    rate_s=f"{rate:.1%}" if isinstance(rate,(int,float)) else "—"
+                    delta_s=f"{delta:+.2f}" if isinstance(delta,(int,float)) else "—"
+                    result_rows.append(f'<tr><td>{esc(slot)}</td><td>{esc(target)}</td><td><code>{esc(strategy)}</code></td><td>{item.get("n",0)}</td><td>{item.get("hits",0)}</td><td>{rate_s}</td><td>{delta_s}</td></tr>')
+        strategy_cards.append(f"""<article class="comparison"><div class="cardhead"><div><h3>{esc(label)}</h3><small>Execução {run["id"]} · {esc(run["started_at"])} · amostra walk-forward</small></div><span class="status">HORÁRIOS ISOLADOS</span></div>
 <p>Eventos completos: {quality.get("complete_events",run["event_count"])} · elegíveis no treino: {run["event_count"]} · avaliados: {run["evaluated_events"]} · sem horário homologado: {quality.get("unmapped_time_events",0)} · incompletos: {quality.get("incomplete_events",0)} · conflitantes: {run["excluded_conflict"]} · registros em quarentena/pendentes: {run["excluded_quarantine"]}</p><p>Eventos por horário: {esc(" · ".join(f"{slot}: {count}" for slot,count in quality.get("time_slots",{}).items()) or "sem horário identificado")}</p>
 <p class="meta">Fingerprint exclusivo do universo: <code>{esc(run["source_fingerprint"])}</code></p>
-<div class="scroll"><table><thead><tr><th>Alvo</th><th>Estratégia</th><th>Amostra</th><th>Acertos</th><th>Taxa</th><th>Δ vs acaso (p.p.)</th></tr></thead><tbody>{''.join(result_rows)}</tbody></table></div>
-<p class="meta">Configuração v{parameters.get("config_version",1)} · k={parameters.get("k")} · histórico mínimo={parameters.get("min_history")} · janela recente={parameters.get("recent_window")}. O teste é walk-forward: cada previsão usa somente eventos anteriores do mesmo universo.</p></article>""")
+<div class="scroll"><table><thead><tr><th>Horário</th><th>Alvo</th><th>Estratégia</th><th>Amostra</th><th>Acertos</th><th>Taxa</th><th>Δ vs acaso (p.p.)</th></tr></thead><tbody>{''.join(result_rows) or '<tr><td colspan="7">Sem amostra elegível por horário.</td></tr>'}</tbody></table></div>
+<p class="meta">Configuração v{parameters.get("config_version",1)} · k={parameters.get("k")} · histórico mínimo={parameters.get("min_history")} · janela recente={parameters.get("recent_window")}. Cada previsão usa somente eventos anteriores do mesmo horário e universo. Não há transferência entre horários.</p></article>""")
     manual_rows=con.execute("SELECT * FROM manual_predictions ORDER BY event_date,event_time,id").fetchall()
     manual_html="".join(f'<tr><td>{esc(r["event_date"])}</td><td>{esc(r["event_time"])}</td><td>{esc(r["universe_id"])}</td><td>{esc(r["target"])}</td><td>{esc(" · ".join(f"{int(x):02d}" for x in json.loads(r["picks_json"])))}</td><td>{esc(r["status"])}</td><td>{esc(r["note"])}</td></tr>' for r in manual_rows)
     federal_payloads=[json.loads(r["payload_json"]) for r in con.execute("SELECT payload_json FROM records WHERE domain='federal_caixa'").fetchall()]

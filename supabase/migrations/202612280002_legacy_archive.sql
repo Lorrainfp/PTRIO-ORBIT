@@ -406,7 +406,7 @@ returns integer language plpgsql security definer set search_path=public,cron as
 declare n integer;
 begin
  update orbit_collector_runs
- set status='FAILED',finished_at=now(),error_text=coalesce(error_text,'Execução sem encerramento; marcada como timeout pelo monitor.')
+ set status='FAILED',finished_at=now(),error_count=greatest(error_count,1),source_results=source_results||jsonb_build_object('monitor','timeout','message','Execução sem encerramento; marcada como timeout pelo monitor.')
  where status='RUNNING' and started_at<now()-interval '15 minutes';
  get diagnostics n=row_count;
  delete from cron.job_run_details where end_time<now()-interval '30 days';

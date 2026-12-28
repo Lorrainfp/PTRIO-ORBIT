@@ -239,8 +239,8 @@ create unique index if not exists orbit_forecast_prereg_identity
 
 create or replace function public.orbit_score_forecasts_for_event(p_event_id uuid)
 returns integer language plpgsql security definer set search_path=public as $$
-declare ev record; f record; actuals smallint[]; actual_group integer; actual_rank integer;
-        top1 integer; top3 integer[]; hits integer; top1hits integer; metrics jsonb; n integer:=0; pos integer;
+declare ev record; f record; actuals smallint[]; actual_group smallint; actual_rank integer;
+        top1 smallint; top3 smallint[]; hits integer; top1hits integer; metrics jsonb; n integer:=0; pos integer;
 begin
  select id,universe,draw_date,draw_slot,status into ev from orbit_draw_events where id=p_event_id;
  if not found or ev.status<>'OFFICIAL_CONFIRMED' then raise exception 'Evento precisa estar OFFICIAL_CONFIRMED'; end if;

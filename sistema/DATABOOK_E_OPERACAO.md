@@ -272,3 +272,7 @@ As referências históricas recuperadas foram carregadas na migração `20261228
 O motor 8 executa uma distribuição de frequência com decaimento exponencial e meia-vida de 20 observações; seu log-loss é avaliado em walk-forward contra uniforme. Os motores 1–6 possuem rankings descritivos/condicionais e suas métricas são armazenadas por alvo e slot.
 
 **Limite de homologação:** ainda não há distribuição sintética histórica específica para cada um dos oito motores, nem validação fora da amostra suficiente para declarar vantagem preditiva. As referências globais recuperadas não serão copiadas artificialmente para os outros motores. A homologação deve exigir as referências próprias de cada motor ou registrar explicitamente a ausência.
+
+### Agenda provisória sem homologação manual
+
+A coleta e os cálculos diários não dependem de calendário homologado. Quando não existe regra VALIDATED, o motor usa horários observados no ano corrente com pelo menos três datas e observação recente (últimos 30 dias) para gerar pré-registros marcados `PROVISIONAL`. Se houver regra validada, ela tem prioridade. A avaliação posterior preserva o estado do calendário em cada previsão; relatórios podem separar previsões VALIDATED e PROVISIONAL. Assim, o sistema continua operando sem declarar como oficial uma agenda inferida.

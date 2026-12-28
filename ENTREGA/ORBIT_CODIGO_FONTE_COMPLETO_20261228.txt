@@ -5040,3 +5040,500 @@ Hashes de blobs lidos na main:
 ## Critério de conclusão
 
 A PR #100 só deve ser considerada pronta para integração depois que o último commit passar integralmente: parser SQL, reset de todas as migrações, teste de apuração, `deno check`, parsers, scripts e verificações históricas. Mesmo com CI verde, produção, Federal, janela percentual, backup/restore e operação 24/7 continuam exigindo validação própria.
+
+
+========================================================================================
+ARQUIVO: .github/workflows/audit-legacy-data.yml
+========================================================================================
+
+name: Auditoria somente leitura da base histórica legada
+on:
+  push:
+    branches: [main]
+    paths:
+      - "sistema/scripts/audit_legacy.py"
+      - "sistema/scripts/migrate_legacy_to_supabase.py"
+      - ".github/workflows/audit-legacy-data.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inventariar banco e arquivos históricos sem alterar originais
+        run: python sistema/scripts/audit_legacy.py
+      - name: Simular migração completa sem escrever no banco central
+        run: python sistema/scripts/migrate_legacy_to_supabase.py
+      - name: Publicar relatório de auditoria
+        uses: actions/upload-artifact@v4
+        with:
+          name: ptrio-legacy-audit
+          path: |
+            legacy-audit.json
+            orbit-migration-report.json
+          retention-days: 30
+
+
+========================================================================================
+ARQUIVO: .github/workflows/backend-ci.yml
+========================================================================================
+
+name: Validar backend PT-RIO ORBIT
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "supabase/**"
+      - "sistema/scripts/**"
+      - ".github/workflows/backend-ci.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "supabase/**"
+      - "sistema/scripts/**"
+      - ".github/workflows/backend-ci.yml"
+concurrency:
+  group: backend-ci-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Instalar parser SQL PostgreSQL
+        run: python -m pip install --disable-pip-version-check pglast
+      - name: Validar sintaxe das migrações PostgreSQL
+        run: python sistema/scripts/validate_sql.py
+      - uses: supabase/setup-cli@v1
+        id: setup-supabase-cli
+        with:
+          version: 3.0.0
+      - name: Subir Supabase local descartável
+        run: supabase start -x studio,mailpit,imgproxy,edge-runtime
+      - name: Aplicar todas as migrações no PostgreSQL real
+        run: supabase db reset
+      - name: Instalar cliente PostgreSQL para teste de integração
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Testar bootstrap idempotente do Vault e pg_cron
+        run: |
+          DB_URL="$(supabase status -o env | sed -n 's/^DB_URL=//p' | tr -d '\"')"
+          test -n "$DB_URL"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/bootstrap_cron.sql
+      - name: Testar apuração automática de palpites
+        run: |
+          DB_URL="$(supabase status -o env | sed -n 's/^DB_URL=//p' | tr -d '"')"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/forecast_scoring.sql
+      - name: Encerrar Supabase local
+        if: always() && steps.setup-supabase-cli.outcome == 'success'
+        run: supabase stop --no-backup
+      - name: Verificar sintaxe e tipos das Edge Functions
+        run: deno check supabase/functions/collect-pt-rio/index.ts supabase/functions/run-engines/index.ts supabase/functions/bootstrap-cron/index.ts
+      - name: Testar parsers contra páginas reais das fontes PT-RIO
+        run: deno test --allow-net=www.ojogodobicho.com,www.resultadofacil.com.br,www.pixnobicho.com supabase/functions/_shared/pt-rio-parsers_test.ts
+      - name: Compilar scripts de migração e auditoria
+        run: python -m py_compile sistema/scripts/audit_legacy.py sistema/scripts/migrate_legacy_to_supabase.py sistema/scripts/backfill_eojogodobicho_archive.py sistema/scripts/smoke_blogger_feeds.py sistema/scripts/backfill_blogger_archives.py sistema/scripts/validate_sql.py
+      - name: Simular migração sem gravar no banco
+        run: python sistema/scripts/migrate_legacy_to_supabase.py
+      - name: Verificar feeds dos arquivos históricos 1994-2018
+        run: python sistema/scripts/smoke_blogger_feeds.py
+      - name: Testar parser do arquivo Blogger de 1994
+        env:
+          ORBIT_BLOGGER_START: "1994-01"
+          ORBIT_BLOGGER_END: "1994-01"
+        run: python sistema/scripts/backfill_blogger_archives.py
+      - name: Testar parser do arquivo Blogger de 2012
+        env:
+          ORBIT_BLOGGER_START: "2012-01"
+          ORBIT_BLOGGER_END: "2012-01"
+        run: python sistema/scripts/backfill_blogger_archives.py
+      - name: Testar parser do arquivo histórico 2019+ (jan/2024)
+        env:
+          ORBIT_BACKFILL_START: "2024-01"
+          ORBIT_BACKFILL_END: "2024-01"
+          ORBIT_BACKFILL_DELAY: "1.0"
+        run: python sistema/scripts/backfill_eojogodobicho_archive.py
+
+
+========================================================================================
+ARQUIVO: .github/workflows/backfill-blogger-archives.yml
+========================================================================================
+
+name: Backfill histórico PT-RIO 1994-2018
+on:
+  workflow_dispatch:
+    inputs:
+      start_month:
+        description: "Mês inicial AAAA-MM"
+        required: false
+        default: "1994-01"
+      end_month:
+        description: "Mês final AAAA-MM"
+        required: false
+        default: "2024-12"
+  workflow_run:
+    workflows: ["Migrar histórico preservado para o banco central"]
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  backfill:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - name: Exigir banco central configurado
+        env:
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          test -n "$SUPABASE_PROJECT_REF"
+          test -n "$SUPABASE_SERVICE_ROLE_KEY"
+      - name: Importar arquivo Blogger 1994-2018
+        env:
+          SUPABASE_URL: https://${{ vars.SUPABASE_PROJECT_REF }}.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ORBIT_BLOGGER_START: ${{ inputs.start_month || '1994-01' }}
+          ORBIT_BLOGGER_END: ${{ inputs.end_month || '2024-12' }}
+        run: python sistema/scripts/backfill_blogger_archives.py
+      - name: Publicar relatório do arquivo Blogger
+        uses: actions/upload-artifact@v4
+        with:
+          name: ptrio-blogger-historical-backfill
+          path: blogger-backfill-report.json
+          retention-days: 90
+
+
+========================================================================================
+ARQUIVO: .github/workflows/backfill-eojogo-archive.yml
+========================================================================================
+
+name: Backfill histórico PT-RIO desde 2019
+on:
+  workflow_dispatch:
+    inputs:
+      start_month:
+        description: "Mês inicial AAAA-MM"
+        required: false
+        default: "2019-07"
+      end_month:
+        description: "Mês final AAAA-MM"
+        required: false
+        default: "2026-12"
+  workflow_run:
+    workflows: ["Migrar histórico preservado para o banco central"]
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  backfill:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - name: Exigir banco central configurado
+        env:
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          test -n "$SUPABASE_PROJECT_REF"
+          test -n "$SUPABASE_SERVICE_ROLE_KEY"
+      - name: Importar arquivo histórico por mês
+        env:
+          SUPABASE_URL: https://${{ vars.SUPABASE_PROJECT_REF }}.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ORBIT_BACKFILL_START: ${{ inputs.start_month || '2019-07' }}
+          ORBIT_BACKFILL_END: ${{ inputs.end_month || '2026-12' }}
+          ORBIT_BACKFILL_DELAY: "1.2"
+        run: python sistema/scripts/backfill_eojogodobicho_archive.py
+      - name: Publicar relatório de backfill
+        uses: actions/upload-artifact@v4
+        with:
+          name: ptrio-eojogo-historical-backfill
+          path: eojogo-backfill-report.json
+          retention-days: 90
+
+
+========================================================================================
+ARQUIVO: .github/workflows/backup-orbit-database.yml
+========================================================================================
+
+name: Backup diário privado do banco PT-RIO ORBIT
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "37 4 * * *"
+permissions:
+  contents: read
+jobs:
+  backup:
+    if: ${{ vars.SUPABASE_PROJECT_REF != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.0.0
+      - name: Verificar credenciais de backup
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          test -n "$SUPABASE_DB_URL"
+          test -n "$SUPABASE_SERVICE_ROLE_KEY"
+      - name: Exportar roles, schema e dados
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          supabase db dump --remote="$SUPABASE_DB_URL" -f roles.sql --role-only
+          supabase db dump --remote="$SUPABASE_DB_URL" -f schema.sql
+          supabase db dump --remote="$SUPABASE_DB_URL" -f data.sql --data-only --use-copy -x "storage.buckets_vectors" -x "storage.vector_indexes"
+          tar -czf "ptrio-orbit-backup-$(date -u +%Y%m%dT%H%M%SZ).tar.gz" roles.sql schema.sql data.sql
+      - name: Enviar backup para bucket privado
+        env:
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          FILE=$(ls ptrio-orbit-backup-*.tar.gz)
+          curl --fail --silent --show-error \
+            -X POST "https://$SUPABASE_PROJECT_REF.supabase.co/storage/v1/object/orbit-backups/$FILE" \
+            -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
+            -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
+            -H "Content-Type: application/gzip" \
+            -H "x-upsert: true" \
+            --data-binary "@$FILE"
+
+
+========================================================================================
+ARQUIVO: .github/workflows/deploy-orbit-backend.yml
+========================================================================================
+
+name: Deploy backend central PT-RIO ORBIT
+on:
+  push:
+    branches: [main]
+    paths:
+      - "supabase/**"
+      - ".github/workflows/deploy-orbit-backend.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write
+jobs:
+  deploy:
+    if: ${{ vars.SUPABASE_PROJECT_REF != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.0.0
+      - name: Verificar configuração e credenciais
+        env:
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ORBIT_COLLECTOR_TOKEN: ${{ secrets.ORBIT_COLLECTOR_TOKEN }}
+        run: |
+          test -n "$SUPABASE_PROJECT_REF"
+          test -n "$SUPABASE_ACCESS_TOKEN"
+          test -n "$SUPABASE_DB_PASSWORD"
+          test -n "$SUPABASE_SERVICE_ROLE_KEY"
+          test -n "$ORBIT_COLLECTOR_TOKEN"
+      - name: Vincular projeto
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: supabase link --project-ref "$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
+      - name: Aplicar migrações PostgreSQL
+        env:
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: supabase db push --password "$SUPABASE_DB_PASSWORD" --remote --yes
+      - name: Configurar token privado das Edge Functions
+        env:
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          ORBIT_COLLECTOR_TOKEN: ${{ secrets.ORBIT_COLLECTOR_TOKEN }}
+        run: |
+          supabase secrets set --remote="$SUPABASE_PROJECT_REF" --yes \
+            ORBIT_COLLECTOR_TOKEN="$ORBIT_COLLECTOR_TOKEN"
+      - name: Publicar coletor
+        env:
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+        run: supabase functions deploy collect-pt-rio --remote="$SUPABASE_PROJECT_REF" --yes
+      - name: Publicar motores diários
+        env:
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+        run: supabase functions deploy run-engines --remote="$SUPABASE_PROJECT_REF" --yes
+      - name: Publicar ativador interno do cron
+        env:
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+        run: supabase functions deploy bootstrap-cron --remote="$SUPABASE_PROJECT_REF" --yes
+      - name: Ativar agendamentos 24/7 pelo Vault
+        env:
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          curl --fail --silent --show-error \
+            -X POST "https://$SUPABASE_PROJECT_REF.supabase.co/functions/v1/bootstrap-cron" \
+            -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
+            -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
+            -H "Content-Type: application/json" \
+            --data '{}'
+      - name: Republicar painel com as credenciais públicas do backend
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl --fail --silent --show-error \
+            -X POST "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/workflows/pages-novo.yml/dispatches" \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            -H "Content-Type: application/json" \
+            --data '{"ref":"main"}'
+
+
+========================================================================================
+ARQUIVO: .github/workflows/migrate-legacy-history.yml
+========================================================================================
+
+name: Migrar histórico preservado para o banco central
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Deploy backend central PT-RIO ORBIT"]
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  migrate:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verificar credenciais e banco
+        env:
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          test -n "$SUPABASE_PROJECT_REF"
+          test -n "$SUPABASE_SERVICE_ROLE_KEY"
+      - name: Importar evidências, observações, quarentenas e arquivos antigos
+        env:
+          SUPABASE_URL: https://${{ vars.SUPABASE_PROJECT_REF }}.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python sistema/scripts/migrate_legacy_to_supabase.py
+      - name: Publicar relatório da migração
+        uses: actions/upload-artifact@v4
+        with:
+          name: ptrio-central-migration-report
+          path: orbit-migration-report.json
+          retention-days: 90
+
+
+========================================================================================
+ARQUIVO: .github/workflows/pages-novo.yml
+========================================================================================
+
+name: Validar e publicar PT-RIO ORBIT novo
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "sistema/**"
+      - ".github/workflows/pages-novo.yml"
+  push:
+    branches: [main]
+    paths:
+      - "sistema/**"
+      - ".github/workflows/pages-novo.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages-novo-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validar estrutura e referências
+        run: |
+          set -euo pipefail
+          test -s sistema/index.html
+          test -s sistema/styles.css
+          test -s sistema/app.js
+          test -s sistema/README.md
+          test -s sistema/cloud-config.js
+          grep -q 'data-page="pti"' sistema/index.html
+          grep -q 'data-page="federal"' sistema/index.html
+          grep -q 'data-page="import"' sistema/index.html
+          grep -q 'data-page="calendar"' sistema/index.html
+          grep -q 'data-page="real"' sistema/index.html
+          grep -q 'data-page="motors"' sistema/index.html
+          ! grep -E 'legado_orbit/' sistema/index.html sistema/app.js sistema/styles.css
+          node --check sistema/app.js
+          node --check sistema/cloud-config.js
+          grep -q 'function apply()' sistema/app.js
+          grep -q 'function render()' sistema/app.js
+      - name: Verificar HTML básico
+        run: |
+          python - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          class Check(HTMLParser):
+              def error(self, message): raise RuntimeError(message)
+          parser = Check()
+          parser.feed(Path("sistema/index.html").read_text(encoding="utf-8"))
+          parser.close()
+          print("HTML parseado")
+          PY
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: validate
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Gerar configuração pública do banco central
+        env:
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          ref=os.environ.get("SUPABASE_PROJECT_REF","").strip()
+          key=os.environ.get("SUPABASE_ANON_KEY","").strip()
+          cfg={"url":f"https://{ref}.supabase.co" if ref and key else "","anonKey":key if ref and key else ""}
+          Path("sistema/cloud-config.js").write_text("window.ORBIT_CONFIG = "+json.dumps(cfg)+";\n",encoding="utf-8")
+          print("Banco central configurado" if cfg["url"] else "Sem variáveis do Supabase: painel sem backend")
+          PY
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: sistema
+      - id: deployment
+        uses: actions/deploy-pages@v4

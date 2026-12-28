@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - "sistema/scripts/audit_legacy.py"
+      - "sistema/scripts/migrate_legacy_to_supabase.py"
       - ".github/workflows/audit-legacy-data.yml"
   workflow_dispatch:
 permissions:
@@ -16,9 +17,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: Inventariar banco e arquivos históricos sem alterar originais
         run: python sistema/scripts/audit_legacy.py
+      - name: Simular migração completa sem escrever no banco central
+        run: python sistema/scripts/migrate_legacy_to_supabase.py
       - name: Publicar relatório de auditoria
         uses: actions/upload-artifact@v4
         with:
           name: ptrio-legacy-audit
-          path: legacy-audit.json
+          path: |\n            legacy-audit.json\n            orbit-migration-report.json
           retention-days: 30

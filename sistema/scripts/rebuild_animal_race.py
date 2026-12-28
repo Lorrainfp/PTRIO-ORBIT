@@ -8,6 +8,29 @@ OUT=ROOT/"animal-race-output"; OUT.mkdir(exist_ok=True)
 START,END="2026-11-01","2026-12-20"
 NAMES=["Avestruz","Águia","Burro","Borboleta","Cachorro","Cabra","Carneiro","Camelo","Cobra","Coelho","Cavalo","Elefante","Galo","Gato","Jacaré","Leão","Macaco","Porco","Pavão","Peru","Touro","Tigre","Urso","Veado","Vaca"]
 TARGETS={"G1":1,"G2":2,"G3":3,"G4":4,"G5":5,"TODOS":None}
+
+def write_svg(target,trajectory,table):
+ width,height=1450,820; left,right,top,bottom=75,360,55,70
+ counts=[x["count"] for x in table]; ymax=max(counts+[1]); pw=width-left-right; ph=height-top-bottom
+ ranked=sorted(table,key=lambda x:x["rank"]); top_ids={x["group"] for x in ranked[:8]}
+ colors=["#2563eb","#dc2626","#059669","#7c3aed","#d97706","#0891b2","#be123c","#4d7c0f"]
+ parts=[f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}"><rect width="100%" height="100%" fill="white"/><text x="{left}" y="28" font-size="21" font-family="Arial" font-weight="bold">{target} — corrida dos 25 animais</text><text x="{left}" y="47" font-size="12" font-family="Arial">n={len(trajectory)} sorteios completos; destaque = 8 maiores contagens finais</text>']
+ for tick in range(6):
+  val=ymax*tick/5; y=top+ph*(1-tick/5)
+  parts.append(f'<line x1="{left}" y1="{y:.1f}" x2="{left+pw}" y2="{y:.1f}" stroke="#ddd"/><text x="{left-12}" y="{y+4:.1f}" text-anchor="end" font-size="11">{val:.1f}</text>')
+ for g in range(1,26):
+  vals=[r[3][g-1] for r in trajectory]
+  pts=" ".join(f'{left+pw*i/max(1,len(vals)-1):.1f},{top+ph*(1-v/max(1,ymax)):.1f}' for i,v in enumerate(vals))
+  is_top=g in top_ids; color=colors[next(i for i,x in enumerate(ranked[:8]) if x["group"]==g)] if is_top else "#a1a1aa"
+  parts.append(f'<polyline fill="none" stroke="{color}" stroke-width="{3.2 if is_top else 1.15}" opacity="{1 if is_top else .78}" points="{pts}"/>')
+ parts.append(f'<text x="{left}" y="{height-28}" font-size="12" font-family="Arial">Rodadas em ordem cronológica</text>')
+ by_group={x["group"]:x for x in table}
+ for g in range(1,26):
+  x=left+pw+20; y=top+(g-1)*28; item=by_group[g]; is_top=g in top_ids
+  color=colors[next(i for i,x in enumerate(ranked[:8]) if x["group"]==g)] if is_top else "#a1a1aa"
+  parts.append(f'<line x1="{x}" y1="{y-4}" x2="{x+20}" y2="{y-4}" stroke="{color}" stroke-width="{3 if is_top else 1.2}"/><text x="{x+27}" y="{y}" font-size="12" font-family="Arial" font-weight="{700 if is_top else 400}">{g:02d} {item["animal"]} — {item["count"]} ocorrências (rank {item["rank"]})</text>')
+ parts.append("</svg>")
+ (OUT/f"{target.lower()}_25_animais.svg").write_text("".join(parts),encoding="utf-8")
 def main():
  c=sqlite3.connect(f"file:{DB}?mode=ro",uri=True); c.row_factory=sqlite3.Row
  integrity=c.execute("PRAGMA integrity_check").fetchone()[0]
@@ -39,6 +62,7 @@ def main():
   with (OUT/f"{target.lower()}_trajetorias_25.csv").open("w",newline="",encoding="utf-8-sig") as f:
    fields=["round","date","time"]+[f"G{x:02d}" for x in range(1,26)];w=csv.DictWriter(f,fieldnames=fields);w.writeheader()
    for ix,d,t,cs in trajectory:w.writerow({"round":ix,"date":d,"time":t,**{f"G{x:02d}":cs[x-1] for x in range(1,26)}})
+  write_svg(target,trajectory,table)
   result[target]={"n_positions":n,"ranking":table,"trajectory_rows":len(trajectory),"selection_rule":"8 maiores contagens finais; empate pelo menor grupo"}
  report={"source":"legado_orbit/data/store/data.db","integrity_check":integrity,"period":[START,END],"complete_draws":len(draws),"expected_original_draws":116,"exact_116_reproduced":len(draws)==116,"events_with_data":len(events),"invalid_rows":len(invalid),"targets":result,"warning":"Somente registros limpos e sorteios com cinco posições únicas; não confundir recálculo com homologação da fonte."}
  (OUT/"relatorio_corrida_25.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")

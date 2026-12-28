@@ -16,6 +16,8 @@ declare
   scoring_metrics jsonb;
   scored_count integer := 0;
   affected_count integer := 0;
+  attempted_count integer := 0;
+  stage_started_at timestamptz := clock_timestamp();
 begin
   if new.status <> 'OFFICIAL_CONFIRMED' then
     return new;
@@ -80,18 +82,31 @@ begin
       'scored_at',now()
     );
 
+    attempted_count := attempted_count + 1;
     insert into public.orbit_outcome_links(forecast_id,event_id,metrics)
     values(f.id,new.id,scoring_metrics)
     on conflict(forecast_id,event_id) do nothing;
+    get diagnostics affected_count = row_count;
+    scored_count := scored_count + affected_count;
 
-    update public.orbit_forecasts
-       set status='SCORED'
-     where id=f.id and status='PREREGISTERED';
+    -- Forecast rows are immutable. Scored state is derived from the append-only outcome link.
   end loop;
+
+  insert into public.orbit_stage_runs(
+    component,stage,universe,status,started_at,finished_at,duration_ms,
+    records_in,records_out,details
+  ) values (
+    'SCORING','APPLY_CONFIRMED_OUTCOMES',new.universe,
+    case when scored_count>0 then 'SUCCESS' else 'SKIPPED' end,
+    stage_started_at,clock_timestamp(),
+    greatest(0,(extract(epoch from (clock_timestamp()-stage_started_at))*1000)::integer),
+    attempted_count,scored_count,
+    jsonb_build_object('event_id',new.id,'draw_date',new.draw_date,'draw_slot',new.draw_slot,'attempted',attempted_count,'new_outcome_links',scored_count)
+  );
 
   insert into public.orbit_audit_events(entity_type,entity_id,action,payload)
   values('draw_event',new.id::text,'FORECASTS_SCORED',
-         jsonb_build_object('universe',new.universe,'draw_date',new.draw_date,'draw_slot',new.draw_slot));
+         jsonb_build_object('universe',new.universe,'draw_date',new.draw_date,'draw_slot',new.draw_slot,'attempted',attempted_count,'new_outcome_links',scored_count));
   return new;
 end;
 $$;
@@ -117,6 +132,7 @@ select er.universe,fc.engine_id,fc.engine_version,fc.target,
 from public.orbit_forecasts fc
 join public.orbit_engine_runs er on er.id=fc.engine_run_id
 left join public.orbit_outcome_links ol on ol.forecast_id=fc.id
+where fc.selected_group is not null
 group by er.universe,fc.engine_id,fc.engine_version,fc.target;
 grant select on public.orbit_forecast_performance_by_engine to anon,authenticated;
 
@@ -135,5 +151,6 @@ select er.universe,fc.target,
 from public.orbit_forecasts fc
 join public.orbit_engine_runs er on er.id=fc.engine_run_id
 left join public.orbit_outcome_links ol on ol.forecast_id=fc.id
+where fc.selected_group is not null
 group by er.universe,fc.target;
 grant select on public.orbit_forecast_performance_system to anon,authenticated;

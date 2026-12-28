@@ -1,1 +1,30 @@
 :root{color-scheme:dark;--bg:#09111d;--panel:#111e2e;--panel2:#17283b;--line:#293d54;--muted:#92a6bd;--text:#edf4fb;--mint:#70d6bd;--gold:#e6c477}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.55 Inter,system-ui,sans-serif;display:grid;grid-template-columns:245px 1fr;min-height:100vh}.rail{background:#0d1928;border-right:1px solid var(--line);padding:22px 14px;display:flex;flex-direction:column;gap:28px}.brand{display:flex;align-items:center;gap:10px}.brand b{display:block}.brand small,small,.rail footer{color:var(--muted)}.mark{display:grid;place-items:center;width:40px;height:40px;border-radius:13px;background:#183e43;color:var(--mint);font-size:22px;font-weight:800}nav{display:grid;gap:5px}nav button,.ghost{border:0;background:transparent;color:#aebdd0;text-align:left;padding:10px 12px;border-radius:9px;font:inherit;cursor:pointer}nav button.active,nav button:hover{background:#1b3046;color:white}footer{margin-top:auto;font-size:11px}main{padding:28px clamp(15px,3vw,48px);max-width:1550px;width:100%;margin:auto}header,.section-head{display:flex;justify-content:space-between;align-items:center;gap:14px}h1{font-size:27px;margin:2px 0 17px}h2{font-size:22px;line-height:1.2;margin:5px 0}.status,.pill{border:1px solid #655b36;background:#302b1d;color:var(--gold);border-radius:99px;padding:6px 10px;font-size:10px;letter-spacing:.05em}.hero{display:flex;justify-content:space-between;gap:24px;background:linear-gradient(115deg,#15323b,#17243a 70%,#202a3b);border:1px solid #2b4b54;border-radius:18px;padding:24px;margin:6px 0 14px}.hero>div:first-child{max-width:700px}.hero p{color:#bdcbd9}.eyebrow{color:var(--mint)!important;font-size:10px;letter-spacing:.14em}.hero-stat{min-width:175px;align-self:center;border-left:1px solid #3c5864;padding-left:20px}.hero-stat strong{display:block;font-size:29px}.hero-stat span,.kpis span{color:var(--muted);font-size:11px}.toolbar{display:flex;align-items:end;gap:9px;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);padding:12px;border-radius:12px;margin-bottom:13px}.toolbar label{display:grid;gap:4px;color:var(--muted);font-size:11px}.toolbar input,.toolbar select,.panel input{background:#0c1725;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit}.toolbar button,.primary{background:#1c6459;border:1px solid #328a78;color:#eafff8;border-radius:8px;padding:9px 13px;cursor:pointer}.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:13px 0}.kpis article,.panel,.three article{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:16px}.kpis b{display:block;font-size:24px;margin:5px 0}.panel{margin:14px 0}.three{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.three p,.view-card p{color:var(--muted)}.chart-wrap{height:330px}.chart-wrap canvas{width:100%;height:100%}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:9px;border-bottom:1px solid var(--line);white-space:nowrap}th{font-size:10px;color:var(--muted)}.hidden{display:none!important}.view-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.view-card,.motor{background:var(--panel2);border:1px solid var(--line);border-radius:11px;padding:14px;margin:9px 0}.warning{border-left:3px solid var(--gold);padding:12px;background:#292719;color:#e9dfc1}.actions{display:flex;gap:9px;flex-wrap:wrap;margin:12px 0}.muted{color:var(--muted)}@media(max-width:900px){body{grid-template-columns:1fr}.rail{padding:11px;gap:10px}.brand{padding:3px 5px}nav{display:flex;overflow:auto;gap:4px}nav button{white-space:nowrap;padding:9px}footer{display:none}main{padding:17px 12px}.hero{flex-direction:column}.hero-stat{border:0;border-top:1px solid #3c5864;padding:12px 0 0}.kpis{grid-template-columns:repeat(2,1fr)}.three,.view-grid{grid-template-columns:1fr}header,.section-head{align-items:flex-start;flex-direction:column}.chart-wrap{height:280px}}
+
+/* Complete, readable legend for all 25 animal groups. */
+.race-legend{
+ display:grid;
+ grid-template-columns:repeat(auto-fit,minmax(118px,1fr));
+ gap:7px 10px;
+ margin:12px 0 4px;
+}
+.race-legend-item{
+ display:flex;
+ align-items:center;
+ gap:7px;
+ min-width:0;
+ font-size:12px;
+ color:var(--text,#dbe5f0);
+}
+.race-legend-item b{font-variant-numeric:tabular-nums;flex:0 0 auto}
+.race-legend-item span:last-child{overflow-wrap:anywhere}
+.race-legend-swatch{
+ display:inline-block;
+ width:10px;
+ height:10px;
+ border-radius:50%;
+ background:var(--race-color);
+ flex:0 0 10px;
+}
+@media(max-width:520px){
+ .race-legend{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+}

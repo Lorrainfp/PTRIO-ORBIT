@@ -1917,3 +1917,1130 @@ Deno.serve(async(req)=>{
   return Response.json({ok:true,summary});
  }catch(e){try{await api(base,key,"orbit_stage_runs","POST",{component:"ENGINE_BATCH",stage:"RUN_ENGINES",status:"FAILED",finished_at:new Date().toISOString(),error_code:"RUN_FAILED",error_message:String(e).slice(0,2000),details:{function:"run-engines"}},"return=minimal");}catch(_){ }return Response.json({ok:false,error:String(e)},{status:500});}
 });
+
+
+========================================================================================
+ARQUIVO: supabase/migrations/202612280001_orbit_core.sql
+========================================================================================
+
+-- PT-RIO ORBIT central database. Append-only evidence; status changes are audited.
+create extension if not exists pgcrypto;
+create extension if not exists pg_cron;
+create extension if not exists pg_net;
+create extension if not exists supabase_vault with schema vault;
+
+create table if not exists public.orbit_sources (
+  id uuid primary key default gen_random_uuid(),
+  code text not null unique,
+  label text not null,
+  base_url text not null,
+  universe text not null check (universe in ('PTI_REGULAR','FEDERAL_OFICIAL','DESCONHECIDA')),
+  enabled boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+insert into public.orbit_sources(code,label,base_url,universe,enabled) values
+ ('OJOGODOBICHO','O Jogo do Bicho','https://www.ojogodobicho.com','PTI_REGULAR',true),
+ ('RESULTADO_FACIL','Resultado Fácil','https://www.resultadofacil.com.br','PTI_REGULAR',true),
+ ('PIXNOBICHO','PixNoBicho','https://www.pixnobicho.com','PTI_REGULAR',true),
+ ('JB_PREMIADO','JB Premiado (arquivo legado)','legacy://JB_PREMIADO','PTI_REGULAR',false),
+ ('EOJOGODOBICHO_ARCHIVE','Arquivo histórico eojogodobicho.com','https://www.eojogodobicho.com','PTI_REGULAR',false),
+ ('BLOG_ARQUIVOS_1994_2010','Arquivo Blogger anterior a 2011','https://arquivosdojogodobicho.blogspot.com','PTI_REGULAR',false),
+ ('OBICHEIRO_BLOGGER_2011_2024','Arquivo Blogger O Bicheiro 2011–2018','https://obicheiro.blogspot.com','PTI_REGULAR',false)
+on conflict(code) do nothing;
+
+create table if not exists public.orbit_raw_captures (
+  id uuid primary key default gen_random_uuid(),
+  source_id uuid not null references public.orbit_sources(id),
+  requested_url text not null,
+  captured_at timestamptz not null default now(),
+  http_status integer,
+  content_type text,
+  content_sha256 text not null,
+  byte_length integer not null,
+  body_text text,
+  capture_status text not null check (capture_status in ('FETCHED','ROBOTS_BLOCKED','HTTP_ERROR','PARSE_ERROR','EMPTY')),
+  parser_version text,
+  error_text text,
+  unique(source_id,content_sha256)
+);
+
+create table if not exists public.orbit_source_observations (
+  id uuid primary key default gen_random_uuid(),
+  raw_capture_id uuid not null references public.orbit_raw_captures(id),
+  source_id uuid not null references public.orbit_sources(id),
+  universe text not null check (universe in ('PTI_REGULAR','FEDERAL_OFICIAL','DESCONHECIDA')),
+  draw_date date not null,
+  draw_slot time not null,
+  position smallint not null check(position between 1 and 5),
+  milhar char(4) not null check(milhar ~ '^[0-9]{4}$' and milhar <> '0000'),
+  animal_group smallint not null check(animal_group between 1 and 25),
+  parser_version text not null,
+  observed_at timestamptz not null default now(),
+  unique(raw_capture_id,draw_date,draw_slot,position),
+  check(animal_group = case when right(milhar,2)='00' then 25 else ((right(milhar,2)::int-1)/4)+1 end)
+);
+
+create table if not exists public.orbit_draw_events (
+  id uuid primary key default gen_random_uuid(),
+  universe text not null check (universe in ('PTI_REGULAR','FEDERAL_OFICIAL','DESCONHECIDA')),
+  draw_date date not null,
+  draw_slot time not null,
+  status text not null default 'PENDING_RECONCILIATION'
+    check(status in ('PENDING_RECONCILIATION','CONSENSUS_SECONDARY','CONFLICT','OFFICIAL_CONFIRMED','INCOMPLETE')),
+  last_reconciled_at timestamptz,
+  confirmed_at timestamptz,
+  confirmation_note text,
+  unique(universe,draw_date,draw_slot)
+);
+
+create table if not exists public.orbit_draw_prizes (
+  id uuid primary key default gen_random_uuid(),
+  event_id uuid not null references public.orbit_draw_events(id),
+  position smallint not null check(position between 1 and 5),
+  version integer not null check(version > 0),
+  milhar char(4) not null check(milhar ~ '^[0-9]{4}$' and milhar <> '0000'),
+  animal_group smallint not null check(animal_group between 1 and 25),
+  evidence_source_count integer not null,
+  evidence_sources text[] not null,
+  created_at timestamptz not null default now(),
+  unique(event_id,position,version),
+  check(animal_group = case when right(milhar,2)='00' then 25 else ((right(milhar,2)::int-1)/4)+1 end)
+);
+
+create table if not exists public.orbit_quarantine (
+  id uuid primary key default gen_random_uuid(),
+  raw_capture_id uuid references public.orbit_raw_captures(id),
+  source_observation_id uuid references public.orbit_source_observations(id),
+  universe text,
+  draw_date date,
+  draw_slot time,
+  position smallint,
+  reason_code text not null,
+  details jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.orbit_collector_runs (
+  id uuid primary key default gen_random_uuid(),
+  started_at timestamptz not null default now(),
+  finished_at timestamptz,
+  status text not null default 'RUNNING' check(status in ('RUNNING','SUCCESS','PARTIAL','FAILED')),
+  source_results jsonb not null default '{}'::jsonb,
+  captured_count integer not null default 0,
+  observation_count integer not null default 0,
+  error_count integer not null default 0,
+  runtime_ms integer
+);
+
+create table if not exists public.orbit_calendar_rules (
+  id uuid primary key default gen_random_uuid(),
+  universe text not null,
+  source_code text not null,
+  effective_from date not null,
+  effective_to date,
+  weekday smallint,
+  draw_slot time not null,
+  evidence_url text,
+  evidence_note text not null,
+  status text not null check(status in ('DRAFT','VALIDATED','EXCEPTION')),
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.orbit_synthetic_references (
+  id uuid primary key default gen_random_uuid(),
+  engine_id text not null,
+  universe text not null,
+  target text not null check(target in ('G1','G2','G3','G4','G5','TODOS')),
+  slot time,
+  study_id text not null,
+  version text not null,
+  method text not null,
+  sample_size integer not null,
+  metric text not null,
+  metric_value double precision not null,
+  ci_low double precision,
+  ci_high double precision,
+  parameters jsonb not null default '{}'::jsonb,
+  source_document text not null,
+  created_at timestamptz not null default now()
+);
+create unique index if not exists orbit_synthetic_reference_key on public.orbit_synthetic_references(engine_id,universe,target,coalesce(slot::text,''),study_id,version,metric);
+
+create table if not exists public.orbit_engine_runs (
+  id uuid primary key default gen_random_uuid(),
+  engine_id text not null,
+  engine_version text not null,
+  mode text not null check(mode in ('LIVE','BACKTEST','REFERENCE')),
+  universe text not null,
+  target text not null,
+  slot time,
+  date_from date,
+  date_to date,
+  cutoff_at timestamptz not null,
+  dataset_sha256 text not null,
+  parameters jsonb not null,
+  result_summary jsonb not null,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.orbit_engine_scores (
+  id uuid primary key default gen_random_uuid(),
+  engine_run_id uuid not null references public.orbit_engine_runs(id),
+  animal_group smallint not null check(animal_group between 1 and 25),
+  score double precision not null,
+  rank smallint not null check(rank between 1 and 25),
+  details jsonb not null default '{}'::jsonb,
+  unique(engine_run_id,animal_group),
+  unique(engine_run_id,rank)
+);
+
+create table if not exists public.orbit_forecasts (
+  id uuid primary key default gen_random_uuid(),
+  engine_run_id uuid not null references public.orbit_engine_runs(id),
+  event_id uuid references public.orbit_draw_events(id),
+  target text not null,
+  registered_at timestamptz not null default now(),
+  cutoff_at timestamptz not null,
+  dataset_sha256 text not null,
+  selected_groups smallint[] not null,
+  baseline_name text not null,
+  rationale jsonb not null,
+  status text not null default 'PREREGISTERED' check(status in ('PREREGISTERED','SCORED','VOID')),
+  unique(engine_run_id,event_id,target)
+);
+
+create table if not exists public.orbit_forecast_scores (
+  forecast_id uuid not null references public.orbit_forecasts(id),
+  animal_group smallint not null check(animal_group between 1 and 25),
+  score double precision not null,
+  rank smallint not null check(rank between 1 and 25),
+  primary key(forecast_id,animal_group),
+  unique(forecast_id,rank)
+);
+
+create table if not exists public.orbit_outcome_links (
+  id uuid primary key default gen_random_uuid(),
+  forecast_id uuid not null references public.orbit_forecasts(id),
+  event_id uuid not null references public.orbit_draw_events(id),
+  scored_at timestamptz not null default now(),
+  metrics jsonb not null,
+  unique(forecast_id,event_id)
+);
+
+create table if not exists public.orbit_daily_snapshots (
+  id uuid primary key default gen_random_uuid(),
+  snapshot_date date not null,
+  universe text not null,
+  dataset_sha256 text not null,
+  metrics jsonb not null,
+  engine_run_ids uuid[] not null default '{}',
+  created_at timestamptz not null default now(),
+  unique(snapshot_date,universe,dataset_sha256)
+);
+
+create table if not exists public.orbit_audit_events (
+  id bigint generated always as identity primary key,
+  entity_type text not null,
+  entity_id text not null,
+  action text not null,
+  actor text not null default 'system',
+  reason text,
+  payload jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+
+create or replace function public.orbit_reconcile_event(p_date date,p_slot time,p_universe text default 'PTI_REGULAR')
+returns jsonb language plpgsql security definer set search_path=public as $$
+declare ev_id uuid; pos integer; distinct_n integer; src_n integer; chosen char(4); grp integer;
+        conflicts integer:=0; completed integer:=0; status_value text:='CONSENSUS_SECONDARY';
+        srcs text[]; current_milhar char(4); next_version integer;
+begin
+  insert into orbit_draw_events(universe,draw_date,draw_slot)
+  values(p_universe,p_date,p_slot)
+  on conflict(universe,draw_date,draw_slot) do update set last_reconciled_at=now()
+  returning id into ev_id;
+  for pos in 1..5 loop
+    select count(distinct milhar),count(distinct source_id),min(milhar),array_agg(distinct s.code order by s.code)
+      into distinct_n,src_n,chosen,srcs
+      from orbit_source_observations o join orbit_sources s on s.id=o.source_id
+     where o.universe=p_universe and o.draw_date=p_date and o.draw_slot=p_slot and o.position=pos;
+    if distinct_n>1 then conflicts:=conflicts+1;
+    elsif distinct_n=1 and src_n>=2 then
+      grp:=case when right(chosen,2)='00' then 25 else ((right(chosen,2)::int-1)/4)+1 end;
+      select milhar into current_milhar from orbit_draw_prizes
+       where event_id=ev_id and position=pos order by version desc limit 1;
+      if current_milhar is distinct from chosen then
+        select coalesce(max(version),0)+1 into next_version from orbit_draw_prizes where event_id=ev_id and position=pos;
+        insert into orbit_draw_prizes(event_id,position,version,milhar,animal_group,evidence_source_count,evidence_sources)
+        values(ev_id,pos,next_version,chosen,grp,src_n,srcs);
+      end if;
+      completed:=completed+1;
+    else
+      status_value:='INCOMPLETE';
+    end if;
+  end loop;
+  if conflicts>0 then status_value:='CONFLICT';
+  elsif completed<5 then status_value:='PENDING_RECONCILIATION';
+  end if;
+  update orbit_draw_events set status=status_value,last_reconciled_at=now() where id=ev_id;
+  insert into orbit_audit_events(entity_type,entity_id,action,payload)
+  values('draw_event',ev_id::text,'RECONCILE',jsonb_build_object('status',status_value,'positions_consensus',completed,'conflicting_positions',conflicts,'date',p_date,'slot',p_slot));
+  return jsonb_build_object('event_id',ev_id,'status',status_value,'positions_consensus',completed,'conflicting_positions',conflicts);
+end $$;
+
+create or replace function public.orbit_confirm_event(p_event_id uuid,p_reason text)
+returns void language plpgsql security definer set search_path=public as $$
+declare n integer;
+begin
+  if coalesce(trim(p_reason),'')='' then raise exception 'Motivo da confirmação obrigatório'; end if;
+  select count(*) into n from (
+    select position from orbit_draw_prizes p
+    where p.event_id=p_event_id and p.version=(select max(p2.version) from orbit_draw_prizes p2 where p2.event_id=p.event_id and p2.position=p.position)
+    group by position
+  ) x;
+  if n<>5 then raise exception 'Evento precisa ter cinco posições reconciliadas'; end if;
+  update orbit_draw_events set status='OFFICIAL_CONFIRMED',confirmed_at=now(),confirmation_note=p_reason where id=p_event_id;
+  insert into orbit_audit_events(entity_type,entity_id,action,reason)
+  values('draw_event',p_event_id::text,'OFFICIAL_CONFIRM',p_reason);
+end $$;
+
+create or replace view public.orbit_dashboard_events as
+select e.id,e.universe,e.draw_date,e.draw_slot,e.status,e.last_reconciled_at,e.confirmed_at,
+       jsonb_agg(jsonb_build_object('position',p.position,'milhar',p.milhar,'group',p.animal_group)
+                 order by p.position) filter(where p.id is not null) as prizes
+from orbit_draw_events e
+left join lateral (
+ select distinct on (position) id,position,milhar,animal_group
+ from orbit_draw_prizes where event_id=e.id order by position,version desc
+) p on true
+group by e.id;
+
+create or replace view public.orbit_service_health as
+select
+ (select max(finished_at) from orbit_collector_runs where status in ('SUCCESS','PARTIAL')) as last_collector_success,
+ (select max(started_at) from orbit_collector_runs) as last_collector_run,
+ (select status from orbit_collector_runs order by started_at desc limit 1) as last_collector_status,
+ (select count(*) from orbit_quarantine) as quarantine_count,
+ (select count(*) from orbit_draw_events where status='CONFLICT') as conflict_count,
+ (select count(*) from orbit_draw_events where status='OFFICIAL_CONFIRMED') as confirmed_events;
+
+-- Private evidence and write tables: service_role only. Public client reads only curated views.
+alter table orbit_sources enable row level security;
+alter table orbit_raw_captures enable row level security;
+alter table orbit_source_observations enable row level security;
+alter table orbit_draw_events enable row level security;
+alter table orbit_draw_prizes enable row level security;
+alter table orbit_quarantine enable row level security;
+alter table orbit_collector_runs enable row level security;
+alter table orbit_calendar_rules enable row level security;
+alter table orbit_synthetic_references enable row level security;
+alter table orbit_engine_runs enable row level security;
+alter table orbit_engine_scores enable row level security;
+alter table orbit_forecasts enable row level security;
+alter table orbit_forecast_scores enable row level security;
+alter table orbit_outcome_links enable row level security;
+alter table orbit_daily_snapshots enable row level security;
+alter table orbit_audit_events enable row level security;
+
+grant select on public.orbit_dashboard_events,public.orbit_service_health to anon,authenticated;
+grant select on public.orbit_sources,public.orbit_calendar_rules,public.orbit_synthetic_references,public.orbit_engine_runs,public.orbit_engine_scores,public.orbit_forecasts,public.orbit_forecast_scores,public.orbit_daily_snapshots to authenticated;
+grant all on all tables in schema public to service_role;
+grant execute on function public.orbit_reconcile_event(date,time,text) to service_role;
+grant execute on function public.orbit_confirm_event(uuid,text) to service_role;
+
+-- Immutable evidence and predictions. New versions/rows replace edits.
+create or replace function public.orbit_reject_mutation() returns trigger language plpgsql as $$
+begin raise exception 'Registro imutável: insira nova versão e mantenha a trilha de auditoria'; end $$;
+do $$
+declare t text;
+begin
+ foreach t in array array['orbit_raw_captures','orbit_source_observations','orbit_draw_prizes','orbit_synthetic_references','orbit_engine_runs','orbit_engine_scores','orbit_forecasts','orbit_forecast_scores','orbit_outcome_links','orbit_daily_snapshots','orbit_audit_events'] loop
+  execute format('drop trigger if exists %I on public.%I',t||'_immutable',t);
+  execute format('create trigger %I before update or delete on public.%I for each row execute function public.orbit_reject_mutation()',t||'_immutable',t);
+ end loop;
+end $$;
+
+
+========================================================================================
+ARQUIVO: supabase/migrations/202612280002_legacy_archive.sql
+========================================================================================
+
+create table if not exists public.orbit_legacy_archive (
+ id uuid primary key default gen_random_uuid(),
+ dataset_code text not null,
+ record_type text not null,
+ legacy_key text not null,
+ source_file text not null,
+ source_sha256 text not null,
+ payload jsonb not null,
+ imported_at timestamptz not null default now(),
+ unique(dataset_code,record_type,legacy_key,source_sha256)
+);
+alter table public.orbit_legacy_archive enable row level security;
+grant select on public.orbit_legacy_archive to authenticated;
+grant all on public.orbit_legacy_archive to service_role;
+create index if not exists orbit_legacy_archive_lookup on public.orbit_legacy_archive(dataset_code,record_type);
+create or replace view public.orbit_historical_coverage as
+select universe,
+       min(draw_date) as date_from,
+       max(draw_date) as date_to,
+       count(*) as events_total,
+       count(*) filter(where status='OFFICIAL_CONFIRMED') as events_official_confirmed,
+       count(*) filter(where status='CONSENSUS_SECONDARY') as events_consensus_secondary,
+       count(*) filter(where status='CONFLICT') as events_conflict,
+       count(*) filter(where status='PENDING_RECONCILIATION') as events_pending
+from public.orbit_draw_events
+group by universe;
+grant select on public.orbit_historical_coverage to anon,authenticated;
+
+alter table public.orbit_quarantine add column if not exists dedupe_key text;
+create unique index if not exists orbit_quarantine_dedupe_key on public.orbit_quarantine(dedupe_key) where dedupe_key is not null;
+
+create index if not exists orbit_source_obs_event_lookup on public.orbit_source_observations(universe,draw_date,draw_slot,position);
+create index if not exists orbit_draw_events_status_date on public.orbit_draw_events(universe,status,draw_date,draw_slot);
+create index if not exists orbit_draw_prizes_latest on public.orbit_draw_prizes(event_id,position,version desc);
+create index if not exists orbit_raw_captures_source_time on public.orbit_raw_captures(source_id,captured_at desc);
+drop view if exists public.orbit_service_health;
+create view public.orbit_service_health as
+select
+ (select max(finished_at) from orbit_collector_runs where status in ('SUCCESS','PARTIAL')) as last_collector_success,
+ (select max(started_at) from orbit_collector_runs) as last_collector_run,
+ (select status from orbit_collector_runs order by started_at desc limit 1) as last_collector_status,
+ (select max(created_at) from orbit_engine_runs) as last_engine_run,
+ (select max(snapshot_date) from orbit_daily_snapshots) as latest_snapshot_date,
+ (select count(*) from orbit_quarantine) as quarantine_count,
+ (select count(*) from orbit_draw_events where status='CONFLICT') as conflict_count,
+ (select count(*) from orbit_draw_events where status='OFFICIAL_CONFIRMED') as confirmed_events;
+grant select on public.orbit_service_health to anon,authenticated;
+
+create or replace function public.orbit_reject_legacy_mutation() returns trigger language plpgsql as $$
+begin raise exception 'Arquivo histórico imutável: não edite nem apague evidência importada'; end $$;
+do $$
+begin
+ drop trigger if exists orbit_legacy_archive_immutable on public.orbit_legacy_archive;
+ create trigger orbit_legacy_archive_immutable before update or delete on public.orbit_legacy_archive
+ for each row execute function public.orbit_reject_legacy_mutation();
+ drop trigger if exists orbit_quarantine_immutable on public.orbit_quarantine;
+ create trigger orbit_quarantine_immutable before update or delete on public.orbit_quarantine
+ for each row execute function public.orbit_reject_legacy_mutation();
+end $$;
+
+create table if not exists public.orbit_backfill_months (
+ source_id uuid not null references public.orbit_sources(id),
+ month_start date not null,
+ status text not null check(status in ('RUNNING','COMPLETED','FAILED','ROBOTS_BLOCKED','NO_ARCHIVE')),
+ pages_found integer not null default 0,
+ pages_parsed integer not null default 0,
+ observations_inserted integer not null default 0,
+ error_text text,
+ started_at timestamptz not null default now(),
+ completed_at timestamptz,
+ primary key(source_id,month_start)
+);
+alter table public.orbit_backfill_months enable row level security;
+grant all on public.orbit_backfill_months to service_role;
+create or replace function public.orbit_reconcile_month(p_from date,p_to date,p_universe text default 'PTI_REGULAR')
+returns integer language plpgsql security definer set search_path=public as $$
+declare r record; n integer:=0;
+begin
+ for r in select distinct draw_date,draw_slot from orbit_source_observations
+  where universe=p_universe and draw_date between p_from and p_to
+  order by draw_date,draw_slot
+ loop
+  perform orbit_reconcile_event(r.draw_date,r.draw_slot,p_universe); n:=n+1;
+ end loop;
+ return n;
+end $$;
+grant execute on function public.orbit_reconcile_month(date,date,text) to service_role;
+
+-- Single-source archive values remain candidates, not official facts, until a human confirms them.
+alter table public.orbit_draw_events drop constraint if exists orbit_draw_events_status_check;
+alter table public.orbit_draw_events add constraint orbit_draw_events_status_check
+ check(status in ('PENDING_RECONCILIATION','CONSENSUS_SECONDARY','SINGLE_SOURCE_ARCHIVE','CONFLICT','OFFICIAL_CONFIRMED','INCOMPLETE'));
+
+create or replace function public.orbit_reconcile_event(p_date date,p_slot time,p_universe text default 'PTI_REGULAR')
+returns jsonb language plpgsql security definer set search_path=public as $$
+declare ev_id uuid; pos integer; distinct_n integer; src_n integer; chosen char(4); grp integer;
+        conflicts integer:=0; consensus_positions integer:=0; single_positions integer:=0; status_value text;
+        srcs text[]; current_milhar char(4); next_version integer;
+begin
+ insert into orbit_draw_events(universe,draw_date,draw_slot)
+ values(p_universe,p_date,p_slot)
+ on conflict(universe,draw_date,draw_slot) do update set last_reconciled_at=now()
+ returning id into ev_id;
+ for pos in 1..5 loop
+  select count(distinct milhar),count(distinct source_id),min(milhar),array_agg(distinct s.code order by s.code)
+   into distinct_n,src_n,chosen,srcs
+   from orbit_source_observations o join orbit_sources s on s.id=o.source_id
+   where o.universe=p_universe and o.draw_date=p_date and o.draw_slot=p_slot and o.position=pos;
+  if distinct_n>1 then
+   conflicts:=conflicts+1;
+  elsif distinct_n=1 then
+   grp:=case when right(chosen,2)='00' then 25 else ((right(chosen,2)::int-1)/4)+1 end;
+   select milhar into current_milhar from orbit_draw_prizes
+    where event_id=ev_id and position=pos order by version desc limit 1;
+   if current_milhar is distinct from chosen then
+    select coalesce(max(version),0)+1 into next_version from orbit_draw_prizes where event_id=ev_id and position=pos;
+    insert into orbit_draw_prizes(event_id,position,version,milhar,animal_group,evidence_source_count,evidence_sources)
+    values(ev_id,pos,next_version,chosen,grp,src_n,srcs);
+   end if;
+   if src_n>=2 then consensus_positions:=consensus_positions+1;
+   else single_positions:=single_positions+1;
+   end if;
+  end if;
+ end loop;
+ if conflicts>0 then status_value:='CONFLICT';
+ elsif consensus_positions=5 then status_value:='CONSENSUS_SECONDARY';
+ elsif consensus_positions+single_positions=5 then status_value:='SINGLE_SOURCE_ARCHIVE';
+ else status_value:='PENDING_RECONCILIATION';
+ end if;
+ update orbit_draw_events set status=status_value,last_reconciled_at=now() where id=ev_id;
+ insert into orbit_audit_events(entity_type,entity_id,action,payload)
+ values('draw_event',ev_id::text,'RECONCILE',jsonb_build_object('status',status_value,'consensus_positions',consensus_positions,'single_source_positions',single_positions,'conflicting_positions',conflicts,'date',p_date,'slot',p_slot));
+ return jsonb_build_object('event_id',ev_id,'status',status_value,'consensus_positions',consensus_positions,'single_source_positions',single_positions,'conflicting_positions',conflicts);
+end $$;
+
+create or replace function public.orbit_confirm_event(p_event_id uuid,p_reason text)
+returns void language plpgsql security definer set search_path=public as $$
+declare n integer; current_status text;
+begin
+ if coalesce(trim(p_reason),'')='' then raise exception 'Motivo da confirmação obrigatório'; end if;
+ select status into current_status from orbit_draw_events where id=p_event_id;
+ if current_status not in ('CONSENSUS_SECONDARY','SINGLE_SOURCE_ARCHIVE') then
+  raise exception 'Só eventos reconciliados sem conflito podem ser confirmados; status atual: %',current_status;
+ end if;
+ select count(*) into n from (
+  select position from orbit_draw_prizes p
+  where p.event_id=p_event_id and p.version=(select max(p2.version) from orbit_draw_prizes p2 where p2.event_id=p.event_id and p2.position=p.position)
+  group by position
+ ) x;
+ if n<>5 then raise exception 'Evento precisa ter cinco posições reconciliadas'; end if;
+ update orbit_draw_events set status='OFFICIAL_CONFIRMED',confirmed_at=now(),confirmation_note=p_reason where id=p_event_id;
+ insert into orbit_audit_events(entity_type,entity_id,action,reason)
+ values('draw_event',p_event_id::text,'OFFICIAL_CONFIRM',p_reason);
+end $$;
+
+create or replace function public.orbit_confirm_range(p_from date,p_to date,p_reason text,p_universe text default 'PTI_REGULAR')
+returns integer language plpgsql security definer set search_path=public as $$
+declare r record; n integer:=0;
+begin
+ if coalesce(trim(p_reason),'')='' then raise exception 'Motivo da homologação obrigatório'; end if;
+ for r in select id from orbit_draw_events
+  where universe=p_universe and draw_date between p_from and p_to
+    and status in ('CONSENSUS_SECONDARY','SINGLE_SOURCE_ARCHIVE')
+  order by draw_date,draw_slot
+ loop
+  perform orbit_confirm_event(r.id,p_reason); n:=n+1;
+ end loop;
+ return n;
+end $$;
+grant execute on function public.orbit_confirm_event(uuid,text) to service_role;
+grant execute on function public.orbit_confirm_range(date,date,text,text) to service_role;
+
+drop view if exists public.orbit_historical_coverage;
+create view public.orbit_historical_coverage as
+select universe,min(draw_date) date_from,max(draw_date) date_to,count(*) events_total,
+ count(*) filter(where status='OFFICIAL_CONFIRMED') events_official_confirmed,
+ count(*) filter(where status='CONSENSUS_SECONDARY') events_consensus_secondary,
+ count(*) filter(where status='SINGLE_SOURCE_ARCHIVE') events_single_source,
+ count(*) filter(where status='CONFLICT') events_conflict,
+ count(*) filter(where status='PENDING_RECONCILIATION') events_pending
+from public.orbit_draw_events group by universe;
+grant select on public.orbit_historical_coverage to anon,authenticated;
+
+drop view if exists public.orbit_service_health;
+create view public.orbit_service_health as
+select
+ (select max(finished_at) from orbit_collector_runs where status in ('SUCCESS','PARTIAL')) as last_collector_success,
+ (select max(started_at) from orbit_collector_runs) as last_collector_run,
+ (select status from orbit_collector_runs order by started_at desc limit 1) as last_collector_status,
+ (select max(created_at) from orbit_engine_runs) as last_engine_run,
+ (select max(snapshot_date) from orbit_daily_snapshots) as latest_snapshot_date,
+ (select count(*) from orbit_quarantine) as quarantine_count,
+ (select count(*) from orbit_draw_events where status='CONFLICT') as conflict_count,
+ (select count(*) from orbit_draw_events where status='SINGLE_SOURCE_ARCHIVE') as single_source_events,
+ (select count(*) from orbit_draw_events where status='PENDING_RECONCILIATION') as pending_events,
+ (select count(*) from orbit_draw_events where status='OFFICIAL_CONFIRMED') as confirmed_events;
+grant select on public.orbit_service_health to anon,authenticated;
+
+create or replace view public.orbit_review_queue as
+select e.id,e.universe,e.draw_date,e.draw_slot,e.status,e.last_reconciled_at,
+       jsonb_agg(jsonb_build_object('position',p.position,'milhar',p.milhar,'group',p.animal_group,
+          'evidence_source_count',p.evidence_source_count,'evidence_sources',p.evidence_sources)
+          order by p.position) filter(where p.id is not null) as prizes
+from public.orbit_draw_events e
+left join lateral (
+ select distinct on (position) id,position,milhar,animal_group,evidence_source_count,evidence_sources
+ from public.orbit_draw_prizes where event_id=e.id order by position,version desc
+) p on true
+where e.status<>'OFFICIAL_CONFIRMED'
+group by e.id;
+grant select on public.orbit_review_queue to anon,authenticated;
+
+-- Private bucket for encrypted/controlled database dumps. No public read policy is created.
+insert into storage.buckets(id,name,public,file_size_limit)
+values('orbit-backups','orbit-backups',false,1073741824)
+on conflict(id) do nothing;
+
+alter table public.orbit_forecasts add column if not exists target_date date;
+alter table public.orbit_forecasts add column if not exists target_slot time;
+create unique index if not exists orbit_forecast_prereg_key
+ on public.orbit_forecasts(engine_run_id,target_date,target_slot,target);
+
+create or replace view public.orbit_observed_calendar as
+select o.universe,s.code as source_code,
+       extract(dow from o.draw_date)::integer as weekday,
+       o.draw_slot,min(o.draw_date) as first_observed_date,max(o.draw_date) as last_observed_date,
+       count(distinct o.draw_date) as dates_observed,
+       count(distinct o.raw_capture_id) as source_captures,
+       count(*) as prize_observations
+from public.orbit_source_observations o
+join public.orbit_sources s on s.id=o.source_id
+group by o.universe,s.code,extract(dow from o.draw_date)::integer,o.draw_slot;
+grant select on public.orbit_observed_calendar to anon,authenticated;
+
+alter table public.orbit_forecasts add column if not exists engine_id text;
+alter table public.orbit_forecasts add column if not exists engine_version text;
+drop index if exists public.orbit_forecast_prereg_identity;
+create unique index orbit_forecast_prereg_identity
+ on public.orbit_forecasts(engine_id,engine_version,target_date,target_slot,target);
+
+create or replace function public.orbit_score_forecasts_for_event(p_event_id uuid)
+returns integer language plpgsql security definer set search_path=public as $$
+declare ev record; f record; actuals smallint[]; actual_group smallint; actual_rank integer;
+        top1 smallint; selected smallint[]; top3 smallint[]; hits integer; top1hits integer; positions_hit integer;
+        metrics jsonb; n integer:=0; pos integer; score_count integer;
+begin
+ select id,universe,draw_date,draw_slot,status into ev from orbit_draw_events where id=p_event_id;
+ if not found or ev.status<>'OFFICIAL_CONFIRMED' then raise exception 'Evento precisa estar OFFICIAL_CONFIRMED'; end if;
+ select array_agg(p.animal_group order by p.position) into actuals
+ from orbit_draw_prizes p
+ where p.event_id=p_event_id and p.version=(select max(p2.version) from orbit_draw_prizes p2 where p2.event_id=p.event_id and p2.position=p.position);
+ if coalesce(array_length(actuals,1),0)<>5 then raise exception 'Evento confirmado precisa conter G1-G5'; end if;
+ for f in
+  select fc.id,fc.target,fc.engine_run_id,fc.calendar_status
+  from orbit_forecasts fc join orbit_engine_runs er on er.id=fc.engine_run_id
+  where er.universe=ev.universe and fc.target_date=ev.draw_date and fc.target_slot=ev.draw_slot
+ loop
+  if exists(select 1 from orbit_outcome_links where forecast_id=f.id and event_id=p_event_id) then continue; end if;
+  select count(*) into score_count from orbit_forecast_scores where forecast_id=f.id;
+  if score_count<>25 then raise exception 'Previsão % possui % escores; esperado 25',f.id,score_count; end if;
+  select animal_group into top1 from orbit_forecast_scores where forecast_id=f.id order by rank limit 1;
+  select array_agg(animal_group order by rank) into selected from orbit_forecast_scores where forecast_id=f.id and rank<=2;
+  if coalesce(array_length(selected,1),0)<>2 then raise exception 'Previsão % precisa conter exatamente dois grupos selecionados',f.id; end if;
+  select array_agg(animal_group order by rank) into top3 from orbit_forecast_scores where forecast_id=f.id and rank<=3;
+  if f.target='TODOS' then
+   select count(*) into hits from unnest(coalesce(selected,'{}'::smallint[])) s where s=any(actuals);
+   select count(*) into positions_hit from unnest(actuals) a where a=any(coalesce(selected,'{}'::smallint[]));
+   select count(*) into top1hits from unnest(actuals) a where a=top1;
+   metrics=jsonb_build_object('target','TODOS','calendar_status',f.calendar_status,'actual_groups',actuals,
+     'selection_size',2,'selected_groups',selected,'selected_group_hits',hits,
+     'full_hit',(hits=2),'partial_hit',(hits=1),'no_hit',(hits=0),
+     'positions_covered',positions_hit,'top1_positions_hit',top1hits,
+     'top3_alternative_groups',top3);
+  else
+   pos=substring(f.target from 2)::integer;
+   actual_group=actuals[pos];
+   select rank into actual_rank from orbit_forecast_scores where forecast_id=f.id and animal_group=actual_group;
+   metrics=jsonb_build_object('target',f.target,'calendar_status',f.calendar_status,'actual_group',actual_group,
+     'actual_rank',actual_rank,'selection_size',2,'selected_groups',selected,
+     'selected_hit',(actual_group=any(coalesce(selected,'{}'::smallint[]))),
+     'top1_hit',(actual_rank=1),'top2_hit',(actual_rank<=2),'top3_alternative_hit',(actual_rank<=3),
+     'reciprocal_rank',case when actual_rank>0 then 1.0/actual_rank else 0 end,
+     'top3_alternative_groups',top3);
+  end if;
+  insert into orbit_outcome_links(forecast_id,event_id,metrics) values(f.id,p_event_id,metrics)
+  on conflict(forecast_id,event_id) do nothing;
+  insert into orbit_audit_events(entity_type,entity_id,action,payload)
+  values('forecast',f.id::text,'SCORED',jsonb_build_object('event_id',p_event_id,'metrics',metrics));
+  n=n+1;
+ end loop;
+ return n;
+end $$;
+grant execute on function public.orbit_score_forecasts_for_event(uuid) to service_role;
+
+create or replace function public.orbit_confirm_event(p_event_id uuid,p_reason text)
+returns void language plpgsql security definer set search_path=public as $$
+declare n integer; current_status text;
+begin
+ if coalesce(trim(p_reason),'')='' then raise exception 'Motivo da confirmação obrigatório'; end if;
+ select status into current_status from orbit_draw_events where id=p_event_id;
+ if current_status not in ('CONSENSUS_SECONDARY','SINGLE_SOURCE_ARCHIVE') then
+  raise exception 'Só eventos reconciliados sem conflito podem ser confirmados; status atual: %',current_status;
+ end if;
+ select count(*) into n from (
+  select position from orbit_draw_prizes p
+  where p.event_id=p_event_id and p.version=(select max(p2.version) from orbit_draw_prizes p2 where p2.event_id=p.event_id and p2.position=p.position)
+  group by position
+ ) x;
+ if n<>5 then raise exception 'Evento precisa ter cinco posições reconciliadas'; end if;
+ update orbit_draw_events set status='OFFICIAL_CONFIRMED',confirmed_at=now(),confirmation_note=p_reason where id=p_event_id;
+ insert into orbit_audit_events(entity_type,entity_id,action,reason)
+ values('draw_event',p_event_id::text,'OFFICIAL_CONFIRM',p_reason);
+ perform orbit_score_forecasts_for_event(p_event_id);
+end $$;
+grant execute on function public.orbit_confirm_event(uuid,text) to service_role;
+
+create or replace function public.orbit_validate_calendar_rule(p_rule_id uuid,p_reason text)
+returns void language plpgsql security definer set search_path=public as $$
+declare r record;
+begin
+ if coalesce(trim(p_reason),'')='' then raise exception 'Justificativa da homologação do calendário obrigatória'; end if;
+ select * into r from orbit_calendar_rules where id=p_rule_id;
+ if not found then raise exception 'Regra de calendário não encontrada'; end if;
+ if r.status='EXCEPTION' then raise exception 'Regra marcada como exceção não pode ser validada como regra regular'; end if;
+ if r.evidence_note is null or trim(r.evidence_note)='' then raise exception 'A regra precisa de evidência documentada'; end if;
+ update orbit_calendar_rules set status='VALIDATED',evidence_note=evidence_note||' | HOMOLOGADO: '||p_reason where id=p_rule_id;
+ insert into orbit_audit_events(entity_type,entity_id,action,reason,payload)
+ values('calendar_rule',p_rule_id::text,'VALIDATE',p_reason,jsonb_build_object('source_code',r.source_code,'weekday',r.weekday,'draw_slot',r.draw_slot,'effective_from',r.effective_from,'effective_to',r.effective_to));
+end $$;
+grant execute on function public.orbit_validate_calendar_rule(uuid,text) to service_role;
+
+drop view if exists public.orbit_observed_calendar;
+create view public.orbit_observed_calendar as
+select o.universe,s.code as source_code,
+       extract(year from o.draw_date)::integer as observed_year,
+       extract(dow from o.draw_date)::integer as weekday,
+       o.draw_slot,min(o.draw_date) as first_observed_date,max(o.draw_date) as last_observed_date,
+       count(distinct o.draw_date) as dates_observed,
+       count(distinct o.raw_capture_id) as source_captures,
+       count(*) as prize_observations
+from public.orbit_source_observations o
+join public.orbit_sources s on s.id=o.source_id
+group by o.universe,s.code,extract(year from o.draw_date)::integer,extract(dow from o.draw_date)::integer,o.draw_slot;
+grant select on public.orbit_observed_calendar to anon,authenticated;
+
+create or replace function public.orbit_create_calendar_proposals()
+returns integer language plpgsql security definer set search_path=public as $$
+declare n integer:=0;
+begin
+ insert into orbit_calendar_rules(universe,source_code,effective_from,effective_to,weekday,draw_slot,evidence_url,evidence_note,status)
+ select v.universe,v.source_code,v.first_observed_date,v.last_observed_date,v.weekday,v.draw_slot,s.base_url,
+        'PROPOSTA AUTOMÁTICA; ano='||v.observed_year||'; datas_observadas='||v.dates_observed||'; capturas='||v.source_captures||'; posições='||v.prize_observations||'; revisar exceções antes de homologar',
+        'DRAFT'
+ from orbit_observed_calendar v join orbit_sources s on s.code=v.source_code
+ where not exists(
+  select 1 from orbit_calendar_rules r
+  where r.universe=v.universe and r.source_code=v.source_code and r.weekday=v.weekday
+    and r.draw_slot=v.draw_slot and r.effective_from=v.first_observed_date and r.effective_to=v.last_observed_date
+ );
+ get diagnostics n=row_count;
+ return n;
+end $$;
+grant execute on function public.orbit_create_calendar_proposals() to service_role;
+
+create or replace view public.orbit_backfill_coverage as
+select s.code as source_code,min(b.month_start) as first_month,max(b.month_start) as last_month,
+       count(*) as months_attempted,
+       count(*) filter(where b.status='COMPLETED') as months_completed,
+       count(*) filter(where b.status='NO_ARCHIVE') as months_without_archive,
+       count(*) filter(where b.status='FAILED') as months_failed,
+       count(*) filter(where b.status='ROBOTS_BLOCKED') as months_robots_blocked,
+       sum(b.pages_found) as pages_or_posts_found,
+       sum(b.observations_inserted) as observations_imported
+from public.orbit_backfill_months b join public.orbit_sources s on s.id=b.source_id
+group by s.code;
+grant select on public.orbit_backfill_coverage to anon,authenticated;
+
+create or replace function public.orbit_bootstrap_cron(p_project_url text,p_collector_token text)
+returns jsonb language plpgsql security definer set search_path=public,vault,cron,net as $$
+declare url_secret_id uuid; token_secret_id uuid;
+begin
+ if p_project_url !~ '^https://[a-z0-9-]+[.]supabase[.]co$' then raise exception 'SUPABASE_URL inválida'; end if;
+ if length(coalesce(p_collector_token,''))<32 then raise exception 'ORBIT_COLLECTOR_TOKEN deve ter ao menos 32 caracteres'; end if;
+ select id into url_secret_id from vault.secrets where name='orbit_collector_url' order by created_at desc limit 1;
+ if url_secret_id is null then
+  perform vault.create_secret(p_project_url,'orbit_collector_url','URL do projeto PT-RIO ORBIT');
+ else
+  perform vault.update_secret(url_secret_id,p_project_url,'orbit_collector_url','URL do projeto PT-RIO ORBIT');
+ end if;
+ select id into token_secret_id from vault.secrets where name='orbit_collector_token' order by created_at desc limit 1;
+ if token_secret_id is null then
+  perform vault.create_secret(p_collector_token,'orbit_collector_token','Token privado do coletor PT-RIO ORBIT');
+ else
+  perform vault.update_secret(token_secret_id,p_collector_token,'orbit_collector_token','Token privado do coletor PT-RIO ORBIT');
+ end if;
+ perform cron.schedule('orbit-collector-every-five-minutes','*/5 * * * *',
+  $job$ select net.http_post(
+    url := (select decrypted_secret from vault.decrypted_secrets where name='orbit_collector_url' order by created_at desc limit 1) || '/functions/v1/collect-pt-rio',
+    headers := jsonb_build_object('Content-Type','application/json','x-orbit-collector-token',
+      (select decrypted_secret from vault.decrypted_secrets where name='orbit_collector_token' order by created_at desc limit 1)),
+    body := '{}'::jsonb
+  ); $job$);
+ perform cron.schedule('orbit-engines-daily','15 3 * * *',
+  $job$ select net.http_post(
+    url := (select decrypted_secret from vault.decrypted_secrets where name='orbit_collector_url' order by created_at desc limit 1) || '/functions/v1/run-engines',
+    headers := jsonb_build_object('Content-Type','application/json','x-orbit-collector-token',
+      (select decrypted_secret from vault.decrypted_secrets where name='orbit_collector_token' order by created_at desc limit 1)),
+    body := '{}'::jsonb
+  ); $job$);
+ perform cron.schedule('orbit-cron-history-cleanup','20 4 * * *',
+  $cleanup$ select public.orbit_cleanup_stale_runs(); $cleanup$);
+ return jsonb_build_object('status','SCHEDULED','collector','*/5 * * * *','engines','15 3 * * * UTC','cleanup','20 4 * * * UTC');
+end $$;
+revoke all on function public.orbit_bootstrap_cron(text,text) from public,anon,authenticated;
+grant execute on function public.orbit_bootstrap_cron(text,text) to service_role;
+
+create or replace function public.orbit_cleanup_stale_runs()
+returns integer language plpgsql security definer set search_path=public,cron as $$
+declare n integer;
+begin
+ update orbit_collector_runs
+ set status='FAILED',finished_at=now(),error_count=greatest(error_count,1),source_results=source_results||jsonb_build_object('monitor','timeout','message','Execução sem encerramento; marcada como timeout pelo monitor.')
+ where status='RUNNING' and started_at<now()-interval '15 minutes';
+ get diagnostics n=row_count;
+ delete from cron.job_run_details where end_time<now()-interval '30 days';
+ return n;
+end $$;
+grant execute on function public.orbit_cleanup_stale_runs() to service_role;
+
+
+========================================================================================
+ARQUIVO: supabase/migrations/202612280003_synthetic_reference_calibration.sql
+========================================================================================
+
+-- Reference parameters from previously completed PT-RIO synthetic-vs-real studies.
+-- These are fixed historical calibration references, not newly generated synthetic worlds.
+insert into public.orbit_synthetic_references
+(engine_id,universe,target,slot,study_id,version,method,sample_size,metric,metric_value,ci_low,ci_high,parameters,source_document)
+values
+('synthetic_to_real_v1','PTI_REGULAR','TODOS',null,'SYNTHETIC_IID_133_EVENTS_10000','historical_reference_2026-12','IID uniform synthetic worlds; internal repeated-group rate',133,'repeat_rate_real',0.300752,null,null,'{"synthetic_mean":0.347532,"delta_real_minus_synthetic":-0.046780,"synthetic_worlds":10000,"z_approx":-1.13,"p_approx":0.26}'::jsonb,'PT-RIO ORBIT prior real-versus-synthetic study record; secondary analytical reference'),
+('synthetic_to_real_v1','PTI_REGULAR','TODOS',null,'SYNTHETIC_IID_133_EVENTS_10000','historical_reference_2026-12','IID uniform synthetic worlds; mean distinct groups per event',133,'distinct_groups_real',4.67669,null,null,'{"synthetic_mean":4.61548,"delta_real_minus_synthetic":0.06121,"synthetic_worlds":10000}'::jsonb,'PT-RIO ORBIT prior real-versus-synthetic study record; secondary analytical reference'),
+('synthetic_to_real_v1','PTI_REGULAR','TODOS',null,'TEMPORAL_129_EVENTS','historical_reference_2026-12','Pooled marginal entropy ratio to log2(25)',129,'entropy_marginal_ratio',0.9944,null,null,'{"maximum_bits":4.6438561898}'::jsonb,'PT-RIO ORBIT prior entropy and dependence study record; secondary analytical reference'),
+('synthetic_to_real_v1','PTI_REGULAR','TODOS',null,'TEMPORAL_129_EVENTS','historical_reference_2026-12','Bias-corrected lag-1 entropy rate averaged across G1-G5',129,'entropy_rate_bits',4.4939,null,null,'{"ratio_to_max":0.96771,"maximum_bits":4.6438561898}'::jsonb,'PT-RIO ORBIT prior entropy and dependence study record; secondary analytical reference'),
+('synthetic_to_real_v1','PTI_REGULAR','TODOS',null,'TEMPORAL_129_EVENTS','historical_reference_2026-12','Bias-corrected lag-1 entropy rate ratio averaged across G1-G5',129,'entropy_rate_ratio',0.96771,null,null,'{"maximum_bits":4.6438561898}'::jsonb,'PT-RIO ORBIT prior entropy and dependence study record; secondary analytical reference'),
+('synthetic_to_real_v1','PTI_REGULAR','TODOS',null,'TEMPORAL_129_EVENTS','historical_reference_2026-12','Event-order permutation conditional mutual information',129,'conditional_mi_bits',2.1997,null,null,'{"permutation_p":0.693,"interpretation":"No convincing temporal joint dependence"}'::jsonb,'PT-RIO ORBIT prior entropy and dependence study record; secondary analytical reference'),
+('synthetic_to_real_v1','PTI_REGULAR','TODOS',null,'TEMPORAL_129_EVENTS','historical_reference_2026-12','Uniform baseline walk-forward log-loss',570,'uniform_logloss_bits',4.6439,null,null,'{"events":114}'::jsonb,'PT-RIO ORBIT prior walk-forward study record; secondary analytical reference'),
+('synthetic_to_real_v1','PTI_REGULAR','TODOS',null,'TEMPORAL_129_EVENTS','historical_reference_2026-12','Marginal frequency baseline walk-forward log-loss',570,'frequency_baseline_logloss_bits',4.7871,null,null,'{"events":114}'::jsonb,'PT-RIO ORBIT prior walk-forward study record; secondary analytical reference'),
+('synthetic_to_real_v1','PTI_REGULAR','TODOS',null,'TEMPORAL_129_EVENTS','historical_reference_2026-12','Frequency baseline gain versus uniform',570,'frequency_gain_vs_uniform_bits',-0.1432,null,null,'{"uniform_logloss_bits":4.6439,"frequency_logloss_bits":4.7871}'::jsonb,'PT-RIO ORBIT prior walk-forward study record; secondary analytical reference'),
+('synthetic_to_real_v1','PTI_REGULAR','TODOS',null,'TEMPORAL_129_EVENTS','historical_reference_2026-12','Uniform minus model walk-forward gain',570,'conditional_model_gain_vs_uniform_bits',-0.0131,null,null,'{"model_logloss_bits":4.6569,"uniform_logloss_bits":4.6439,"positive_means_model_better":true}'::jsonb,'PT-RIO ORBIT prior walk-forward study record; secondary analytical reference'),
+('synthetic_to_real_v1','PTI_REGULAR','TODOS',null,'TEMPORAL_129_EVENTS','historical_reference_2026-12','Expanding walk-forward log-loss across 114 events x 5 positions',570,'conditional_model_logloss_bits',4.6569,null,null,'{"uniform_logloss_bits":4.6439,"gain_uniform_minus_model_bits":-0.0131,"marginal_frequency_logloss_bits":4.7871,"events":114}'::jsonb,'PT-RIO ORBIT prior walk-forward study record; secondary analytical reference'),
+('synthetic_to_real_v1','PTI_REGULAR','TODOS',null,'TEMPORAL_129_EVENTS','historical_reference_2026-12','Event bootstrap confidence interval for model loss minus uniform',570,'logloss_minus_uniform_ci_low',0.00216,0.00216,0.02396,'{"ci_level":0.95,"positive_means_model_worse":true}'::jsonb,'PT-RIO ORBIT prior walk-forward study record; secondary analytical reference'),
+('synthetic_to_real_v1','PTI_REGULAR','G1',null,'TEMPORAL_129_EVENTS','historical_reference_2026-12','Position-specific bias-corrected lag-1 entropy rate ratio',129,'entropy_rate_ratio',0.969845,null,null,'{"maximum_bits":4.6438561898}'::jsonb,'PT-RIO ORBIT prior position entropy study record; secondary analytical reference'),
+('synthetic_to_real_v1','PTI_REGULAR','G2',null,'TEMPORAL_129_EVENTS','historical_reference_2026-12','Position-specific bias-corrected lag-1 entropy rate ratio',129,'entropy_rate_ratio',0.972554,null,null,'{"maximum_bits":4.6438561898}'::jsonb,'PT-RIO ORBIT prior position entropy study record; secondary analytical reference'),
+('synthetic_to_real_v1','PTI_REGULAR','G3',null,'TEMPORAL_129_EVENTS','historical_reference_2026-12','Position-specific bias-corrected lag-1 entropy rate ratio',129,'entropy_rate_ratio',0.973906,null,null,'{"maximum_bits":4.6438561898}'::jsonb,'PT-RIO ORBIT prior position entropy study record; secondary analytical reference'),
+('synthetic_to_real_v1','PTI_REGULAR','G4',null,'TEMPORAL_129_EVENTS','historical_reference_2026-12','Position-specific bias-corrected lag-1 entropy rate ratio',129,'entropy_rate_ratio',0.933493,null,null,'{"maximum_bits":4.6438561898,"raw_permutation_p":0.024,"multiple_testing_significant":false}'::jsonb,'PT-RIO ORBIT prior position entropy study record; secondary analytical reference'),
+('synthetic_to_real_v1','PTI_REGULAR','G4',null,'TEMPORAL_129_EVENTS','historical_reference_2026-12','Raw permutation p-value before multiple-testing correction',129,'raw_permutation_p',0.024,null,null,'{"multiple_testing_significant":false}'::jsonb,'PT-RIO ORBIT prior position entropy study record; secondary analytical reference'),
+('synthetic_to_real_v1','PTI_REGULAR','G5',null,'TEMPORAL_129_EVENTS','historical_reference_2026-12','Position-specific bias-corrected lag-1 entropy rate ratio',129,'entropy_rate_ratio',0.973402,null,null,'{"maximum_bits":4.6438561898}'::jsonb,'PT-RIO ORBIT prior position entropy study record; secondary analytical reference')
+on conflict do nothing;
+
+
+========================================================================================
+ARQUIVO: supabase/migrations/202612280004_dashboard_views.sql
+========================================================================================
+
+create or replace view public.orbit_engine_dashboard as
+select r.id,r.engine_id,r.engine_version,r.mode,r.universe,r.target,r.slot,
+       r.date_from,r.date_to,r.cutoff_at,r.dataset_sha256,r.result_summary,r.created_at
+from public.orbit_engine_runs r
+where r.universe='PTI_REGULAR';
+grant select on public.orbit_engine_dashboard to anon,authenticated;
+
+create or replace view public.orbit_engine_score_dashboard as
+select r.id as engine_run_id,r.engine_id,r.engine_version,r.target,r.slot,r.created_at,
+       s.animal_group,s.score,s.rank,s.details
+from public.orbit_engine_runs r
+join public.orbit_engine_scores s on s.engine_run_id=r.id
+where r.universe='PTI_REGULAR';
+grant select on public.orbit_engine_score_dashboard to anon,authenticated;
+
+create or replace view public.orbit_forecast_dashboard as
+select f.id,f.engine_id,f.engine_version,er.universe,f.target,f.target_date,f.target_slot,
+       f.registered_at,f.cutoff_at,f.dataset_sha256,f.selected_groups,f.baseline_name,
+       f.rationale,f.status,ol.metrics as evaluation_metrics,ol.scored_at,
+       ev.status as event_status
+from public.orbit_forecasts f
+join public.orbit_engine_runs er on er.id=f.engine_run_id
+left join public.orbit_outcome_links ol on ol.forecast_id=f.id
+left join public.orbit_draw_events ev on ev.id=ol.event_id
+where er.universe='PTI_REGULAR';
+grant select on public.orbit_forecast_dashboard to anon,authenticated;
+
+create or replace view public.orbit_forecast_score_dashboard as
+select f.id as forecast_id,f.engine_id,f.engine_version,f.target,f.target_date,f.target_slot,
+       s.animal_group,s.score,s.rank
+from public.orbit_forecasts f
+join public.orbit_engine_runs er on er.id=f.engine_run_id
+join public.orbit_forecast_scores s on s.forecast_id=f.id
+where er.universe='PTI_REGULAR';
+grant select on public.orbit_forecast_score_dashboard to anon,authenticated;
+
+
+========================================================================================
+ARQUIVO: supabase/migrations/202612280005_provisional_calendar_forecasts.sql
+========================================================================================
+
+alter table public.orbit_forecasts
+ add column if not exists calendar_status text not null default 'VALIDATED'
+ check(calendar_status in ('VALIDATED','PROVISIONAL'));
+drop index if exists public.orbit_forecast_prereg_identity;
+create unique index orbit_forecast_prereg_identity
+ on public.orbit_forecasts(engine_id,engine_version,target_date,target_slot,target,calendar_status);
+
+drop view if exists public.orbit_forecast_dashboard;
+create view public.orbit_forecast_dashboard as
+select f.id,f.engine_id,f.engine_version,er.universe,f.target,f.target_date,f.target_slot,
+       f.registered_at,f.cutoff_at,f.dataset_sha256,f.selected_groups,f.baseline_name,
+       f.rationale,f.status,f.calendar_status,ol.metrics as evaluation_metrics,ol.scored_at,
+       ev.status as event_status
+from public.orbit_forecasts f
+join public.orbit_engine_runs er on er.id=f.engine_run_id
+left join public.orbit_outcome_links ol on ol.forecast_id=f.id
+left join public.orbit_draw_events ev on ev.id=ol.event_id
+where er.universe='PTI_REGULAR';
+grant select on public.orbit_forecast_dashboard to anon,authenticated;
+
+
+========================================================================================
+ARQUIVO: supabase/migrations/202612280006_forecast_contract_and_universe_views.sql
+========================================================================================
+
+-- Correct the forecast contract without rewriting historical predictions.
+alter table public.orbit_engine_scores
+  add column if not exists probability double precision,
+  add column if not exists score_type text not null default 'DESCRIPTIVE_SCORE',
+  add column if not exists probability_status text not null default 'NOT_A_PROBABILITY';
+
+alter table public.orbit_forecasts
+  add column if not exists selected_group smallint,
+  add column if not exists probability_status text not null default 'NOT_AVAILABLE',
+  add column if not exists score_semantics text not null default 'LEGACY_UNCLASSIFIED';
+
+alter table public.orbit_forecast_scores
+  add column if not exists probability double precision;
+
+alter table public.orbit_engine_runs
+  add column if not exists attempt_id uuid not null default gen_random_uuid(),
+  add column if not exists execution_status text not null default 'SUCCESS',
+  add column if not exists diagnostic jsonb not null default '{}'::jsonb;
+
+alter table public.orbit_forecasts
+  add constraint orbit_forecast_selected_group_range
+  check (selected_group is null or selected_group between 1 and 25);
+
+alter table public.orbit_engine_scores
+  add constraint orbit_engine_probability_range
+  check (probability is null or (probability >= 0 and probability <= 1));
+
+alter table public.orbit_forecast_scores
+  add constraint orbit_forecast_probability_range
+  check (probability is null or (probability >= 0 and probability <= 1));
+
+create index if not exists orbit_engine_runs_universe_target_slot_created
+  on public.orbit_engine_runs(universe,target,slot,created_at desc);
+
+create index if not exists orbit_forecasts_target_date_slot
+  on public.orbit_forecasts(target_date,target_slot,status);
+
+-- Rebuild read views for both isolated universes and expose the actual single pick
+-- plus the probability provenance. Legacy rows keep selected_group NULL.
+drop view if exists public.orbit_forecast_score_dashboard;
+drop view if exists public.orbit_forecast_dashboard;
+drop view if exists public.orbit_engine_score_dashboard;
+drop view if exists public.orbit_engine_dashboard;
+
+create view public.orbit_engine_dashboard as
+select r.id,r.engine_id,r.engine_version,r.mode,r.universe,r.target,r.slot,
+       r.date_from,r.date_to,r.cutoff_at,r.dataset_sha256,r.result_summary,
+       r.execution_status,r.diagnostic,r.created_at
+from public.orbit_engine_runs r;
+grant select on public.orbit_engine_dashboard to anon,authenticated;
+
+create view public.orbit_engine_score_dashboard as
+select r.id as engine_run_id,r.engine_id,r.engine_version,r.universe,r.target,r.slot,r.created_at,
+       s.animal_group,s.score,s.probability,s.score_type,s.probability_status,s.rank,s.details
+from public.orbit_engine_runs r
+join public.orbit_engine_scores s on s.engine_run_id=r.id;
+grant select on public.orbit_engine_score_dashboard to anon,authenticated;
+
+create view public.orbit_forecast_dashboard as
+select f.id,f.engine_id,f.engine_version,er.universe,f.target,f.target_date,f.target_slot,
+       f.registered_at,f.cutoff_at,f.dataset_sha256,f.selected_groups,f.selected_group,
+       f.probability_status,f.score_semantics,f.baseline_name,f.rationale,f.status,
+       f.calendar_status,ol.metrics as evaluation_metrics,ol.scored_at,ev.status as event_status
+from public.orbit_forecasts f
+join public.orbit_engine_runs er on er.id=f.engine_run_id
+left join public.orbit_outcome_links ol on ol.forecast_id=f.id
+left join public.orbit_draw_events ev on ev.id=ol.event_id;
+grant select on public.orbit_forecast_dashboard to anon,authenticated;
+
+create view public.orbit_forecast_score_dashboard as
+select f.id as forecast_id,f.engine_id,f.engine_version,er.universe,f.target,
+       f.target_date,f.target_slot,s.animal_group,s.score,s.probability,s.rank
+from public.orbit_forecasts f
+join public.orbit_engine_runs er on er.id=f.engine_run_id
+join public.orbit_forecast_scores s on s.forecast_id=f.id;
+grant select on public.orbit_forecast_score_dashboard to anon,authenticated;
+
+-- Legacy historical forecasts may contain two selections. Do not rewrite them.
+-- New forecasts are required to persist exactly one selected_group.
+create or replace function public.orbit_validate_new_forecast_pick()
+returns trigger language plpgsql as $$
+begin
+  if new.selected_group is not null then
+    if cardinality(new.selected_groups) <> 1
+       or new.selected_groups[1] <> new.selected_group then
+      raise exception 'selected_groups must contain exactly selected_group';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists orbit_forecast_single_pick_guard on public.orbit_forecasts;
+create trigger orbit_forecast_single_pick_guard
+before insert or update on public.orbit_forecasts
+for each row execute function public.orbit_validate_new_forecast_pick();
+
+
+========================================================================================
+ARQUIVO: supabase/migrations/202612280007_forecast_identity_per_universe.sql
+========================================================================================
+
+-- Forecast identities must include the engine run (and therefore its universe/snapshot).
+-- This prevents PT-RIO and Federal forecasts for the same slot from colliding.
+drop index if exists public.orbit_forecast_prereg_identity;
+create unique index orbit_forecast_prereg_identity
+  on public.orbit_forecasts(engine_run_id,target_date,target_slot,target,calendar_status);
+
+
+========================================================================================
+ARQUIVO: supabase/migrations/202612280008_automatic_forecast_scoring.sql
+========================================================================================
+
+-- Automatically score preregistered one-group forecasts only after official confirmation.
+create or replace function public.orbit_score_event_forecasts()
+returns trigger
+language plpgsql
+security definer
+set search_path=public
+as $$
+declare
+  f record;
+  observed smallint[];
+  observed_group smallint;
+  is_hit boolean;
+  event_cutoff timestamptz;
+  scoring_status text;
+  scoring_metrics jsonb;
+begin
+  if new.status <> 'OFFICIAL_CONFIRMED' then
+    return new;
+  end if;
+  if tg_op = 'UPDATE' and old.status = 'OFFICIAL_CONFIRMED' then
+    return new;
+  end if;
+
+  select array_agg(p.animal_group order by p.position)
+    into observed
+  from (
+    select distinct on (position) position,animal_group
+    from public.orbit_draw_prizes
+    where event_id=new.id
+    order by position,version desc
+  ) p;
+
+  if coalesce(cardinality(observed),0) <> 5 then
+    insert into public.orbit_audit_events(entity_type,entity_id,action,reason,payload)
+    values('draw_event',new.id::text,'FORECAST_SCORING_BLOCKED',
+           'Evento confirmado sem cinco posições distintas',
+           jsonb_build_object('observed_positions',coalesce(cardinality(observed),0)));
+    return new;
+  end if;
+
+  event_cutoff := ((new.draw_date + new.draw_slot) at time zone 'America/Sao_Paulo');
+
+  for f in
+    select fc.id,fc.target,fc.selected_group,fc.cutoff_at,er.universe
+    from public.orbit_forecasts fc
+    join public.orbit_engine_runs er on er.id=fc.engine_run_id
+    where er.universe=new.universe
+      and fc.target_date=new.draw_date
+      and fc.target_slot=new.draw_slot
+      and fc.selected_group is not null
+      and fc.status='PREREGISTERED'
+      and fc.cutoff_at < event_cutoff
+      and fc.registered_at < event_cutoff
+  loop
+    observed_group := null;
+    if f.target='TODOS' then
+      is_hit := f.selected_group = any(observed);
+      scoring_status := case when is_hit then 'HIT' else 'MISS' end;
+    else
+      observed_group := observed[substring(f.target from 2)::integer];
+      is_hit := f.selected_group = observed_group;
+      scoring_status := case when is_hit then 'HIT' else 'MISS' end;
+    end if;
+
+    scoring_metrics := jsonb_build_object(
+      'status',scoring_status,
+      'hit',is_hit,
+      'selected_group',f.selected_group,
+      'observed_group',observed_group,
+      'observed_groups',observed,
+      'target',f.target,
+      'universe',new.universe,
+      'scoring_unit',case when f.target='TODOS' then 'EVENT_ANY_POSITION' else 'POSITIONAL_GROUP' end,
+      'event_id',new.id,
+      'event_confirmed_at',new.confirmed_at,
+      'forecast_cutoff_at',f.cutoff_at,
+      'scored_at',now()
+    );
+
+    insert into public.orbit_outcome_links(forecast_id,event_id,metrics)
+    values(f.id,new.id,scoring_metrics)
+    on conflict(forecast_id,event_id) do nothing;
+
+    update public.orbit_forecasts
+       set status='SCORED'
+     where id=f.id and status='PREREGISTERED';
+  end loop;
+
+  insert into public.orbit_audit_events(entity_type,entity_id,action,payload)
+  values('draw_event',new.id::text,'FORECASTS_SCORED',
+         jsonb_build_object('universe',new.universe,'draw_date',new.draw_date,'draw_slot',new.draw_slot));
+  return new;
+end;
+$$;
+
+drop trigger if exists orbit_score_forecasts_after_confirmation on public.orbit_draw_events;
+create trigger orbit_score_forecasts_after_confirmation
+after insert or update of status on public.orbit_draw_events
+for each row
+when (new.status='OFFICIAL_CONFIRMED')
+execute function public.orbit_score_event_forecasts();
+
+create or replace view public.orbit_forecast_performance_by_engine as
+select er.universe,fc.engine_id,fc.engine_version,fc.target,
+       count(*) as forecasts_total,
+       count(*) filter(where fc.status='SCORED' and ol.metrics->>'status' in ('HIT','MISS')) as evaluable,
+       count(*) filter(where ol.metrics->>'status'='HIT') as hits,
+       count(*) filter(where ol.metrics->>'status'='MISS') as misses,
+       count(*) filter(where fc.status='PREREGISTERED') as pending,
+       count(*) filter(where fc.status='VOID') as void,
+       case when count(*) filter(where ol.metrics->>'status' in ('HIT','MISS'))=0 then null
+            else count(*) filter(where ol.metrics->>'status'='HIT')::double precision /
+                 count(*) filter(where ol.metrics->>'status' in ('HIT','MISS')) end as hit_rate
+from public.orbit_forecasts fc
+join public.orbit_engine_runs er on er.id=fc.engine_run_id
+left join public.orbit_outcome_links ol on ol.forecast_id=fc.id
+group by er.universe,fc.engine_id,fc.engine_version,fc.target;
+grant select on public.orbit_forecast_performance_by_engine to anon,authenticated;
+
+create or replace view public.orbit_forecast_performance_system as
+select er.universe,fc.target,
+       count(*) as forecasts_total,
+       count(*) filter(where ol.metrics->>'status' in ('HIT','MISS')) as evaluable,
+       count(*) filter(where ol.metrics->>'status'='HIT') as hits,
+       count(*) filter(where ol.metrics->>'status'='MISS') as misses,
+       count(*) filter(where fc.status='PREREGISTERED') as pending,
+       count(*) filter(where fc.status='VOID') as void,
+       count(distinct ol.event_id) filter(where ol.metrics->>'status' in ('HIT','MISS')) as evaluated_events,
+       case when count(*) filter(where ol.metrics->>'status' in ('HIT','MISS'))=0 then null
+            else count(*) filter(where ol.metrics->>'status'='HIT')::double precision /
+                 count(*) filter(where ol.metrics->>'status' in ('HIT','MISS')) end as hit_rate
+from public.orbit_forecasts fc
+join public.orbit_engine_runs er on er.id=fc.engine_run_id
+left join public.orbit_outcome_links ol on ol.forecast_id=fc.id
+group by er.universe,fc.target;
+grant select on public.orbit_forecast_performance_system to anon,authenticated;

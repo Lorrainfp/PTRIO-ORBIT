@@ -19,7 +19,9 @@ insert into public.orbit_sources(code,label,base_url,universe,enabled) values
  ('RESULTADO_FACIL','Resultado Fácil','https://www.resultadofacil.com.br','PTI_REGULAR',true),
  ('PIXNOBICHO','PixNoBicho','https://www.pixnobicho.com','PTI_REGULAR',true),
  ('JB_PREMIADO','JB Premiado (arquivo legado)','legacy://JB_PREMIADO','PTI_REGULAR',false),
- ('EOJOGODOBICHO_ARCHIVE','Arquivo histórico eojogodobicho.com','https://www.eojogodobicho.com','PTI_REGULAR',false)
+ ('EOJOGODOBICHO_ARCHIVE','Arquivo histórico eojogodobicho.com','https://www.eojogodobicho.com','PTI_REGULAR',false),
+ ('BLOG_ARQUIVOS_1994_2010','Arquivo Blogger anterior a 2011','https://arquivosdojogodobicho.blogspot.com','PTI_REGULAR',false),
+ ('OBICHEIRO_BLOGGER_2011_2018','Arquivo Blogger O Bicheiro 2011–2018','https://obicheiro.blogspot.com','PTI_REGULAR',false)
 on conflict(code) do nothing;
 
 create table if not exists public.orbit_raw_captures (

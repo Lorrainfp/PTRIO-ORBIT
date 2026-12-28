@@ -264,3 +264,11 @@ flowchart TD
 ```
 
 A carga 2019+ e a carga Blogger 1994–2024 são independentes e podem ocorrer em paralelo depois da migração local. O painel mede a cobertura por mês/fonte e expõe meses sem arquivo, falhas e divergências; não preenche lacunas por estimativa.
+
+## 18. Estado real da calibração dos motores
+
+As referências históricas recuperadas foram carregadas na migração `202612280003_synthetic_reference_calibration.sql`: comparação de repetição e diversidade em 133 eventos/10.000 mundos IID, entropia e dependência em 129 eventos e walk-forward em 114 eventos × 5 posições. O motor 7 compara essas referências com métricas observadas, mas é **diagnóstico global**, não gera ranking por animal e não entra no pré-registro de previsões.
+
+O motor 8 executa uma distribuição de frequência com decaimento exponencial e meia-vida de 20 observações; seu log-loss é avaliado em walk-forward contra uniforme. Os motores 1–6 possuem rankings descritivos/condicionais e suas métricas são armazenadas por alvo e slot.
+
+**Limite de homologação:** ainda não há distribuição sintética histórica específica para cada um dos oito motores, nem validação fora da amostra suficiente para declarar vantagem preditiva. As referências globais recuperadas não serão copiadas artificialmente para os outros motores. A homologação deve exigir as referências próprias de cada motor ou registrar explicitamente a ausência.

@@ -151,13 +151,18 @@ class DashboardPairAudit(unittest.TestCase):
             con.commit()
             con.close()
 
-            old_rev, old_forense = dashboard.REV, dashboard.FORENSE
+            old_rev, old_forense, old_datetime = dashboard.REV, dashboard.FORENSE, dashboard.datetime
+            class FixedDateTime(old_datetime):
+                @classmethod
+                def now(cls, tz=None):
+                    return cls(2026, 12, 20, 10, 0, tzinfo=tz)
             dashboard.REV = None
             dashboard.FORENSE = None
+            dashboard.datetime = FixedDateTime
             try:
                 data = dashboard.collect(str(root))
             finally:
-                dashboard.REV, dashboard.FORENSE = old_rev, old_forense
+                dashboard.REV, dashboard.FORENSE, dashboard.datetime = old_rev, old_forense, old_datetime
 
             self.assertEqual(data["h1"]["n"], 1)
             self.assertEqual(data["h1"]["hits"], 1)

@@ -96,3 +96,5 @@ São amostras de parser. O backfill integral de 1994–2026 só começa depois q
 5. Homologue resultados com `orbit_confirm_event` individualmente ou use `orbit_confirm_range` somente depois de auditar todo o intervalo. A confirmação dispara a pontuação automática das previsões correspondentes.
 
 O sistema não promove automaticamente um arquivo secundário a resultado oficial. Conflitos permanecem em conflito até serem resolvidos com evidência.
+
+**Atenção à fonte Resultado Fácil:** o runner do GitHub recebeu HTTP 403 no teste ao vivo. O coletor registra esse caso como PARTIAL/HTTP_ERROR, sem promover dados. Após o backend subir, valide o primeiro acesso do Supabase Edge; se também receber 403, a fonte será desativada e substituída. O Jogo do Bicho e PixNoBicho passaram no teste ao vivo.

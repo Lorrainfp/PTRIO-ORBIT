@@ -90,5 +90,8 @@ def main():
  print("RANKINGS_BEGIN")
  print(json.dumps({k:v["ranking"] for k,v in result.items()},ensure_ascii=False))
  print("RANKINGS_END")
+ print("PROVENANCE_AUDIT_BEGIN")
+ print(json.dumps({"clean_view_sql":view_sql[0] if view_sql else None,"raw_only":report["raw_complete_not_in_clean_view"],"raw_incomplete":report["raw_incomplete_events"],"raw_ambiguous":report["raw_ambiguous_events"]},ensure_ascii=False))
+ print("PROVENANCE_AUDIT_END")
  print(json.dumps({"integrity":integrity,"complete_draws":len(draws),"raw_complete_events":len(raw_complete),"raw_complete_not_clean":len(raw_only),"raw_only_keys":raw_only,"raw_incomplete_events":[{"key":k,"positions":v,"rows":raw_rows[k]} for k,v in sorted(raw_incomplete.items())],"exact_116_reproduced":len(draws)==116,"invalid_rows":len(invalid),"outputs":len(list(OUT.iterdir()))}))
 if __name__=="__main__":main()

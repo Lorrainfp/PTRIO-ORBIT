@@ -13,7 +13,9 @@ declare
   is_hit boolean;
   event_cutoff timestamptz;
   scoring_status text;
-  scoring_metrics jsonb;\n  scored_count integer := 0;\n  affected_count integer := 0;
+  scoring_metrics jsonb;
+  scored_count integer := 0;
+  affected_count integer := 0;
 begin
   if new.status <> 'OFFICIAL_CONFIRMED' then
     return new;

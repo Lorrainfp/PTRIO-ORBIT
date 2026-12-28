@@ -48,5 +48,8 @@ def main():
   for x in data["ranking"]:lines.append(f"| {x['rank']} | {x['group']:02d} | {x['animal']} | {x['count']} | {'Sim' if x['highlight_top8'] else 'Não'} |")
  (OUT/"RELATORIO_CORRIDA_25_ANIMAIS.md").write_text("\n".join(lines),encoding="utf-8")
  c.close()
+ print("RANKINGS_BEGIN")
+ print(json.dumps({k:v["ranking"] for k,v in result.items()},ensure_ascii=False))
+ print("RANKINGS_END")
  print(json.dumps({"integrity":integrity,"complete_draws":len(draws),"exact_116_reproduced":len(draws)==116,"invalid_rows":len(invalid),"outputs":len(list(OUT.iterdir()))}))
 if __name__=="__main__":main()

@@ -24,7 +24,7 @@ async function allowedByRobots(base:string,path:string){
 async function rest(base:string,key:string,path:string,init:RequestInit={}){
  const headers=new Headers({"apikey":key,"authorization":"Bearer "+key,"content-type":"application/json"});
  if(init.headers)new Headers(init.headers).forEach((v,k)=>headers.set(k,v));
- const method=(init.method||"GET").toUpperCase();const safeRetry=method==="GET"||(headers.get("Prefer")||"").includes("resolution=ignore-duplicates");let r:Response|undefined;for(let i=0;i<(safeRetry?2:1);i++){try{r=await fetch(base+"/rest/v1/"+path,{...init,headers,signal:AbortSignal.timeout(15000)});if(safeRetry&&i<1&&(r.status===429||r.status>=500)){await wait(1000*(2**i));continue;}break;}catch(e){if(!safeRetry||i===2)throw e;await wait(1000*(2**i));}}if(!r)throw new Error("Supabase REST sem resposta");
+ const method=(init.method||"GET").toUpperCase();const safeRetry=method==="GET"||(headers.get("Prefer")||"").includes("resolution=ignore-duplicates");let r:Response|undefined;for(let i=0;i<(safeRetry?2:1);i++){try{r=await fetch(base+"/rest/v1/"+path,{...init,headers,signal:AbortSignal.timeout(15000)});if(safeRetry&&i<1&&(r.status===429||r.status>=500)){await wait(1000*(2**i));continue;}break;}catch(e){if(!safeRetry||i===1)throw e;await wait(1000*(2**i));}}if(!r)throw new Error("Supabase REST sem resposta");
  const body=await r.text(); if(!r.ok)throw new Error("Supabase REST "+r.status+": "+body.slice(0,400));
  return body?JSON.parse(body):null;
 }

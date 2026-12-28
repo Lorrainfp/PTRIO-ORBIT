@@ -142,7 +142,9 @@ def main():
                 REPORT["months_skipped"]+=1;continue
             rest("orbit_backfill_months?on_conflict=source_id,month_start","POST",{"source_id":source_id,"month_start":month_start(y,m),"status":"RUNNING","started_at":datetime.now(timezone.utc).isoformat()},"resolution=merge-duplicates,return=minimal")
         try:
-            if ROBOTS and not ROBOTS.can_fetch(UA,month_url):raise RuntimeError("robots.txt bloqueou "+month_url)\n            st,ct,month_html=fetch(month_url)\n            time.sleep(delay)
+            if ROBOTS and not ROBOTS.can_fetch(UA,month_url):raise RuntimeError("robots.txt bloqueou "+month_url)
+            st,ct,month_html=fetch(month_url)
+            time.sleep(delay)
             if st!=200:raise RuntimeError("Mês HTTP "+str(st))
             ml=Links();ml.feed(month_html.decode("utf-8","replace"))
             day_urls=sorted({urljoin(BASE_URL,h) for h in ml.hrefs if re.search(r"resultados-do-bicho-\d{2}-\d{2}-\d{4}\.html",h)})
@@ -150,7 +152,8 @@ def main():
             if MAX_PAGES:day_urls=day_urls[:MAX_PAGES]
             captures=[];parsed_by_url={};bad_by_url={}
             for url in day_urls:
-                if ROBOTS and not ROBOTS.can_fetch(UA,url):raise RuntimeError("robots.txt bloqueou "+url)\n                status,ctype,body=fetch(url);REPORT["pages_fetched"]+=1
+                if ROBOTS and not ROBOTS.can_fetch(UA,url):raise RuntimeError("robots.txt bloqueou "+url)
+                status,ctype,body=fetch(url);REPORT["pages_fetched"]+=1
                 if status!=200:REPORT["errors"].append("HTTP "+str(status)+" "+url);time.sleep(delay);continue
                 obs,bad=parse_day(body,url)
                 REPORT["pages_parsed"]+=1 if obs else 0;REPORT["observations"]+=len(obs);REPORT["invalid_group_rows"]+=len(bad)

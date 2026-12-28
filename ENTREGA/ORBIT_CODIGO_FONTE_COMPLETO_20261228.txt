@@ -5537,3 +5537,19 @@ jobs:
           path: sistema
       - id: deployment
         uses: actions/deploy-pages@v4
+
+
+========================================================================================
+ARQUIVO: supabase/config.toml
+========================================================================================
+
+project_id = "ptrio-orbit"
+
+[functions.collect-pt-rio]
+verify_jwt = false
+
+[functions.run-engines]
+verify_jwt = false
+
+[functions.bootstrap-cron]
+verify_jwt = true

@@ -138,11 +138,15 @@ Deno.serve(async(req)=>{
   const universes=["PTI_REGULAR","FEDERAL_OFICIAL"];const summary:any={};
   for(const universe of universes){
    const events=await api(base,key,"orbit_dashboard_events?select=id,universe,draw_date,draw_slot,status,prizes&universe=eq."+universe+"&status=eq.OFFICIAL_CONFIRMED&order=draw_date.asc,draw_slot.asc&limit=20000");
-   const normalized=events.map((e:any)=>({...e,prizes:(e.prizes||[]).sort((a:any,b:any)=>a.position-b.position)})).filter((e:any)=>e.prizes.length===5);
+   const orderedEvents=events.map((e:any)=>({...e,prizes:(e.prizes||[]).slice().sort((a:any,b:any)=>Number(a.position)-Number(b.position))}));
+   const normalized=orderedEvents.filter((e:any)=>e.prizes.length===5&&e.prizes.every((p:any,i:number)=>Number(p.position)===i+1&&Number.isInteger(Number(p.group))&&Number(p.group)>=1&&Number(p.group)<=25));
+   const rejectedEvents=events.length-normalized.length;
+   const validationAt=new Date().toISOString();
+   await api(base,key,"orbit_stage_runs","POST",{component:"ENGINE_BATCH",stage:"VALIDATE_CONFIRMED_INPUT",universe,status:rejectedEvents?"PARTIAL":"SUCCESS",started_at:validationAt,finished_at:validationAt,records_in:events.length,records_out:normalized.length,records_rejected:rejectedEvents,details:{reason:"REQUIRE_EXACTLY_FIVE_DISTINCT_POSITIONS_AND_VALID_GROUPS",universe}},"return=minimal");
    if(!normalized.length){
     const skippedAt=new Date().toISOString();
-    await api(base,key,"orbit_stage_runs","POST",{component:"ENGINE_BATCH",stage:"RUN_ENGINES",universe,status:"SKIPPED",started_at:skippedAt,finished_at:skippedAt,records_in:0,records_out:0,details:{reason:"NO_CONFIRMED_HISTORY",universe}},"return=minimal");
-    summary[universe]={events:0,status:"NO_CONFIRMED_HISTORY"};continue;
+    await api(base,key,"orbit_stage_runs","POST",{component:"ENGINE_BATCH",stage:"RUN_ENGINES",universe,status:"SKIPPED",started_at:skippedAt,finished_at:skippedAt,records_in:events.length,records_out:0,records_rejected:rejectedEvents,details:{reason:"NO_ELIGIBLE_CONFIRMED_HISTORY",universe}},"return=minimal");
+    summary[universe]={events:0,rejected_events:rejectedEvents,status:"NO_CONFIRMED_HISTORY"};continue;
    }
    const datasetHash=await digest(normalized);const runDay=brtNow().date;const slotValues:string[]=[...new Set<string>(normalized.map((e:any)=>String(e.draw_slot).slice(0,5)))].sort();const slots:(string|null)[]=[null,...slotValues];
    const runIds:string[]=[];const runPayloads:any[]=[];const scoreRows:any[]=[];const stageRows:any[]=[];const runMap:Record<string,any>={};const runMapById=new Map<string,any>();

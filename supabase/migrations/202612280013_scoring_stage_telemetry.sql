@@ -235,14 +235,14 @@ with pick_performance as (
  group by er.universe,fc.target
 ),
 engine_sets as (
- select er.universe,fc.target,ol.event_id,fc.engine_version,
+ select er.universe,fc.target,fc.target_slot,fc.calendar_status,ol.event_id,fc.engine_version,
         count(distinct fc.engine_id) filter(where ol.metrics->>'status' in ('HIT','MISS')) as engines_evaluable,
         count(distinct fc.engine_id) filter(where ol.metrics->>'status'='HIT') as engines_hit
  from public.orbit_forecasts fc
  join public.orbit_engine_runs er on er.id=fc.engine_run_id
  join public.orbit_outcome_links ol on ol.forecast_id=fc.id
  where fc.selected_group is not null and ol.event_id is not null
- group by er.universe,fc.target,ol.event_id,fc.engine_version
+ group by er.universe,fc.target,fc.target_slot,fc.calendar_status,ol.event_id,fc.engine_version
 ),
 set_summary as (
  select universe,target,
@@ -284,14 +284,14 @@ with pick_performance as (
  group by er.universe,fc.target,fc.target_slot
 ),
 engine_sets as (
- select er.universe,fc.target,fc.target_slot,ol.event_id,fc.engine_version,
+ select er.universe,fc.target,fc.target_slot,fc.calendar_status,ol.event_id,fc.engine_version,
         count(distinct fc.engine_id) filter(where ol.metrics->>'status' in ('HIT','MISS')) as engines_evaluable,
         count(distinct fc.engine_id) filter(where ol.metrics->>'status'='HIT') as engines_hit
  from public.orbit_forecasts fc
  join public.orbit_engine_runs er on er.id=fc.engine_run_id
  join public.orbit_outcome_links ol on ol.forecast_id=fc.id
  where fc.selected_group is not null and ol.event_id is not null
- group by er.universe,fc.target,fc.target_slot,ol.event_id,fc.engine_version
+ group by er.universe,fc.target,fc.target_slot,fc.calendar_status,ol.event_id,fc.engine_version
 ),
 set_summary as (
  select universe,target,target_slot,

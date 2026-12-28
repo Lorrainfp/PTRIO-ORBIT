@@ -78,7 +78,7 @@ Os três são fontes secundárias. O backfill respeita `robots.txt`, preserva o 
 
 ## Plano de continuidade
 
-Para operação de produção sem pausa automática e com backup diário, o projeto Supabase deve estar no Pro ou superior. O Pro atualmente começa em US$ 25/mês, com compute/uso sujeito à configuração e consumo; a página oficial lista backup diário com retenção de 7 dias. O Free pausa projetos após uma semana de inatividade e não inclui backup automático. Confirme o preço final e eventuais impostos/consumo antes de contratar.
+Para operação de produção sem pausa automática e com backup diário, o projeto Supabase deve estar no Pro ou superior. O Pro atualmente começa em US$ 25/mês, com compute/uso sujeito à configuração e consumo; a página oficial lista backup diário com retenção de 7 dias. O Free pausa projetos após uma semana de inatividade e não inclui backup automático. O Pro mantém o projeto ativo e inclui backups diários, mas não oferece SLA contratual de uptime. Se “24/7” significar garantia contratual de disponibilidade e suporte premium 24×7×365, isso é recurso Enterprise, com preço sob consulta. Confirme o preço final e eventuais impostos/consumo antes de contratar.
 
 O backup adicional do GitHub Actions é guardado em bucket privado dentro do próprio projeto. Ele complementa, não substitui, os backups gerenciados do Supabase. Um teste de restauração ainda precisa ser realizado antes do selo final de produção.
 

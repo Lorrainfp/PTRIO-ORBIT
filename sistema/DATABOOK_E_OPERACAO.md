@@ -123,6 +123,8 @@ Esquema CSV de intercâmbio: `data,horario,universo,fonte,g1,g2,g3,g4,g5`. O imp
 7. **Validação preditiva e seleção** — compara candidatos (frequência e recência) em walk-forward expansivo e emite um palpite próprio.
 8. **Controle uniforme** — grupo pseudoaleatório uniforme entre 1 e 25, com semente registrada; baseline de comparação, não estratégia aprendida.
 
+**Semântica probabilística de TODOS:** nos motores de frequência, dependência condicional e validação preditiva, cada valor representa a probabilidade de presença daquele grupo em um evento de cinco posições. São 25 probabilidades Bernoulli independentes; não devem ser normalizadas por softmax nem precisam somar 1. Nos demais motores, scores são sinais de ordenação e qualquer normalização visual continua explicitamente não calibrada. O controle uniforme permanece identificado como baseline, não como probabilidade de ocorrência do sorteio.
+
 **Camada sintético→real:** transversal aos oito motores. Compara sinais reais com famílias artificiais e mede risco de falso padrão; não é motor de palpite, não ocupa uma das oito saídas e não calibra automaticamente os motores.
 
 Nenhum motor recebe selo de vantagem por frequência bruta, atraso ou ajuste retrospectivo. A alegação de vantagem exige desempenho fora da amostra, incerteza, baseline apropriado e correção por múltiplas tentativas.

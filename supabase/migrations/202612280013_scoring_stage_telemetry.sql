@@ -103,6 +103,12 @@ begin
     -- Forecast rows are immutable. Scored state is derived from the append-only outcome link.
   end loop;
 
+  -- Reconta os vínculos persistidos para que a telemetria represente a apuração
+  -- efetivamente disponível, sem depender do ROW_COUNT do INSERT ON CONFLICT.
+  select count(*) into scored_count
+  from public.orbit_outcome_links
+  where event_id=new.id and metrics->>'status' in ('HIT','MISS');
+
   insert into public.orbit_stage_runs(
     component,stage,universe,status,started_at,finished_at,duration_ms,
     records_in,records_out,details

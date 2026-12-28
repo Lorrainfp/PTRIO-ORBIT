@@ -28,6 +28,10 @@ async function rest(base:string,key:string,path:string,init:RequestInit={}){
  const body=await r.text(); if(!r.ok)throw new Error("Supabase REST "+r.status+": "+body.slice(0,400));
  return body?JSON.parse(body):null;
 }
+async function stage(base:string,key:string,payload:Record<string,unknown>){
+ try{await rest(base,key,"orbit_stage_runs",{method:"POST",body:JSON.stringify(payload)});}
+ catch(e){console.error("Falha ao registrar telemetria",String(e));}
+}
 async function sha(text:string){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(text));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");}
 Deno.serve(async(req)=>{
  const token=Deno.env.get("ORBIT_COLLECTOR_TOKEN")||"", supplied=req.headers.get("x-orbit-collector-token")||"";
@@ -47,7 +51,7 @@ Deno.serve(async(req)=>{
     const br=String(d.getDate()).padStart(2,"0")+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+d.getFullYear();
     const path=src.code==="OJOGODOBICHO"?"/deu_no_poste.htm":src.code==="RESULTADO_FACIL"?"/resultados-pt-rio-do-dia-"+iso(d):"/resultados/deu-no-poste/"+br;
     const url=src.base_url+path;
-    if(!await allowedByRobots(src.base_url,path)){errors++;sourceResults[src.code+"_"+iso(d)]={status:"ROBOTS_BLOCKED"};continue;}
+    if(!await allowedByRobots(src.base_url,path)){errors++;sourceResults[src.code+"_"+iso(d)]={status:"ROBOTS_BLOCKED"};await stage(base,key,{correlation_id:run?.id||null,component:"COLLECTOR",stage:"ROBOTS_CHECK",universe:"PTI_REGULAR",status:"FAILED",started_at:new Date().toISOString(),finished_at:new Date().toISOString(),records_rejected:1,error_code:"ROBOTS_BLOCKED",error_message:"Fonte não autorizou coleta conforme robots.txt",details:{source:src.code,date:iso(d),path}});continue;}
     try{
      const response=await fetchRetry(url,{headers:{"user-agent":UA,"accept":"text/html"},redirect:"follow"});
      const html=await response.text();
@@ -66,18 +70,20 @@ Deno.serve(async(req)=>{
       for(const x of parsed)candidates.push({...x,source_id:src.id,raw_id:raw.id});
      }
      sourceResults[src.code+"_"+iso(d)]={http:response.status,status:response.ok?(parsed.length?"PARSED":"PARSE_EMPTY"):"HTTP_ERROR",parsed:parsed.length,sha256:digest};
-    }catch(e){errors++;sourceResults[src.code+"_"+iso(d)]={error:String(e)};}
+     await stage(base,key,{correlation_id:run?.id||null,component:"COLLECTOR",stage:"CAPTURE_PARSE_PERSIST",universe:"PTI_REGULAR",status:response.ok?(parsed.length?"SUCCESS":"PARTIAL"):"FAILED",started_at:new Date().toISOString(),finished_at:new Date().toISOString(),records_in:new TextEncoder().encode(html).length,records_out:parsed.length,error_code:parsed.length?null:"PARSE_EMPTY",error_message:parsed.length?null:"Nenhum resultado reconhecido",details:{source:src.code,date:iso(d),http_status:response.status,capture_sha256:digest,observations_written:parsed.length}});
+    }catch(e){errors++;sourceResults[src.code+"_"+iso(d)]={error:String(e)};await stage(base,key,{correlation_id:run?.id||null,component:"COLLECTOR",stage:"CAPTURE_PARSE_PERSIST",universe:"PTI_REGULAR",status:"FAILED",started_at:new Date().toISOString(),finished_at:new Date().toISOString(),records_rejected:1,error_code:"SOURCE_EXCEPTION",error_message:String(e).slice(0,2000),details:{source:src.code,date:iso(d),path}});}
     await wait(4000);
    }
   }
   const keys=new Map<string,boolean>(); for(const x of candidates)keys.set(x.date+"|"+x.slot,true);
   const reconciliations=[];
-  for(const k of keys.keys()){const [d,t]=k.split("|");reconciliations.push(await rest(base,key,"rpc/orbit_reconcile_event",{method:"POST",body:JSON.stringify({p_date:d,p_slot:t,p_universe:"PTI_REGULAR"})}));}
+  for(const k of keys.keys()){const [d,t]=k.split("|");const reconcileStarted=Date.now();const result=await rest(base,key,"rpc/orbit_reconcile_event",{method:"POST",body:JSON.stringify({p_date:d,p_slot:t,p_universe:"PTI_REGULAR"})});reconciliations.push(result);await stage(base,key,{correlation_id:run?.id||null,component:"RECONCILIATION",stage:"RECONCILE_EVENT",universe:"PTI_REGULAR",status:result?.status==="CONFLICT"?"PARTIAL":result?.status==="PENDING_RECONCILIATION"||result?.status==="INCOMPLETE"?"PARTIAL":"SUCCESS",started_at:new Date(reconcileStarted).toISOString(),finished_at:new Date().toISOString(),duration_ms:Date.now()-reconcileStarted,records_in:candidates.filter(x=>x.date===d&&x.slot===t).length,records_out:result?.positions_consensus||0,records_rejected:result?.conflicting_positions||0,details:{date:d,slot:t,result}});}
   const status=errors===0?"SUCCESS":captures||observations?"PARTIAL":"FAILED";
   await rest(base,key,"orbit_collector_runs?id=eq."+run.id,{method:"PATCH",body:JSON.stringify({finished_at:new Date().toISOString(),status,source_results:{...sourceResults,reconciliations},captured_count:captures,observation_count:observations,error_count:errors,runtime_ms:Date.now()-started})});
+  await stage(base,key,{correlation_id:run.id,component:"COLLECTOR",stage:"COLLECTOR_BATCH",universe:"PTI_REGULAR",status,started_at:new Date(started).toISOString(),finished_at:new Date().toISOString(),duration_ms:Date.now()-started,records_in:sources.length,records_out:observations,records_rejected:errors,details:{captures,reconciliations:reconciliations.length}});
   return Response.json({ok:errors===0,run_id:run.id,status,captures,observations,errors,reconciliations});
  }catch(e){
-  if(run)try{await rest(base,key,"orbit_collector_runs?id=eq."+run.id,{method:"PATCH",body:JSON.stringify({finished_at:new Date().toISOString(),status:"FAILED",source_results:sourceResults,error_count:errors+1,runtime_ms:Date.now()-started})});}catch{}
+  if(run){try{await rest(base,key,"orbit_collector_runs?id=eq."+run.id,{method:"PATCH",body:JSON.stringify({finished_at:new Date().toISOString(),status:"FAILED",source_results:sourceResults,error_count:errors+1,runtime_ms:Date.now()-started})});}catch{}await stage(base,key,{correlation_id:run.id,component:"COLLECTOR",stage:"COLLECTOR_BATCH",universe:"PTI_REGULAR",status:"FAILED",started_at:new Date(started).toISOString(),finished_at:new Date().toISOString(),duration_ms:Date.now()-started,records_rejected:errors+1,error_code:"COLLECTOR_BATCH_FAILED",error_message:String(e).slice(0,2000),details:{source_results:sourceResults}});}
   return Response.json({ok:false,error:String(e)},{status:500});
  }
 });

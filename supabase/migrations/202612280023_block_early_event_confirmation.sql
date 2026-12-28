@@ -1,5 +1,5 @@
--- A result event cannot be confirmed before its scheduled draw timestamp.
--- Keep the reconciliation freshness and five-position consensus requirements.
+-- Block early confirmation while preserving the audited manual review path
+-- for complete single-source historical archive candidates.
 create or replace function public.orbit_confirm_event(p_event_id uuid,p_reason text)
 returns void
 language plpgsql
@@ -12,7 +12,8 @@ declare
   v_date date;
   v_slot time;
   v_reconciled_at timestamptz;
-  v_consensus_positions integer;
+  v_valid_positions integer;
+  v_single_positions integer;
   v_draw_at timestamptz;
 begin
   if coalesce(trim(p_reason),'')='' then
@@ -34,7 +35,7 @@ begin
     raise exception 'Evento futuro não pode ser confirmado antes do horário do sorteio';
   end if;
 
-  if v_status <> 'CONSENSUS_SECONDARY' then
+  if v_status not in ('CONSENSUS_SECONDARY','SINGLE_SOURCE_ARCHIVE') then
     raise exception 'Evento não elegível para confirmação: %',v_status;
   end if;
 
@@ -49,17 +50,24 @@ begin
     raise exception 'Há observações posteriores à última reconciliação; reconcilie novamente antes de confirmar';
   end if;
 
-  select count(*) into v_consensus_positions
+  select
+    count(*) filter(where evidence_source_count >=
+      case when v_status='CONSENSUS_SECONDARY' then 2 else 1 end),
+    count(*) filter(where evidence_source_count=1)
+  into v_valid_positions,v_single_positions
   from (
     select distinct on(position) position,evidence_source_count
     from public.orbit_draw_prizes
     where event_id=p_event_id
     order by position,version desc
-  ) latest
-  where evidence_source_count>=2;
+  ) latest;
 
-  if v_consensus_positions<>5 then
-    raise exception 'Confirmação exige cinco posições distintas com consenso de pelo menos duas fontes';
+  if v_valid_positions<>5 then
+    raise exception 'Confirmação exige cinco posições com evidência elegível para o status %',v_status;
+  end if;
+
+  if v_status='SINGLE_SOURCE_ARCHIVE' and v_single_positions=0 then
+    raise exception 'Evento SINGLE_SOURCE_ARCHIVE precisa conter ao menos uma posição de fonte única';
   end if;
 
   update public.orbit_draw_events
@@ -68,8 +76,12 @@ begin
       confirmation_note=p_reason
   where id=p_event_id;
 
-  insert into public.orbit_audit_events(entity_type,entity_id,action,reason)
-  values('draw_event',p_event_id::text,'OFFICIAL_CONFIRM',p_reason);
+  insert into public.orbit_audit_events(entity_type,entity_id,action,reason,payload)
+  values('draw_event',p_event_id::text,'OFFICIAL_CONFIRM',p_reason,
+    jsonb_build_object('previous_status',v_status,'date',v_date,'slot',v_slot,
+      'manual_homologation',true,'single_source_positions',v_single_positions));
+
+  perform public.orbit_score_forecasts_for_event(p_event_id);
 end;
 $$;
 

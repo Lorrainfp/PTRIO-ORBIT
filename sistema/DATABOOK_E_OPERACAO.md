@@ -243,3 +243,24 @@ Depois que o projeto Supabase e os segredos do repositório forem configurados, 
 - Limpeza de histórico técnico do pg_cron: diariamente; dados científicos e trilha de auditoria não são apagados.
 
 A ativação é idempotente: reexecutar o deploy atualiza os segredos do Vault e os jobs nomeados, sem criar uma segunda agenda.
+
+## 17. Pipeline de implantação e carga inicial
+
+```mermaid
+flowchart TD
+ A[Projeto Supabase + credenciais no GitHub] --> B[Deploy backend]
+ B --> C[Migrations PostgreSQL]
+ C --> D[Deploy 3 Edge Functions]
+ D --> E[Vault + pg_cron ativados]
+ E --> F[Republicação automática do painel]
+ E --> G[Migração do acervo local preservado]
+ G --> H[Backfill 2019+]
+ G --> I[Backfill 1994–2024]
+ H --> J[Reconciliação e cobertura]
+ I --> J
+ J --> K[Revisão de resultados e calendário]
+ K --> L[Homologação humana]
+ L --> M[Pré-registro diário e avaliação após confirmação]
+```
+
+A carga 2019+ e a carga Blogger 1994–2024 são independentes e podem ocorrer em paralelo depois da migração local. O painel mede a cobertura por mês/fonte e expõe meses sem arquivo, falhas e divergências; não preenche lacunas por estimativa.

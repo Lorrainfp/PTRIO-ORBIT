@@ -5,14 +5,14 @@ values
 ('11111111-1111-4111-8111-111111111111','frequency_distribution_v1','test_v2','LIVE','PTI_REGULAR','G1','12:00','2026-01-01','2026-01-01','2026-01-01 13:59:00+00',repeat('a',64),'{}','{}'),
 ('22222222-2222-4222-8222-222222222222','frequency_distribution_v1','test_v2','LIVE','PTI_REGULAR','G2','12:00','2026-01-01','2026-01-01','2026-01-01 13:59:00+00',repeat('b',64),'{}','{}'),
 ('33333333-3333-4333-8333-333333333333','frequency_distribution_v1','test_v2','LIVE','PTI_REGULAR','TODOS','12:00','2026-01-01','2026-01-01','2026-01-01 13:59:00+00',repeat('c',64),'{}','{}'),
-('44444444-4444-4444-8444-444444444444','frequency_distribution_v1','test_v2','LIVE','PTI_REGULAR','G1','12:00','2026-01-01','2026-01-01','2026-01-01 15:01:00+00',repeat('d',64),'{}','{}');
+('44444444-4444-4444-8444-444444444444','trajectory_race_v1','test_v2','LIVE','PTI_REGULAR','G1','12:00','2026-01-01','2026-01-01','2026-01-01 15:01:00+00',repeat('d',64),'{}','{}');
 insert into public.orbit_forecasts
 (id,engine_run_id,universe,engine_id,engine_version,target,target_date,target_slot,registered_at,cutoff_at,dataset_sha256,selected_groups,selected_group,baseline_name,rationale,calendar_status,probability_status,score_semantics)
 values
 ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','11111111-1111-4111-8111-111111111111','PTI_REGULAR','frequency_distribution_v1','test_v2','G1','2026-01-01','12:00','2026-01-01 13:58:00+00','2026-01-01 13:59:00+00',repeat('a',64),array[7]::smallint[],7,'test','{}','VALIDATED','NORMALIZED_NOT_CALIBRATED','PROBABILITY_ESTIMATE'),
 ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','22222222-2222-4222-8222-222222222222','PTI_REGULAR','frequency_distribution_v1','test_v2','G2','2026-01-01','12:00','2026-01-01 13:58:00+00','2026-01-01 13:59:00+00',repeat('b',64),array[25]::smallint[],25,'test','{}','VALIDATED','NORMALIZED_NOT_CALIBRATED','PROBABILITY_ESTIMATE'),
 ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','33333333-3333-4333-8333-333333333333','PTI_REGULAR','frequency_distribution_v1','test_v2','TODOS','2026-01-01','12:00','2026-01-01 13:58:00+00','2026-01-01 13:59:00+00',repeat('c',64),array[7]::smallint[],7,'test','{}','VALIDATED','NORMALIZED_NOT_CALIBRATED','PROBABILITY_ESTIMATE'),
-('dddddddd-dddd-4ddd-8ddd-dddddddddddd','44444444-4444-4444-8444-444444444444','PTI_REGULAR','frequency_distribution_v1','test_v2','G1','2026-01-01','12:00','2026-01-01 15:01:00+00','2026-01-01 15:01:00+00',repeat('d',64),array[7]::smallint[],7,'test','{}','VALIDATED','NORMALIZED_NOT_CALIBRATED','PROBABILITY_ESTIMATE');
+('dddddddd-dddd-4ddd-8ddd-dddddddddddd','44444444-4444-4444-8444-444444444444','PTI_REGULAR','trajectory_race_v1','test_v2','G1','2026-01-01','12:00','2026-01-01 15:01:00+00','2026-01-01 15:01:00+00',repeat('d',64),array[7]::smallint[],7,'test','{}','VALIDATED','NORMALIZED_NOT_CALIBRATED','PROBABILITY_ESTIMATE');
 insert into public.orbit_draw_events(universe,draw_date,draw_slot,status)
 values('PTI_REGULAR','2026-01-01','12:00','PENDING_RECONCILIATION');
 insert into public.orbit_draw_prizes(event_id,position,version,milhar,animal_group,evidence_source_count,evidence_sources)

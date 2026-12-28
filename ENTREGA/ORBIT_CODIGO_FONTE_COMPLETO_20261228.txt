@@ -7173,3 +7173,983 @@ A auditoria também descreveu duas seleções principais. O contrato atual da br
 - **H4:** operação, disponibilidade, recuperação e backup.
 - **H5:** homologação final do conjunto, com evidências de H1 a H4.
 
+
+
+====================================================================================================
+ATUALIZAÇÃO ADICIONAL — CORTE TEMPORAL, CATÁLOGO DE MOTORES E AUDITORIA ESTATÍSTICA
+====================================================================================================
+Os blocos abaixo substituem versões anteriores dos mesmos caminhos e representam o estado da branch após a auditoria corretiva.
+
+
+####################################################################################################
+ARQUIVO: .github/workflows/backend-ci.yml
+BLOB SHA: 46d880e64a23743fd612cebf3a10b18be68c3600
+####################################################################################################
+name: Validar backend PT-RIO ORBIT
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "supabase/**"
+      - "sistema/scripts/**"
+      - ".github/workflows/backend-ci.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "supabase/**"
+      - "sistema/scripts/**"
+      - ".github/workflows/backend-ci.yml"
+concurrency:
+  group: backend-ci-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Instalar parser SQL PostgreSQL
+        run: python -m pip install --disable-pip-version-check pglast
+      - name: Validar sintaxe das migrações PostgreSQL
+        run: python sistema/scripts/validate_sql.py
+      - uses: supabase/setup-cli@v1
+        id: setup-supabase-cli
+        with:
+          version: 3.0.0
+      - name: Subir Supabase local descartável
+        run: supabase start -x studio,mailpit,imgproxy,edge-runtime
+      - name: Aplicar todas as migrações no PostgreSQL real
+        run: supabase db reset
+      - name: Instalar cliente PostgreSQL para teste de integração
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Testar bootstrap idempotente do Vault e pg_cron
+        run: |
+          DB_URL="$(supabase status -o env | sed -n 's/^DB_URL=//p' | tr -d '\"')"
+          test -n "$DB_URL"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/bootstrap_cron.sql
+      - name: Testar apuração automática de palpites
+        run: |
+          DB_URL="$(supabase status -o env | sed -n 's/^DB_URL=//p' | tr -d '"')"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/forecast_scoring.sql
+      - name: Encerrar Supabase local
+        if: always() && steps.setup-supabase-cli.outcome == 'success'
+        run: supabase stop --no-backup
+      - name: Verificar sintaxe e tipos das Edge Functions
+        run: deno check supabase/functions/collect-pt-rio/index.ts supabase/functions/run-engines/index.ts supabase/functions/bootstrap-cron/index.ts
+      - name: Testar contrato dos oito motores
+        run: deno test supabase/functions/_shared/engine-catalog_test.ts
+      - name: Testar corte temporal e prevenção de vazamento futuro
+        run: deno test supabase/functions/_shared/engine-temporal_test.ts
+      - name: Testar parsers contra páginas reais das fontes PT-RIO
+        run: deno test --allow-net=www.ojogodobicho.com,www.resultadofacil.com.br,www.pixnobicho.com supabase/functions/_shared/pt-rio-parsers_test.ts
+      - name: Compilar scripts de migração e auditoria
+        run: python -m py_compile sistema/scripts/audit_legacy.py sistema/scripts/migrate_legacy_to_supabase.py sistema/scripts/backfill_eojogodobicho_archive.py sistema/scripts/smoke_blogger_feeds.py sistema/scripts/backfill_blogger_archives.py sistema/scripts/validate_sql.py sistema/scripts/statistical_homologation.py sistema/scripts/test_statistical_homologation.py
+      - name: Testar auditoria estatística reprodutível
+        run: python sistema/scripts/test_statistical_homologation.py
+      - name: Simular migração sem gravar no banco
+        run: python sistema/scripts/migrate_legacy_to_supabase.py
+      - name: Verificar feeds dos arquivos históricos 1994-2018
+        run: python sistema/scripts/smoke_blogger_feeds.py
+      - name: Testar parser do arquivo Blogger de 1994
+        env:
+          ORBIT_BLOGGER_START: "1994-01"
+          ORBIT_BLOGGER_END: "1994-01"
+        run: python sistema/scripts/backfill_blogger_archives.py
+      - name: Testar parser do arquivo Blogger de 2012
+        env:
+          ORBIT_BLOGGER_START: "2012-01"
+          ORBIT_BLOGGER_END: "2012-01"
+        run: python sistema/scripts/backfill_blogger_archives.py
+      - name: Testar parser do arquivo histórico 2019+ (jan/2024)
+        env:
+          ORBIT_BACKFILL_START: "2024-01"
+          ORBIT_BACKFILL_END: "2024-01"
+          ORBIT_BACKFILL_DELAY: "1.0"
+        run: python sistema/scripts/backfill_eojogodobicho_archive.py
+
+
+
+####################################################################################################
+ARQUIVO: supabase/functions/run-engines/index.ts
+BLOB SHA: 0610d1d3de57719ad26bfd571467f586c93c1cb7
+####################################################################################################
+// Daily descriptive/statistical engine batch. Reads only OFFICIAL_CONFIRMED events.
+import { isEventAvailableAtCutoff } from "../_shared/engine-temporal.ts";
+import { ENGINE_IDS } from "../_shared/engine-catalog.ts";
+const VERSION="orbit_engines_v5";
+const LOG25=Math.log2(25);
+const targets=["G1","G2","G3","G4","G5","TODOS"];
+const engineIds=[...ENGINE_IDS];
+function H(counts:number[]){const n=counts.reduce((a,b)=>a+b,0);return n?counts.filter(x=>x>0).reduce((s,x)=>{const p=x/n;return s-p*Math.log2(p)},0):0;}
+function counts25(a:number[]){const c=Array(25).fill(0);a.forEach(g=>{if(Number.isInteger(g)&&g>=1&&g<=25)c[g-1]++});return c;}
+function softmax(a:number[]){const finite=a.map(x=>Number.isFinite(x)?x:0);const m=Math.max(...finite);const ex=finite.map(x=>Math.exp(Math.max(-60,Math.min(60,x-m))));const z=ex.reduce((x,y)=>x+y,0);return z?ex.map(x=>x/z):Array(25).fill(1/25);}
+function probabilityVector(engine:string,scores:number[],target?:string){
+ if(target==="TODOS"&&engine!==engineIds[7])return softmax(scores);
+ return [engineIds[0],engineIds[3],engineIds[6],engineIds[7]].includes(engine)?scores:softmax(scores);
+}
+function scoreType(engine:string,target?:string){if(engine===engineIds[7])return "UNIFORM_BASELINE";if(target==="TODOS"&&[engineIds[0],engineIds[3],engineIds[6]].includes(engine))return "EVENT_PRESENCE_SCORE";if([engineIds[0],engineIds[3],engineIds[6],engineIds[7]].includes(engine))return "PROBABILITY_ESTIMATE";if(engine===engineIds[1])return "TRAJECTORY_SLOPE";if(engine===engineIds[2])return "STANDARDIZED_DEVIATION";if(engine===engineIds[4])return "INFORMATION_WEIGHTED_SIGNAL";if(engine===engineIds[5])return "WINDOW_DIFFERENCE";return "DESCRIPTIVE_SCORE";}
+function slope(a:number[]){const n=a.length;if(n<2)return 0;const xbar=(n-1)/2,ybar=a.reduce((x,y)=>x+y,0)/n;let num=0,den=0;a.forEach((y,i)=>{num+=(i-xbar)*(y-ybar);den+=(i-xbar)*(i-xbar)});return den?num/den:0;}
+function transitions(a:number[]){const mat=Array.from({length:25},()=>Array(25).fill(0));for(let i=1;i<a.length;i++)mat[a[i-1]-1][a[i]-1]++;return mat;}
+function entropyRate(mat:number[][]){let total=0,weighted=0;for(const row of mat){const n=row.reduce((a,b)=>a+b,0);if(n){weighted+=n*H(row);total+=n;}}return total?weighted/total:0;}
+function binaryEntropy(p:number){const q=Math.max(1e-12,Math.min(1-1e-12,p));return-q*Math.log2(q)-(1-q)*Math.log2(1-q);}
+function binaryPresenceSignals(rows:number[][]){
+ const n=rows.length;
+ return Array.from({length:25},(_,g)=>{
+  let n00=0,n01=0,n10=0,n11=0;
+  for(let i=1;i<n;i++){
+   const prev=rows[i-1][g]>0?1:0,next=rows[i][g]>0?1:0;
+   if(prev===0&&next===0)n00++;else if(prev===0&&next===1)n01++;else if(prev===1&&next===0)n10++;else n11++;
+  }
+  const n0=n00+n01,n1=n10+n11;
+  const p0=(n01+0.5)/(n0+1),p1=(n11+0.5)/(n1+1);
+  const probability=(rows.at(-1)?.[g]??0)>0?p1:p0;
+  const conditionalEntropy=(n0*binaryEntropy(p0)+n1*binaryEntropy(p1))/Math.max(1,n-1);
+  const reliability=Math.max(0,n-1)/(Math.max(0,n-1)+20);
+  return{probability,conditionalEntropy,score:probability*Math.max(0,1-conditionalEntropy)*reliability};
+ });
+}
+function balanceScores(rows:number[][]){
+ const n=rows.length,w=Math.max(1,Math.min(20,Math.floor(n/3))),prior=rows.slice(0,Math.max(0,n-w)),recent=rows.slice(-w);
+ return Array.from({length:25},(_,g)=>{
+  const base=(prior.filter(row=>(row[g]||0)>0).length+0.5)/(prior.length+1);
+  const observed=(recent.filter(row=>(row[g]||0)>0).length+0.5)/(recent.length+1);
+  const se=Math.sqrt(Math.max(1e-6,base*(1-base)/Math.max(1,recent.length)));
+  return(observed-base)/se;
+ });
+}
+function trendScores(rows:number[][]){
+ const n=rows.length,w=Math.max(1,Math.min(20,Math.floor(n/2))),recent=rows.slice(-w),prior=rows.slice(-2*w,-w);
+ return Array.from({length:25},(_,g)=>(recent.filter(row=>(row[g]||0)>0).length/Math.max(1,recent.length))-(prior.filter(row=>(row[g]||0)>0).length/Math.max(1,prior.length)));
+}
+function mutualInfo(a:number[]){if(a.length<2)return 0;const prev=counts25(a.slice(0,-1)),next=counts25(a.slice(1)),mat=transitions(a),n=a.length-1;let joint=0;for(const row of mat){for(const x of row){if(x){const p=x/n;joint-=p*Math.log2(p)}}}return H(prev)+H(next)-joint;}
+function seededOrder(seed:string){let h=2166136261;for(let i=0;i<seed.length;i++){h^=seed.charCodeAt(i);h=Math.imul(h,16777619);}const rand=()=>{h+=0x6D2B79F5;let t=h;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296;};const a=Array.from({length:25},(_,i)=>i+1);for(let i=24;i>0;i--){const j=Math.floor(rand()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+function recencyScores(a:number[],halfLife=20){const decay=Math.exp(Math.log(0.5)/halfLife);const w=Array(25).fill(0);for(const g of a){for(let i=0;i<25;i++)w[i]*=decay;w[g-1]+=1;}const total=w.reduce((x,y)=>x+y,0);return w.map(x=>(x+0.5)/(total+12.5));}
+function scoresFor(engine:string,a:number[],mat:number[][],eventRows?:number[][]):number[]{
+ const n=a.length,c=counts25(a),last=a.at(-1)??1,prob=mat[last-1].map(x=>(x+0.5)/(mat[last-1].reduce((u,v)=>u+v,0)+12.5));
+ const rows=eventRows||a.map(g=>counts25([g]));
+ if(engine===engineIds[0])return c.map(x=>(x+0.5)/(n+12.5));
+ if(engine===engineIds[1])return Array.from({length:25},(_,g)=>slope(rows.map(row=>row[g]>0?1:0)));
+ if(engine===engineIds[2])return balanceScores(rows);
+ if(engine===engineIds[3])return prob;
+ if(engine===engineIds[4])return binaryPresenceSignals(rows).map(x=>x.score);
+ if(engine===engineIds[5])return trendScores(rows);
+ if(engine===engineIds[6])return predictiveValidationScores(a);
+ if(engine===engineIds[7])return Array(25).fill(1/25);
+ return c.map(x=>(x+0.5)/(n+12.5));
+}
+function predictiveValidationScores(a:number[]):number[]{
+ const min=20;if(a.length<=min)return scoresFor(engineIds[0],a,transitions(a));
+ let frequencyLoss=0,recencyLoss=0,k=0;
+ for(let i=min;i<a.length;i++){
+  const prefix=a.slice(0,i),observed=a[i]-1;
+  const fp=scoresFor(engineIds[0],prefix,transitions(prefix));
+  const rp=recencyScores(prefix,20);
+  frequencyLoss-=Math.log2(Math.max(1e-12,fp[observed]));
+  recencyLoss-=Math.log2(Math.max(1e-12,rp[observed]));
+  k++;
+ }
+ return recencyLoss<frequencyLoss?recencyScores(a,20):scoresFor(engineIds[0],a,transitions(a));
+}
+function predictivePresenceScores(rows:number[][]):number[]{
+ const n=rows.length,min=20,decay=Math.exp(Math.log(0.5)/20);
+ const frequency=Array(25).fill(0);
+ rows.forEach(row=>row.forEach((v,g)=>{if(v>0)frequency[g]++;}));
+ if(n<=min)return frequency.map(v=>(v+0.5)/(n+1));
+ let frequencyLoss=0,recencyLoss=0;
+ for(let i=min;i<n;i++){
+  const weights=Array(25).fill(0),prefixFrequency=Array(25).fill(0);let totalWeight=0;
+  for(let j=0;j<i;j++){for(let g=0;g<25;g++){weights[g]*=decay;if(rows[j][g]>0){weights[g]+=1;prefixFrequency[g]++;}}totalWeight=totalWeight*decay+1;}
+  for(let g=0;g<25;g++){
+   const y=rows[i][g]>0?1:0;
+   const pf=(prefixFrequency[g]+0.5)/(i+1);
+   const pr=(weights[g]+0.5)/(totalWeight+1);
+   frequencyLoss-=y*Math.log(Math.max(1e-12,pf))+(1-y)*Math.log(Math.max(1e-12,1-pf));
+   recencyLoss-=y*Math.log(Math.max(1e-12,pr))+(1-y)*Math.log(Math.max(1e-12,1-pr));
+  }
+ }
+ if(recencyLoss<frequencyLoss){
+  const weights=Array(25).fill(0);let totalWeight=0;
+  for(const row of rows){for(let g=0;g<25;g++)weights[g]*=decay;for(let g=0;g<25;g++)if(row[g]>0)weights[g]+=1;totalWeight=totalWeight*decay+1;}
+  return weights.map(v=>(v+0.5)/(totalWeight+1));
+ }
+ return frequency.map(v=>(v+0.5)/(n+1));
+}
+function scoresForTodos(engine:string,events:any[],flat:number[]):number[]{
+ const per=events.map(ev=>counts25((ev.prizes||[]).map((p:any)=>Number(p.group)).filter((g:number)=>g>=1&&g<=25)));
+ const n=per.length;
+ if(engine===engineIds[0])return Array.from({length:25},(_,g)=>(per.filter(row=>row[g]>0).length+0.5)/(n+1));
+ if(engine===engineIds[1])return Array.from({length:25},(_,g)=>slope(per.map(row=>row[g]>0?1:0)));
+ if(engine===engineIds[2])return balanceScores(per);
+ if(engine===engineIds[3])return binaryPresenceSignals(per).map(x=>x.probability);
+ if(engine===engineIds[4])return binaryPresenceSignals(per).map(x=>x.score);
+ if(engine===engineIds[5])return trendScores(per);
+ if(engine===engineIds[6])return predictivePresenceScores(per);
+ if(engine===engineIds[7])return Array(25).fill(1/25);
+ return scoresFor(engine,flat,transitions(flat));
+}
+function logLossWalk(a:number[],maxFolds=100){const min=20;if(a.length<=min)return null;const start=Math.max(min,a.length-maxFolds);const c=counts25(a.slice(0,start));let loss=0,k=0;for(let i=start;i<a.length;i++){const den=i+12.5;loss-=Math.log2((c[a[i]-1]+0.5)/den);c[a[i]-1]++;k++;}return k?loss/k:null;}
+function logLossRecency(a:number[],halfLife=20,maxFolds=100){const min=20;if(a.length<=min)return null;const decay=Math.exp(Math.log(0.5)/halfLife);const start=Math.max(min,a.length-maxFolds);const w=Array(25).fill(0);for(let i=0;i<start;i++){for(let j=0;j<25;j++)w[j]*=decay;w[a[i]-1]+=1;}let loss=0,k=0;for(let i=start;i<a.length;i++){const den=w.reduce((x,y)=>x+y,0)+12.5;loss-=Math.log2((w[a[i]-1]+0.5)/den);for(let j=0;j<25;j++)w[j]*=decay;w[a[i]-1]+=1;k++;}return k?loss/k:null;}
+function logLossForEngine(a:number[],engine:string,maxFolds=100){const min=20;if(a.length<=min||![engineIds[0],engineIds[3],engineIds[6],engineIds[7]].includes(engine))return null;const start=Math.max(min,a.length-maxFolds);let loss=0,k=0;for(let i=start;i<a.length;i++){const prefix=a.slice(0,i);const mat=transitions(prefix);const probs=scoresFor(engine,prefix,mat);loss-=Math.log2(Math.max(1e-12,probs[a[i]-1]));k++;}return k?{bits:loss/k,folds:k,start_index:start}:null;}
+async function api(base:string,key:string,path:string,method="GET",payload?:unknown,prefer?:string){
+ const headers={apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json",...(prefer?{Prefer:prefer}:{})};
+ const safeRetry=method.toUpperCase()==="GET"||(prefer||"").includes("resolution=ignore-duplicates");
+ let last:unknown;
+ for(let i=0;i<(safeRetry?2:1);i++){
+  try{
+   const r=await fetch(base+"/rest/v1/"+path,{method,headers,body:payload===undefined?undefined:JSON.stringify(payload),signal:AbortSignal.timeout(20000)});
+   if(safeRetry&&i<1&&(r.status===429||r.status>=500)){await new Promise(ok=>setTimeout(ok,1000*(2**i)));continue;}
+   const t=await r.text();if(!r.ok)throw new Error("REST "+r.status+" "+t.slice(0,300));return t?JSON.parse(t):[];
+  }catch(e){last=e;if(!safeRetry||i===1)throw e;await new Promise(ok=>setTimeout(ok,1000*(2**i)));}
+ }
+ throw last;
+}
+async function digest(v:unknown){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(v)));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");}
+async function uuidFromSeed(seed:string){const h=(await digest(seed)).slice(0,32).split("");h[12]="8";h[16]=((parseInt(h[16],16)&3)|8).toString(16);const s=h.join("");return s.slice(0,8)+"-"+s.slice(8,12)+"-"+s.slice(12,16)+"-"+s.slice(16,20)+"-"+s.slice(20,32);}
+function brtNow(){const now=new Date();const p=Object.fromEntries(new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",weekday:"short",hourCycle:"h23"}).formatToParts(now).map(x=>[x.type,x.value]));const wd:Record<string,number>={Sun:0,Mon:1,Tue:2,Wed:3,Thu:4,Fri:5,Sat:6};return{date:p.year+"-"+p.month+"-"+p.day,year:p.year,time:p.hour+":"+p.minute,weekday:wd[p.weekday]};}
+function addDays(iso:string,days:number){const [y,m,d]=iso.split("-").map(Number);const x=new Date(Date.UTC(y,m-1,d+days));return x.toISOString().slice(0,10);}
+Deno.serve(async(req)=>{
+ const token=Deno.env.get("ORBIT_COLLECTOR_TOKEN")||"";
+ if(!token||req.headers.get("x-orbit-collector-token")!==token)return new Response("Unauthorized",{status:401});
+ const base=Deno.env.get("SUPABASE_URL")!,key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+ try{
+  const universes=["PTI_REGULAR","FEDERAL_OFICIAL"];const summary:any={};
+  for(const universe of universes){
+   const asOf=brtNow();
+   const events=await api(base,key,"orbit_dashboard_events?select=id,universe,draw_date,draw_slot,confirmed_at,status,prizes&universe=eq."+universe+"&status=eq.OFFICIAL_CONFIRMED&draw_date=lte."+asOf.date+"&order=draw_date.asc,draw_slot.asc&limit=20000");
+   const nowMs=Date.now();
+   const eligibleEvents=events.filter((e:any)=>isEventAvailableAtCutoff(e,asOf.date,asOf.time,nowMs));
+   const orderedEvents=eligibleEvents.map((e:any)=>({...e,prizes:(e.prizes||[]).slice().sort((a:any,b:any)=>Number(a.position)-Number(b.position))}));
+   const normalized=orderedEvents.filter((e:any)=>e.prizes.length===5&&e.prizes.every((p:any,i:number)=>Number(p.position)===i+1&&Number.isInteger(Number(p.group))&&Number(p.group)>=1&&Number(p.group)<=25));
+   const rejectedEvents=events.length-normalized.length;
+   const validationAt=new Date().toISOString();
+   await api(base,key,"orbit_stage_runs","POST",{component:"ENGINE_BATCH",stage:"VALIDATE_CONFIRMED_INPUT",universe,status:rejectedEvents?"PARTIAL":"SUCCESS",started_at:validationAt,finished_at:validationAt,records_in:events.length,records_out:normalized.length,records_rejected:rejectedEvents,details:{reason:"REQUIRE_EXACTLY_FIVE_DISTINCT_POSITIONS_AND_VALID_GROUPS",universe}},"return=minimal");
+   if(!normalized.length){
+    const skippedAt=new Date().toISOString();
+    await api(base,key,"orbit_stage_runs","POST",{component:"ENGINE_BATCH",stage:"RUN_ENGINES",universe,status:"SKIPPED",started_at:skippedAt,finished_at:skippedAt,records_in:events.length,records_out:0,records_rejected:rejectedEvents,details:{reason:"NO_ELIGIBLE_CONFIRMED_HISTORY",universe}},"return=minimal");
+    summary[universe]={events:0,rejected_events:rejectedEvents,status:"NO_CONFIRMED_HISTORY"};continue;
+   }
+   const datasetHash=await digest(normalized);const runDay=asOf.date;const slotValues:string[]=[...new Set<string>(normalized.map((e:any)=>String(e.draw_slot).slice(0,5)))].sort();const slots:(string|null)[]=[null,...slotValues];
+   const runIds:string[]=[];const runPayloads:any[]=[];const scoreRows:any[]=[];const stageRows:any[]=[];const runMap:Record<string,any>={};const runMapById=new Map<string,any>();
+   for(const slot of slots){
+    const evs=slot?normalized.filter((e:any)=>String(e.draw_slot).slice(0,5)===slot):normalized;
+    for(const target of targets){
+     let series:number[]=[];
+     for(const ev of evs){const gs=ev.prizes.map((p:any)=>Number(p.group));if(target==="TODOS")series.push(...gs);else{const pos=Number(target.slice(1))-1;series.push(gs[pos]);}}
+     series=series.filter(x=>Number.isInteger(x)&&x>=1&&x<=25);if(target==="TODOS"?evs.length<2:series.length<2)continue;
+     const eventRows:number[][]=evs.map((ev:any)=>counts25(target==="TODOS"?ev.prizes.map((p:any)=>Number(p.group)):[Number(ev.prizes[Number(target.slice(1))-1].group)]));
+     const eventPresenceCounts=Array.from({length:25},(_,g)=>eventRows.filter(row=>row[g]>0).length);
+     const sampleSize=target==="TODOS"?evs.length:series.length;
+     const c=counts25(series),mat=transitions(series),h=target==="TODOS"?null:H(c),mi=mutualInfo(series),hr=entropyRate(mat);
+     const ll=target==="TODOS"?null:logLossWalk(series,100),recencyLl=target==="TODOS"?null:logLossRecency(series,20,100),uniform=target==="TODOS"?null:LOG25,gain=ll===null||uniform===null?null:uniform-ll;
+     const perEventGroups=target==="TODOS"?evs.map((e:any)=>e.prizes.map((p:any)=>Number(p.group)).filter((g:number)=>Number.isInteger(g)&&g>=1&&g<=25)):[];
+     const repeatRate=perEventGroups.length?perEventGroups.filter((gs:number[])=>new Set(gs).size<gs.length).length/perEventGroups.length:null;
+     const distinctMean=perEventGroups.length?perEventGroups.reduce((s:number,gs:number[])=>s+new Set(gs).size,0)/perEventGroups.length:null;
+     const observedMetrics:any={entropy_marginal_ratio:h===null?null:h/LOG25,entropy_rate_bits:target==="TODOS"?null:hr,entropy_rate_ratio:target==="TODOS"?null:hr/LOG25,conditional_mi_bits:target==="TODOS"?null:mi,conditional_information_rate_percent:target==="TODOS"?null:mi/LOG25*100,uniform_logloss_bits:uniform,frequency_baseline_logloss_bits:ll,frequency_gain_vs_uniform_bits:gain,frequency_gain_rate_percent:gain===null?null:gain/LOG25*100,recency_walkforward_logloss_bits:recencyLl,recency_gain_vs_uniform_bits:recencyLl===null||uniform===null?null:uniform-recencyLl,recency_gain_rate_percent:recencyLl===null||uniform===null?null:(uniform-recencyLl)/LOG25*100};
+     if(target==="TODOS"){observedMetrics.repeat_rate_real=repeatRate;observedMetrics.distinct_groups_real=distinctMean;}
+     const refs=await api(base,key,"orbit_synthetic_references?select=id,study_id,method,sample_size,metric,metric_value,ci_low,ci_high,parameters,source_document,version&engine_id=eq.synthetic_to_real_v1&universe=eq."+universe+"&target=eq."+target+"&limit=100");
+     const referenceComparisons=refs.map((r:any)=>{const observed=observedMetrics[r.metric];const reference=Number(r.metric_value);return{study_id:r.study_id,metric:r.metric,reference_value:reference,observed_value:observed??null,delta_observed_minus_reference:typeof observed==="number"?observed-reference:null,method:r.method,sample_size:r.sample_size,ci_low:r.ci_low,ci_high:r.ci_high,parameters:r.parameters,version:r.version};});
+     for(const engine of engineIds){
+      const engineStartedAt=Date.now();
+      const score=target==="TODOS"?scoresForTodos(engine,evs,series):scoresFor(engine,series,mat,eventRows);const wf=target!=="TODOS"?logLossForEngine(series,engine,100):null;
+      const semantics=scoreType(engine,target);const summaryJson={sample_size:sampleSize,position_observations:target==="TODOS"?series.length:null,events:evs.length,entropy_marginal_bits:h,entropy_marginal_ratio:h===null?null:h/LOG25,entropy_rate_bits:target==="TODOS"?null:hr,entropy_rate_ratio:target==="TODOS"?null:hr/LOG25,conditional_mutual_information_bits:target==="TODOS"?null:mi,conditional_information_rate_percent:target==="TODOS"?null:mi/LOG25*100,temporal_metrics_applicable:target!=="TODOS",uniform_logloss_bits:uniform,frequency_walkforward_logloss_bits:ll,uniform_minus_model_gain_bits:gain,model_walkforward_logloss_bits:wf?.bits??null,model_walkforward_folds:wf?.folds??0,model_walkforward_start_index:wf?.start_index??null,model_predictive_advantage_rate_percent:wf&&uniform!==null?((uniform-wf.bits)/LOG25*100):null,frequency_predictive_advantage_rate_percent:gain===null?null:gain/LOG25*100,recency_walkforward_logloss_bits:recencyLl,recency_uniform_minus_model_gain_bits:recencyLl===null||uniform===null?null:uniform-recencyLl,recency_predictive_advantage_rate_percent:recencyLl===null||uniform===null?null:(uniform-recencyLl)/LOG25*100,observed_event_metrics:target==="TODOS"?{repeat_rate:repeatRate,mean_distinct_groups:distinctMean}:null,reference_available:refs.length>0,reference_count:refs.length,reference_comparisons:referenceComparisons,synthetic_layer_status:refs.length?"DIAGNOSTIC_ONLY_NOT_CALIBRATION":"REFERENCE_MISSING",calibration_status:"NOT_CALIBRATED",probability_status:"NORMALIZED_NOT_CALIBRATED",score_semantics:semantics,comparison_note:"Distribuição matematicamente normalizada; não equivale a calibração empírica. Sinais descritivos não demonstram vantagem preditiva."};
+      const cutoffAt=new Date().toISOString();const runId=await uuidFromSeed([engine,VERSION,"LIVE",universe,target,slot||"ALL",runDay,datasetHash].join("|"));runIds.push(runId);const runEntry={id:runId,scores:score,cutoffAt,sampleSize};runMap[engine+"|"+target+"|"+(slot||"ALL")]=runEntry;runMapById.set(runId,runEntry);
+      runPayloads.push({id:runId,engine_id:engine,engine_version:VERSION,mode:"LIVE",universe,target,slot:slot?slot:null,date_from:evs[0].draw_date,date_to:evs.at(-1).draw_date,cutoff_at:cutoffAt,dataset_sha256:datasetHash,parameters:{version:VERSION,window:20,laplace_alpha:0.5,recency_half_life:20,walkforward_max_folds:100,source:"OFFICIAL_CONFIRMED_ONLY",todos_unit:"EVENT_PRESENCE_PER_EVENT",trajectory_signal:"EVENT_INDICATOR_SLOPE",balance_signal:"RECENT_VS_PRIOR_STANDARDIZED_RESIDUAL",entropy_signal:"GROUP_BINARY_CONDITIONAL_ENTROPY",predictive_todos:"BERNOULLI_WALKFORWARD_FREQUENCY_VS_RECENCY"},result_summary:summaryJson});
+      const probabilities=probabilityVector(engine,score,target);const ordered=engine===engineIds[7]?seededOrder(datasetHash+"|"+target+"|"+(slot||"ALL")+"|"+engine).map(g=>({animal_group:g,score:1/25,probability:1/25})):score.map((v:number,i:number)=>({animal_group:i+1,score:Number.isFinite(v)?v:0,probability:probabilities[i]})).sort((a:any,b:any)=>b.score-a.score||a.animal_group-b.animal_group);
+      const rankMap=new Map(ordered.map((x:any,i:number)=>[x.animal_group,i+1]));
+      score.forEach((v:number,i:number)=>scoreRows.push({engine_run_id:runId,animal_group:i+1,score:Number.isFinite(v)?v:0,probability:probabilities[i],score_type:semantics,probability_status:"NORMALIZED_NOT_CALIBRATED",rank:rankMap.get(i+1),details:engine===engineIds[7]?{baseline:"UNIFORM_1_25",deterministic_seed:datasetHash+"|"+target+"|"+(slot||"ALL")+"|"+engine}:target==="TODOS"?{event_presence_count:eventPresenceCounts[i],event_presence_rate:eventPresenceCounts[i]/Math.max(1,evs.length)}:{count:c[i],proportion:c[i]/series.length}}));
+      const finishedAt=new Date().toISOString();stageRows.push({correlation_id:runId,component:"ENGINE",stage:engine,engine_id:engine,universe,target,slot:slot||null,status:"SUCCESS",started_at:new Date(engineStartedAt).toISOString(),finished_at:finishedAt,duration_ms:Date.now()-engineStartedAt,records_in:sampleSize,records_out:25,details:{score_semantics:semantics,probability_status:"NORMALIZED_NOT_CALIBRATED"}});
+     }
+    }
+   }
+   for(let i=0;i<runPayloads.length;i+=100)await api(base,key,"orbit_engine_runs?on_conflict=id","POST",runPayloads.slice(i,i+100),"resolution=ignore-duplicates,return=minimal");
+   for(let i=0;i<runIds.length;i+=100){const chunk=runIds.slice(i,i+100);const q=encodeURIComponent("("+chunk.join(",")+")");const saved=await api(base,key,"orbit_engine_runs?select=id,cutoff_at&id=in."+q);for(const row of saved){const entry=runMapById.get(row.id);if(entry)entry.cutoffAt=row.cutoff_at;}}
+   for(let i=0;i<scoreRows.length;i+=500)await api(base,key,"orbit_engine_scores?on_conflict=engine_run_id,animal_group","POST",scoreRows.slice(i,i+500),"resolution=ignore-duplicates,return=minimal");
+   for(let i=0;i<stageRows.length;i+=500)await api(base,key,"orbit_stage_runs","POST",stageRows.slice(i,i+500),"return=minimal");
+   const rules=await api(base,key,"orbit_calendar_rules?select=universe,source_code,effective_from,effective_to,weekday,draw_slot&universe=eq."+universe+"&status=eq.VALIDATED&order=effective_from.desc&limit=2000");
+   const local=brtNow();const usedSlots=new Set<string>();const forecastRows:any[]=[];const forecastScoreRows:any[]=[];const forecastStartedAt=Date.now();
+   const scheduleRules:any[]=rules.map((r:any)=>({...r,calendar_status:"VALIDATED"}));
+   const observed=await api(base,key,"orbit_observed_calendar?select=universe,source_code,observed_year,weekday,draw_slot,first_observed_date,last_observed_date,dates_observed,source_captures,prize_observations&universe=eq."+universe+"&last_observed_date=gte."+addDays(local.date,-30)+"&dates_observed=gte.3&order=last_observed_date.desc&limit=2000");
+   // PT-RIO may use a clearly marked provisional observed calendar.
+   // Federal forecasts require an explicitly validated Federal calendar rule.
+   if(universe==="PTI_REGULAR"){
+    for(const o of observed){
+     scheduleRules.push({...o,effective_from:o.first_observed_date,effective_to:null,calendar_status:"PROVISIONAL",calendar_evidence:{source_code:o.source_code,observed_year:o.observed_year,first_observed_date:o.first_observed_date,last_observed_date:o.last_observed_date,dates_observed:o.dates_observed,source_captures:o.source_captures,prize_observations:o.prize_observations}});
+    }
+   }
+   for(const rule of scheduleRules){
+    if(rule.weekday===null||rule.weekday===undefined)continue;
+    const slotKey=String(rule.draw_slot).slice(0,5);const dedupe=String(rule.weekday)+"|"+slotKey;
+    if(usedSlots.has(dedupe))continue;
+    let delta=(Number(rule.weekday)-local.weekday+7)%7;if(delta===0&&slotKey<=local.time)delta=7;
+    const targetDate=addDays(local.date,delta);
+    if(targetDate<rule.effective_from||(rule.effective_to&&targetDate>rule.effective_to))continue;
+    usedSlots.add(dedupe);
+    const existing=await api(base,key,"orbit_forecast_dashboard?select=id,engine_id,engine_version,target,calendar_status,universe&universe=eq."+universe+"&target_date=eq."+targetDate+"&target_slot=eq."+slotKey+"&limit=1000");
+    const existingKeys=new Set(existing.map((x:any)=>x.engine_id+"|"+x.engine_version+"|"+x.target+"|"+x.calendar_status));
+    for(const engine of engineIds)for(const target of targets){
+     
+     const keyRun=runMap[engine+"|"+target+"|"+slotKey];const identity=engine+"|"+VERSION+"|"+target+"|"+rule.calendar_status;
+     if(!keyRun){await api(base,key,"orbit_stage_runs","POST",{correlation_id:null,component:"FORECAST",stage:engine,engine_id:engine,universe,target,slot:slotKey,status:"SKIPPED",started_at:new Date().toISOString(),finished_at:new Date().toISOString(),records_in:0,records_out:0,details:{reason:"MISSING_ENGINE_RUN",target_date:targetDate,calendar_status:rule.calendar_status}},"return=minimal");continue;}if(existingKeys.has(identity))continue;
+     const pvec=probabilityVector(engine,keyRun.scores,target);const ordered=engine===engineIds[7]?seededOrder(datasetHash+"|"+targetDate+"|"+slotKey+"|"+target+"|"+engine).map(g=>({animal_group:g,score:1/25,probability:1/25})):keyRun.scores.map((v:number,i:number)=>({animal_group:i+1,score:Number.isFinite(v)?v:0,probability:pvec[i]})).sort((a:any,b:any)=>b.score-a.score||a.animal_group-b.animal_group);
+     const selected=ordered[0].animal_group;const top3=ordered.slice(0,3).map((x:any)=>x.animal_group);const forecastId=await uuidFromSeed(["forecast",engine,VERSION,universe,target,targetDate,slotKey,rule.calendar_status].join("|"));
+     forecastRows.push({id:forecastId,engine_run_id:keyRun.id,engine_id:engine,engine_version:VERSION,universe,event_id:null,target,target_date:targetDate,target_slot:slotKey,calendar_status:rule.calendar_status,registered_at:new Date().toISOString(),cutoff_at:keyRun.cutoffAt,dataset_sha256:datasetHash,selected_group:selected,selected_groups:[selected],probability_status:"NORMALIZED_NOT_CALIBRATED",score_semantics:scoreType(engine,target),baseline_name:engine===engineIds[7]?"uniform_1_25":"engine_specific_score",rationale:{engine_id:engine,engine_version:VERSION,sample_size:keyRun.sampleSize,selection_size:1,selected_score:ordered[0],top3_alternative_groups:top3,top3_alternative_scores:ordered.slice(0,3),random_seed:engine===engineIds[7]?datasetHash+"|"+targetDate+"|"+slotKey+"|"+target+"|"+engine:null,calendar_status:rule.calendar_status,calendar_evidence:rule.calendar_evidence||null,preregistration:"Palpite principal único por motor, distribuição normalizada não calibrada; sem alegação de vantagem preditiva."}});
+     ordered.forEach((x:any,i:number)=>forecastScoreRows.push({forecast_id:forecastId,animal_group:x.animal_group,score:x.score,probability:x.probability,rank:i+1}));
+    }
+   }
+   const insertedForecastIds=new Set<string>();
+   for(let i=0;i<forecastRows.length;i+=100){const inserted=await api(base,key,"orbit_forecasts?on_conflict=universe,engine_id,engine_version,target_date,target_slot,target,calendar_status","POST",forecastRows.slice(i,i+100),"resolution=ignore-duplicates,return=representation");inserted.forEach((x:any)=>insertedForecastIds.add(x.id));}
+   const newForecastScores=forecastScoreRows.filter(x=>insertedForecastIds.has(x.forecast_id));
+   for(let i=0;i<newForecastScores.length;i+=500)await api(base,key,"orbit_forecast_scores?on_conflict=forecast_id,animal_group","POST",newForecastScores.slice(i,i+500),"resolution=ignore-duplicates,return=minimal");
+   await api(base,key,"orbit_stage_runs","POST",{correlation_id:runIds[0]||null,component:"FORECAST",stage:"PREREGISTRATION",universe,status:forecastRows.length?"SUCCESS":"SKIPPED",started_at:new Date(forecastStartedAt).toISOString(),finished_at:new Date().toISOString(),duration_ms:Date.now()-forecastStartedAt,records_in:forecastRows.length,records_out:insertedForecastIds.size,details:{calendar_rules:scheduleRules.length,forecast_score_rows:newForecastScores.length}},"return=minimal");
+   const snapshot={event_count:normalized.length,date_from:normalized[0].draw_date,date_to:normalized.at(-1).draw_date,dataset_sha256:datasetHash,engine_runs:runIds.length,engines:engineIds,synthetic_layer:"TRANSVERSAL_NOT_A_FORECAST_ENGINE",targets,slots_processed:slots.length};
+   await api(base,key,"orbit_daily_snapshots?on_conflict=snapshot_date,universe,dataset_sha256","POST",{snapshot_date:new Date().toISOString().slice(0,10),universe,dataset_sha256:datasetHash,metrics:snapshot,engine_run_ids:runIds},"resolution=ignore-duplicates,return=minimal");
+   summary[universe]={...snapshot,forecasts_preregistered:insertedForecastIds.size,status:"SNAPSHOT_WRITTEN"};
+  }
+  return Response.json({ok:true,summary});
+ }catch(e){try{await api(base,key,"orbit_stage_runs","POST",{component:"ENGINE_BATCH",stage:"RUN_ENGINES",status:"FAILED",finished_at:new Date().toISOString(),error_code:"RUN_FAILED",error_message:String(e).slice(0,2000),details:{function:"run-engines"}},"return=minimal");}catch(_){ }return Response.json({ok:false,error:String(e)},{status:500});}
+});
+
+
+
+####################################################################################################
+ARQUIVO: supabase/functions/_shared/engine-temporal.ts
+BLOB SHA: 787699a6e174d41b590a51fdc5d7cb3f139b32ca
+####################################################################################################
+export type EventTemporalRecord = {
+  draw_date: string;
+  draw_slot: string;
+  confirmed_at: string | null;
+};
+
+export function isEventAvailableAtCutoff(
+  event: EventTemporalRecord,
+  cutoffDate: string,
+  cutoffTime: string,
+  cutoffEpochMs: number,
+): boolean {
+  const slot = String(event.draw_slot).slice(0, 5);
+  const drawIsPast =
+    event.draw_date < cutoffDate ||
+    (event.draw_date === cutoffDate && slot < cutoffTime);
+  const confirmedAt = event.confirmed_at ? Date.parse(event.confirmed_at) : Number.NaN;
+  const confirmationIsPast = Number.isFinite(confirmedAt) && confirmedAt <= cutoffEpochMs;
+  return drawIsPast && confirmationIsPast;
+}
+
+
+
+####################################################################################################
+ARQUIVO: supabase/functions/_shared/engine-temporal_test.ts
+BLOB SHA: 58001719c501d025148de5d036e3207b3adf9b87
+####################################################################################################
+function assertEquals(actual: unknown, expected: unknown, message: string) {
+  if (actual !== expected) throw new Error(`${message}: expected ${expected}, got ${actual}`);
+}
+import { isEventAvailableAtCutoff } from "./engine-temporal.ts";
+
+const cutoffDate = "2026-12-28";
+const cutoffTime = "14:00";
+const cutoffMs = Date.parse("2026-12-28T17:00:00.000Z");
+
+Deno.test("aceita evento anterior confirmado antes do corte", () => {
+  assertEquals(isEventAvailableAtCutoff({
+    draw_date: "2026-12-27", draw_slot: "21:00:00",
+    confirmed_at: "2026-12-28T10:00:00.000Z",
+  }, cutoffDate, cutoffTime, cutoffMs), true, "historical event");
+});
+
+Deno.test("aceita horário anterior no mesmo dia", () => {
+  assertEquals(isEventAvailableAtCutoff({
+    draw_date: cutoffDate, draw_slot: "13:59:00",
+    confirmed_at: "2026-12-28T16:59:00.000Z",
+  }, cutoffDate, cutoffTime, cutoffMs), true, "same-day prior slot");
+});
+
+Deno.test("rejeita horário igual ao corte para evitar resultado ainda não publicado", () => {
+  assertEquals(isEventAvailableAtCutoff({
+    draw_date: cutoffDate, draw_slot: "14:00:00",
+    confirmed_at: "2026-12-28T16:59:00.000Z",
+  }, cutoffDate, cutoffTime, cutoffMs), false, "same-minute cutoff");
+});
+
+Deno.test("rejeita evento futuro mesmo se marcado confirmado", () => {
+  assertEquals(isEventAvailableAtCutoff({
+    draw_date: "2026-12-29", draw_slot: "09:00:00",
+    confirmed_at: "2026-12-28T16:00:00.000Z",
+  }, cutoffDate, cutoffTime, cutoffMs), false, "future draw");
+});
+
+Deno.test("rejeita confirmação registrada depois do corte", () => {
+  assertEquals(isEventAvailableAtCutoff({
+    draw_date: "2026-12-27", draw_slot: "21:00:00",
+    confirmed_at: "2026-12-28T18:00:00.000Z",
+  }, cutoffDate, cutoffTime, cutoffMs), false, "future confirmation");
+});
+
+Deno.test("rejeita evento sem timestamp de confirmação", () => {
+  assertEquals(isEventAvailableAtCutoff({
+    draw_date: "2026-12-27", draw_slot: "21:00:00",
+    confirmed_at: null,
+  }, cutoffDate, cutoffTime, cutoffMs), false, "missing confirmation");
+});
+
+
+
+####################################################################################################
+ARQUIVO: supabase/functions/_shared/engine-catalog.ts
+BLOB SHA: e1870cd406fc319c523a701f357c0c6ddd33796a
+####################################################################################################
+export const ENGINE_IDS = [
+  "frequency_distribution_v1",
+  "trajectory_race_v1",
+  "equilibrium_deviation_v1",
+  "conditional_dependence_v1",
+  "entropy_rate_v1",
+  "trend_windows_v1",
+  "predictive_validation_v1",
+  "uniform_control_v1",
+] as const;
+
+export const SYNTHETIC_REFERENCE_LAYER = "synthetic_to_real_v1";
+export const ENGINE_COUNT = 8;
+
+
+
+####################################################################################################
+ARQUIVO: supabase/functions/_shared/engine-catalog_test.ts
+BLOB SHA: c32e49a9fecc18630ed47449e54fe7e41b0791ba
+####################################################################################################
+import { ENGINE_COUNT, ENGINE_IDS, SYNTHETIC_REFERENCE_LAYER } from "./engine-catalog.ts";
+
+Deno.test("contrato possui oito motores únicos", () => {
+  if (ENGINE_IDS.length !== ENGINE_COUNT) throw new Error("Expected exactly eight engines");
+  if (new Set(ENGINE_IDS).size !== ENGINE_COUNT) throw new Error("Engine IDs must be unique");
+});
+
+Deno.test("validação preditiva e controle uniforme são motores; sintético é transversal", () => {
+  if (!ENGINE_IDS.includes("predictive_validation_v1")) throw new Error("Predictive validation engine missing");
+  if (!ENGINE_IDS.includes("uniform_control_v1")) throw new Error("Uniform control engine missing");
+  if ((ENGINE_IDS as readonly string[]).includes(SYNTHETIC_REFERENCE_LAYER)) {
+    throw new Error("Synthetic reference layer must not be counted as a forecast engine");
+  }
+});
+
+
+
+####################################################################################################
+ARQUIVO: supabase/migrations/202612280015_service_health_complete.sql
+BLOB SHA: 0675097b209f1bac7f469da45f8233982ce84a6b
+####################################################################################################
+-- Complete operational health fields consumed by the audit panel.
+-- Existing columns are retained in their original order for CREATE OR REPLACE compatibility.
+create or replace view public.orbit_service_health_complete as
+select
+ (select max(finished_at) from public.orbit_collector_runs where status='SUCCESS') as last_collector_success,
+ (select max(started_at) from public.orbit_collector_runs) as last_collector_run,
+ (select status from public.orbit_collector_runs order by started_at desc limit 1) as last_collector_status,
+ (select count(*) from public.orbit_quarantine) as quarantine_count,
+ (select count(*) from public.orbit_draw_events where status='CONFLICT') as conflict_count,
+ (select count(*) from public.orbit_draw_events where status='OFFICIAL_CONFIRMED') as confirmed_events,
+ (select max(created_at) from public.orbit_engine_runs) as last_engine_run,
+ (select max(snapshot_date) from public.orbit_daily_snapshots) as latest_snapshot_date,
+ (select count(*) from public.orbit_draw_events where status in ('PENDING_RECONCILIATION','INCOMPLETE')) as pending_events,
+ (select count(*) from (
+    select event_id
+    from (
+      select distinct on (event_id,position) event_id,position,evidence_source_count
+      from public.orbit_draw_prizes
+      order by event_id,position,version desc
+    ) latest_prizes
+    group by event_id
+    having count(*)=5 and bool_and(evidence_source_count=1)
+  ) single_source) as single_source_events;
+grant select on public.orbit_service_health_complete to anon,authenticated;
+
+
+
+####################################################################################################
+ARQUIVO: sistema/scripts/statistical_homologation.py
+BLOB SHA: abeb7ab1cf1e4891b2a84d3cac358338da0a83c7
+####################################################################################################
+#!/usr/bin/env python3
+"""Auditoria estatística pré-registrada para exportações do PT-RIO ORBIT.
+
+Entrada JSON:
+{
+  "predictions": [{
+    "universe":"PTI_REGULAR", "target":"G1", "slot":"09:00",
+    "event_id":"...", "engine_id":"frequency_distribution_v1",
+    "status":"HIT|MISS|PENDING|VOID", "probability_status":"...",
+    "selected_group":7, "observed_group":7, "probabilities":[...25...]
+  }],
+  "sequences": {"PTI_REGULAR|G1|09:00":[1,2,3,...]}
+}
+As referências sintéticas são diagnósticas, não calibram probabilidades nem provam vantagem.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import random
+from collections import Counter, defaultdict
+from pathlib import Path
+from typing import Any, Iterable
+
+CONTROL_ENGINE = "uniform_control_v1"
+
+
+def quantile(values: list[float], probability: float) -> float | None:
+    if not values:
+        return None
+    ordered = sorted(values)
+    position = (len(ordered) - 1) * probability
+    lower = math.floor(position)
+    upper = math.ceil(position)
+    if lower == upper:
+        return ordered[lower]
+    weight = position - lower
+    return ordered[lower] * (1 - weight) + ordered[upper] * weight
+
+
+def wilson_interval(successes: int, total: int, z: float = 1.959963984540054) -> dict[str, float | None]:
+    if total <= 0:
+        return {"low": None, "high": None}
+    p = successes / total
+    z2 = z * z
+    denominator = 1 + z2 / total
+    center = (p + z2 / (2 * total)) / denominator
+    margin = z * math.sqrt((p * (1 - p) / total) + z2 / (4 * total * total)) / denominator
+    return {"low": max(0.0, center - margin), "high": min(1.0, center + margin)}
+
+
+def moving_block_bootstrap(
+    values: list[float],
+    repetitions: int = 2000,
+    block_length: int | None = None,
+    seeds: Iterable[int] = (11, 29, 47, 83, 131),
+) -> dict[str, Any]:
+    if not values:
+        return {"n": 0, "mean": None, "ci95": [None, None], "p_two_sided": None, "seeds": []}
+    if repetitions < 100:
+        raise ValueError("repetitions must be at least 100")
+    n = len(values)
+    block = block_length or max(1, round(n ** (1 / 3)))
+    block = min(n, max(1, block))
+    all_draws: list[float] = []
+    seed_results = []
+    for seed in seeds:
+        rng = random.Random(int(seed))
+        draws = []
+        for _ in range(repetitions):
+            sample: list[float] = []
+            while len(sample) < n:
+                start = rng.randrange(n)
+                sample.extend(values[(start + offset) % n] for offset in range(block))
+            draws.append(sum(sample[:n]) / n)
+        all_draws.extend(draws)
+        seed_results.append({
+            "seed": int(seed),
+            "mean": sum(draws) / len(draws),
+            "ci95": [quantile(draws, 0.025), quantile(draws, 0.975)],
+        })
+    negative = (sum(value <= 0 for value in all_draws) + 1) / (len(all_draws) + 1)
+    positive = (sum(value >= 0 for value in all_draws) + 1) / (len(all_draws) + 1)
+    return {
+        "n": n,
+        "block_length": block,
+        "mean": sum(values) / n,
+        "ci95": [quantile(all_draws, 0.025), quantile(all_draws, 0.975)],
+        "p_two_sided_bootstrap": min(1.0, 2 * min(negative, positive)),
+        "seeds": seed_results,
+        "repetitions_per_seed": repetitions,
+    }
+
+
+def holm_adjust(p_values: dict[str, float]) -> dict[str, float]:
+    ordered = sorted(p_values.items(), key=lambda item: item[1])
+    count = len(ordered)
+    adjusted: dict[str, float] = {}
+    running = 0.0
+    for index, (name, p_value) in enumerate(ordered):
+        candidate = min(1.0, (count - index) * p_value)
+        running = max(running, candidate)
+        adjusted[name] = running
+    return adjusted
+
+
+def paired_engine_comparisons(
+    predictions: list[dict[str, Any]],
+    control_engine: str = CONTROL_ENGINE,
+    repetitions: int = 2000,
+) -> list[dict[str, Any]]:
+    cohorts: dict[tuple[str, str, str], dict[str, dict[str, bool]]] = defaultdict(lambda: defaultdict(dict))
+    for row in predictions:
+        status = row.get("status")
+        if status not in {"HIT", "MISS"} or not row.get("event_id") or not row.get("engine_id"):
+            continue
+        cohort = (str(row.get("universe", "")), str(row.get("target", "")), str(row.get("slot", "")))
+        cohorts[cohort][str(row["engine_id"])][str(row["event_id"])] = status == "HIT"
+
+    reports = []
+    for (universe, target, slot), engines in sorted(cohorts.items()):
+        control = engines.get(control_engine, {})
+        if not control:
+            continue
+        raw_p: dict[str, float] = {}
+        rows_for_cohort = []
+        for engine_id, outcomes in sorted(engines.items()):
+            if engine_id == control_engine:
+                continue
+            common = sorted(set(outcomes) & set(control))
+            if not common:
+                continue
+            differences = [int(outcomes[event]) - int(control[event]) for event in common]
+            engine_hits = sum(outcomes[event] for event in common)
+            control_hits = sum(control[event] for event in common)
+            boot = moving_block_bootstrap(differences, repetitions=repetitions)
+            row = {
+                "universe": universe,
+                "target": target,
+                "slot": slot,
+                "engine_id": engine_id,
+                "control_engine": control_engine,
+                "paired_events": len(common),
+                "engine_hits": engine_hits,
+                "control_hits": control_hits,
+                "engine_hit_rate": engine_hits / len(common),
+                "engine_hit_rate_ci95": wilson_interval(engine_hits, len(common)),
+                "control_hit_rate": control_hits / len(common),
+                "control_hit_rate_ci95": wilson_interval(control_hits, len(common)),
+                "paired_hit_rate_delta": sum(differences) / len(differences),
+                "paired_delta_ci95": boot["ci95"],
+                "p_two_sided_bootstrap": boot["p_two_sided_bootstrap"],
+                "bootstrap_seeds": boot["seeds"],
+            }
+            raw_p[engine_id] = float(boot["p_two_sided_bootstrap"])
+            rows_for_cohort.append(row)
+        adjusted = holm_adjust(raw_p)
+        for row in rows_for_cohort:
+            row["p_holm"] = adjusted[row["engine_id"]]
+            reports.append(row)
+    return reports
+
+
+def entropy_bits(sequence: list[int]) -> float:
+    if not sequence:
+        return 0.0
+    counts = Counter(sequence)
+    n = len(sequence)
+    return -sum((count / n) * math.log2(count / n) for count in counts.values())
+
+
+def entropy_rate_bits(sequence: list[int]) -> float:
+    if len(sequence) < 2:
+        return 0.0
+    transitions: dict[int, Counter[int]] = defaultdict(Counter)
+    for previous, current in zip(sequence, sequence[1:]):
+        transitions[previous][current] += 1
+    total = len(sequence) - 1
+    weighted = 0.0
+    for counts in transitions.values():
+        count = sum(counts.values())
+        weighted += (count / total) * entropy_bits_from_counts(counts)
+    return weighted
+
+
+def entropy_bits_from_counts(counts: Counter[int]) -> float:
+    total = sum(counts.values())
+    if not total:
+        return 0.0
+    return -sum((count / total) * math.log2(count / total) for count in counts.values())
+
+
+def _markov_next(previous: int, transitions: dict[int, Counter[int]], marginal: list[int], rng: random.Random) -> int:
+    counts = transitions.get(previous)
+    if not counts:
+        return rng.choice(marginal)
+    options = sorted(set(marginal) | set(counts))
+    weights = [counts[value] + 0.5 for value in options]
+    return rng.choices(options, weights=weights, k=1)[0]
+
+
+def simulate_reference_worlds(
+    sequence: list[int],
+    worlds: int = 500,
+    seed: int = 20261228,
+) -> dict[str, Any]:
+    if worlds < 1:
+        raise ValueError("worlds must be positive")
+    if len(sequence) < 2:
+        return {"n": len(sequence), "status": "INSUFFICIENT_SEQUENCE"}
+    if any(not isinstance(value, int) or not 1 <= value <= 25 for value in sequence):
+        raise ValueError("sequence must contain integer groups 1..25")
+    rng = random.Random(seed)
+    n = len(sequence)
+    marginal = list(sequence)
+    transitions: dict[int, Counter[int]] = defaultdict(Counter)
+    for previous, current in zip(sequence, sequence[1:]):
+        transitions[previous][current] += 1
+    block = max(1, round(n ** (1 / 3)))
+    families: dict[str, list[tuple[float, float]]] = {
+        "UNIFORM_IID": [],
+        "EMPIRICAL_MARGINAL_IID": [],
+        "EMPIRICAL_MARKOV": [],
+        "CIRCULAR_BLOCK_BOOTSTRAP": [],
+    }
+    for _ in range(worlds):
+        uniform = [rng.randint(1, 25) for _ in range(n)]
+        marginal_iid = [rng.choice(marginal) for _ in range(n)]
+        markov = [rng.choice(marginal)]
+        for _step in range(1, n):
+            markov.append(_markov_next(markov[-1], transitions, marginal, rng))
+        block_sample: list[int] = []
+        while len(block_sample) < n:
+            start = rng.randrange(n)
+            block_sample.extend(sequence[(start + offset) % n] for offset in range(block))
+        for name, sample in (
+            ("UNIFORM_IID", uniform),
+            ("EMPIRICAL_MARGINAL_IID", marginal_iid),
+            ("EMPIRICAL_MARKOV", markov),
+            ("CIRCULAR_BLOCK_BOOTSTRAP", block_sample[:n]),
+        ):
+            families[name].append((entropy_bits(sample), entropy_rate_bits(sample)))
+    output = {}
+    for name, metrics in families.items():
+        marginal_values = [item[0] for item in metrics]
+        rate_values = [item[1] for item in metrics]
+        output[name] = {
+            "worlds": worlds,
+            "entropy_marginal_mean": sum(marginal_values) / worlds,
+            "entropy_marginal_ci95": [quantile(marginal_values, 0.025), quantile(marginal_values, 0.975)],
+            "entropy_rate_mean": sum(rate_values) / worlds,
+            "entropy_rate_ci95": [quantile(rate_values, 0.025), quantile(rate_values, 0.975)],
+        }
+    return {
+        "n": n,
+        "seed": seed,
+        "real_entropy_marginal_bits": entropy_bits(sequence),
+        "real_entropy_rate_bits": entropy_rate_bits(sequence),
+        "interpretation": "DIAGNOSTIC_ONLY_NOT_CALIBRATION_OR_PREDICTIVE_ADVANTAGE",
+        "families": output,
+    }
+
+
+def calibrated_probability_metrics(predictions: list[dict[str, Any]]) -> dict[str, Any]:
+    rows = []
+    for row in predictions:
+        if row.get("target") not in {"G1", "G2", "G3", "G4", "G5"}:
+            continue
+        if row.get("probability_status") != "CALIBRATED":
+            continue
+        probabilities = row.get("probabilities")
+        observed = row.get("observed_group")
+        if not isinstance(probabilities, list) or len(probabilities) != 25 or not isinstance(observed, int) or not 1 <= observed <= 25:
+            continue
+        values = [float(value) for value in probabilities]
+        if any(not math.isfinite(value) or value < 0 or value > 1 for value in values):
+            continue
+        if abs(sum(values) - 1.0) > 1e-8:
+            continue
+        rows.append((values, observed))
+    if not rows:
+        return {"status": "NO_CALIBRATED_PROBABILITIES", "n": 0, "logloss_bits": None, "brier": None}
+    logloss = 0.0
+    brier = 0.0
+    for probabilities, observed in rows:
+        logloss -= math.log2(max(1e-15, probabilities[observed - 1]))
+        brier += sum((probability - (1.0 if index == observed - 1 else 0.0)) ** 2 for index, probability in enumerate(probabilities))
+    return {
+        "status": "CALIBRATED_ROWS_ONLY",
+        "n": len(rows),
+        "logloss_bits": logloss / len(rows),
+        "brier": brier / len(rows),
+    }
+
+
+def build_report(payload: dict[str, Any], repetitions: int = 2000, worlds: int = 500) -> dict[str, Any]:
+    predictions = payload.get("predictions", [])
+    if not isinstance(predictions, list):
+        raise ValueError("predictions must be a list")
+    comparisons = paired_engine_comparisons(predictions, repetitions=repetitions)
+    references = {}
+    for key, sequence in payload.get("sequences", {}).items():
+        if isinstance(sequence, list) and len(sequence) >= 2:
+            references[key] = simulate_reference_worlds(sequence, worlds=worlds)
+    return {
+        "status": "RESEARCH_REPORT_NOT_HOMOLOGATION",
+        "prediction_rows": len(predictions),
+        "paired_engine_comparisons_vs_uniform": comparisons,
+        "calibrated_probability_metrics": calibrated_probability_metrics(predictions),
+        "synthetic_reference_diagnostics": references,
+        "limitations": [
+            "bootstrap and synthetic worlds do not replace an untouched out-of-sample test",
+            "only predictions paired to the same event, universe, target and slot are compared",
+            "probability metrics are suppressed unless probability_status is CALIBRATED",
+            "synthetic references are diagnostic and never auto-calibrate a motor",
+        ],
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--input", required=True, help="JSON export with predictions and optional sequences")
+    parser.add_argument("--output", help="output JSON path (default: stdout)")
+    parser.add_argument("--repetitions", type=int, default=2000)
+    parser.add_argument("--worlds", type=int, default=500)
+    args = parser.parse_args()
+    raw = Path(args.input).read_bytes()
+    payload = json.loads(raw.decode("utf-8"))
+    report = build_report(payload, repetitions=args.repetitions, worlds=args.worlds)
+    report["input_sha256"] = hashlib.sha256(raw).hexdigest()
+    text = json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True)
+    if args.output:
+        Path(args.output).write_text(text + "\n", encoding="utf-8")
+    else:
+        print(text)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+
+
+
+####################################################################################################
+ARQUIVO: sistema/scripts/test_statistical_homologation.py
+BLOB SHA: 7e07cfdec2f6d8c05f772e0719755cb2d32e0145
+####################################################################################################
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from statistical_homologation import (
+    build_report, moving_block_bootstrap, simulate_reference_worlds, wilson_interval
+)
+
+
+class StatisticalHomologationTests(unittest.TestCase):
+    def test_wilson_interval_is_bounded(self):
+        interval = wilson_interval(12, 100)
+        self.assertLessEqual(0.0, interval["low"])
+        self.assertLessEqual(interval["high"], 1.0)
+        self.assertLess(interval["low"], interval["high"])
+
+    def test_bootstrap_reproducible_across_fixed_seeds(self):
+        values = [1, 0, 1, 1, 0, 0, 1, 0] * 4
+        first = moving_block_bootstrap(values, repetitions=200, seeds=(7, 13))
+        second = moving_block_bootstrap(values, repetitions=200, seeds=(7, 13))
+        self.assertEqual(first, second)
+        self.assertEqual(len(first["seeds"]), 2)
+
+    def test_synthetic_families_are_separate_and_deterministic(self):
+        sequence = [1, 1, 2, 2, 3, 1, 4, 4, 4, 2, 5, 1]
+        first = simulate_reference_worlds(sequence, worlds=30, seed=91)
+        second = simulate_reference_worlds(sequence, worlds=30, seed=91)
+        self.assertEqual(first, second)
+        self.assertEqual(set(first["families"]), {
+            "UNIFORM_IID", "EMPIRICAL_MARGINAL_IID",
+            "EMPIRICAL_MARKOV", "CIRCULAR_BLOCK_BOOTSTRAP"
+        })
+        self.assertIn("DIAGNOSTIC_ONLY", first["interpretation"])
+
+    def test_report_compares_only_matched_events_and_hides_uncalibrated_probs(self):
+        predictions = []
+        for event, engine_status, control_status in [
+            ("e1", "HIT", "MISS"), ("e2", "MISS", "MISS"),
+            ("e3", "HIT", "HIT"), ("e4", "HIT", "MISS"),
+        ]:
+            predictions.extend([
+                {"universe":"PTI_REGULAR","target":"G1","slot":"09:00","event_id":event,
+                 "engine_id":"frequency_distribution_v1","status":engine_status,
+                 "probability_status":"NORMALIZED_NOT_CALIBRATED","probabilities":[1/25]*25},
+                {"universe":"PTI_REGULAR","target":"G1","slot":"09:00","event_id":event,
+                 "engine_id":"uniform_control_v1","status":control_status},
+            ])
+        report = build_report({"predictions": predictions}, repetitions=200, worlds=20)
+        self.assertEqual(len(report["paired_engine_comparisons_vs_uniform"]), 1)
+        comparison = report["paired_engine_comparisons_vs_uniform"][0]
+        self.assertEqual(comparison["paired_events"], 4)
+        self.assertEqual(report["calibrated_probability_metrics"]["status"], "NO_CALIBRATED_PROBABILITIES")
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+
+####################################################################################################
+ARQUIVO: docs/STATUS_CORRECOES_PRE_HOMOLOGACAO_2026-12-28.md
+BLOB SHA: 3fd2778f33541ccbe4294eeeaad882c42515bf52
+####################################################################################################
+# PT-RIO ORBIT — Registro de correções pré-operacionais
+**Referência:** 28/12/2026  
+**Branch:** `redesign-central-hoje-motores-20261228`  
+**Finalidade:** registrar o que foi corrigido antes de ativar o backend real e separar o que depende de funcionamento contínuo.
+
+## Correções aplicadas nesta rodada
+1. **Apuração e telemetria:** a etapa de scoring passa a conferir os vínculos HIT/MISS efetivamente persistidos para o evento ao registrar `records_out`. Foi acrescentada regressão SQL para o total de outcomes.
+2. **Coletor PT-RIO:** resposta HTTP 200 sem resultado reconhecido passa a contar como erro/parcial; execução sem fonte habilitada não pode terminar como SUCCESS.
+3. **Painel:** removido o identificador HTML duplicado do status do banco; os dois indicadores têm IDs próprios e exibem o mesmo estado.
+4. **Integração:** o painel distingue integração completa de integração parcial e verifica respostas das consultas críticas de saúde, motores, previsões, desempenho e telemetria. Falha em consulta crítica não é apresentada como conexão completa.
+5. **Janela histórica móvel:** adicionados recortes de 30, 60, 100, 116, 200 eventos e todo o histórico, com posição percentual de 0 a 100 dentro da população filtrada. O recorte usa eventos oficiais em ordem cronológica.
+6. **Saúde operacional:** nova view separada (`orbit_service_health_complete`) acrescenta última execução de motor, data do último snapshot, eventos pendentes e eventos com evidência de fonte única, sem alterar a view anterior.
+7. **Contrato de palpite:** teste SQL adicional rejeita novo pré-registro com mais de um grupo principal. Top-3 permanece auxiliar.
+8. **Contrato dos motores:** a implementação da branch executa oito IDs de motor, cada um com um grupo principal por alvo/horário. O controle uniforme é o oitavo motor e deve ser avaliado como baseline; a camada sintético→real é transversal e não entra como motor de palpite.
+
+## Correção de leitura da auditoria anterior
+A auditoria anterior citou filtros PTI_REGULAR em views definidas na migration 0004. A migration 0006 posterior substitui essas views e remove o filtro fixo, expondo o universo da execução. Portanto, aquele achado não descreve o estado efetivo após aplicação sequencial de todas as migrations da branch. O Federal continua dependente de histórico confirmado e regra Federal VALIDATED para gerar palpites.
+
+A auditoria também descreveu duas seleções principais. O contrato atual da branch já possui `selected_group`, `selected_groups` com uma única entrada e guarda no banco. Registros legados multi-pick permanecem preservados e excluídos do denominador oficial. O teste novo reforça a regra para novos registros.
+
+## O que ainda precisa de validação em CI antes de considerar a parte de código aprovada
+- Executar todas as migrations em banco descartável na ordem real.
+- Passar no teste de apuração HIT/MISS/TODOS, telemetria e idempotência.
+- Passar na regressão de coortes VALIDATED/PROVISIONAL e conjuntos 8/8.
+- Passar no teste de palpite único e contrato da view `orbit_service_health_complete`.
+- Passar nas verificações Deno/TypeScript e validação HTML/JavaScript.
+- Confirmar que o pacote TXT de entrega é regenerado a partir do commit final, pois o pacote anterior não contém as alterações desta rodada.
+
+## O que só pode ser concluído depois de iniciar a operação real
+- Criar/conectar projeto Supabase, configurar secrets e aplicar migrations no projeto escolhido.
+- Executar coleta PT-RIO real, reconciliar fontes e medir cobertura/atrasos.
+- Federal: obter fonte autorizada, importar histórico, validar calendário independente e só então habilitar coleta/previsão. Até lá, mostrar indisponível, não simular disponibilidade.
+- Executar backfills históricos e reproduzir exatamente os estudos anteriores (inclusive a amostra de 116 eventos) por horário e alvo.
+- Executar walk-forward, bootstrap com sementes independentes, mundos artificiais comparáveis, intervalos, testes de hipótese e correção de múltiplas comparações.
+- Validar agendamento, idempotência em repetição, retomada após falha, backup automático, restauração e monitoramento por período real.
+- Confirmar estabilidade 24/7 e emitir relatório final com evidência de cada nível.
+
+## Limites e governança
+- Nenhuma alteração foi aplicada à `main`.
+- Nenhuma migration foi aplicada em produção.
+- Nenhum deploy, backfill ou coleta em produção foi executado nesta rodada.
+- PR #100 permanece aberto e não mesclado.
+- Não declarar vantagem preditiva, probabilidade calibrada ou H5 sem resultados reproduzíveis e CI verde no SHA final.
+- A divergência branch/main deve ser resolvida em revisão de integração controlada; não fazer reset, limpeza, rebase destrutivo ou force-push.
+
+## Significado dos níveis
+- **H1:** código e testes básicos.
+- **H2:** integração entre banco, coleta, motores, apuração e painel.
+- **H3:** validação estatística e temporal sem vazamento.
+- **H4:** operação, disponibilidade, recuperação e backup.
+- **H5:** homologação final do conjunto, com evidências de H1 a H4.
+
+## Complementos da reauditoria
+9. **Corte temporal dos motores:** a execução diária agora consulta somente eventos cuja data/horário já passou e cuja confirmação foi registrada até o instante do processamento. A regra foi extraída para `engine-temporal.ts` e tem testes para evento futuro, mesmo dia, confirmação posterior e timestamp ausente.
+10. **Catálogo dos motores:** os oito identificadores foram centralizados em `engine-catalog.ts`, com teste de quantidade, unicidade e separação da camada `synthetic_to_real_v1`. Os oito outputs são: frequência, trajetória, equilíbrio, dependência condicional, entropia, tendências, validação preditiva e controle uniforme. O controle uniforme é baseline, não uma estratégia aprendida; sintético→real é diagnóstico transversal, não um nono motor.
+11. **Auditoria estatística reprodutível:** criado `sistema/scripts/statistical_homologation.py`, com taxa e intervalo de Wilson, comparação pareada dos motores contra o controle uniforme, bootstrap em blocos com sementes independentes, ajuste de Holm para múltiplas comparações e quatro famílias de mundos sintéticos (uniforme IID, marginal empírico IID, Markov empírico e bootstrap circular em blocos). O relatório suprime log-loss/Brier se a previsão não estiver marcada como CALIBRATED. Testes unitários foram incluídos no CI.
+12. **Fonte única:** o indicador agora conta somente eventos com cinco posições atuais e todas sustentadas por exatamente uma fonte; não conta um evento apenas porque uma posição isolada teve uma fonte.
+
+## Correção expressa de três afirmações do parecer externo
+- O filtro fixo PTI das views na migration 0004 é substituído pela migration 0006, que recria as views expondo `universe`; portanto, o painel pode consultar PT-RIO e Federal sem filtro embutido. Federal ainda não tem coletor independente.
+- A implementação atual gera `selected_group` único e `selected_groups=[selected]`; o Top-3 fica em `rationale` como alternativa. A migration 0006 guarda a regra para novos pré-registros. Os palpites legados múltiplos permanecem preservados e excluídos da avaliação oficial.
+- A lista de oito motores não inclui o módulo sintético. O motor 7 é `predictive_validation_v1` e emite palpite; o motor 8 é `uniform_control_v1`, baseline aleatório reproduzível. A camada sintético→real é transversal. Assim, são oito saídas operacionais, sendo sete métodos candidatos e um controle uniforme.
+
+

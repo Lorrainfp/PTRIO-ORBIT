@@ -61,3 +61,6 @@ A auditoria também descreveu duas seleções principais. O contrato atual da br
 - A implementação atual gera `selected_group` único e `selected_groups=[selected]`; o Top-3 fica em `rationale` como alternativa. A migration 0006 guarda a regra para novos pré-registros. Os palpites legados múltiplos permanecem preservados e excluídos da avaliação oficial.
 - A lista de oito motores não inclui o módulo sintético. O motor 7 é `predictive_validation_v1` e emite palpite; o motor 8 é `uniform_control_v1`, baseline aleatório reproduzível. A camada sintético→real é transversal. Assim, são oito saídas operacionais, sendo sete métodos candidatos e um controle uniforme.
 
+
+13. **TODOS sem sequência artificial:** a auditoria estatística não gera mundos de transição para a chave TODOS; compara HIT/MISS por evento e reserva transições para séries G1–G5 individuais.
+14. **Documentação reconciliada:** `sistema/README.md`, `sistema/ARQUITETURA.md` e `sistema/DATABOOK_E_OPERACAO.md` foram atualizados para o contrato vigente de oito saídas, palpite único e camada sintética transversal; as descrições antigas de dois grupos e motor sintético como motor 7 foram retiradas desses documentos operacionais.

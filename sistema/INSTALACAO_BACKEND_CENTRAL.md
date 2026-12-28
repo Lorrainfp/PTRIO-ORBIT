@@ -28,7 +28,7 @@ Para operação 24/7 sem pausa automática, use projeto Supabase em plano pago. 
    - `SUPABASE_ACCESS_TOKEN`: token pessoal do Supabase.
    - Variable `SUPABASE_PROJECT_REF` (Settings → Secrets and variables → Actions → Variables): identificador do projeto.
    - `SUPABASE_DB_PASSWORD`: senha do banco definida ao criar o projeto.
-   - `SUPABASE_SERVICE_ROLE_KEY`: chave secreta de serviço do projeto (nunca publicar no código).
+   - `SUPABASE_SERVICE_ROLE_KEY`: chave secreta de serviço do projeto, usada apenas pelos workflows de migração/backfill/backup (nunca publicar no código). O Supabase injeta sua variável gerenciada automaticamente nas Edge Functions.
    - `ORBIT_COLLECTOR_TOKEN`: token aleatório longo, exclusivo para o cron.
    - `SUPABASE_DB_URL`: connection string do Session Pooler, para o backup diário privado.
 3. O push deste repositório fará o workflow aplicar as migrações e publicar as duas Edge Functions. Após o deploy bem-sucedido, os workflows importam automaticamente, em sequência, o acervo local, o arquivo eojogodobicho (2019+) e os arquivos Blogger (1994–2024). Todos são idempotentes e deixam os resultados como candidatos até homologação.

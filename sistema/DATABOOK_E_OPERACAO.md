@@ -113,14 +113,16 @@ Esquema CSV de intercâmbio: `data,horario,universo,fonte,g1,g2,g3,g4,g5`. O imp
 
 ## 7. Contrato estatístico dos oito motores
 
-1. Frequência e distribuição — contagens e proporções por grupo, posição, slot e janela; referência uniforme 1/25.
-2. Trajetória — curva cumulativa dos 25 grupos, posições, cruzamentos e inclinação.
-3. Equilíbrio e desvios — observado versus esperado, intervalos e correção para múltiplas comparações.
-4. Dependência — entropia condicional e informação mútua condicional, com permutações compatíveis com o desenho temporal.
-5. Entropia — distinguir entropia marginal, condicional e taxa de entropia; corrigir viés e apresentar intervalo.
-6. Tendências — janelas, mudanças de regime e projeções claramente separadas da descrição.
-7. Sintético→real — diferença absoluta e relativa por motor/posição/slot; referência sintética versionada e domínio de validade.
-8. Validação preditiva — walk-forward preregistrado, log-loss, Brier, Top-k, cobertura, calibração e comparação com uniforme e baselines simples.
+1. **Frequência e distribuição** — contagens e proporções por grupo, posição, slot e janela; referência uniforme.
+2. **Trajetória e corrida** — contagem cumulativa dos 25 grupos, inclinações, cruzamentos e evolução do ranking.
+3. **Equilíbrio e desvios** — resíduos observado–esperado e desvios padronizados; scores não são probabilidades.
+4. **Dependência condicional** — matriz de transição, probabilidades condicionais suavizadas e informação mútua.
+5. **Entropia e informação** — entropia marginal, taxa de entropia e sinais informacionais; TODOS usa presença binária por evento.
+6. **Tendências e janelas** — diferenças entre janelas recentes e anteriores, estabilidade e mudança de regime.
+7. **Validação preditiva e seleção** — compara candidatos (frequência e recência) em walk-forward expansivo e emite um palpite próprio.
+8. **Controle uniforme** — grupo pseudoaleatório uniforme entre 1 e 25, com semente registrada; baseline de comparação, não estratégia aprendida.
+
+**Camada sintético→real:** transversal aos oito motores. Compara sinais reais com famílias artificiais e mede risco de falso padrão; não é motor de palpite, não ocupa uma das oito saídas e não calibra automaticamente os motores.
 
 Nenhum motor recebe selo de vantagem por frequência bruta, atraso ou ajuste retrospectivo. A alegação de vantagem exige desempenho fora da amostra, incerteza, baseline apropriado e correção por múltiplas tentativas.
 
@@ -230,7 +232,7 @@ Depois da migração, `orbit_observed_calendar` resume horários efetivamente ob
 
 A rotina diária dos motores cria rankings para os 25 grupos em G1–G5 e TODOS. Se houver regra VALIDATED para um slot futuro, ela também registra previsões imutáveis antes do sorteio, com os 25 escores, top 3, corte temporal, versão do motor e hash do histórico. Depois que o evento é confirmado humanamente, o sistema calcula automaticamente top-1, top-3, rank recíproco e cobertura por posição, gravando o resultado em `orbit_outcome_links`.
 
-**Sem regra VALIDATED não existe previsão futura. Sem evento OFFICIAL_CONFIRMED não existe avaliação oficial.** Isso evita inventar calendário ou pontuar previsão contra resultado não homologado.
+**PT-RIO:** na ausência de regra VALIDATED, a execução pode gerar pré-registros marcados PROVISIONAL a partir de horários observados recentes; isso não homologa a agenda. **Federal:** só pode gerar previsão com histórico confirmado elegível e regra Federal VALIDATED. Em ambos os universos, sem evento OFFICIAL_CONFIRMED não existe avaliação oficial.
 
 O roteiro SQL de revisão está em `supabase/bootstrap/homologation_queries.sql`. Ele primeiro mostra cobertura, horários observados e fila de revisão; comandos de homologação em lote ficam comentados e exigem decisão explícita.
 
@@ -271,35 +273,55 @@ flowchart TD
 
 A carga 2019+ e a carga Blogger 1994–2024 são independentes e podem ocorrer em paralelo depois da migração local. O painel mede a cobertura por mês/fonte e expõe meses sem arquivo, falhas e divergências; não preenche lacunas por estimativa.
 
-## 18. Estado real da calibração dos motores
+## 18. Estado real dos motores, referências e calibração
 
-As referências históricas recuperadas foram carregadas na migração `202612280003_synthetic_reference_calibration.sql`: comparação de repetição e diversidade em 133 eventos/10.000 mundos IID, entropia e dependência em 129 eventos e walk-forward em 114 eventos × 5 posições. O motor 7 compara essas referências com métricas observadas, mas é **diagnóstico global**, não gera ranking por animal e não entra no pré-registro de previsões.
+As referências globais carregadas em `202612280003_synthetic_reference_calibration.sql` descrevem estudos anteriores (repetição/diversidade, entropia/dependência e walk-forward). Elas são **referências diagnósticas globais**, não calibração empírica específica de cada motor. Não devem ser copiadas nem atribuídas artificialmente a cada motor.
 
-O motor 8 executa uma distribuição de frequência com decaimento exponencial e meia-vida de 20 observações; seu log-loss é avaliado em walk-forward contra uniforme. Os motores 1–6 possuem rankings descritivos/condicionais e suas métricas são armazenadas por alvo e slot.
+### 18.1 Implementação vigente — oito saídas
 
-**Limite de homologação:** ainda não há distribuição sintética histórica específica para cada um dos oito motores, nem validação fora da amostra suficiente para declarar vantagem preditiva. As referências globais recuperadas não serão copiadas artificialmente para os outros motores. A homologação deve exigir as referências próprias de cada motor ou registrar explicitamente a ausência.
+| Motor | ID | Implementação executável | Papel e limite |
+|---|---|---|---|
+| 1 · Frequência | `frequency_distribution_v1` | Frequência categórica suavizada para G1–G5; presença por evento em TODOS | Candidato descritivo; não presume que frequência passada persista |
+| 2 · Trajetória | `trajectory_race_v1` | Inclinação temporal das ocorrências/presenças por grupo | Score de trajetória, não probabilidade |
+| 3 · Equilíbrio | `equilibrium_deviation_v1` | Desvio padronizado entre janela recente e base anterior | Score de desvio; não significa que grupo esteja “devido” |
+| 4 · Dependência | `conditional_dependence_v1` | Transições de primeira ordem com suavização; fallback uniforme quando contexto é insuficiente | Dependência observacional, não causalidade |
+| 5 · Entropia | `entropy_rate_v1` | Sinal por grupo derivado de entropia condicional e confiabilidade amostral | Sinal informacional experimental |
+| 6 · Tendências | `trend_windows_v1` | Diferença entre taxas em janelas recentes e anteriores | Score sensível à janela |
+| 7 · Validação preditiva | `predictive_validation_v1` | Compara frequência e recência por log-loss walk-forward expansivo | Seleção de candidato; não prova vantagem por si só |
+| 8 · Controle uniforme | `uniform_control_v1` | Seleção pseudoaleatória uniforme com semente reproduzível | Baseline; não é estratégia aprendida |
 
-### Agenda provisória sem homologação manual
+O catálogo é centralizado em `supabase/functions/_shared/engine-catalog.ts` e testado para conter exatamente oito IDs únicos. A camada `synthetic_to_real_v1` é separada e transversal.
 
-A coleta e os cálculos diários não dependem de calendário homologado. Quando não existe regra VALIDATED, o motor usa horários observados com pelo menos três datas no agrupamento anual e última observação nos últimos 30 dias para gerar pré-registros marcados `PROVISIONAL`. Se houver regra validada, ela tem prioridade. A avaliação posterior preserva o estado do calendário em cada previsão; relatórios podem separar previsões VALIDATED e PROVISIONAL. Assim, o sistema continua operando sem declarar como oficial uma agenda inferida.
+### 18.2 Contrato do palpite e da apuração
 
-### Implementação algorítmica atual dos motores
+Cada motor emite **um único grupo principal** por universo, horário e alvo. O Top-3 é guardado como alternativa auxiliar na justificativa e não conta como três palpites. Os 25 scores/ranks permanecem disponíveis para auditoria.
 
-| Motor | Implementação executável | Limite |
-|---|---|---|
-| 1 · Frequência | Frequência suavizada de Laplace (α=0,5) | Baseline descritivo |
-| 2 · Trajetória | Inclinação da contagem cumulativa de cada grupo | Tendência descritiva |
-| 3 · Equilíbrio | Desvio padronizado contra expectativa uniforme 1/25 | Testes de significância ainda não integrados ao score |
-| 4 · Dependência | Probabilidade de transição de primeira ordem | Dependência de lag-1, não causalidade |
-| 5 · Entropia | Probabilidade de transição ponderada pela taxa de entropia | Fator exploratório, não vantagem comprovada |
-| 6 · Tendência | Diferença entre janela recente e janela anterior (até 20 observações) | Sensível à janela |
-| 7 · Sintético→real | Compara métricas observadas com referências históricas carregadas | Diagnóstico global; não gera ranking preditivo por grupo |
-| 8 · Referência aleatória | Probabilidade uniforme 1/25; permutação determinística com semente derivada do hash do dataset e do alvo | Baseline de referência; ganho esperado zero contra uniforme |
+- G1–G5: HIT se o grupo principal coincidir com o grupo confirmado naquela posição; caso contrário, MISS.
+- TODOS: HIT se o grupo principal aparecer em qualquer uma das cinco posições do mesmo evento; caso contrário, MISS. Não existe acerto parcial para o palpite único.
+- Antes da confirmação: PENDING. Registros legados com múltiplas seleções são preservados, mas excluídos dos denominadores oficiais.
+- A previsão é append-only; o resultado posterior é associado por vínculo de apuração, sem reescrever a previsão original.
+- O corte temporal exclui eventos cujo sorteio ainda não ocorreu ou cuja confirmação foi registrada depois do instante da execução.
 
-Todos recebem tamanho de amostra, alvo, slot, período, hash do dataset, entropia, informação condicional e log-loss de referência. As taxas normalizadas e ganhos aparentes são mostrados sem selo de vantagem até a homologação estatística.
+### 18.3 Scores, distribuições e probabilidades
 
-### Regra de seleção e pontuação
+Score descritivo, vetor normalizado e probabilidade calibrada são conceitos distintos. O estado atual das saídas é `NORMALIZED_NOT_CALIBRATED`; portanto, o painel não deve chamar esses valores de probabilidades calibradas. Log-loss/Brier probabilísticos só podem ser interpretados como tais quando houver vetor validado e status de calibração empírica. Para TODOS, a presença por evento não é uma categoria mutuamente exclusiva; a normalização usada para escolher um grupo representa preferência relativa, não probabilidade calibrada de presença.
 
-A seleção principal pré-registrada contém **dois grupos**. Para TODOS, os dois grupos presentes entre G1–G5 representam acerto completo; apenas um representa acerto parcial; nenhum representa ausência de acerto. Para G1–G5 individualmente, a seleção de dois grupos é considerada atingida quando o grupo real daquela posição pertence à dupla. O Top 3 é armazenado somente como alternativa comparativa separada, sem misturar seu histórico com a seleção principal.
+### 18.4 Auditoria estatística preparada
 
-A frequência com decaimento exponencial (meia-vida de 20 observações) permanece como baseline auxiliar de comparação no relatório walk-forward; não substitui o motor aleatório uniforme.
+O script `sistema/scripts/statistical_homologation.py` recebe exportação de previsões e séries por alvo/slot e produz:
+- taxa de acerto e intervalos de Wilson;
+- comparação pareada de cada motor com o controle uniforme nos mesmos eventos;
+- bootstrap circular em blocos com múltiplas sementes;
+- ajuste de Holm para múltiplas comparações;
+- mundos diagnósticos uniforme IID, marginal empírico IID, Markov empírico e bootstrap em blocos;
+- log-loss/Brier somente para previsões explicitamente marcadas como CALIBRATED.
+
+Essas rotinas e seus testes são executados no CI. A execução com dados históricos reconciliados ainda depende da carga e da homologação dos eventos. Bootstrap e mundos sintéticos não substituem teste final intocado fora da amostra e não autorizam, isoladamente, alegação de vantagem preditiva.
+
+### 18.5 Limites que permanecem
+
+Ainda não há vantagem preditiva demonstrada, nem probabilidade calibrada homologada. A amostra exata dos 116 eventos do estudo anterior precisa ser reconstruída e comparada com o recorte original. O backfill histórico integral, a separação por horário/alvo e a validação walk-forward com dados reconciliados só podem ser concluídos depois que o banco central receber as fontes históricas elegíveis. Federal permanece sem coletor independente e indisponível para operação contínua até existir fonte autorizada, histórico e calendário próprio VALIDATED.
+
+### 18.6 Janela móvel do painel
+
+A interface oferece 30, 60, 100, 116, 200 eventos ou todo o histórico, com posição de 0 a 100% dentro da população filtrada. O recorte é cronológico e usa eventos oficiais confirmados. Essa janela controla a análise histórica exibida; não reescreve previsões já registradas nem muda retroativamente o conjunto de treino de uma execução anterior.

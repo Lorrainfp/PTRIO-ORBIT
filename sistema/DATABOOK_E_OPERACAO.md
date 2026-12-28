@@ -165,3 +165,41 @@ A operação só pode ser declarada homologada quando todos forem demonstrados c
 **Não comprovado / não implementado nesta publicação:** banco central, sincronização multi-dispositivo, coletor automático, worker 24/7, calendário homologado, histórico oficial carregado, snapshots diários no servidor e execução/homologação dos oito motores. A persistência IndexedDB pertence ao navegador/dispositivo que importou os dados.
 
 **Conclusão:** a publicação é uma versão inicial funcional para inspeção e testes controlados. Não usar como operação oficial 24/7 nem como fonte única do histórico até concluir todos os critérios da seção 9.
+
+## 11. Auditoria real do acervo legado (28/12/2026)
+
+A auditoria foi executada em GitHub Actions em modo somente leitura; os bancos originais não foram modificados.
+
+| Item | Resultado verificado |
+|---|---:|
+| Integridade SQLite de `data/store/data.db` | `ok` |
+| Observações PT-RIO no banco | 4.490 |
+| Período disponível no banco | 01/11/2026 a 27/12/2026 |
+| View limpa (`v_clean_results`) | 4.135 |
+| Observações sinalizadas para quarentena/temporal/anulação na migração | 355 |
+| Arquivos HTML deduplicados | 241 |
+| HTMLs de coleta automática adicionais | 586 |
+| Observações extraídas dos HTMLs adicionais | 10.915 ocorrências |
+| Registros antigos de laboratório e JSONL preservados na primeira simulação | 14.815 |
+
+Distribuição das 4.490 observações do banco por fonte: PIXNOBICHO 3.070; RESULTADO_FACIL 770; OJOGODOBICHO 390; JB_PREMIADO 260. Distribuição por slot: 09:00 = 890; 11:00 = 860; 14:00 = 915; 16:00 = 850; 18:00 = 445; 19:00 = 95; 21:00 = 435. Cada posição G1–G5 tem 898 observações.
+
+As 10.915 ocorrências extraídas dos 586 HTMLs adicionais são observações de fonte em capturas repetidas, não 10.915 sorteios únicos. A reconciliação e a deduplicação por evento/posição precisam determinar quantos eventos completos e quantos conflitos existem após a migração.
+
+O banco `lab.db` é um banco de previsões/avaliações (não é o histórico de resultados): contém 5.025 previsões, 4.995 outcomes, 1.510 previsões legadas, 100 execuções e 101 registros de log. Esses registros são preservados em arquivo separado, sem serem misturados ao histórico oficial.
+
+**Conclusão sobre completude histórica:** o acervo relacional existente cobre apenas 01/11/2026–27/12/2026. Ele não comprova um histórico completo de anos anteriores. O pipeline de migração está preparado para carregar tudo que está preservado, mas o período anterior precisa ser obtido de fontes históricas verificáveis. Nenhum resultado será inventado para preencher lacunas.
+
+## 12. Backend central preparado
+
+A nova infraestrutura em `supabase/` contém:
+
+- PostgreSQL com eventos, G1–G5, evidências brutas, observações por fonte, conflitos, quarentena, previsões, execuções de motores, snapshots e arquivo legado.
+- Edge Function `collect-pt-rio`, agendada por pg_cron a cada cinco minutos.
+- Edge Function `run-engines`, agendada diariamente às 00:15 de Brasília.
+- Workflow de implantação Supabase e workflow de migração idempotente do acervo histórico.
+- Painel web que consulta apenas eventos `OFFICIAL_CONFIRMED` e exibe estado do coletor, motores e snapshots.
+
+O status de consenso de fontes secundárias não equivale à confirmação oficial. A confirmação humana e auditada permanece explícita. O Federal é preservado em arquivo separado e não entra no coletor PTI.
+
+**Estado de implantação:** código e migrações estão no repositório, mas não existe ainda projeto Supabase conectado. Até criar o projeto, configurar variáveis/segredos e executar o SQL de ativação, não existe banco central em produção nem coleta ativa. O checklist de instalação está em [INSTALACAO_BACKEND_CENTRAL.md](INSTALACAO_BACKEND_CENTRAL.md).

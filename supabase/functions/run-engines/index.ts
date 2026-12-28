@@ -66,10 +66,11 @@ Deno.serve(async(req)=>{
    for(const rule of rules){
     if(rule.weekday===null||rule.weekday===undefined)continue;
     const slotKey=String(rule.draw_slot).slice(0,5);const dedupe=String(rule.weekday)+"|"+slotKey;
-    if(usedSlots.has(dedupe))continue;usedSlots.add(dedupe);
+    if(usedSlots.has(dedupe))continue;
     let delta=(Number(rule.weekday)-local.weekday+7)%7;if(delta===0&&slotKey<=local.time)delta=7;
     const targetDate=addDays(local.date,delta);
     if(targetDate<rule.effective_from||(rule.effective_to&&targetDate>rule.effective_to))continue;
+    usedSlots.add(dedupe);
     const existing=await api(base,key,"orbit_forecasts?select=id,engine_id,engine_version,target&target_date=eq."+targetDate+"&target_slot=eq."+slotKey+"&dataset_sha256=eq."+datasetHash+"&limit=1000");
     const existingKeys=new Set(existing.map((x:any)=>x.engine_id+"|"+x.engine_version+"|"+x.target));
     for(const engine of engineIds)for(const target of targets){

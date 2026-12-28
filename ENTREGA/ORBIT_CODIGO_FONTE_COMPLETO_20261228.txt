@@ -1,0 +1,7 @@
+# PT-RIO ORBIT — PACOTE TEXTUAL DE CÓDIGO-FONTE
+# Commit-fonte auditado: 313fc2ac8be314ffd2035fe9b9ddacbc65daeb12
+# Branch-fonte: redesign-central-hoje-motores-20261228
+# Data: 28/12/2026
+# Este documento concatena os arquivos listados abaixo, preservando os caminhos originais.
+# Para executar o projeto, extraia cada bloco para o caminho indicado no cabeçalho.
+# O pacote é um espelho de leitura/cópia; não substitui a árvore Git nem os arquivos binários.

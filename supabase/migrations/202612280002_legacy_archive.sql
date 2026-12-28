@@ -231,3 +231,69 @@ from public.orbit_source_observations o
 join public.orbit_sources s on s.id=o.source_id
 group by o.universe,s.code,extract(dow from o.draw_date)::integer,o.draw_slot;
 grant select on public.orbit_observed_calendar to anon,authenticated;
+
+alter table public.orbit_forecasts add column if not exists engine_id text;
+alter table public.orbit_forecasts add column if not exists engine_version text;
+create unique index if not exists orbit_forecast_prereg_identity
+ on public.orbit_forecasts(engine_id,engine_version,target_date,target_slot,target,dataset_sha256);
+
+create or replace function public.orbit_score_forecasts_for_event(p_event_id uuid)
+returns integer language plpgsql security definer set search_path=public as $$
+declare ev record; f record; actuals smallint[]; actual_group integer; actual_rank integer;
+        top1 integer; top3 integer[]; hits integer; top1hits integer; metrics jsonb; n integer:=0; pos integer;
+begin
+ select id,universe,draw_date,draw_slot,status into ev from orbit_draw_events where id=p_event_id;
+ if not found or ev.status<>'OFFICIAL_CONFIRMED' then raise exception 'Evento precisa estar OFFICIAL_CONFIRMED'; end if;
+ select array_agg(p.animal_group order by p.position) into actuals
+ from orbit_draw_prizes p
+ where p.event_id=p_event_id and p.version=(select max(p2.version) from orbit_draw_prizes p2 where p2.event_id=p.event_id and p2.position=p.position);
+ if coalesce(array_length(actuals,1),0)<>5 then raise exception 'Evento confirmado precisa conter G1-G5'; end if;
+ for f in
+  select fc.id,fc.target,fc.engine_run_id
+  from orbit_forecasts fc join orbit_engine_runs er on er.id=fc.engine_run_id
+  where er.universe=ev.universe and fc.target_date=ev.draw_date and fc.target_slot=ev.draw_slot
+ loop
+  if exists(select 1 from orbit_outcome_links where forecast_id=f.id and event_id=p_event_id) then continue; end if;
+  select animal_group into top1 from orbit_forecast_scores where forecast_id=f.id order by rank limit 1;
+  select array_agg(animal_group order by rank) into top3 from orbit_forecast_scores where forecast_id=f.id and rank<=3;
+  if f.target='TODOS' then
+   select count(*) into hits from unnest(actuals) a where a=any(coalesce(top3,'{}'::smallint[]));
+   select count(*) into top1hits from unnest(actuals) a where a=top1;
+   metrics=jsonb_build_object('target','TODOS','actual_groups',actuals,'top1_positions_hit',top1hits,'top3_positions_hit',hits,'positions_total',5,'top3_position_coverage',hits/5.0,'selected_top3',top3);
+  else
+   pos=substring(f.target from 2)::integer;
+   actual_group=actuals[pos];
+   select rank into actual_rank from orbit_forecast_scores where forecast_id=f.id and animal_group=actual_group;
+   metrics=jsonb_build_object('target',f.target,'actual_group',actual_group,'actual_rank',actual_rank,'top1_hit',(actual_rank=1),'top3_hit',(actual_rank<=3),'reciprocal_rank',case when actual_rank>0 then 1.0/actual_rank else 0 end,'selected_top3',top3);
+  end if;
+  insert into orbit_outcome_links(forecast_id,event_id,metrics) values(f.id,p_event_id,metrics)
+  on conflict(forecast_id,event_id) do nothing;
+  insert into orbit_audit_events(entity_type,entity_id,action,payload)
+  values('forecast',f.id::text,'SCORED',jsonb_build_object('event_id',p_event_id,'metrics',metrics));
+  n=n+1;
+ end loop;
+ return n;
+end $$;
+grant execute on function public.orbit_score_forecasts_for_event(uuid) to service_role;
+
+create or replace function public.orbit_confirm_event(p_event_id uuid,p_reason text)
+returns void language plpgsql security definer set search_path=public as $$
+declare n integer; current_status text;
+begin
+ if coalesce(trim(p_reason),'')='' then raise exception 'Motivo da confirmação obrigatório'; end if;
+ select status into current_status from orbit_draw_events where id=p_event_id;
+ if current_status not in ('CONSENSUS_SECONDARY','SINGLE_SOURCE_ARCHIVE') then
+  raise exception 'Só eventos reconciliados sem conflito podem ser confirmados; status atual: %',current_status;
+ end if;
+ select count(*) into n from (
+  select position from orbit_draw_prizes p
+  where p.event_id=p_event_id and p.version=(select max(p2.version) from orbit_draw_prizes p2 where p2.event_id=p.event_id and p2.position=p.position)
+  group by position
+ ) x;
+ if n<>5 then raise exception 'Evento precisa ter cinco posições reconciliadas'; end if;
+ update orbit_draw_events set status='OFFICIAL_CONFIRMED',confirmed_at=now(),confirmation_note=p_reason where id=p_event_id;
+ insert into orbit_audit_events(entity_type,entity_id,action,reason)
+ values('draw_event',p_event_id::text,'OFFICIAL_CONFIRM',p_reason);
+ perform orbit_score_forecasts_for_event(p_event_id);
+end $$;
+grant execute on function public.orbit_confirm_event(uuid,text) to service_role;

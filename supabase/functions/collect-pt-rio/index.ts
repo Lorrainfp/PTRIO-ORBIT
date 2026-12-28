@@ -111,12 +111,12 @@ Deno.serve(async(req)=>{
      if(html.length>5*1024*1024)throw new Error("Resposta acima de 5 MB");
      const digest=await sha(html);
      let parsed:Obs[]=src.code==="OJOGODOBICHO"?parseOjogo(html):src.code==="RESULTADO_FACIL"?parseResult(html):parsePix(html);
-     const capture=await rest(base,key,"orbit_raw_captures",{method:"POST",headers:{Prefer:"return=representation,resolution=ignore-duplicates"},body:JSON.stringify({source_id:src.id,requested_url:url,http_status:response.status,content_type:response.headers.get("content-type"),content_sha256:digest,byte_length:new TextEncoder().encode(html).length,body_text:html,capture_status:response.ok?(parsed.length?"FETCHED":"PARSE_ERROR"):"HTTP_ERROR",parser_version:VERSION,error_text:parsed.length?null:"Nenhuma linha reconhecida"})});
+     const capture=await rest(base,key,"orbit_raw_captures?on_conflict=source_id,content_sha256",{method:"POST",headers:{Prefer:"return=representation,resolution=ignore-duplicates"},body:JSON.stringify({source_id:src.id,requested_url:url,http_status:response.status,content_type:response.headers.get("content-type"),content_sha256:digest,byte_length:new TextEncoder().encode(html).length,body_text:html,capture_status:response.ok?(parsed.length?"FETCHED":"PARSE_ERROR"):"HTTP_ERROR",parser_version:VERSION,error_text:parsed.length?null:"Nenhuma linha reconhecida"})});
      let raw=capture?.[0];
      if(!raw){const existing=await rest(base,key,"orbit_raw_captures?select=id&source_id=eq."+src.id+"&content_sha256=eq."+digest);raw=existing[0];}
      if(raw&&response.ok&&parsed.length){
       captures++;
-      const rows=parsed.map(x=>({raw_capture_id:raw.id,source_id:src.id,universe:"PTI_REGULAR",draw_date:x.date,draw_slot:x.slot+":00".slice(5),position:x.position,milhar:x.milhar,animal_group:x.group,parser_version:VERSION}));
+      const rows=parsed.map(x=>({raw_capture_id:raw.id,source_id:src.id,universe:"PTI_REGULAR",draw_date:x.date,draw_slot:x.slot,position:x.position,milhar:x.milhar,animal_group:x.group,parser_version:VERSION}));
       await rest(base,key,"orbit_source_observations?on_conflict=raw_capture_id,draw_date,draw_slot,position",{method:"POST",headers:{Prefer:"resolution=ignore-duplicates,return=minimal"},body:JSON.stringify(rows)});
       observations+=rows.length;
       for(const x of parsed)candidates.push({...x,source_id:src.id,raw_id:raw.id});
@@ -128,7 +128,7 @@ Deno.serve(async(req)=>{
   }
   const keys=new Map<string,boolean>(); for(const x of candidates)keys.set(x.date+"|"+x.slot,true);
   const reconciliations=[];
-  for(const k of keys.keys()){const [d,t]=k.split("|");reconciliations.push(await rest(base,key,"rpc/orbit_reconcile_event",{method:"POST",body:JSON.stringify({p_date:d,p_slot:t+":00".slice(5),p_universe:"PTI_REGULAR"})}));}
+  for(const k of keys.keys()){const [d,t]=k.split("|");reconciliations.push(await rest(base,key,"rpc/orbit_reconcile_event",{method:"POST",body:JSON.stringify({p_date:d,p_slot:t,p_universe:"PTI_REGULAR"})}));}
   const status=errors===0?"SUCCESS":captures||observations?"PARTIAL":"FAILED";
   await rest(base,key,"orbit_collector_runs?id=eq."+run.id,{method:"PATCH",body:JSON.stringify({finished_at:new Date().toISOString(),status,source_results:{...sourceResults,reconciliations},captured_count:captures,observation_count:observations,error_count:errors,runtime_ms:Date.now()-started})});
   return Response.json({ok:errors===0,run_id:run.id,status,captures,observations,errors,reconciliations});

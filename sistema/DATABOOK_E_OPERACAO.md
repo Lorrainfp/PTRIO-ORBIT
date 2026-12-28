@@ -276,3 +276,18 @@ O motor 8 executa uma distribuição de frequência com decaimento exponencial e
 ### Agenda provisória sem homologação manual
 
 A coleta e os cálculos diários não dependem de calendário homologado. Quando não existe regra VALIDATED, o motor usa horários observados no ano corrente com pelo menos três datas e observação recente (últimos 30 dias) para gerar pré-registros marcados `PROVISIONAL`. Se houver regra validada, ela tem prioridade. A avaliação posterior preserva o estado do calendário em cada previsão; relatórios podem separar previsões VALIDATED e PROVISIONAL. Assim, o sistema continua operando sem declarar como oficial uma agenda inferida.
+
+### Implementação algorítmica atual dos motores
+
+| Motor | Implementação executável | Limite |
+|---|---|---|
+| 1 · Frequência | Frequência suavizada de Laplace (α=0,5) | Baseline descritivo |
+| 2 · Trajetória | Inclinação da contagem cumulativa de cada grupo | Tendência descritiva |
+| 3 · Equilíbrio | Desvio padronizado contra expectativa uniforme 1/25 | Testes de significância ainda não integrados ao score |
+| 4 · Dependência | Probabilidade de transição de primeira ordem | Dependência de lag-1, não causalidade |
+| 5 · Entropia | Probabilidade de transição ponderada pela taxa de entropia | Fator exploratório, não vantagem comprovada |
+| 6 · Tendência | Diferença entre janela recente e janela anterior (até 20 observações) | Sensível à janela |
+| 7 · Sintético→real | Compara métricas observadas com referências históricas carregadas | Diagnóstico global; não gera ranking preditivo por grupo |
+| 8 · Walk-forward | Frequência com decaimento exponencial, meia-vida de 20 observações, avaliada em walk-forward | Deve ser comparada com uniforme e frequência simples em amostra externa |
+
+Todos recebem tamanho de amostra, alvo, slot, período, hash do dataset, entropia, informação condicional e log-loss de referência. As taxas normalizadas e ganhos aparentes são mostrados sem selo de vantagem até a homologação estatística.

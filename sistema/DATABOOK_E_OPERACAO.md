@@ -294,10 +294,12 @@ A coleta e os cálculos diários não dependem de calendário homologado. Quando
 | 5 · Entropia | Probabilidade de transição ponderada pela taxa de entropia | Fator exploratório, não vantagem comprovada |
 | 6 · Tendência | Diferença entre janela recente e janela anterior (até 20 observações) | Sensível à janela |
 | 7 · Sintético→real | Compara métricas observadas com referências históricas carregadas | Diagnóstico global; não gera ranking preditivo por grupo |
-| 8 · Walk-forward | Frequência com decaimento exponencial, meia-vida de 20 observações, avaliada em walk-forward | Deve ser comparada com uniforme e frequência simples em amostra externa |
+| 8 · Referência aleatória | Probabilidade uniforme 1/25; permutação determinística com semente derivada do hash do dataset e do alvo | Baseline de referência; ganho esperado zero contra uniforme |
 
 Todos recebem tamanho de amostra, alvo, slot, período, hash do dataset, entropia, informação condicional e log-loss de referência. As taxas normalizadas e ganhos aparentes são mostrados sem selo de vantagem até a homologação estatística.
 
 ### Regra de seleção e pontuação
 
 A seleção principal pré-registrada contém **dois grupos**. Para TODOS, os dois grupos presentes entre G1–G5 representam acerto completo; apenas um representa acerto parcial; nenhum representa ausência de acerto. Para G1–G5 individualmente, a seleção de dois grupos é considerada atingida quando o grupo real daquela posição pertence à dupla. O Top 3 é armazenado somente como alternativa comparativa separada, sem misturar seu histórico com a seleção principal.
+
+A frequência com decaimento exponencial (meia-vida de 20 observações) permanece como baseline auxiliar de comparação no relatório walk-forward; não substitui o motor aleatório uniforme.

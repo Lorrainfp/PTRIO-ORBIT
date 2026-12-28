@@ -53,11 +53,19 @@ begin
 
   result:=public.orbit_reconcile_event('2098-01-01','12:00','PTI_REGULAR');
   v_event_id:=(result->>'event_id')::uuid;
-  if result->>'status'<>'PENDING_RECONCILIATION' then
-    raise exception 'Quarantine/disabled sources must not create consensus: %',result;
+  if result->>'status'<>'SINGLE_SOURCE_ARCHIVE' then
+    raise exception 'Quarantined/disabled sources must not contribute; one eligible source must remain an archive candidate: %',result;
   end if;
-  if exists(select 1 from public.orbit_draw_prizes where event_id=v_event_id) then
-    raise exception 'No prize may be consolidated from only one eligible source';
+  if coalesce((result->>'positions_consensus')::integer,-1)<>0
+     or coalesce((result->>'single_source_positions')::integer,-1)<>5 then
+    raise exception 'Only the five observations from eligible source A may remain as single-source evidence: %',result;
+  end if;
+  if (select count(*) from public.orbit_draw_prizes
+      where event_id=v_event_id and evidence_source_count=1)<>5 then
+    raise exception 'The five eligible single-source positions must be preserved as unconfirmed archive evidence';
+  end if;
+  if (select status from public.orbit_draw_events where id=v_event_id)<>'SINGLE_SOURCE_ARCHIVE' then
+    raise exception 'Single-source evidence must remain unconfirmed until explicit human review';
   end if;
   if (select count(*) from public.orbit_clean_observations
       where source_id=src_b or source_id=src_c) <> 0 then

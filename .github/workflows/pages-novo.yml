@@ -66,13 +66,14 @@ jobs:
       - name: Gerar configuração pública do banco central
         env:
           SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
           SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
         run: |
           python - <<'PY'
           import json, os
           from pathlib import Path
           ref=os.environ.get("SUPABASE_PROJECT_REF","").strip()
-          key=os.environ.get("SUPABASE_ANON_KEY","").strip()
+          key=os.environ.get("SUPABASE_PUBLISHABLE_KEY","").strip() or os.environ.get("SUPABASE_ANON_KEY","").strip()
           cfg={"url":f"https://{ref}.supabase.co" if ref and key else "","anonKey":key if ref and key else ""}
           Path("sistema/cloud-config.js").write_text("window.ORBIT_CONFIG = "+json.dumps(cfg)+";\n",encoding="utf-8")
           print("Banco central configurado" if cfg["url"] else "Sem variáveis do Supabase: painel sem backend")

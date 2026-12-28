@@ -132,8 +132,12 @@ Deno.serve(async(req)=>{
    const local=brtNow();const usedSlots=new Set<string>();const forecastRows:any[]=[];const forecastScoreRows:any[]=[];const forecastStartedAt=Date.now();
    const scheduleRules:any[]=rules.map((r:any)=>({...r,calendar_status:"VALIDATED"}));
    const observed=await api(base,key,"orbit_observed_calendar?select=universe,source_code,observed_year,weekday,draw_slot,first_observed_date,last_observed_date,dates_observed,source_captures,prize_observations&universe=eq."+universe+"&last_observed_date=gte."+addDays(local.date,-30)+"&dates_observed=gte.3&order=last_observed_date.desc&limit=2000");
-   for(const o of observed){
-    scheduleRules.push({...o,effective_from:o.first_observed_date,effective_to:null,calendar_status:"PROVISIONAL",calendar_evidence:{source_code:o.source_code,observed_year:o.observed_year,first_observed_date:o.first_observed_date,last_observed_date:o.last_observed_date,dates_observed:o.dates_observed,source_captures:o.source_captures,prize_observations:o.prize_observations}});
+   // PT-RIO may use a clearly marked provisional observed calendar.
+   // Federal forecasts require an explicitly validated Federal calendar rule.
+   if(universe==="PTI_REGULAR"){
+    for(const o of observed){
+     scheduleRules.push({...o,effective_from:o.first_observed_date,effective_to:null,calendar_status:"PROVISIONAL",calendar_evidence:{source_code:o.source_code,observed_year:o.observed_year,first_observed_date:o.first_observed_date,last_observed_date:o.last_observed_date,dates_observed:o.dates_observed,source_captures:o.source_captures,prize_observations:o.prize_observations}});
+    }
    }
    for(const rule of scheduleRules){
     if(rule.weekday===null||rule.weekday===undefined)continue;

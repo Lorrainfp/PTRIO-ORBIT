@@ -76,3 +76,12 @@ Os três são fontes secundárias. O backfill respeita `robots.txt`, preserva o 
 Para operação de produção sem pausa automática e com backup diário, o projeto Supabase deve estar no Pro ou superior. O Pro atualmente começa em US$ 25/mês, com compute/uso sujeito à configuração e consumo; a página oficial lista backup diário com retenção de 7 dias. O Free pausa projetos após uma semana de inatividade e não inclui backup automático. Confirme o preço final e eventuais impostos/consumo antes de contratar.
 
 O backup adicional do GitHub Actions é guardado em bucket privado dentro do próprio projeto. Ele complementa, não substitui, os backups gerenciados do Supabase. Um teste de restauração ainda precisa ser realizado antes do selo final de produção.
+
+
+## Testes de extração realizados em CI
+
+- Arquivo Blogger janeiro/1994: 80 posts, 71 interpretados, 352 observações, 8 linhas com grupo divergente encaminhadas à quarentena.
+- Arquivo Blogger janeiro/2012: 108 posts, 100 interpretados, 407 observações, 6 linhas com grupo divergente encaminhadas à quarentena.
+- Arquivo eojogodobicho janeiro/2024: 30 páginas diárias, 560 observações, zero divergência de grupo.
+
+São amostras de parser. O backfill integral de 1994–2026 só começa depois que o banco central estiver provisionado e os workflows tiverem credenciais.

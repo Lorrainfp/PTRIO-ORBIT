@@ -50,7 +50,41 @@ return {id:date+"|"+time+"|"+universe+"|"+i+"|"+prizes.join(""),date,time,univer
 function vals(r){return S.target==="TODOS"?r.groups.filter(Boolean):[r.groups[Number(S.target.slice(1))-1]].filter(Boolean)}
 function H(a){let n=a.reduce((x,y)=>x+y,0);return n?-a.filter(Boolean).reduce((s,c)=>{let p=c/n;return s+p*Math.log2(p)},0):0}
 function apply(){S.universe=$("#universe").value;S.target=$("#target").value;let f=$("#date-from").value,t=$("#date-to").value;S.filtered=S.rows.filter(r=>r.universe===S.universe&&r.status==="OFFICIAL_CONFIRMED"&&r.valid&&(!f||r.date>=f)&&(!t||r.date<=t)).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));render()}
-function render(){let c=Array(25).fill(0),n=0,d=0,rep=0;S.filtered.forEach(r=>{let v=vals(r);v.forEach(g=>c[g-1]++);n+=v.length;d+=new Set(v).size;rep+=v.length-new Set(v).size});$("#total-records").textContent=S.rows.filter(r=>r.status==="OFFICIAL_CONFIRMED").length;$("#events-count").textContent=S.filtered.length;$("#distinct-mean").textContent=S.filtered.length?(d/S.filtered.length).toFixed(2):"—";$("#repeat-rate").textContent=n?(100*rep/n).toFixed(2)+"%":"—";$("#entropy-value").textContent=n?H(c).toFixed(4):"—";$("#period-label").textContent=S.filtered.length?S.filtered[0].date+" → "+S.filtered.at(-1).date:"Sem registros válidos";$("#db-status").textContent=S.cloudReady?"BANCO CENTRAL · CONECTADO":(S.rows.length?"CANDIDATOS LOCAIS · NÃO HOMOLOGADOS":"SEM BANCO CENTRAL");let rank=c.map((v,i)=>({g:i+1,v})).sort((a,b)=>b.v-a.v);$("#ranking tbody").innerHTML=rank.map((x,i)=>"<tr><td>Grupo "+String(x.g).padStart(2,"0")+"</td><td>"+x.v+"</td><td>"+(n?100*x.v/n:0).toFixed(2)+"%</td><td>"+(i+1)+"º</td></tr>").join("");draw()}
+function renderOperational(){
+ const today=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+ const current=S.rows.filter(r=>r.universe===S.universe&&r.status==="OFFICIAL_CONFIRMED"&&r.valid).sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time));
+ const latest=current[0];
+ const todayRows=current.filter(r=>r.date===today);
+ const resultHost=$("#today-results");
+ if(resultHost)resultHost.innerHTML=latest?"<p><b>"+latest.date+" · "+latest.time+"</b></p><p>"+(latest.prizes||[]).map((p,i)=>"G"+(i+1)+": "+(p||"—")).join("<br>")+"</p><small>"+(todayRows.length?todayRows.length+" resultado(s) confirmado(s) hoje":"Último resultado disponível; ainda sem evento confirmado hoje")+"</small>":"<p>Sem resultado oficial carregado para este universo.</p>";
+ const upcoming=(S.forecasts||[]).filter(f=>f.universe===S.universe&&f.target===S.target&&f.target_date>=today).sort((a,b)=>(a.target_date+a.target_slot).localeCompare(b.target_date+b.target_slot));
+ const nextHost=$("#next-forecasts");
+ if(nextHost){
+  if(!upcoming.length)nextHost.innerHTML="<p>Nenhum pré-registro disponível para este alvo e universo.</p>";
+  else{
+   const first=upcoming[0],same=upcoming.filter(f=>f.target_date===first.target_date&&f.target_slot===first.target_slot);
+   nextHost.innerHTML="<p><b>"+first.target_date+" · "+String(first.target_slot).slice(0,5)+"</b></p><ul>"+same.map(f=>"<li>"+(ENGINE_LABELS[f.engine_id]||f.engine_id)+": <b>Grupo "+String(f.selected_group||f.selected_groups?.[0]||"—").padStart(2,"0")+"</b></li>").join("")+"</ul><small>"+same.length+"/8 motores pré-registrados · "+(first.calendar_status==="VALIDATED"?"agenda validada":"agenda provisória")+"</small>";
+  }
+ }
+ const perf=(S.forecastPerformanceSystem||[]).find(x=>x.universe===S.universe&&x.target===S.target);
+ const engineCount=new Set((S.engineRuns||[]).filter(x=>x.universe===S.universe&&x.target===S.target).map(x=>x.engine_id)).size;
+ const perfHost=$("#overall-performance");
+ if(perfHost)perfHost.innerHTML=perf?"<p><b>"+perf.hits+"/"+perf.evaluable+" acertos</b> · "+(perf.hit_rate==null?"Taxa indisponível":(100*Number(perf.hit_rate)).toFixed(2)+"%")+"</p><p>"+perf.misses+" erros · "+perf.pending+" pendentes · "+perf.void+" anulados</p><p>"+engineCount+"/8 motores com execução registrada neste recorte.</p>":"<p class='muted'>Ainda não há previsões apuradas para "+S.universe+" / "+S.target+".</p>";
+ const alertHost=$("#operational-alerts");
+ if(alertHost){
+  const failures=(S.stageHealth||[]).filter(x=>Number(x.failures_24h)>0||x.last_status==="FAILED");
+  const partial=(S.stageHealth||[]).filter(x=>Number(x.partial_24h)>0||x.last_status==="PARTIAL");
+  const collector=S.cloudHealth?.last_collector_status;
+  const items=[];
+  if(collector==="FAILED")items.push("Coletor com falha na última execução.");
+  if(failures.length)items.push(failures.length+" etapa(s) com falha nas últimas 24 horas.");
+  if(partial.length)items.push(partial.length+" etapa(s) com execução parcial.");
+  if(!S.cloudReady)items.push("Banco central indisponível; dados locais não entram na apuração oficial.");
+  if(!S.stageHealth?.length)items.push("Telemetria ainda sem execução registrada.");
+  alertHost.innerHTML=items.length?"<ul>"+items.map(x=>"<li>"+x+"</li>").join("")+"</ul>":"<p>Nenhuma falha registrada pelos sensores disponíveis.</p>";
+ }
+}
+function render(){let c=Array(25).fill(0),n=0,d=0,rep=0;S.filtered.forEach(r=>{let v=vals(r);v.forEach(g=>c[g-1]++);n+=v.length;d+=new Set(v).size;rep+=v.length-new Set(v).size});$("#total-records").textContent=S.rows.filter(r=>r.status==="OFFICIAL_CONFIRMED").length;$("#events-count").textContent=S.filtered.length;$("#distinct-mean").textContent=S.filtered.length?(d/S.filtered.length).toFixed(2):"—";$("#repeat-rate").textContent=n?(100*rep/n).toFixed(2)+"%":"—";$("#entropy-value").textContent=n?H(c).toFixed(4):"—";$("#period-label").textContent=S.filtered.length?S.filtered[0].date+" → "+S.filtered.at(-1).date:"Sem registros válidos";$("#db-status").textContent=S.cloudReady?"BANCO CENTRAL · CONECTADO":(S.rows.length?"CANDIDATOS LOCAIS · NÃO HOMOLOGADOS":"SEM BANCO CENTRAL");let rank=c.map((v,i)=>({g:i+1,v})).sort((a,b)=>b.v-a.v);$("#ranking tbody").innerHTML=rank.map((x,i)=>"<tr><td>Grupo "+String(x.g).padStart(2,"0")+"</td><td>"+x.v+"</td><td>"+(n?100*x.v/n:0).toFixed(2)+"%</td><td>"+(i+1)+"º</td></tr>").join("");draw();renderOperational();const raceDetails=$("#app details");if(raceDetails&&!raceDetails.dataset.bound){raceDetails.dataset.bound="1";raceDetails.addEventListener("toggle",()=>{if(raceDetails.open)draw()});}}
 function draw(){let c=$("#race-chart"),x=c.getContext("2d"),w=c.clientWidth,h=c.clientHeight,d=devicePixelRatio||1;c.width=w*d;c.height=h*d;x.scale(d,d);x.clearRect(0,0,w,h);if(!S.filtered.length){x.fillStyle="#92a6bd";x.fillText("Importe histórico oficial para visualizar os 25 animais.",14,25);return}let ser=Array.from({length:25},()=>[]),cum=Array(25).fill(0);S.filtered.forEach(r=>{vals(r).forEach(g=>cum[g-1]++);cum.forEach((v,i)=>ser[i].push(v))});let max=Math.max(1,...cum),l=34,b=h-25,colors=["#70d6bd","#83b7ef","#e6c477","#d99be8","#f08f8f","#a9c77d","#8bd2dc","#e4a36b"];x.strokeStyle="#293d54";x.fillStyle="#92a6bd";x.font="10px system-ui";for(let k=0;k<=4;k++){let y=10+(b-10)*k/4;x.beginPath();x.moveTo(l,y);x.lineTo(w-8,y);x.stroke();x.fillText(Math.round(max*(1-k/4)),3,y+3)}ser.forEach((s,i)=>{x.beginPath();s.forEach((v,j)=>{let xx=l+(w-l-8)*(s.length===1?0:j/(s.length-1)),yy=b-(b-10)*v/max;j?x.lineTo(xx,yy):x.moveTo(xx,yy)});x.strokeStyle=colors[i%colors.length];x.globalAlpha=.8;x.stroke()});x.globalAlpha=1;x.fillText(S.filtered[0].date,l,b+17);x.fillText(S.filtered.at(-1).date,w-75,b+17)}
 const ENGINE_LABELS={frequency_distribution_v1:"1 · Frequência e distribuição",trajectory_race_v1:"2 · Trajetória e inclinações",equilibrium_deviation_v1:"3 · Equilíbrio e desvios",conditional_dependence_v1:"4 · Dependência condicional",entropy_rate_v1:"5 · Entropia e informação",trend_windows_v1:"6 · Tendências e janelas",predictive_validation_v1:"7 · Validação preditiva",uniform_control_v1:"8 · Controle uniforme"};
 function renderEngineCards(){

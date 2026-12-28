@@ -12,7 +12,7 @@ insert into public.orbit_forecasts
 values
 ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','11111111-1111-4111-8111-111111111111','PTI_REGULAR','frequency_distribution_v1','test_v2','G1','2026-01-01','12:00','2026-01-01 13:58:00+00','2026-01-01 13:59:00+00',repeat('a',64),array[7]::smallint[],7,'test','{}','VALIDATED','NORMALIZED_NOT_CALIBRATED','PROBABILITY_ESTIMATE'),
 ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','22222222-2222-4222-8222-222222222222','PTI_REGULAR','frequency_distribution_v1','test_v2','G2','2026-01-01','12:00','2026-01-01 13:58:00+00','2026-01-01 13:59:00+00',repeat('b',64),array[25]::smallint[],25,'test','{}','VALIDATED','NORMALIZED_NOT_CALIBRATED','PROBABILITY_ESTIMATE'),
-('cccccccc-cccc-4ccc-8ccc-cccccccccccc','33333333-3333-4333-8333-333333333333','PTI_REGULAR','frequency_distribution_v1','test_v2','TODOS','2026-01-01','12:00','2026-01-01 13:58:00+00','2026-01-01 13:59:00+00',repeat('c',64),array[7]::smallint[],7,'test','{}','VALIDATED','NORMALIZED_NOT_CALIBRATED','PROBABILITY_ESTIMATE'),
+('cccccccc-cccc-4ccc-8ccc-cccccccccccc','33333333-3333-4333-8333-333333333333','PTI_REGULAR','frequency_distribution_v1','test_v2','TODOS','2026-01-01','12:00','2026-01-01 13:58:00+00','2026-01-01 13:59:00+00',repeat('c',64),array[7,2]::smallint[],7,'test','{}','VALIDATED','NORMALIZED_NOT_CALIBRATED','PROBABILITY_ESTIMATE'),
 ('dddddddd-dddd-4ddd-8ddd-dddddddddddd','44444444-4444-4444-8444-444444444444','PTI_REGULAR','trajectory_race_v1','test_v2','G1','2026-01-01','12:00','2026-01-01 15:01:00+00','2026-01-01 15:01:00+00',repeat('d',64),array[7]::smallint[],7,'test','{}','VALIDATED','NORMALIZED_NOT_CALIBRATED','PROBABILITY_ESTIMATE'),
 ('ffffffff-ffff-4fff-8fff-ffffffffffff','55555555-5555-4555-8555-555555555555','PTI_REGULAR','legacy_multi_pick_v1','legacy_v1','G1','2026-01-01','12:00','2026-01-01 13:58:00+00','2026-01-01 13:59:00+00',repeat('f',64),array[7,8]::smallint[],null,'legacy','{}','VALIDATED','NOT_AVAILABLE','LEGACY_MULTI_PICK');
 -- The legacy scorer still evaluates archived two-pick forecasts from their 25-row score ledger.
@@ -99,7 +99,8 @@ do $$
 begin
  if (select metrics->>'status' from public.orbit_outcome_links where forecast_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa') <> 'HIT' then raise exception 'G1 forecast should score HIT'; end if;
  if (select metrics->>'status' from public.orbit_outcome_links where forecast_id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb') <> 'MISS' then raise exception 'G2 forecast should score MISS'; end if;
- if (select metrics->>'status' from public.orbit_outcome_links where forecast_id='cccccccc-cccc-4ccc-8ccc-cccccccccccc') <> 'HIT' then raise exception 'TODOS forecast should score HIT'; end if;
+ if (select metrics->>'status' from public.orbit_outcome_links where forecast_id='cccccccc-cccc-4ccc-8ccc-cccccccccccc') <> 'HIT' then raise exception 'TODOS forecast should score full HIT only when both groups appear'; end if;
+ if (select metrics->>'hit_count' from public.orbit_outcome_links where forecast_id='cccccccc-cccc-4ccc-8ccc-cccccccccccc') <> '2' then raise exception 'TODOS full hit must record two matching groups'; end if;
  if (select count(*) from public.orbit_forecast_dashboard where id in ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','cccccccc-cccc-4ccc-8ccc-cccccccccccc') and status='SCORED') <> 3 then raise exception 'All eligible forecasts must be presented as SCORED through append-only outcome links'; end if;
  if (select count(*) from public.orbit_forecasts where id in ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','cccccccc-cccc-4ccc-8ccc-cccccccccccc') and status='PREREGISTERED') <> 3 then raise exception 'Forecast source rows must remain immutable'; end if;
  if exists(select 1 from public.orbit_outcome_links where forecast_id='dddddddd-dddd-4ddd-8ddd-dddddddddddd') then raise exception 'A forecast registered after the scheduled event cutoff must not be scored'; end if;
@@ -127,7 +128,7 @@ begin
  end;
 end $$;
 
--- New forecasts must have one principal group; Top-3 is auxiliary metadata only.
+-- New forecasts use one group for positional targets; TODOS requires two distinct groups.
 do $$
 declare rejected boolean:=false;
 begin
@@ -139,7 +140,7 @@ begin
  exception when others then
   rejected := sqlerrm='selected_groups must contain exactly selected_group';
  end;
- if not rejected then raise exception 'New forecast must reject multiple principal selections'; end if;
+ if not rejected then raise exception 'Positional forecast must reject multiple principal selections'; end if;
 end $$;
 
 -- The audit panel's health contract must expose all indicators it requests.

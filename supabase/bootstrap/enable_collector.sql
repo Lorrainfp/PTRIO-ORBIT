@@ -42,3 +42,10 @@ select cron.schedule(
     );
   $job$
 );
+
+-- Limpar apenas o histórico técnico do pg_cron com mais de 30 dias; os dados científicos/auditáveis não são apagados.
+select cron.schedule(
+  'orbit-cron-history-cleanup',
+  '20 4 * * *',
+  $$ delete from cron.job_run_details where end_time < now() - interval '30 days' $$
+);

@@ -7,7 +7,7 @@ declare
   raw_a uuid; raw_b uuid; raw_c uuid; raw_archive uuid;
   obs_id uuid; result jsonb; v_event_id uuid; archive_event_id uuid;
   pos integer; milhar char(4); grp integer;
-  archive_date date := (timezone('America/Sao_Paulo',now()))::date - 1;
+  archive_date date := (timezone('America/Sao_Paulo',now()))::date - 365;
 begin
   insert into public.orbit_sources(code,label,base_url,universe,enabled,reconciliation_eligible)
   values
@@ -107,17 +107,10 @@ begin
      or (select count(*) from public.orbit_draw_prizes where event_id=archive_event_id and evidence_source_count=1)<>5 then
     raise exception 'Single-source archive evidence must be preserved as an unconfirmed candidate';
   end if;
-  -- A human review does not waive the required two-source consensus.
-  begin
-    perform public.orbit_confirm_event(archive_event_id,'Revisão humana de candidato de fonte única');
-    raise exception 'A fonte única não pode ser promovida sem consenso de duas fontes';
-  exception when others then
-    if position('Evento não elegível para confirmação' in sqlerrm)=0 then
-      raise;
-    end if;
-  end;
-  if (select status from public.orbit_draw_events where id=archive_event_id)<>'SINGLE_SOURCE_ARCHIVE' then
-    raise exception 'Single-source archive evidence must remain unconfirmed without two-source consensus';
+  -- Explicit human review may confirm a complete historical archive candidate.
+  perform public.orbit_confirm_event(archive_event_id,'Revisão humana auditada de arquivo histórico de teste');
+  if (select status from public.orbit_draw_events where id=archive_event_id)<>'OFFICIAL_CONFIRMED' then
+    raise exception 'Explicit human review must confirm a complete historical archive candidate';
   end if;
 end $$;
 rollback;

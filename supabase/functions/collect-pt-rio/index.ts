@@ -34,7 +34,7 @@ Deno.serve(async(req)=>{
   const iso=(d:Date)=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
   const candidates:{source_id:string;date:string;slot:string;position:number;milhar:string;group:number;raw_id:string}[]=[];
   for(const src of sources){
-   const dates=[new Date(today),new Date(today.getTime()-86400000)];
+   const dates=src.code==="OJOGODOBICHO"?[new Date(today)]:[new Date(today),new Date(today.getTime()-86400000)];
    for(const d of dates){
     const br=String(d.getDate()).padStart(2,"0")+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+d.getFullYear();
     const path=src.code==="OJOGODOBICHO"?"/deu_no_poste.htm":src.code==="RESULTADO_FACIL"?"/resultados-pt-rio-do-dia-"+iso(d):"/resultados/deu-no-poste/"+br;

@@ -1,4 +1,4 @@
-const $=s=>document.querySelector(s),S={rows:[],filtered:[],universe:"PTI_REGULAR",target:"TODOS",cloudReady:false,cloudHealth:null,historicalCoverage:[],calendarEvidence:[],backfillCoverage:[],engineRuns:[],engineScores:[],forecasts:[],forecastScores:[],forecastTarget:'TODOS'};const DB="ptrio-orbit-local-v1",STORE="records";
+const $=s=>document.querySelector(s),S={rows:[],filtered:[],universe:"PTI_REGULAR",target:"TODOS",cloudReady:false,cloudHealth:null,historicalCoverage:[],calendarEvidence:[],backfillCoverage:[],engineRuns:[],engineScores:[],forecasts:[],forecastScores:[],forecastPerformanceByEngine:[],forecastPerformanceSystem:[],stageHealth:[],forecastTarget:'TODOS'};const DB="ptrio-orbit-local-v1",STORE="records";
 function dbopen(){return new Promise((ok,no)=>{let r=indexedDB.open(DB,1);r.onupgradeneeded=()=>r.result.createObjectStore(STORE,{keyPath:"id"});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
 async function save(rows){let d=await dbopen();await new Promise((ok,no)=>{let t=d.transaction(STORE,"readwrite");rows.forEach(x=>t.objectStore(STORE).put(x));t.oncomplete=ok;t.onerror=()=>no(t.error)});d.close()}
 async function loadCloud(){
@@ -6,14 +6,17 @@ const cfg=window.ORBIT_CONFIG||{};if(!cfg.url||!cfg.anonKey)return null;
 const headers={apikey:cfg.anonKey,Authorization:"Bearer "+cfg.anonKey};
 const url=cfg.url.replace(/\/$/,"");
 const dp=Object.fromEntries(new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date()).map(x=>[x.type,x.value]));const today=dp.year+"-"+dp.month+"-"+dp.day;
-const [events,health,coverage,calendar,backfill,engineRuns,forecasts]=await Promise.all([
+const [events,health,coverage,calendar,backfill,engineRuns,forecasts,performanceByEngine,performanceSystem,stageHealth]=await Promise.all([
 fetch(url+"/rest/v1/orbit_dashboard_events?select=id,universe,draw_date,draw_slot,status,prizes&universe=in.(PTI_REGULAR,FEDERAL_OFICIAL)&status=eq.OFFICIAL_CONFIRMED&order=draw_date.asc,draw_slot.asc&limit=40000",{headers}),
 fetch(url+"/rest/v1/orbit_service_health?select=*",{headers}),
 fetch(url+"/rest/v1/orbit_historical_coverage?select=*",{headers}),
 fetch(url+"/rest/v1/orbit_observed_calendar?select=*&order=observed_year.asc,weekday.asc,draw_slot.asc&limit=1000",{headers}),
 fetch(url+"/rest/v1/orbit_backfill_coverage?select=*",{headers}),
 fetch(url+"/rest/v1/orbit_engine_dashboard?select=*&slot=is.null&order=created_at.desc&limit=500",{headers}),
-fetch(url+"/rest/v1/orbit_forecast_dashboard?select=*&target_date=gte."+today+"&order=target_date.asc,target_slot.asc&limit=2000",{headers})
+fetch(url+"/rest/v1/orbit_forecast_dashboard?select=*&target_date=gte."+today+"&order=target_date.asc,target_slot.asc&limit=2000",{headers}),
+fetch(url+"/rest/v1/orbit_forecast_performance_by_engine?select=*&order=universe.asc,engine_id.asc,target.asc",{headers}),
+fetch(url+"/rest/v1/orbit_forecast_performance_system?select=*&order=universe.asc,target.asc",{headers}),
+fetch(url+"/rest/v1/orbit_stage_health?select=*&order=component.asc,stage.asc",{headers})
 ]);
 if(!events.ok)throw new Error("Banco central: "+events.status);
 const raw=await events.json();S.cloudHealth=health.ok?(await health.json())[0]||null:null;S.historicalCoverage=coverage.ok?await coverage.json():[];S.calendarEvidence=calendar.ok?await calendar.json():[];S.backfillCoverage=backfill.ok?await backfill.json():[];
@@ -29,7 +32,8 @@ async function load(){try{let d=await dbopen();const local=await new Promise((ok
 try{const cloud=await loadCloud();if(cloud){S.rows=cloud.concat(local);S.cloudReady=true}}catch(e){console.warn("Falha no banco central",e);S.cloudReady=false}
 }catch(e){console.warn(e)}apply();const active=document.querySelector("[data-page].active");if(active&&active.dataset.page!=="overview")show(active.dataset.page);}
 function csv(text){
-let lines=text.replace(/^\uFEFF/,"").split(/\r?\n/).filter(Boolean);
+let lines=text.replace(/^\uFEFF/,"").split(/\r?
+/).filter(Boolean);
 if(!lines.length)return [];
 let sep=(lines[0].match(/;/g)||[]).length>(lines[0].match(/,/g)||[]).length?";":",";
 function split(s){let a=[],v="",q=false;for(let i=0;i<s.length;i++){let c=s[i];if(c==='"'){if(q&&s[i+1]==='"'){v+='"';i++}else q=!q}else if(c===sep&&!q){a.push(v.trim());v=""}else v+=c}a.push(v.trim());return a}
@@ -70,6 +74,13 @@ function renderEngineCards(){
   return "<article class='motor'><b>"+(ENGINE_LABELS[id]||id)+" · "+(universe==="PTI_REGULAR"?"PT-RIO":"Federal")+"</b><p>Saídas por alvo: "+rs.length+"/6 · posições G1–G5 e agregado TODOS.</p><p>Estado de probabilidade: "+(z.probability_status||"LEGADO / NÃO CLASSIFICADO")+"</p><p>Walk-forward disponível somente para saídas com distribuição probabilística apropriada; métricas descritivas não são vantagem preditiva.</p>"+detail+"</article>";
  }).join("")+"</div>";
 }
+function renderPerformance(){
+ const rows=S.forecastPerformanceByEngine||[],sys=S.forecastPerformanceSystem||[];
+ const fmt=x=>x==null?"—":(100*Number(x)).toFixed(2)+"%";
+ const system="<h3>Desempenho geral</h3><div class='table-wrap'><table><thead><tr><th>Universo</th><th>Alvo</th><th>Acertos</th><th>Avaliáveis</th><th>Pendentes</th><th>Taxa</th></tr></thead><tbody>"+sys.map(x=>"<tr><td>"+x.universe+"</td><td>"+x.target+"</td><td>"+x.hits+"</td><td>"+x.evaluable+"</td><td>"+x.pending+"</td><td>"+fmt(x.hit_rate)+"</td></tr>").join("")+"</tbody></table></div>";
+ const engines="<h3>Desempenho por motor</h3><div class='table-wrap'><table><thead><tr><th>Universo</th><th>Motor</th><th>Alvo</th><th>Acertos</th><th>Avaliáveis</th><th>Erros</th><th>Pendentes</th><th>Taxa</th></tr></thead><tbody>"+rows.map(x=>"<tr><td>"+x.universe+"</td><td>"+(ENGINE_LABELS[x.engine_id]||x.engine_id)+"</td><td>"+x.target+"</td><td>"+x.hits+"</td><td>"+x.evaluable+"</td><td>"+x.misses+"</td><td>"+x.pending+"</td><td>"+fmt(x.hit_rate)+"</td></tr>").join("")+"</tbody></table></div>";
+ return sys.length||rows.length?system+engines:"<p class='muted'>A apuração será exibida após a aplicação da migração de pontuação e a confirmação de resultados futuros. Previsões antigas sem seleção única não são reescritas.</p>";
+}
 function renderForecastCards(target){
  const fs=S.forecasts.filter(x=>x.target===target);
  if(!fs.length)return "<p>Sem previsão para este alvo. É necessário histórico elegível e uma agenda observada recente ou uma regra VALIDATED.</p>";
@@ -77,7 +88,7 @@ function renderForecastCards(target){
 }
 function show(k){let names={overview:"Visão geral",real:"Modo real",motors:"Oito motores",pti:"PTI regular",federal:"Federal",import:"Importação",calendar:"Calendário",studies:"Laboratório estatístico",audit:"Auditoria"};$("#page-title").textContent=names[k];$("#app").classList.toggle("hidden",k!=="overview");$("#view").classList.toggle("hidden",k==="overview");document.querySelectorAll("[data-page]").forEach(b=>b.classList.toggle("active",b.dataset.page===k));if(k==="overview")return;let v=$("#view"),m=H(Array(25).fill(0));let content={
 real:"<h2>Modo REAL</h2><p>Recorte histórico real por universo, posição e datas. A corrida dos 25 grupos e ranking estão na Visão geral. Comparações entre períodos devem ser descritivas até validação fora da amostra.</p><div class='view-grid'><article class='view-card'><b>Entropia marginal</b><p>"+(S.filtered.length?H(Array.from({length:25},(_,i)=>S.filtered.reduce((a,r)=>a+vals(r).filter(g=>g===i+1).length,0))).toFixed(4):"Sem amostra")+" bits no recorte atual.</p></article><article class='view-card'><b>Dinâmica</b><p>Trajetória, ranking, cruzamentos, velocidade e aceleração por janela, para G1–G5 e TODOS.</p></article></div>",
-motors:"<h2>Oito motores — execução no banco central</h2><p>Última bateria global (TODOS, todos os slots agregados). Scores são rankings descritivos; não representam vantagem preditiva homologada.</p>"+renderEngineCards()+"<h2>Próximo evento preregistrado</h2>"+(S.forecasts.length?"<p>"+S.forecasts[0].target_date+" · "+String(S.forecasts[0].target_slot).slice(0,5)+" · previsões imutáveis antes do resultado.</p><label for='forecast-target'>Posição avaliada</label><select id='forecast-target'><option value='TODOS'>TODOS</option><option value='G1'>G1</option><option value='G2'>G2</option><option value='G3'>G3</option><option value='G4'>G4</option><option value='G5'>G5</option></select><div id='forecast-list'></div>":"<p class='warning'>Ainda não há previsões futuras. Elas só são criadas depois que uma regra de calendário for homologada e o motor diário for ativado.</p>"),
+motors:"<h2>Oito motores — execução no banco central</h2><p>Oito saídas independentes por universo, horário e alvo. Scores descritivos não são probabilidades calibradas.</p>"+renderEngineCards()+"<h2>Desempenho apurado</h2>"+renderPerformance()+"<h2>Próximos palpites pré-registrados</h2>"+(S.forecasts.length?"<p>"+S.forecasts[0].target_date+" · "+String(S.forecasts[0].target_slot).slice(0,5)+" · previsões imutáveis antes do resultado.</p><label for='forecast-target'>Posição avaliada</label><select id='forecast-target'><option value='TODOS'>TODOS</option><option value='G1'>G1</option><option value='G2'>G2</option><option value='G3'>G3</option><option value='G4'>G4</option><option value='G5'>G5</option></select><div id='forecast-list'></div>":"<p class='warning'>Ainda não há previsões futuras. Elas só são criadas depois que uma regra de calendário for homologada e o motor diário for ativado.</p>"),
 pti:"<h2>PTI regular</h2><p>Universo primário isolado. Slots são horários/bancas, fontes são entidades distintas. Referência de slots: 09, 11, 14, 16, 18, 19 e 21, sujeitos à vigência documentada.</p><p class='warning'>Sem importação oficial homologada nesta entrega.</p>",
 federal:"<h2>Federal oficial</h2><p>Universo separado, com histórico, calendário e avaliações próprios. Não misturar Federal com PTI regular nem usar CAIXA como fonte regular do PTI.</p><p class='warning'>Sem base Federal homologada nesta entrega.</p>",
 import:"<h2>Importação CSV</h2><p>Cabeçalho: data,horario,universo,fonte,g1,g2,g3,g4,g5. Data AAAA-MM-DD. Esta versão interpreta G1–G5 como milhares e calcula grupo pela dezena (01–00 → grupos 01–25). Revise antes de homologar.</p><div class='actions'><input type='file' id='csv-file' accept='.csv,text/csv'><button class='primary' id='do-import'>Ler e importar</button><button id='clear-data'>Apagar dados locais deste universo</button></div><p id='import-msg' class='muted'>Candidatos locais no navegador; não são dados oficiais nem entram nos indicadores homologados.</p>",

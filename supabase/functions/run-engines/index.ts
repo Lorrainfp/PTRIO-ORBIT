@@ -4,7 +4,7 @@ import { ENGINE_IDS } from "../_shared/engine-catalog.ts";
 const VERSION="orbit_engines_v5";
 const LOG25=Math.log2(25);
 const targets=["G1","G2","G3","G4","G5","TODOS"];
-const engineIds=[...ENGINE_IDS];
+const engineIds: string[]=[...ENGINE_IDS];
 function H(counts:number[]){const n=counts.reduce((a,b)=>a+b,0);return n?counts.filter(x=>x>0).reduce((s,x)=>{const p=x/n;return s-p*Math.log2(p)},0):0;}
 function counts25(a:number[]){const c=Array(25).fill(0);a.forEach(g=>{if(Number.isInteger(g)&&g>=1&&g<=25)c[g-1]++});return c;}
 function softmax(a:number[]){const finite=a.map(x=>Number.isFinite(x)?x:0);const m=Math.max(...finite);const ex=finite.map(x=>Math.exp(Math.max(-60,Math.min(60,x-m))));const z=ex.reduce((x,y)=>x+y,0);return z?ex.map(x=>x/z):Array(25).fill(1/25);}

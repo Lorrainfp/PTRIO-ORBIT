@@ -17,7 +17,8 @@ async function allowedByRobots(base:string,path:string){
   if(!r.ok&&r.status!==404)return false;
   if(r.status===404)return true;
   const txt=await r.text(); let applies=false,blocked:string[]=[];
-  for(const line of txt.split(/\r?\n/)){const [k0,...rest]=line.split(":");const k=(k0||"").trim().toLowerCase(),v=rest.join(":").trim();if(k==="user-agent"){applies=v==="*"||UA.toLowerCase().includes(v.toLowerCase());}else if(applies&&k==="disallow"&&v)blocked.push(v);}
+  for(const line of txt.split(/\r?
+/)){const [k0,...rest]=line.split(":");const k=(k0||"").trim().toLowerCase(),v=rest.join(":").trim();if(k==="user-agent"){applies=v==="*"||UA.toLowerCase().includes(v.toLowerCase());}else if(applies&&k==="disallow"&&v)blocked.push(v);}
   return !blocked.some(x=>path.startsWith(x));
  }catch{return false;}
 }
@@ -48,10 +49,11 @@ Deno.serve(async(req)=>{
   for(const src of sources){
    const dates=src.code==="OJOGODOBICHO"?[new Date(today)]:[new Date(today),new Date(today.getTime()-86400000)];
    for(const d of dates){
+    const sourceStageStarted=Date.now();
     const br=String(d.getDate()).padStart(2,"0")+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+d.getFullYear();
     const path=src.code==="OJOGODOBICHO"?"/deu_no_poste.htm":src.code==="RESULTADO_FACIL"?"/resultados-pt-rio-do-dia-"+iso(d):"/resultados/deu-no-poste/"+br;
     const url=src.base_url+path;
-    if(!await allowedByRobots(src.base_url,path)){errors++;sourceResults[src.code+"_"+iso(d)]={status:"ROBOTS_BLOCKED"};await stage(base,key,{correlation_id:run?.id||null,component:"COLLECTOR",stage:"ROBOTS_CHECK",universe:"PTI_REGULAR",status:"FAILED",started_at:new Date().toISOString(),finished_at:new Date().toISOString(),records_rejected:1,error_code:"ROBOTS_BLOCKED",error_message:"Fonte não autorizou coleta conforme robots.txt",details:{source:src.code,date:iso(d),path}});continue;}
+    if(!await allowedByRobots(src.base_url,path)){errors++;sourceResults[src.code+"_"+iso(d)]={status:"ROBOTS_BLOCKED"};await stage(base,key,{correlation_id:run?.id||null,component:"COLLECTOR",stage:"ROBOTS_CHECK",universe:"PTI_REGULAR",status:"FAILED",started_at:new Date(sourceStageStarted).toISOString(),finished_at:new Date().toISOString(),duration_ms:Date.now()-sourceStageStarted,records_rejected:1,error_code:"ROBOTS_BLOCKED",error_message:"Fonte não autorizou coleta conforme robots.txt",details:{source:src.code,date:iso(d),path}});continue;}
     try{
      const response=await fetchRetry(url,{headers:{"user-agent":UA,"accept":"text/html"},redirect:"follow"});
      const html=await response.text();
@@ -70,8 +72,8 @@ Deno.serve(async(req)=>{
       for(const x of parsed)candidates.push({...x,source_id:src.id,raw_id:raw.id});
      }
      sourceResults[src.code+"_"+iso(d)]={http:response.status,status:response.ok?(parsed.length?"PARSED":"PARSE_EMPTY"):"HTTP_ERROR",parsed:parsed.length,sha256:digest};
-     await stage(base,key,{correlation_id:run?.id||null,component:"COLLECTOR",stage:"CAPTURE_PARSE_PERSIST",universe:"PTI_REGULAR",status:response.ok?(parsed.length?"SUCCESS":"PARTIAL"):"FAILED",started_at:new Date().toISOString(),finished_at:new Date().toISOString(),records_in:new TextEncoder().encode(html).length,records_out:parsed.length,error_code:parsed.length?null:"PARSE_EMPTY",error_message:parsed.length?null:"Nenhum resultado reconhecido",details:{source:src.code,date:iso(d),http_status:response.status,capture_sha256:digest,observations_written:parsed.length}});
-    }catch(e){errors++;sourceResults[src.code+"_"+iso(d)]={error:String(e)};await stage(base,key,{correlation_id:run?.id||null,component:"COLLECTOR",stage:"CAPTURE_PARSE_PERSIST",universe:"PTI_REGULAR",status:"FAILED",started_at:new Date().toISOString(),finished_at:new Date().toISOString(),records_rejected:1,error_code:"SOURCE_EXCEPTION",error_message:String(e).slice(0,2000),details:{source:src.code,date:iso(d),path}});}
+     await stage(base,key,{correlation_id:run?.id||null,component:"COLLECTOR",stage:"CAPTURE_PARSE_PERSIST",universe:"PTI_REGULAR",status:response.ok?(parsed.length?"SUCCESS":"PARTIAL"):"FAILED",started_at:new Date(sourceStageStarted).toISOString(),finished_at:new Date().toISOString(),duration_ms:Date.now()-sourceStageStarted,records_in:new TextEncoder().encode(html).length,records_out:parsed.length,error_code:parsed.length?null:"PARSE_EMPTY",error_message:parsed.length?null:"Nenhum resultado reconhecido",details:{source:src.code,date:iso(d),http_status:response.status,capture_sha256:digest,observations_written:parsed.length}});
+    }catch(e){errors++;sourceResults[src.code+"_"+iso(d)]={error:String(e)};await stage(base,key,{correlation_id:run?.id||null,component:"COLLECTOR",stage:"CAPTURE_PARSE_PERSIST",universe:"PTI_REGULAR",status:"FAILED",started_at:new Date(sourceStageStarted).toISOString(),finished_at:new Date().toISOString(),duration_ms:Date.now()-sourceStageStarted,records_rejected:1,error_code:"SOURCE_EXCEPTION",error_message:String(e).slice(0,2000),details:{source:src.code,date:iso(d),path}});}
     await wait(4000);
    }
   }

@@ -17,7 +17,8 @@ create table if not exists public.orbit_sources (
 insert into public.orbit_sources(code,label,base_url,universe) values
  ('OJOGODOBICHO','O Jogo do Bicho','https://www.ojogodobicho.com','PTI_REGULAR'),
  ('RESULTADO_FACIL','Resultado Fácil','https://www.resultadofacil.com.br','PTI_REGULAR'),
- ('PIXNOBICHO','PixNoBicho','https://www.pixnobicho.com','PTI_REGULAR')
+ ('PIXNOBICHO','PixNoBicho','https://www.pixnobicho.com','PTI_REGULAR'),
+ ('JB_PREMIADO','JB Premiado (arquivo legado)','legacy://JB_PREMIADO','PTI_REGULAR')
 on conflict(code) do nothing;
 
 create table if not exists public.orbit_raw_captures (

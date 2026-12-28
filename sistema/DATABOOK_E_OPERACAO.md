@@ -144,11 +144,11 @@ Painel operacional deve exibir: última coleta bem-sucedida por fonte, último e
 A operação só pode ser declarada homologada quando todos forem demonstrados com evidências:
 
 - [ ] Fonte e permissão de coleta documentadas para cada universo.
-- [ ] Coleta automática agendada e monitorada, sem depender do navegador do usuário.
+- [ ] Coleta automática agendada pelo Supabase Cron e monitorada, sem depender do navegador do usuário.
 - [ ] Worker/serviço persistente e banco central multiusuário configurados.
 - [ ] Segredos e credenciais configurados em armazenamento seguro.
 - [ ] Histórico oficial migrado, reconciliado e com proveniência.
-- [ ] Calendário por vigência, slot, exceções e evidências validado.
+- [ ] Agenda observada recente disponível; regras não homologadas geram apenas previsões PROVISIONAL, e regras VALIDATED têm prioridade.
 - [ ] Quarentena, conflito, duplicidade e correção testados.
 - [ ] Oito motores executáveis, versionados e com testes.
 - [ ] Referências sintéticas anteriores recuperadas e vinculadas por motor.
@@ -158,14 +158,20 @@ A operação só pode ser declarada homologada quando todos forem demonstrados c
 - [ ] Teste ponta a ponta do resultado bruto até painel e auditoria.
 - [ ] Período de operação assistida sem perda de coleta.
 
-## 10. Estado comprovado da publicação atual
+## 10. Estado comprovado da publicação e do código
 
-**Comprovado:** a aplicação está publicada em GitHub Pages; o workflow de validação e deploy executou com sucesso no commit `802ed066c2c063fbed0305bb33f8b1ed4c3e1217`. A interface possui filtros, importação CSV estrutural, IndexedDB local, exportação JSON e estatísticas descritivas básicas.
+**Comprovado:** o painel está publicado no GitHub Pages; a interface inclui filtros, importação CSV, IndexedDB local, exportação JSON, gráficos de 25 grupos e área de motores/previsões. A publicação da interface e os testes de backend são executados por GitHub Actions.
 
-**Não comprovado / não implementado nesta publicação:** banco central, sincronização multi-dispositivo, coletor automático, worker 24/7, calendário homologado, histórico oficial carregado, snapshots diários no servidor e execução/homologação dos oito motores. A persistência IndexedDB pertence ao navegador/dispositivo que importou os dados.
+**Implementado no repositório, mas ainda não ativado em nuvem:** migrações PostgreSQL para banco central, views públicas de leitura, três Edge Functions (coleta, motores e bootstrap), token privado, Vault, agendamento pg_cron (coleta a cada 5 minutos e motores diários às 00:15 BRT), reconciliação e quarentena, backfills 2019+ e 1994–2024, snapshots, pré-registros imutáveis, avaliações e backup privado. O deploy também republica o painel com a URL e chave pública do Supabase.
 
-**Conclusão:** a publicação é uma versão inicial funcional para inspeção e testes controlados. Não usar como operação oficial 24/7 nem como fonte única do histórico até concluir todos os critérios da seção 9.
+**Pendente de ação do proprietário da conta:** criar/provisionar o projeto Supabase em plano que não pause, cadastrar as variáveis e segredos privados no GitHub e executar uma vez o workflow de deploy. Sem esse projeto e essas credenciais, não existe banco central onde possamos gravar o histórico nem serviço externo que possa executar 24/7.
 
+**Pendente de homologação dos dados:** os arquivos do legado e os arquivos históricos externos serão importados como candidatos com origem, hash e estado de reconciliação. Concordância entre fontes secundárias não transforma automaticamente um registro em resultado oficial; a confirmação humana continua necessária. O calendário não precisa ser homologado para começar: horários observados recentes podem gerar previsões marcadas PROVISIONAL.
+
+**Limite atual:** o painel publicado ainda pode operar em modo local via IndexedDB enquanto o backend não estiver configurado. Isso não equivale ao banco central nem à operação 24/7.
+
+**Conclusão:** a arquitetura e o código de operação contínua estão preparados no repositório, mas a operação real só começa após a provisão do projeto Supabase e a execução do primeiro deploy. A homologação final depende da carga, reconciliação, confirmação dos dados e teste de recuperação.
+ 
 ## 11. Auditoria real do acervo legado (28/12/2026)
 
 A auditoria foi executada em GitHub Actions em modo somente leitura; os bancos originais não foram modificados.

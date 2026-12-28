@@ -165,5 +165,5 @@ Deno.serve(async(req)=>{
    summary[universe]={...snapshot,forecasts_preregistered:insertedForecastIds.size,status:"SNAPSHOT_WRITTEN"};
   }
   return Response.json({ok:true,summary});
- }catch(e){return Response.json({ok:false,error:String(e)},{status:500});}
+ }catch(e){try{await api(base,key,"orbit_stage_runs","POST",{component:"ENGINE_BATCH",stage:"RUN_ENGINES",status:"FAILED",finished_at:new Date().toISOString(),error_code:"RUN_FAILED",error_message:String(e).slice(0,2000),details:{function:"run-engines"}},"return=minimal");}catch(_){ }return Response.json({ok:false,error:String(e)},{status:500});}
 });

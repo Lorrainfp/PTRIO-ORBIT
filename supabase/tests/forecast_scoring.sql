@@ -404,7 +404,7 @@ values
 ('77777777-7777-4777-8777-777777777777','null_second_group_test_v1','test_v1','LIVE','PTI_REGULAR','TODOS','12:00','2026-01-02','2026-01-02','2026-01-02 13:59:00+00',repeat('7',64),'{}','{}'),
 ('88888888-8888-4888-8888-888888888888','null_first_group_test_v1','test_v1','LIVE','PTI_REGULAR','TODOS','12:00','2026-01-03','2026-01-03','2026-01-03 13:59:00+00',repeat('8',64),'{}','{}');
 
-do $
+do $null_test$
 declare rejected boolean:=false;
 begin
  begin
@@ -416,9 +416,9 @@ begin
   rejected := sqlerrm='TODOS selected_groups must contain two distinct groups, with selected_group first';
  end;
  if not rejected then raise exception 'TODOS must reject a null second selected group'; end if;
-end $;
+end $null_test$;
 
-do $
+do $null_test$
 declare rejected boolean:=false;
 begin
  begin
@@ -430,6 +430,6 @@ begin
   rejected := sqlerrm='TODOS selected_groups must contain two distinct groups, with selected_group first';
  end;
  if not rejected then raise exception 'TODOS must reject a null first selected group'; end if;
-end $;
+end $null_test$;
 
 rollback;

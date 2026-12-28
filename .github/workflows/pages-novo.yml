@@ -1,0 +1,65 @@
+name: Validar e publicar PT-RIO ORBIT novo
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "sistema/**"
+      - ".github/workflows/pages-novo.yml"
+  push:
+    branches: [main]
+    paths:
+      - "sistema/**"
+      - ".github/workflows/pages-novo.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages-novo-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validar estrutura e referências
+        run: |
+          set -euo pipefail
+          test -s sistema/index.html
+          test -s sistema/styles.css
+          test -s sistema/app.js
+          test -s sistema/README.md
+          grep -q 'data-page="pti"' sistema/index.html
+          grep -q 'data-page="federal"' sistema/index.html
+          grep -q 'data-page="importacao"' sistema/index.html
+          grep -q 'data-page="historico"' sistema/index.html
+          ! grep -E 'legado_orbit/' sistema/index.html sistema/app.js sistema/styles.css
+          node --check sistema/app.js
+      - name: Verificar HTML básico
+        run: |
+          python - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          class Check(HTMLParser):
+              def error(self, message): raise RuntimeError(message)
+          parser = Check()
+          parser.feed(Path("sistema/index.html").read_text(encoding="utf-8"))
+          parser.close()
+          print("HTML parseado")
+          PY
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: validate
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: sistema
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,1 @@
+# Painel inicial estático; sem dependências externas.

@@ -57,3 +57,31 @@ begin
  create trigger orbit_quarantine_immutable before update or delete on public.orbit_quarantine
  for each row execute function public.orbit_reject_legacy_mutation();
 end $$;
+
+create table if not exists public.orbit_backfill_months (
+ source_id uuid not null references public.orbit_sources(id),
+ month_start date not null,
+ status text not null check(status in ('RUNNING','COMPLETED','FAILED','ROBOTS_BLOCKED','NO_ARCHIVE')),
+ pages_found integer not null default 0,
+ pages_parsed integer not null default 0,
+ observations_inserted integer not null default 0,
+ error_text text,
+ started_at timestamptz not null default now(),
+ completed_at timestamptz,
+ primary key(source_id,month_start)
+);
+alter table public.orbit_backfill_months enable row level security;
+grant all on public.orbit_backfill_months to service_role;
+create or replace function public.orbit_reconcile_month(p_from date,p_to date,p_universe text default 'PTI_REGULAR')
+returns integer language plpgsql security definer set search_path=public as $$
+declare r record; n integer:=0;
+begin
+ for r in select distinct draw_date,draw_slot from orbit_source_observations
+  where universe=p_universe and draw_date between p_from and p_to
+  order by draw_date,draw_slot
+ loop
+  perform orbit_reconcile_event(r.draw_date,r.draw_slot,p_universe); n:=n+1;
+ end loop;
+ return n;
+end $$;
+grant execute on function public.orbit_reconcile_month(date,date,text) to service_role;

@@ -26,7 +26,7 @@ async function api(base:string,key:string,path:string,method="GET",payload?:unkn
  let last:unknown;
  for(let i=0;i<(safeRetry?3:1);i++){
   try{
-   const r=await fetch(base+"/rest/v1/"+path,{method,headers,body:payload===undefined?undefined:JSON.stringify(payload)});
+   const r=await fetch(base+"/rest/v1/"+path,{method,headers,body:payload===undefined?undefined:JSON.stringify(payload),signal:AbortSignal.timeout(30000)});
    if(safeRetry&&i<2&&(r.status===429||r.status>=500)){await new Promise(ok=>setTimeout(ok,1000*(2**i)));continue;}
    const t=await r.text();if(!r.ok)throw new Error("REST "+r.status+" "+t.slice(0,300));return t?JSON.parse(t):[];
   }catch(e){last=e;if(!safeRetry||i===2)throw e;await new Promise(ok=>setTimeout(ok,1000*(2**i)));}

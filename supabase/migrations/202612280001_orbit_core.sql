@@ -134,9 +134,9 @@ create table if not exists public.orbit_synthetic_references (
   ci_high double precision,
   parameters jsonb not null default '{}'::jsonb,
   source_document text not null,
-  created_at timestamptz not null default now(),
-  unique(engine_id,universe,target,coalesce(slot::text,''),study_id,version,metric)
+  created_at timestamptz not null default now()
 );
+create unique index if not exists orbit_synthetic_reference_key on public.orbit_synthetic_references(engine_id,universe,target,coalesce(slot::text,''),study_id,version,metric);
 
 create table if not exists public.orbit_engine_runs (
   id uuid primary key default gen_random_uuid(),

@@ -13,8 +13,8 @@ Para operação 24/7 sem pausa automática, use projeto Supabase em plano pago. 
 - `supabase/migrations/202612280001_orbit_core.sql`: banco central, evidências, observações por fonte, eventos, G1–G5, quarentena, calendário, referências sintéticas, oito motores, previsões, snapshots e auditoria.
 - `supabase/functions/collect-pt-rio/index.ts`: coletor PTI regular (O Jogo do Bicho, Resultado Fácil e PixNoBicho), respeitando robots.txt, guardando HTML/hash e reconciliando por consenso de fontes.
 - `supabase/functions/run-engines/index.ts`: execução diária dos oito motores, com 25 escores por execução, entropia, dependência condicional, tendências, walk-forward e snapshots; usa apenas eventos oficialmente confirmados.
-- `.github/workflows/deploy-orbit-backend.yml`: implantação automática de migrações e coletor quando os segredos GitHub estiverem configurados.
-- `supabase/bootstrap/enable_collector.sql`: agenda o coletor a cada cinco minutos e os oito motores diariamente às 00:15 de Brasília.
+- `.github/workflows/deploy-orbit-backend.yml`: implantação automática das migrações, três Edge Functions e ativação do Vault/pg_cron quando os segredos GitHub estiverem configurados.
+- `supabase/bootstrap/enable_collector.sql`: consulta de auditoria dos jobs agendados; a ativação é feita automaticamente pelo workflow de deploy.
 - `sistema/scripts/migrate_legacy_to_supabase.py`: migra os bancos, HTMLs preservados, observações, quarentenas e estudos antigos de forma idempotente. O workflow de migração dispara após o deploy do backend.
 - `sistema/scripts/backfill_eojogodobicho_archive.py`: importa o arquivo diário desde julho de 2019, só G1–G5 e sem confirmar automaticamente.
 - `sistema/scripts/backfill_blogger_archives.py`: importa arquivos mensais 1994–2010 e 2011–2024, preservando HTML por post e reconciliando por mês.
@@ -31,16 +31,16 @@ Para operação 24/7 sem pausa automática, use projeto Supabase em plano pago. 
    - `SUPABASE_SERVICE_ROLE_KEY`: chave secreta de serviço do projeto, usada apenas pelos workflows de migração/backfill/backup (nunca publicar no código). O Supabase injeta sua variável gerenciada automaticamente nas Edge Functions.
    - `ORBIT_COLLECTOR_TOKEN`: token aleatório longo, exclusivo para o cron.
    - `SUPABASE_DB_URL`: connection string do Session Pooler, para o backup diário privado.
-3. O push deste repositório fará o workflow aplicar as migrações e publicar as duas Edge Functions. Após o deploy bem-sucedido, os workflows importam automaticamente, em sequência, o acervo local, o arquivo eojogodobicho (2019+) e os arquivos Blogger (1994–2024). Todos são idempotentes e deixam os resultados como candidatos até homologação.
-4. Abrir Supabase → SQL Editor, abrir `supabase/bootstrap/enable_collector.sql`, substituir o Project Ref e o token pelos valores do projeto, e executar uma única vez. Isso ativa o coletor a cada 5 minutos e o processamento diário.
-5. Confirmar em Supabase → Database → Extensions que `pg_cron`, `pg_net` e Vault estão disponíveis.
-6. Conferir `cron.job`, `cron.job_run_details`, `orbit_collector_runs`, `orbit_engine_runs`, `orbit_daily_snapshots` e `orbit_service_health`.
+3. O push deste repositório fará o workflow aplicar as migrações, publicar o coletor, os motores e a função interna `bootstrap-cron`. Em seguida, a função configura o Vault e agenda automaticamente o coletor a cada 5 minutos, os motores às 00:15 de Brasília e a limpeza de logs técnicos.
+4. Após o deploy do backend, o workflow de migração importa o acervo local; depois, os backfills históricos 2019+ e 1994–2024 rodam em sequência. Todos são idempotentes e deixam os resultados como candidatos até homologação.
+5. Conferir em Supabase → Database → Extensions que `pg_cron`, `pg_net` e Vault estão disponíveis e consultar `cron.job`, `cron.job_run_details`, `orbit_collector_runs`, `orbit_engine_runs`, `orbit_daily_snapshots` e `orbit_service_health`.
+6. `supabase/bootstrap/enable_collector.sql` é somente uma consulta de auditoria; não precisa substituir placeholders nem colar segredos no SQL Editor.
 7. O workflow `Backup diário privado do banco PT-RIO ORBIT` fará dump de roles/schema/dados e enviará um pacote ao bucket privado `orbit-backups`. A string `SUPABASE_DB_URL` deve ser a conexão Session Pooler mostrada em Connect, não a conexão direta IPv6.
 
 ## Segurança
 
 - Nunca colar `service_role`, senha do banco ou token do coletor em conversa, HTML, JavaScript público ou commit.
-- O navegador só deve receber URL do projeto e chave anon/public; RLS e views controlam o acesso.
+- O navegador só deve receber URL do projeto e chave anon/public; RLS e views controlam o acesso. O token de cron fica no Supabase Vault e nas variáveis privadas da Edge Function.
 - O coletor é protegido pelo cabeçalho `x-orbit-collector-token`.
 - Os HTML originais e seus hashes são guardados no banco; observações por fonte não são apagadas.
 - Falhas de fonte, bloqueio por robots e ausência de resultados são estados diferentes.

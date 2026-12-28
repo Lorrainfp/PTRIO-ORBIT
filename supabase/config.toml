@@ -5,3 +5,6 @@ verify_jwt = false
 
 [functions.run-engines]
 verify_jwt = false
+
+[functions.bootstrap-cron]
+verify_jwt = true

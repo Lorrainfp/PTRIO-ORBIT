@@ -67,6 +67,8 @@ jobs:
           test -n "$API_URL"
           test -n "$DB_URL"
           test -n "$SERVICE_ROLE_KEY"
+          ANON_KEY="$(printf '%s\n' "$STATUS_ENV" | sed -n 's/^ANON_KEY=//p' | tr -d '"')"
+          test -n "$ANON_KEY"
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/engine_pipeline_seed.sql
           ENV_FILE="$(mktemp)"
           TOKEN="orbit-ci-integration-token"
@@ -80,12 +82,12 @@ jobs:
           trap cleanup EXIT
           HTTP_CODE="000"
           for attempt in $(seq 1 60); do
-            HTTP_CODE="$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$API_URL/functions/v1/run-engines" 2>/dev/null || true)"
+            HTTP_CODE="$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H "apikey: $ANON_KEY" -H "Authorization: Bearer $ANON_KEY" "$API_URL/functions/v1/run-engines" 2>/dev/null || true)"
             if [ "$HTTP_CODE" = "401" ]; then break; fi
             sleep 2
           done
           test "$HTTP_CODE" = "401"
-          HTTP_CODE="$(curl -sS -o /tmp/orbit-run-engines-response.json -w '%{http_code}' -X POST -H "x-orbit-collector-token: $TOKEN" -H 'content-type: application/json' -d '{}' "$API_URL/functions/v1/run-engines")"
+          HTTP_CODE="$(curl -sS -o /tmp/orbit-run-engines-response.json -w '%{http_code}' -X POST -H "apikey: $ANON_KEY" -H "Authorization: Bearer $ANON_KEY" -H "x-orbit-collector-token: $TOKEN" -H 'content-type: application/json' -d '{}' "$API_URL/functions/v1/run-engines")"
           if [ "$HTTP_CODE" != "200" ]; then cat /tmp/orbit-run-engines-response.json; cat /tmp/orbit-run-engines.log; exit 1; fi
           python -c 'import json; d=json.load(open("/tmp/orbit-run-engines-response.json")); assert d.get("ok") is True, d; print("run-engines:", json.dumps(d.get("summary",{}), ensure_ascii=False))'
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/engine_pipeline_finish.sql

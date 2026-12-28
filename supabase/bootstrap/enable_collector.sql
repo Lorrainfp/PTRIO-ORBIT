@@ -25,3 +25,20 @@ select cron.schedule(
     );
   $job$
 );
+
+-- Execução diária dos oito motores: 00:15 no horário de Brasília (03:15 UTC).
+select cron.schedule(
+  'orbit-engines-daily',
+  '15 3 * * *',
+  $job$
+    select net.http_post(
+      url := (select decrypted_secret from vault.decrypted_secrets where name='orbit_collector_url') || '/functions/v1/run-engines',
+      headers := jsonb_build_object(
+        'Content-Type','application/json',
+        'x-orbit-collector-token',
+        (select decrypted_secret from vault.decrypted_secrets where name='orbit_collector_token')
+      ),
+      body := '{}'::jsonb
+    );
+  $job$
+);

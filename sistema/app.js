@@ -87,7 +87,26 @@ function renderOperational(){
  }
 }
 function render(){let c=Array(25).fill(0),n=0,d=0,rep=0;S.filtered.forEach(r=>{let v=vals(r);v.forEach(g=>c[g-1]++);n+=v.length;d+=new Set(v).size;rep+=v.length-new Set(v).size});$("#total-records").textContent=S.rows.filter(r=>r.status==="OFFICIAL_CONFIRMED").length;$("#events-count").textContent=S.filtered.length;$("#distinct-mean").textContent=S.filtered.length?(d/S.filtered.length).toFixed(2):"—";$("#repeat-rate").textContent=n?(100*rep/n).toFixed(2)+"%":"—";$("#entropy-value").textContent=n?H(c).toFixed(4):"—";$("#period-label").textContent=S.filtered.length?S.filtered[0].date+" → "+S.filtered.at(-1).date:"Sem registros válidos";$("#db-status").textContent=S.cloudReady?"BANCO CENTRAL · CONECTADO":(S.rows.length?"CANDIDATOS LOCAIS · NÃO HOMOLOGADOS":"SEM BANCO CENTRAL");let rank=c.map((v,i)=>({g:i+1,v})).sort((a,b)=>b.v-a.v);$("#ranking tbody").innerHTML=rank.map((x,i)=>"<tr><td>Grupo "+String(x.g).padStart(2,"0")+"</td><td>"+x.v+"</td><td>"+(n?100*x.v/n:0).toFixed(2)+"%</td><td>"+(i+1)+"º</td></tr>").join("");draw();renderOperational();const raceDetails=$("#app details");if(raceDetails&&!raceDetails.dataset.bound){raceDetails.dataset.bound="1";raceDetails.addEventListener("toggle",()=>{if(raceDetails.open)draw()});}}
-function draw(){let c=$("#race-chart"),x=c.getContext("2d"),w=c.clientWidth,h=c.clientHeight,d=devicePixelRatio||1;c.width=w*d;c.height=h*d;x.scale(d,d);x.clearRect(0,0,w,h);if(!S.filtered.length){x.fillStyle="#92a6bd";x.fillText("Importe histórico oficial para visualizar os 25 animais.",14,25);return}let ser=Array.from({length:25},()=>[]),cum=Array(25).fill(0);S.filtered.forEach(r=>{vals(r).forEach(g=>cum[g-1]++);cum.forEach((v,i)=>ser[i].push(v))});let max=Math.max(1,...cum),l=34,b=h-25,colors=["#70d6bd","#83b7ef","#e6c477","#d99be8","#f08f8f","#a9c77d","#8bd2dc","#e4a36b"];x.strokeStyle="#293d54";x.fillStyle="#92a6bd";x.font="10px system-ui";for(let k=0;k<=4;k++){let y=10+(b-10)*k/4;x.beginPath();x.moveTo(l,y);x.lineTo(w-8,y);x.stroke();x.fillText(Math.round(max*(1-k/4)),3,y+3)}ser.forEach((s,i)=>{x.beginPath();s.forEach((v,j)=>{let xx=l+(w-l-8)*(s.length===1?0:j/(s.length-1)),yy=b-(b-10)*v/max;j?x.lineTo(xx,yy):x.moveTo(xx,yy)});x.strokeStyle=colors[i%colors.length];x.globalAlpha=.8;x.stroke()});x.globalAlpha=1;x.fillText(S.filtered[0].date,l,b+17);x.fillText(S.filtered.at(-1).date,w-75,b+17)}
+const GROUP_NAMES=["Avestruz","Águia","Burro","Borboleta","Cachorro","Cabra","Carneiro","Camelo","Cobra","Coelho","Cavalo","Elefante","Galo","Gato","Jacaré","Leão","Macaco","Porco","Pavão","Peru","Touro","Tigre","Urso","Veado","Vaca"];
+function draw(){
+ const canvas=$("#race-chart");
+ const legend=$("#race-legend");
+ if(!canvas)return;
+ const colors=GROUP_NAMES.map((_,i)=>"hsl("+Math.round(i*360/25)+", 72%, 58%)");
+ if(legend)legend.innerHTML=GROUP_NAMES.map((name,i)=>"<span class='race-legend-item'><i class='race-legend-swatch' style='--race-color:"+colors[i]+"'></i><b>"+String(i+1).padStart(2,"0")+"</b><span>"+name+"</span></span>").join("");
+ const ctx=canvas.getContext("2d");
+ if(!ctx)return;
+ const w=canvas.clientWidth,h=canvas.clientHeight,d=window.devicePixelRatio||1;
+ canvas.width=w*d;canvas.height=h*d;ctx.scale(d,d);ctx.clearRect(0,0,w,h);
+ if(!S.filtered.length){ctx.fillStyle="#92a6bd";ctx.font="12px system-ui";ctx.fillText("Importe histórico oficial para visualizar os 25 grupos.",14,25);return;}
+ const series=Array.from({length:25},()=>[]),cumulative=Array(25).fill(0);
+ S.filtered.forEach(row=>{vals(row).forEach(group=>cumulative[group-1]++);cumulative.forEach((value,index)=>series[index].push(value));});
+ const max=Math.max(1,...cumulative),left=34,bottom=h-25;
+ ctx.strokeStyle="#293d54";ctx.fillStyle="#92a6bd";ctx.font="10px system-ui";
+ for(let k=0;k<=4;k++){const y=10+(bottom-10)*k/4;ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(w-8,y);ctx.stroke();ctx.fillText(String(Math.round(max*(1-k/4))),3,y+3);}
+ series.forEach((values,index)=>{ctx.beginPath();values.forEach((value,j)=>{const x=left+(w-left-8)*(values.length===1?0:j/(values.length-1)),y=bottom-(bottom-10)*value/max;j?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.strokeStyle=colors[index];ctx.lineWidth=1.5;ctx.globalAlpha=.92;ctx.stroke();});
+ ctx.globalAlpha=1;ctx.fillStyle="#92a6bd";ctx.fillText(S.filtered[0].date,left,bottom+17);ctx.fillText(S.filtered.at(-1).date,w-75,bottom+17);
+}
 const ENGINE_LABELS={frequency_distribution_v1:"1 · Frequência e distribuição",trajectory_race_v1:"2 · Trajetória e inclinações",equilibrium_deviation_v1:"3 · Equilíbrio e desvios",conditional_dependence_v1:"4 · Dependência condicional",entropy_rate_v1:"5 · Entropia e informação",trend_windows_v1:"6 · Tendências e janelas",predictive_validation_v1:"7 · Validação preditiva",uniform_control_v1:"8 · Controle uniforme"};
 function renderEngineCards(){
  if(!S.engineRuns.length)return "<p class='warning'>Nenhuma execução registrada. A ativação do backend e do agendador ainda é necessária.</p>";

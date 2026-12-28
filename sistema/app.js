@@ -5,6 +5,7 @@ async function loadCloud(){
 const cfg=window.ORBIT_CONFIG||{};if(!cfg.url||!cfg.anonKey)return null;
 const headers={apikey:cfg.anonKey,Authorization:"Bearer "+cfg.anonKey};
 const url=cfg.url.replace(/\/$/,"");
+const dp=Object.fromEntries(new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date()).map(x=>[x.type,x.value]));const today=dp.year+"-"+dp.month+"-"+dp.day;
 const [events,health,coverage,calendar,backfill,engineRuns,forecasts]=await Promise.all([
 fetch(url+"/rest/v1/orbit_dashboard_events?select=id,universe,draw_date,draw_slot,status,prizes&universe=eq.PTI_REGULAR&status=eq.OFFICIAL_CONFIRMED&order=draw_date.asc,draw_slot.asc&limit=20000",{headers}),
 fetch(url+"/rest/v1/orbit_service_health?select=*",{headers}),
@@ -12,7 +13,7 @@ fetch(url+"/rest/v1/orbit_historical_coverage?select=*&universe=eq.PTI_REGULAR",
 fetch(url+"/rest/v1/orbit_observed_calendar?select=*&universe=eq.PTI_REGULAR&order=observed_year.asc,weekday.asc,draw_slot.asc&limit=500",{headers}),
 fetch(url+"/rest/v1/orbit_backfill_coverage?select=*",{headers}),
 fetch(url+"/rest/v1/orbit_engine_dashboard?select=*&target=eq.TODOS&slot=is.null&order=created_at.desc&limit=8",{headers}),
-fetch(url+"/rest/v1/orbit_forecast_dashboard?select=*&target_date=gte."+new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())+"&order=target_date.asc,target_slot.asc&limit=1000",{headers})
+fetch(url+"/rest/v1/orbit_forecast_dashboard?select=*&target_date=gte."+today+"&order=target_date.asc,target_slot.asc&limit=1000",{headers})
 ]);
 if(!events.ok)throw new Error("Banco central: "+events.status);
 const raw=await events.json();S.cloudHealth=health.ok?(await health.json())[0]||null:null;S.historicalCoverage=coverage.ok?await coverage.json():[];S.calendarEvidence=calendar.ok?await calendar.json():[];S.backfillCoverage=backfill.ok?await backfill.json():[];

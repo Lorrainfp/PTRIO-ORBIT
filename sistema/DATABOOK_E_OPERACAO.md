@@ -281,7 +281,7 @@ O motor 8 executa uma distribuição de frequência com decaimento exponencial e
 
 ### Agenda provisória sem homologação manual
 
-A coleta e os cálculos diários não dependem de calendário homologado. Quando não existe regra VALIDATED, o motor usa horários observados no ano corrente com pelo menos três datas e observação recente (últimos 30 dias) para gerar pré-registros marcados `PROVISIONAL`. Se houver regra validada, ela tem prioridade. A avaliação posterior preserva o estado do calendário em cada previsão; relatórios podem separar previsões VALIDATED e PROVISIONAL. Assim, o sistema continua operando sem declarar como oficial uma agenda inferida.
+A coleta e os cálculos diários não dependem de calendário homologado. Quando não existe regra VALIDATED, o motor usa horários observados com pelo menos três datas no agrupamento anual e última observação nos últimos 30 dias para gerar pré-registros marcados `PROVISIONAL`. Se houver regra validada, ela tem prioridade. A avaliação posterior preserva o estado do calendário em cada previsão; relatórios podem separar previsões VALIDATED e PROVISIONAL. Assim, o sistema continua operando sem declarar como oficial uma agenda inferida.
 
 ### Implementação algorítmica atual dos motores
 

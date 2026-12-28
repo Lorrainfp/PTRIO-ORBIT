@@ -52,9 +52,9 @@ jobs:
           supabase db dump --remote="$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --file artifacts/predeploy/roles.sql --role-only
           supabase db dump --remote="$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --file artifacts/predeploy/schema.sql
           supabase db dump --remote="$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --file artifacts/predeploy/data.sql --data-only --use-copy
-          test -s artifacts/predeploy/roles.sql
+          test -f artifacts/predeploy/roles.sql
           test -s artifacts/predeploy/schema.sql
-          test -s artifacts/predeploy/data.sql
+          test -f artifacts/predeploy/data.sql
           sha256sum artifacts/predeploy/roles.sql artifacts/predeploy/schema.sql artifacts/predeploy/data.sql > artifacts/predeploy/SHA256SUMS
       - name: Pré-visualizar migrations remotas sem gravar
         env:

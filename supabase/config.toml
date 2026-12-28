@@ -1,0 +1,4 @@
+project_id = "ptrio-orbit"
+
+[functions.collect-pt-rio]
+verify_jwt = false

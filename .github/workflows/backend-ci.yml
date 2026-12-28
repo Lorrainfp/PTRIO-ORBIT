@@ -54,6 +54,8 @@ jobs:
         run: deno test --allow-net=www.ojogodobicho.com,www.resultadofacil.com.br,www.pixnobicho.com supabase/functions/_shared/pt-rio-parsers_test.ts
       - name: Compilar scripts de migração e auditoria
         run: python -m py_compile sistema/scripts/audit_legacy.py sistema/scripts/migrate_legacy_to_supabase.py sistema/scripts/backfill_eojogodobicho_archive.py sistema/scripts/smoke_blogger_feeds.py sistema/scripts/backfill_blogger_archives.py sistema/scripts/validate_sql.py
+      - name: Testar corrida completa dos 25 animais e regra Top 8
+        run: python -m unittest discover -s sistema/scripts -p 'test_estudo_corrida_25_animais.py' -v
       - name: Simular migração sem gravar no banco
         run: python sistema/scripts/migrate_legacy_to_supabase.py
       - name: Verificar feeds dos arquivos históricos 1994-2018

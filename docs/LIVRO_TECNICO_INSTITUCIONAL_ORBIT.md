@@ -427,7 +427,34 @@ Funções:
 
 A saída não deve ser confundida com ranking aprendido. Empates de score uniforme não podem ser resolvidos por ordem fixa, pois isso deixaria de ser aleatório.
 
-## 9. Camada sintético→real (não é motor)
+### 8.9 Registro da implementação dos motores — versão v5
+
+Esta seção descreve o código atualmente implementado na branch de integração. É um registro de método e não uma declaração de homologação ou vantagem preditiva.
+
+**G1–G5 (alvo posicional):**
+- Frequência: distribuição categórica suavizada por Laplace.
+- Trajetória: inclinação temporal do indicador de presença de cada grupo por evento; não é probabilidade.
+- Equilíbrio: desvio padronizado da taxa recente de presença em relação à taxa da janela histórica anterior.
+- Dependência condicional: matriz de transição de primeira ordem 25×25, com suavização.
+- Entropia: sinal por grupo baseado na entropia condicional binária de sua presença, ponderado pela probabilidade estimada de presença e pela quantidade de transições.
+- Tendência: diferença entre taxas de presença na janela recente e na janela anterior.
+- Validação preditiva: seleção entre frequência suavizada e recência, comparadas por log-loss walk-forward expansivo.
+- Controle uniforme: permutação pseudoaleatória reproduzível por semente registrada.
+
+**TODOS (unidade de análise = evento):**
+- Um grupo conta como presente uma vez no evento se aparecer em qualquer uma das cinco posições.
+- Frequência, trajetória, equilíbrio e tendência usam a matriz evento×grupo de presença.
+- Dependência condicional usa transições binárias de presença de cada grupo entre eventos consecutivos.
+- Entropia usa entropia condicional binária por grupo, sem concatenar G1–G5.
+- Validação preditiva compara frequência e recência com perda Bernoulli walk-forward nas 25 variáveis de presença.
+- São exigidos pelo menos dois eventos para os motores que dependem de transições.
+- O tamanho da amostra de TODOS é o número de eventos; o total de observações de posição é registrado separadamente.
+
+**Semântica da saída:** em TODOS, as taxas de presença de grupos não formam uma distribuição categórica mutuamente exclusiva. A distribuição normalizada exibida para escolher um único grupo representa preferência relativa do motor, não a probabilidade calibrada de o grupo aparecer no evento. Toda saída permanece marcada como `NORMALIZED_NOT_CALIBRATED`. O controle uniforme permanece identificado como baseline, e scores de trajetória, equilíbrio, entropia e tendência não são apresentados como probabilidades calibradas.
+
+A seleção preditiva utiliza somente prefixos históricos em cada dobra. A comparação sintética continua transversal e diagnóstica; não altera automaticamente as saídas nem calibra probabilidades.
+
+# 9. Camada sintético→real (não é motor)
 Finalidade: medir quanto dos padrões e sinais observados pode surgir naturalmente em processos artificiais e estimar correções apenas quando houver evidência.
 
 Funções:

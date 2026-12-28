@@ -156,7 +156,7 @@ Deno.serve(async(req)=>{
      let series:number[]=[];
      for(const ev of evs){const gs=ev.prizes.map((p:any)=>Number(p.group));if(target==="TODOS")series.push(...gs);else{const pos=Number(target.slice(1))-1;series.push(gs[pos]);}}
      series=series.filter(x=>Number.isInteger(x)&&x>=1&&x<=25);if(target==="TODOS"?evs.length<2:series.length<2)continue;
-     const eventRows=evs.map((ev:any)=>counts25(target==="TODOS"?ev.prizes.map((p:any)=>Number(p.group)):[Number(ev.prizes[Number(target.slice(1))-1].group)]));
+     const eventRows:number[][]=evs.map((ev:any)=>counts25(target==="TODOS"?ev.prizes.map((p:any)=>Number(p.group)):[Number(ev.prizes[Number(target.slice(1))-1].group)]));
      const eventPresenceCounts=Array.from({length:25},(_,g)=>eventRows.filter(row=>row[g]>0).length);
      const sampleSize=target==="TODOS"?evs.length:series.length;
      const c=counts25(series),mat=transitions(series),h=target==="TODOS"?null:H(c),mi=mutualInfo(series),hr=entropyRate(mat);

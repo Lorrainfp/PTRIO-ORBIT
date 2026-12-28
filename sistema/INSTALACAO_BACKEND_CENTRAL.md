@@ -28,7 +28,8 @@ Para operação 24/7 sem pausa automática, use projeto Supabase em plano pago. 
 
    **Repository Variables**
    - `SUPABASE_PROJECT_REF`: identificador do projeto Supabase.
-   - `SUPABASE_ANON_KEY`: chave pública/anon usada pelo painel.
+   - `SUPABASE_PUBLISHABLE_KEY`: chave publicável `sb_publishable_...`, preferida para o painel.
+   - `SUPABASE_ANON_KEY`: somente alternativa temporária para instalações que ainda usam a chave legada `anon`. Se ambas existirem, o painel prioriza `SUPABASE_PUBLISHABLE_KEY`.
 
    **Repository Secrets**
    - `SUPABASE_ACCESS_TOKEN`: token pessoal do Supabase.
@@ -45,7 +46,7 @@ Para operação 24/7 sem pausa automática, use projeto Supabase em plano pago. 
 ## Segurança
 
 - Nunca colar `service_role`, senha do banco ou token do coletor em conversa, HTML, JavaScript público ou commit.
-- O navegador só deve receber URL do projeto e chave anon/public; RLS e views controlam o acesso. O token de cron fica no Supabase Vault e nas variáveis privadas da Edge Function.
+- O navegador só deve receber a URL do projeto e a chave publicável (ou, temporariamente, a chave legada anon); a chave publicável é enviada no cabeçalho apikey, nunca como Bearer. RLS e views controlam o acesso. O token de cron fica no Supabase Vault e nas variáveis privadas da Edge Function.
 - O coletor é protegido pelo cabeçalho `x-orbit-collector-token`.
 - Os HTML originais e seus hashes são guardados no banco; observações por fonte não são apagadas.
 - Falhas de fonte, bloqueio por robots e ausência de resultados são estados diferentes.

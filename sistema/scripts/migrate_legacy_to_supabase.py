@@ -92,14 +92,22 @@ def main():
         if len(m)!=4 or not m.isdigit() or m=="0000" or group(m)!=int(o["grupo"]):
             quarantine_payload.append({"raw_capture_id":rid,"universe":"PTI_REGULAR","draw_date":o["draw_date"],"draw_slot":o["draw_time"],"position":o["position"],"reason_code":"LEGACY_INVALID_ROW","dedupe_key":"obs:"+str(o["id"])+":INVALID","details":{"legacy_observation_id":o["id"],"milhar":m,"stored_group":o["grupo"]}})
             continue
-        pending.append({"raw_capture_id":rid,"source_id":sid,"universe":"PTI_REGULAR" if code in ("PIXNOBICHO","RESULTADO_FACIL","OJOGODOBICHO","JB_PREMIADO") else "DESCONHECIDA",
-          "draw_date":o["draw_date"],"draw_slot":o["draw_time"],"position":o["position"],"milhar":m,"animal_group":group(m),"parser_version":"legacy_database_v1"})
         key=(o["raw_id"],o["draw_date"],o["draw_time"],o["position"])
         reason=None;details={"legacy_observation_id":o["id"]}
-        if o["id"] in qmap:reason="LEGACY_SOURCE_DIVERGENCE";details["divergence_ids"]=qmap[o["id"]]
-        if o["id"] in temporal:reason="LEGACY_TEMPORAL_QUARANTINE"
-        if o["id"] in voids:reason="LEGACY_VOID";details["void_reason"]=voids[o["id"]]
-        if reason:quarantine_payload.append({"raw_capture_id":rid,"universe":"PTI_REGULAR","draw_date":o["draw_date"],"draw_slot":o["draw_time"],"position":o["position"],"reason_code":reason,"dedupe_key":"obs:"+str(o["id"])+":"+reason,"details":details})
+        if o["id"] in qmap:
+            reason="LEGACY_SOURCE_DIVERGENCE";details["divergence_ids"]=qmap[o["id"]]
+        elif o["id"] in temporal:
+            reason="LEGACY_TEMPORAL_QUARANTINE"
+        elif o["id"] in voids:
+            reason="LEGACY_VOID";details["void_reason"]=voids[o["id"]]
+        elif key not in clean_keys:
+            reason="LEGACY_NOT_IN_CLEAN_VIEW"
+            details["explanation"]="Observação não consta em v_clean_results; mantida fora da reconciliação."
+        if reason:
+            quarantine_payload.append({"raw_capture_id":rid,"universe":"PTI_REGULAR","draw_date":o["draw_date"],"draw_slot":o["draw_time"],"position":o["position"],"reason_code":reason,"dedupe_key":"obs:"+str(o["id"])+":"+reason,"details":details})
+            continue
+        pending.append({"raw_capture_id":rid,"source_id":sid,"universe":"PTI_REGULAR" if code in ("PIXNOBICHO","RESULTADO_FACIL","OJOGODOBICHO","JB_PREMIADO") else "DESCONHECIDA",
+          "draw_date":o["draw_date"],"draw_slot":o["draw_time"],"position":o["position"],"milhar":m,"animal_group":group(m),"parser_version":"legacy_database_v1"})
     REPORT["legacy_observations"]=len(pending);REPORT["clean_observations"]=len(clean_keys);REPORT["quarantine"]=len(quarantine_payload)
     insert_rows(pending)
     if not DRY:

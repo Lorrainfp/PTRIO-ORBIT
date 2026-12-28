@@ -5,12 +5,18 @@ on:
     paths:
       - "sistema/**"
       - ".github/workflows/pages-novo.yml"
+      - ".github/workflows/backend-ci.yml"
+      - ".github/workflows/deploy-orbit-backend.yml"
   push:
     branches: [main]
     paths:
       - "sistema/**"
       - ".github/workflows/pages-novo.yml"
   workflow_dispatch:
+  workflow_run:
+    workflows: ["Deploy backend central PT-RIO ORBIT"]
+    types: [completed]
+    branches: [main]
 permissions:
   contents: read
   pages: write
@@ -23,6 +29,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
       - name: Validar estrutura e referências
         run: |
           set -euo pipefail
@@ -31,17 +39,45 @@ jobs:
           test -s sistema/app.js
           test -s sistema/README.md
           test -s sistema/cloud-config.js
-          grep -q 'data-page="pti"' sistema/index.html
-          grep -q 'data-page="federal"' sistema/index.html
-          grep -q 'data-page="import"' sistema/index.html
-          grep -q 'data-page="calendar"' sistema/index.html
-          grep -q 'data-page="real"' sistema/index.html
+          test -s sistema/app.webmanifest
+          test -s sistema/sw.js
+          test -s sistema/icon.svg
+          test -s sistema/security.js
+          grep -Fq '"./security.js"' sistema/sw.js
+          ! grep -Eq '\bhh\(' sistema/app.js
+          test -s sistema/scripts/test_security.js
+          grep -Fq 'workflow_run:' .github/workflows/pages-novo.yml
+          grep -Fq "workflows: [\"Deploy backend central PT-RIO ORBIT\"]" .github/workflows/pages-novo.yml
+          grep -Fq "github.event.workflow_run.conclusion == 'success'" .github/workflows/pages-novo.yml
+          grep -Fq 'name: production' .github/workflows/deploy-orbit-backend.yml
+          grep -Fq 'SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}' .github/workflows/deploy-orbit-backend.yml
+          ! grep -Fq 'workflows/pages-novo.yml/dispatches' .github/workflows/deploy-orbit-backend.yml
+          grep -Fq 'rel="manifest" href="app.webmanifest"' sistema/index.html
+          grep -Fq '"display": "standalone"' sistema/app.webmanifest
+          grep -Fq 'navigator.serviceWorker.register("./sw.js"' sistema/app.js
+          grep -Fq 'beforeinstallprompt' sistema/app.js
+          grep -Fq "data-route='pti'" sistema/app.js
+          grep -Fq "data-route='federal'" sistema/app.js
+          grep -Fq "data-route='import'" sistema/app.js
+          grep -Fq "data-route='calendar'" sistema/app.js
+          grep -Fq "data-route='real'" sistema/app.js
           grep -q 'data-page="motors"' sistema/index.html
           ! grep -E 'legado_orbit/' sistema/index.html sistema/app.js sistema/styles.css
+          node --check sistema/security.js
+          node --check sistema/scripts/test_security.js
+          node sistema/scripts/test_security.js
           node --check sistema/app.js
           node --check sistema/cloud-config.js
-          grep -q 'function apply()' sistema/app.js
-          grep -q 'function render()' sistema/app.js
+          node --check sistema/sw.js
+          ruby -e 'require "yaml"; ARGV.each { |file| YAML.parse_file(file) }' .github/workflows/backend-ci.yml .github/workflows/deploy-orbit-backend.yml .github/workflows/pages-novo.yml
+          for tab in overview motors performance studies more; do grep -Fq "data-page=\"$tab\"" sistema/index.html; done
+          for route in real pti federal import calendar audit; do grep -Fq "data-route='$route'" sistema/app.js; done
+          grep -Fq 'performance:"' sistema/app.js
+          grep -Fq 'renderPerformance()' sistema/app.js
+          grep -Fq 'v.querySelectorAll("[data-route]")' sistema/app.js
+          grep -Fq '@media(max-width:700px)' sistema/styles.css
+          grep -Fq 'env(safe-area-inset-bottom)' sistema/styles.css
+          grep -Fq 'button:focus-visible' sistema/styles.css
       - name: Verificar HTML básico
         run: |
           python - <<'PY'
@@ -55,7 +91,7 @@ jobs:
           print("HTML parseado")
           PY
   deploy:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main'
     needs: validate
     environment:
       name: github-pages
@@ -63,19 +99,26 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
       - name: Gerar configuração pública do banco central
         env:
           SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
           SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
         run: |
           python - <<'PY'
           import json, os
           from pathlib import Path
           ref=os.environ.get("SUPABASE_PROJECT_REF","").strip()
-          key=os.environ.get("SUPABASE_ANON_KEY","").strip()
-          cfg={"url":f"https://{ref}.supabase.co" if ref and key else "","anonKey":key if ref and key else ""}
+          key=os.environ.get("SUPABASE_PUBLISHABLE_KEY","").strip() or os.environ.get("SUPABASE_ANON_KEY","").strip()
+          if not ref:
+              raise SystemExit("SUPABASE_PROJECT_REF ausente; publicação bloqueada.")
+          if not key:
+              raise SystemExit("SUPABASE_PUBLISHABLE_KEY ou SUPABASE_ANON_KEY ausente; publicação bloqueada.")
+          cfg={"url":f"https://{ref}.supabase.co","anonKey":key}
           Path("sistema/cloud-config.js").write_text("window.ORBIT_CONFIG = "+json.dumps(cfg)+";\n",encoding="utf-8")
-          print("Banco central configurado" if cfg["url"] else "Sem variáveis do Supabase: painel sem backend")
+          print("Configuração pública do banco central validada.")
           PY
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

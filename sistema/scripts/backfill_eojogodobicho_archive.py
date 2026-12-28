@@ -19,6 +19,7 @@ END=os.environ.get("ORBIT_BACKFILL_END",datetime.now().strftime("%Y-%m"))
 DELAY=float(os.environ.get("ORBIT_BACKFILL_DELAY","1.2"))
 MAX_PAGES=int(os.environ.get("ORBIT_BACKFILL_MAX_PAGES","0"))
 REPORT={"mode":"DRY_RUN" if DRY else "LIVE_IMPORT","source":"EOJOGODOBICHO_ARCHIVE","months":0,"months_skipped":0,"pages_found":0,"pages_fetched":0,"pages_parsed":0,"observations":0,"invalid_group_rows":0,"robots_allowed":False,"errors":[]}
+ROBOTS=None
 
 def digest(b):return hashlib.sha256(b).hexdigest()
 def month_range(a,b):

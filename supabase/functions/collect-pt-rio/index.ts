@@ -17,8 +17,7 @@ async function allowedByRobots(base:string,path:string){
   if(!r.ok&&r.status!==404)return false;
   if(r.status===404)return true;
   const txt=await r.text(); let applies=false,blocked:string[]=[];
-  for(const line of txt.split(/\r?
-/)){const [k0,...rest]=line.split(":");const k=(k0||"").trim().toLowerCase(),v=rest.join(":").trim();if(k==="user-agent"){applies=v==="*"||UA.toLowerCase().includes(v.toLowerCase());}else if(applies&&k==="disallow"&&v)blocked.push(v);}
+  for(const line of txt.split(/\r?\n/)){const [k0,...rest]=line.split(":");const k=(k0||"").trim().toLowerCase(),v=rest.join(":").trim();if(k==="user-agent"){applies=v==="*"||UA.toLowerCase().includes(v.toLowerCase());}else if(applies&&k==="disallow"&&v)blocked.push(v);}
   return !blocked.some(x=>path.startsWith(x));
  }catch{return false;}
 }

@@ -121,7 +121,7 @@ end $$;
 -- Human-reviewed historical archive records remain candidates until explicitly confirmed.
 -- A single-source archive is never auto-promoted; confirmation requires a reason and five positions.
 create or replace function public.orbit_confirm_event(p_event_id uuid,p_reason text)
-returns void language plpgsql security definer set search_path=public as $
+returns void language plpgsql security definer set search_path=public as $confirm$
 declare
   v_status text; v_universe text; v_date date; v_slot time; v_reconciled_at timestamptz;
   v_valid_positions integer; v_single_positions integer;
@@ -164,7 +164,7 @@ begin
     jsonb_build_object('previous_status',v_status,'date',v_date,'slot',v_slot,
       'manual_homologation',true,'single_source_positions',v_single_positions));
   perform public.orbit_score_forecasts_for_event(p_event_id);
-end $;
+end $confirm$;
 
 revoke all on function public.orbit_reconcile_event(date,time,text) from public,anon,authenticated;
 revoke all on function public.orbit_confirm_event(uuid,text) from public,anon,authenticated;

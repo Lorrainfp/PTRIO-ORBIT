@@ -48,7 +48,7 @@ Deno.serve(async(req)=>{
  if(!token||req.headers.get("x-orbit-collector-token")!==token)return new Response("Unauthorized",{status:401});
  const base=Deno.env.get("SUPABASE_URL")!,key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
  try{
-  const universes=["PTI_REGULAR"];const summary:any={};
+  const universes=["PTI_REGULAR","FEDERAL_OFICIAL"];const summary:any={};
   for(const universe of universes){
    const events=await api(base,key,"orbit_dashboard_events?select=id,universe,draw_date,draw_slot,status,prizes&universe=eq."+universe+"&status=eq.OFFICIAL_CONFIRMED&order=draw_date.asc,draw_slot.asc&limit=20000");
    const normalized=events.map((e:any)=>({...e,prizes:(e.prizes||[]).sort((a:any,b:any)=>a.position-b.position)})).filter((e:any)=>e.prizes.length===5);

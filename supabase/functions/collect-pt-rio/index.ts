@@ -39,13 +39,14 @@ Deno.serve(async(req)=>{
     const br=String(d.getDate()).padStart(2,"0")+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+d.getFullYear();
     const path=src.code==="OJOGODOBICHO"?"/deu_no_poste.htm":src.code==="RESULTADO_FACIL"?"/resultados-pt-rio-do-dia-"+iso(d):"/resultados/deu-no-poste/"+br;
     const url=src.base_url+path;
-    if(!await allowedByRobots(src.base_url,path)){sourceResults[src.code+"_"+iso(d)]={status:"ROBOTS_BLOCKED"};continue;}
+    if(!await allowedByRobots(src.base_url,path)){errors++;sourceResults[src.code+"_"+iso(d)]={status:"ROBOTS_BLOCKED"};continue;}
     try{
      const response=await fetch(url,{headers:{"user-agent":UA,"accept":"text/html"},redirect:"follow"});
      const html=await response.text();
      if(html.length>5*1024*1024)throw new Error("Resposta acima de 5 MB");
      const digest=await sha(html);
-     let parsed:Obs[]=src.code==="OJOGODOBICHO"?parseOjogo(html):src.code==="RESULTADO_FACIL"?parseResult(html):parsePix(html);
+     if(!response.ok)errors++;
+     let parsed:Obs[]=response.ok?(src.code==="OJOGODOBICHO"?parseOjogo(html):src.code==="RESULTADO_FACIL"?parseResult(html):parsePix(html)):[];
      const capture=await rest(base,key,"orbit_raw_captures?on_conflict=source_id,content_sha256",{method:"POST",headers:{Prefer:"return=representation,resolution=ignore-duplicates"},body:JSON.stringify({source_id:src.id,requested_url:url,http_status:response.status,content_type:response.headers.get("content-type"),content_sha256:digest,byte_length:new TextEncoder().encode(html).length,body_text:html,capture_status:response.ok?(parsed.length?"FETCHED":"PARSE_ERROR"):"HTTP_ERROR",parser_version:VERSION,error_text:parsed.length?null:"Nenhuma linha reconhecida"})});
      let raw=capture?.[0];
      if(!raw){const existing=await rest(base,key,"orbit_raw_captures?select=id&source_id=eq."+src.id+"&content_sha256=eq."+digest);raw=existing[0];}
@@ -56,7 +57,7 @@ Deno.serve(async(req)=>{
       observations+=rows.length;
       for(const x of parsed)candidates.push({...x,source_id:src.id,raw_id:raw.id});
      }
-     sourceResults[src.code+"_"+iso(d)]={http:response.status,parsed:parsed.length,sha256:digest};
+     sourceResults[src.code+"_"+iso(d)]={http:response.status,status:response.ok?(parsed.length?"PARSED":"PARSE_EMPTY"):"HTTP_ERROR",parsed:parsed.length,sha256:digest};
     }catch(e){errors++;sourceResults[src.code+"_"+iso(d)]={error:String(e)};}
     await wait(4000);
    }

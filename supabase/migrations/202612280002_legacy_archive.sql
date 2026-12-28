@@ -234,8 +234,9 @@ grant select on public.orbit_observed_calendar to anon,authenticated;
 
 alter table public.orbit_forecasts add column if not exists engine_id text;
 alter table public.orbit_forecasts add column if not exists engine_version text;
-create unique index if not exists orbit_forecast_prereg_identity
- on public.orbit_forecasts(engine_id,engine_version,target_date,target_slot,target,dataset_sha256);
+drop index if exists public.orbit_forecast_prereg_identity;
+create unique index orbit_forecast_prereg_identity
+ on public.orbit_forecasts(engine_id,engine_version,target_date,target_slot,target);
 
 create or replace function public.orbit_score_forecasts_for_event(p_event_id uuid)
 returns integer language plpgsql security definer set search_path=public as $$

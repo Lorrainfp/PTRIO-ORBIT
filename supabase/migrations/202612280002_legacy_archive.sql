@@ -312,3 +312,36 @@ begin
  values('calendar_rule',p_rule_id::text,'VALIDATE',p_reason,jsonb_build_object('source_code',r.source_code,'weekday',r.weekday,'draw_slot',r.draw_slot,'effective_from',r.effective_from,'effective_to',r.effective_to));
 end $$;
 grant execute on function public.orbit_validate_calendar_rule(uuid,text) to service_role;
+
+drop view if exists public.orbit_observed_calendar;
+create view public.orbit_observed_calendar as
+select o.universe,s.code as source_code,
+       extract(year from o.draw_date)::integer as observed_year,
+       extract(dow from o.draw_date)::integer as weekday,
+       o.draw_slot,min(o.draw_date) as first_observed_date,max(o.draw_date) as last_observed_date,
+       count(distinct o.draw_date) as dates_observed,
+       count(distinct o.raw_capture_id) as source_captures,
+       count(*) as prize_observations
+from public.orbit_source_observations o
+join public.orbit_sources s on s.id=o.source_id
+group by o.universe,s.code,extract(year from o.draw_date)::integer,extract(dow from o.draw_date)::integer,o.draw_slot;
+grant select on public.orbit_observed_calendar to anon,authenticated;
+
+create or replace function public.orbit_create_calendar_proposals()
+returns integer language plpgsql security definer set search_path=public as $$
+declare n integer:=0;
+begin
+ insert into orbit_calendar_rules(universe,source_code,effective_from,effective_to,weekday,draw_slot,evidence_url,evidence_note,status)
+ select v.universe,v.source_code,v.first_observed_date,v.last_observed_date,v.weekday,v.draw_slot,s.base_url,
+        'PROPOSTA AUTOMÁTICA; ano='||v.observed_year||'; datas_observadas='||v.dates_observed||'; capturas='||v.source_captures||'; posições='||v.prize_observations||'; revisar exceções antes de homologar',
+        'DRAFT'
+ from orbit_observed_calendar v join orbit_sources s on s.code=v.source_code
+ where not exists(
+  select 1 from orbit_calendar_rules r
+  where r.universe=v.universe and r.source_code=v.source_code and r.weekday=v.weekday
+    and r.draw_slot=v.draw_slot and r.effective_from=v.first_observed_date and r.effective_to=v.last_observed_date
+ );
+ get diagnostics n=row_count;
+ return n;
+end $$;
+grant execute on function public.orbit_create_calendar_proposals() to service_role;

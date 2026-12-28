@@ -16,6 +16,17 @@ for db in [LEGACY/"data/store/data.db",LEGACY/"data/lab/lab.db",LEGACY/"data/lab
             count=con.execute("SELECT COUNT(*) FROM "+quoted).fetchone()[0]
             cols=con.execute("PRAGMA table_info("+quoted+")").fetchall()
             item["tables"].append({"name":name,"rows":count,"columns":[{"name":c["name"],"type":c["type"]} for c in cols]})
+        if "observations" in [x["name"] for x in item["tables"]]:
+            item["observations_by_banca"]=[dict(r) for r in con.execute("SELECT banca,COUNT(*) n,MIN(draw_date) date_from,MAX(draw_date) date_to FROM observations GROUP BY banca")]
+            item["observations_by_source"]=[dict(r) for r in con.execute("SELECT rs.source_name,COUNT(*) n FROM observations o JOIN raw_sources rs ON rs.id=o.raw_id GROUP BY rs.source_name ORDER BY n DESC")]
+            item["observations_by_slot"]=[dict(r) for r in con.execute("SELECT draw_time,COUNT(*) n FROM observations GROUP BY draw_time ORDER BY draw_time")]
+            item["observations_by_position"]=[dict(r) for r in con.execute("SELECT position,COUNT(*) n FROM observations GROUP BY position ORDER BY position")]
+            views=[r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='view'")]
+            item["views"]=views
+            if "v_clean_results" in views:
+                item["clean_results"]=[dict(r) for r in con.execute("SELECT banca,COUNT(*) n,MIN(draw_date) date_from,MAX(draw_date) date_to FROM v_clean_results GROUP BY banca")]
+            if "v_temporal_quarantine" in views:
+                item["temporal_quarantine_count"]=con.execute("SELECT COUNT(*) FROM v_temporal_quarantine").fetchone()[0]
         con.close()
     out["databases"].append(item)
 for rel in ["data/store/raw","data/raw_in/COLETA_AUTOMATICA","nova_orbit/data"]:

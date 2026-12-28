@@ -80,11 +80,11 @@ function predictivePresenceScores(rows:number[][]):number[]{
  if(n<=min)return frequency.map(v=>(v+0.5)/(n+1));
  let frequencyLoss=0,recencyLoss=0;
  for(let i=min;i<n;i++){
-  const weights=Array(25).fill(0);let totalWeight=0;
-  for(let j=0;j<i;j++){for(let g=0;g<25;g++)weights[g]*=decay;for(let g=0;g<25;g++)if(rows[j][g]>0)weights[g]+=1;totalWeight=totalWeight*decay+1;}
+  const weights=Array(25).fill(0),prefixFrequency=Array(25).fill(0);let totalWeight=0;
+  for(let j=0;j<i;j++){for(let g=0;g<25;g++){weights[g]*=decay;if(rows[j][g]>0){weights[g]+=1;prefixFrequency[g]++;}}totalWeight=totalWeight*decay+1;}
   for(let g=0;g<25;g++){
    const y=rows[i][g]>0?1:0;
-   const pf=(frequency.slice(0,25)[g]+0.5)/(i+1);
+   const pf=(prefixFrequency[g]+0.5)/(i+1);
    const pr=(weights[g]+0.5)/(totalWeight+1);
    frequencyLoss-=y*Math.log(Math.max(1e-12,pf))+(1-y)*Math.log(Math.max(1e-12,1-pf));
    recencyLoss-=y*Math.log(Math.max(1e-12,pr))+(1-y)*Math.log(Math.max(1e-12,1-pr));

@@ -8,7 +8,6 @@ on:
         type: string
 permissions:
   contents: read
-  actions: write
 jobs:
   deploy:
     if: ${{ inputs.confirm_production == 'APPLY-PT-RIO-ORBIT' }}

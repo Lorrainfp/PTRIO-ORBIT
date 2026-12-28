@@ -195,3 +195,17 @@ select
  (select count(*) from orbit_draw_events where status='PENDING_RECONCILIATION') as pending_events,
  (select count(*) from orbit_draw_events where status='OFFICIAL_CONFIRMED') as confirmed_events;
 grant select on public.orbit_service_health to anon,authenticated;
+
+create or replace view public.orbit_review_queue as
+select e.id,e.universe,e.draw_date,e.draw_slot,e.status,e.last_reconciled_at,
+       jsonb_agg(jsonb_build_object('position',p.position,'milhar',p.milhar,'group',p.animal_group,
+          'evidence_source_count',p.evidence_source_count,'evidence_sources',p.evidence_sources)
+          order by p.position) filter(where p.id is not null) as prizes
+from public.orbit_draw_events e
+left join lateral (
+ select distinct on (position) id,position,milhar,animal_group,evidence_source_count,evidence_sources
+ from public.orbit_draw_prizes where event_id=e.id order by position,version desc
+) p on true
+where e.status<>'OFFICIAL_CONFIRMED'
+group by e.id;
+grant select on public.orbit_review_queue to anon,authenticated;

@@ -1,7 +1,12 @@
-name: Publicar PT-RIO ORBIT novo
+name: Validar e publicar PT-RIO ORBIT novo
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "sistema/**"
+      - ".github/workflows/pages-novo.yml"
   push:
-    branches: [reconstrucao-limpa-20261228, main]
+    branches: [main]
     paths:
       - "sistema/**"
       - ".github/workflows/pages-novo.yml"
@@ -11,31 +16,50 @@ permissions:
   pages: write
   id-token: write
 concurrency:
-  group: pages-novo
+  group: pages-novo-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  build:
+  validate:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/configure-pages@v5
-      - name: Validar aplicação
+      - name: Validar estrutura e referências
         run: |
+          set -euo pipefail
           test -s sistema/index.html
           test -s sistema/styles.css
           test -s sistema/app.js
+          test -s sistema/README.md
           grep -q 'data-page="pti"' sistema/index.html
           grep -q 'data-page="federal"' sistema/index.html
           grep -q 'data-page="importacao"' sistema/index.html
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: sistema
+          grep -q 'data-page="historico"' sistema/index.html
+          ! grep -R 'legado_orbit/' sistema
+          node --check sistema/app.js
+      - name: Verificar HTML básico
+        run: |
+          python - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          class Check(HTMLParser):
+              def error(self, message): raise RuntimeError(message)
+          parser = Check()
+          parser.feed(Path("sistema/index.html").read_text(encoding="utf-8"))
+          parser.close()
+          print("HTML parseado")
+          PY
   deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: validate
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
-    needs: build
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: sistema
       - id: deployment
         uses: actions/deploy-pages@v4

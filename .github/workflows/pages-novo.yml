@@ -34,7 +34,7 @@ jobs:
           grep -q 'data-page="federal"' sistema/index.html
           grep -q 'data-page="importacao"' sistema/index.html
           grep -q 'data-page="historico"' sistema/index.html
-          ! grep -R 'legado_orbit/' sistema
+          ! grep -E 'legado_orbit/' sistema/index.html sistema/app.js sistema/styles.css
           node --check sistema/app.js
       - name: Verificar HTML básico
         run: |

@@ -539,3 +539,814 @@ ARQUIVO: sistema/SCHEMA_INICIAL.md
 Entidades: universes (PTI_REGULAR, FEDERAL_OFICIAL, DESCONHECIDA), sources, raw_files (SHA-256/origem/captura/ingestão), draw_events, prizes (G1–G5), calendar_slots, study_runs, predictions (25 scores/ranking/seleção/baseline/corte temporal) e outcomes.
 
 Integridade: unicidade por evento/posição; validação de milhar e grupo 01–25; quarentena de conflitos; trilha de alterações; bloqueio de vazamento temporal.
+
+========================================================================================
+ARQUIVO: sistema/app.js
+========================================================================================
+
+const $=s=>document.querySelector(s),S={rows:[],filtered:[],universe:"PTI_REGULAR",target:"TODOS",cloudReady:false,cloudHealth:null,historicalCoverage:[],calendarEvidence:[],backfillCoverage:[],engineRuns:[],engineScores:[],forecasts:[],forecastScores:[],forecastPerformanceByEngine:[],forecastPerformanceSystem:[],forecastPerformanceByEngineSlot:[],forecastPerformanceSystemSlot:[],stageHealth:[],forecastTarget:'TODOS'};const DB="ptrio-orbit-local-v1",STORE="records";
+function dbopen(){return new Promise((ok,no)=>{let r=indexedDB.open(DB,1);r.onupgradeneeded=()=>r.result.createObjectStore(STORE,{keyPath:"id"});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
+async function save(rows){let d=await dbopen();await new Promise((ok,no)=>{let t=d.transaction(STORE,"readwrite");rows.forEach(x=>t.objectStore(STORE).put(x));t.oncomplete=ok;t.onerror=()=>no(t.error)});d.close()}
+async function loadCloud(){
+const cfg=window.ORBIT_CONFIG||{};if(!cfg.url||!cfg.anonKey)return null;
+const headers={apikey:cfg.anonKey,Authorization:"Bearer "+cfg.anonKey};
+const url=cfg.url.replace(/\/$/,"");
+const dp=Object.fromEntries(new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date()).map(x=>[x.type,x.value]));const today=dp.year+"-"+dp.month+"-"+dp.day;
+const [events,health,coverage,calendar,backfill,engineRuns,forecasts,performanceByEngine,performanceSystem,performanceByEngineSlot,performanceSystemSlot,stageHealth]=await Promise.all([
+fetch(url+"/rest/v1/orbit_dashboard_events?select=id,universe,draw_date,draw_slot,status,prizes&universe=in.(PTI_REGULAR,FEDERAL_OFICIAL)&status=eq.OFFICIAL_CONFIRMED&order=draw_date.asc,draw_slot.asc&limit=40000",{headers}),
+fetch(url+"/rest/v1/orbit_service_health?select=*",{headers}),
+fetch(url+"/rest/v1/orbit_historical_coverage?select=*",{headers}),
+fetch(url+"/rest/v1/orbit_observed_calendar?select=*&order=observed_year.asc,weekday.asc,draw_slot.asc&limit=1000",{headers}),
+fetch(url+"/rest/v1/orbit_backfill_coverage?select=*",{headers}),
+fetch(url+"/rest/v1/orbit_engine_dashboard?select=*&slot=is.null&order=created_at.desc&limit=500",{headers}),
+fetch(url+"/rest/v1/orbit_forecast_dashboard?select=*&target_date=gte."+today+"&order=target_date.asc,target_slot.asc&limit=2000",{headers}),
+fetch(url+"/rest/v1/orbit_forecast_performance_by_engine?select=*&order=universe.asc,engine_id.asc,target.asc",{headers}),
+fetch(url+"/rest/v1/orbit_forecast_performance_system?select=*&order=universe.asc,target.asc",{headers}),
+fetch(url+"/rest/v1/orbit_forecast_performance_by_engine_slot?select=*&order=universe.asc,engine_id.asc,target.asc,target_slot.asc",{headers}),
+fetch(url+"/rest/v1/orbit_forecast_performance_system_slot?select=*&order=universe.asc,target.asc,target_slot.asc",{headers}),
+fetch(url+"/rest/v1/orbit_stage_health?select=*&order=component.asc,stage.asc",{headers})
+]);
+if(!events.ok)throw new Error("Banco central: "+events.status);
+const raw=await events.json();S.cloudHealth=health.ok?(await health.json())[0]||null:null;S.historicalCoverage=coverage.ok?await coverage.json():[];S.calendarEvidence=calendar.ok?await calendar.json():[];S.backfillCoverage=backfill.ok?await backfill.json():[];
+S.engineRuns=engineRuns.ok?await engineRuns.json():[];S.engineScores=[];
+if(S.engineRuns.length){const ids=S.engineRuns.map(x=>x.id);const q=encodeURIComponent("("+ids.join(",")+")");const sr=await fetch(url+"/rest/v1/orbit_engine_score_dashboard?select=*&engine_run_id=in."+q+"&order=engine_id.asc,rank.asc&limit=5000",{headers});S.engineScores=sr.ok?await sr.json():[];}
+const future=forecasts.ok?await forecasts.json():[];S.forecasts=future;S.forecastScores=[];S.forecastPerformanceByEngine=performanceByEngine.ok?await performanceByEngine.json():[];S.forecastPerformanceSystem=performanceSystem.ok?await performanceSystem.json():[];S.forecastPerformanceByEngineSlot=performanceByEngineSlot.ok?await performanceByEngineSlot.json():[];S.forecastPerformanceSystemSlot=performanceSystemSlot.ok?await performanceSystemSlot.json():[];S.stageHealth=stageHealth.ok?await stageHealth.json():[];
+if(S.forecasts.length){const ids=S.forecasts.map(x=>x.id);const chunks=[];for(let i=0;i<ids.length;i+=100)chunks.push(ids.slice(i,i+100));const pages=await Promise.all(chunks.map(async chunk=>{const q=encodeURIComponent("("+chunk.join(",")+")");const r=await fetch(url+"/rest/v1/orbit_forecast_score_dashboard?select=*&forecast_id=in."+q+"&order=engine_id.asc,target.asc,rank.asc&limit=2500",{headers});return r.ok?await r.json():[]}));S.forecastScores=pages.flat();}
+return raw.map(e=>{const p=Array(5).fill(null);(e.prizes||[]).forEach(x=>{if(x.position>=1&&x.position<=5)p[x.position-1]=x});
+const prizes=p.map(x=>x?.milhar||"");const groups=p.map(x=>x?.group??null);
+return{id:"cloud:"+e.id,date:e.draw_date,time:String(e.draw_slot).slice(0,5),universe:e.universe,source:"Histórico central homologado",prizes,groups,valid:groups.every(g=>g>=1&&g<=25)&&prizes.every(x=>/^\d{4}$/.test(x)&&x!=="0000"),status:"OFFICIAL_CONFIRMED"};});
+}
+async function load(){try{let d=await dbopen();const local=await new Promise((ok,no)=>{let r=d.transaction(STORE).objectStore(STORE).getAll();r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});d.close();S.rows=local;
+try{const cloud=await loadCloud();if(cloud){S.rows=cloud.concat(local);S.cloudReady=true}}catch(e){console.warn("Falha no banco central",e);S.cloudReady=false}
+}catch(e){console.warn(e)}apply();const active=document.querySelector("[data-page].active");if(active&&active.dataset.page!=="overview")show(active.dataset.page);}
+function csv(text){
+let lines=text.replace(/^\uFEFF/,"").split(/\r?\n/).filter(Boolean);
+if(!lines.length)return [];
+let sep=(lines[0].match(/;/g)||[]).length>(lines[0].match(/,/g)||[]).length?";":",";
+function split(s){let a=[],v="",q=false;for(let i=0;i<s.length;i++){let c=s[i];if(c==='"'){if(q&&s[i+1]==='"'){v+='"';i++}else q=!q}else if(c===sep&&!q){a.push(v.trim());v=""}else v+=c}a.push(v.trim());return a}
+let h=split(lines.shift()).map(x=>x.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]/g,""));
+return lines.map((line,i)=>{
+let a=split(line),get=keys=>{let n=h.findIndex(x=>keys.includes(x));return n<0?"":a[n]||""};
+let rawDate=get(["data","date"]),date=/^\d{2}\/\d{2}\/\d{4}$/.test(rawDate)?rawDate.slice(6)+"-"+rawDate.slice(3,5)+"-"+rawDate.slice(0,2):rawDate;
+let time=get(["horario","hora","time"]),univ=get(["universo","universe"]).toLowerCase();
+let universe=/fed/.test(univ)?"FEDERAL_OFICIAL":/(pti|regular)/.test(univ)?"PTI_REGULAR":S.universe;
+let prizes=[1,2,3,4,5].map(n=>{let x=get(["g"+n,"p"+n,"premio"+n]),m=String(x).match(/^\s*\d{1,4}\s*$/);return m?m[0].trim().padStart(4,"0"):""});
+let groups=prizes.map(x=>x?((Number(x)%100)===0?25:Math.floor(((Number(x)%100)-1)/4)+1):null);
+return {id:date+"|"+time+"|"+universe+"|"+i+"|"+prizes.join(""),date,time,universe,source:get(["fonte","source"]),prizes,groups,valid:/^\d{4}-\d{2}-\d{2}$/.test(date)&&groups.every(g=>g>=1&&g<=25)&&prizes.every(x=>x!=="0000"),status:"IMPORTED_UNREVIEWED"}
+}).filter(x=>x.date)
+}
+function vals(r){return S.target==="TODOS"?r.groups.filter(Boolean):[r.groups[Number(S.target.slice(1))-1]].filter(Boolean)}
+function H(a){let n=a.reduce((x,y)=>x+y,0);return n?-a.filter(Boolean).reduce((s,c)=>{let p=c/n;return s+p*Math.log2(p)},0):0}
+function apply(){S.universe=$("#universe").value;S.target=$("#target").value;let f=$("#date-from").value,t=$("#date-to").value;S.filtered=S.rows.filter(r=>r.universe===S.universe&&r.status==="OFFICIAL_CONFIRMED"&&r.valid&&(!f||r.date>=f)&&(!t||r.date<=t)).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));render()}
+function renderOperational(){
+ const today=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+ const current=S.rows.filter(r=>r.universe===S.universe&&r.status==="OFFICIAL_CONFIRMED"&&r.valid).sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time));
+ const latest=current[0];
+ const todayRows=current.filter(r=>r.date===today);
+ const resultHost=$("#today-results");
+ if(resultHost)resultHost.innerHTML=latest?"<p><b>"+latest.date+" · "+latest.time+"</b></p><p>"+(latest.prizes||[]).map((p,i)=>"G"+(i+1)+": "+(p||"—")).join("<br>")+"</p><small>"+(todayRows.length?todayRows.length+" resultado(s) confirmado(s) hoje":"Último resultado disponível; ainda sem evento confirmado hoje")+"</small>":"<p>Sem resultado oficial carregado para este universo.</p>";
+ const upcoming=(S.forecasts||[]).filter(f=>f.universe===S.universe&&f.target===S.target&&f.target_date>=today).sort((a,b)=>(a.target_date+a.target_slot).localeCompare(b.target_date+b.target_slot));
+ const nextHost=$("#next-forecasts");
+ if(nextHost){
+  if(!upcoming.length)nextHost.innerHTML="<p>Nenhum pré-registro disponível para este alvo e universo.</p>";
+  else{
+   const first=upcoming[0],same=upcoming.filter(f=>f.target_date===first.target_date&&f.target_slot===first.target_slot);
+   nextHost.innerHTML="<p><b>"+first.target_date+" · "+String(first.target_slot).slice(0,5)+"</b></p><ul>"+same.map(f=>"<li>"+(ENGINE_LABELS[f.engine_id]||f.engine_id)+": <b>Grupo "+String(f.selected_group||f.selected_groups?.[0]||"—").padStart(2,"0")+"</b></li>").join("")+"</ul><small>"+same.length+"/8 motores pré-registrados · "+(first.calendar_status==="VALIDATED"?"agenda validada":"agenda provisória")+"</small>";
+  }
+ }
+ const perf=(S.forecastPerformanceSystem||[]).find(x=>x.universe===S.universe&&x.target===S.target);
+ const engineCount=new Set((S.engineRuns||[]).filter(x=>x.universe===S.universe&&x.target===S.target).map(x=>x.engine_id)).size;
+ const perfHost=$("#overall-performance");
+ if(perfHost)perfHost.innerHTML=perf?"<p><b>"+perf.hits+"/"+perf.evaluable+" acertos</b> · taxa por palpite: "+(perf.hit_rate==null?"—":(100*Number(perf.hit_rate)).toFixed(2)+"%")+"</p><p>"+perf.misses+" erros · "+perf.pending+" pendentes · "+perf.void+" anulados</p><p>Conjuntos completos 8/8: "+(perf.complete_engine_sets??0)+" · conjuntos com pelo menos um acerto: "+(perf.engine_sets_with_any_hit??0)+" · taxa do conjunto: "+(perf.engine_set_hit_rate==null?"—":(100*Number(perf.engine_set_hit_rate)).toFixed(2)+"%")+"</p><p>"+engineCount+"/8 motores com execução registrada neste recorte.</p>":"<p class='muted'>Ainda não há previsões apuradas para "+S.universe+" / "+S.target+".</p>";
+ const alertHost=$("#operational-alerts");
+ if(alertHost){
+  const failures=(S.stageHealth||[]).filter(x=>Number(x.failures_24h)>0||x.last_status==="FAILED");
+  const partial=(S.stageHealth||[]).filter(x=>Number(x.partial_24h)>0||x.last_status==="PARTIAL");
+  const collector=S.cloudHealth?.last_collector_status;
+  const items=[];
+  if(collector==="FAILED")items.push("Coletor com falha na última execução.");
+  if(failures.length)items.push(failures.length+" etapa(s) com falha nas últimas 24 horas.");
+  if(partial.length)items.push(partial.length+" etapa(s) com execução parcial.");
+  if(!S.cloudReady)items.push("Banco central indisponível; dados locais não entram na apuração oficial.");
+  if(!S.stageHealth?.length)items.push("Telemetria ainda sem execução registrada.");
+  alertHost.innerHTML=items.length?"<ul>"+items.map(x=>"<li>"+x+"</li>").join("")+"</ul>":"<p>Nenhuma falha registrada pelos sensores disponíveis.</p>";
+ }
+}
+function render(){let c=Array(25).fill(0),n=0,d=0,rep=0;S.filtered.forEach(r=>{let v=vals(r);v.forEach(g=>c[g-1]++);n+=v.length;d+=new Set(v).size;rep+=v.length-new Set(v).size});$("#total-records").textContent=S.rows.filter(r=>r.status==="OFFICIAL_CONFIRMED").length;$("#events-count").textContent=S.filtered.length;$("#distinct-mean").textContent=S.filtered.length?(d/S.filtered.length).toFixed(2):"—";$("#repeat-rate").textContent=n?(100*rep/n).toFixed(2)+"%":"—";$("#entropy-value").textContent=n?H(c).toFixed(4):"—";$("#period-label").textContent=S.filtered.length?S.filtered[0].date+" → "+S.filtered.at(-1).date:"Sem registros válidos";$("#db-status").textContent=S.cloudReady?"BANCO CENTRAL · CONECTADO":(S.rows.length?"CANDIDATOS LOCAIS · NÃO HOMOLOGADOS":"SEM BANCO CENTRAL");let rank=c.map((v,i)=>({g:i+1,v})).sort((a,b)=>b.v-a.v);$("#ranking tbody").innerHTML=rank.map((x,i)=>"<tr><td>Grupo "+String(x.g).padStart(2,"0")+"</td><td>"+x.v+"</td><td>"+(n?100*x.v/n:0).toFixed(2)+"%</td><td>"+(i+1)+"º</td></tr>").join("");draw();renderOperational();const raceDetails=$("#app details");if(raceDetails&&!raceDetails.dataset.bound){raceDetails.dataset.bound="1";raceDetails.addEventListener("toggle",()=>{if(raceDetails.open)draw()});}}
+const GROUP_NAMES=["Avestruz","Águia","Burro","Borboleta","Cachorro","Cabra","Carneiro","Camelo","Cobra","Coelho","Cavalo","Elefante","Galo","Gato","Jacaré","Leão","Macaco","Porco","Pavão","Peru","Touro","Tigre","Urso","Veado","Vaca"];
+function draw(){
+ const canvas=$("#race-chart");
+ const legend=$("#race-legend");
+ if(!canvas)return;
+ const colors=GROUP_NAMES.map((_,i)=>"hsl("+Math.round(i*360/25)+", 72%, 58%)");
+ if(legend)legend.innerHTML=GROUP_NAMES.map((name,i)=>"<span class='race-legend-item'><i class='race-legend-swatch' style='--race-color:"+colors[i]+"'></i><b>"+String(i+1).padStart(2,"0")+"</b><span>"+name+"</span></span>").join("");
+ const ctx=canvas.getContext("2d");
+ if(!ctx)return;
+ const w=canvas.clientWidth,h=canvas.clientHeight,d=window.devicePixelRatio||1;
+ canvas.width=w*d;canvas.height=h*d;ctx.scale(d,d);ctx.clearRect(0,0,w,h);
+ if(!S.filtered.length){ctx.fillStyle="#92a6bd";ctx.font="12px system-ui";ctx.fillText("Importe histórico oficial para visualizar os 25 grupos.",14,25);return;}
+ const series=Array.from({length:25},()=>[]),cumulative=Array(25).fill(0);
+ S.filtered.forEach(row=>{vals(row).forEach(group=>cumulative[group-1]++);cumulative.forEach((value,index)=>series[index].push(value));});
+ const max=Math.max(1,...cumulative),left=34,bottom=h-25;
+ ctx.strokeStyle="#293d54";ctx.fillStyle="#92a6bd";ctx.font="10px system-ui";
+ for(let k=0;k<=4;k++){const y=10+(bottom-10)*k/4;ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(w-8,y);ctx.stroke();ctx.fillText(String(Math.round(max*(1-k/4))),3,y+3);}
+ series.forEach((values,index)=>{ctx.beginPath();values.forEach((value,j)=>{const x=left+(w-left-8)*(values.length===1?0:j/(values.length-1)),y=bottom-(bottom-10)*value/max;j?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.strokeStyle=colors[index];ctx.lineWidth=1.5;ctx.globalAlpha=.92;ctx.stroke();});
+ ctx.globalAlpha=1;ctx.fillStyle="#92a6bd";ctx.fillText(S.filtered[0].date,left,bottom+17);ctx.fillText(S.filtered.at(-1).date,w-75,bottom+17);
+}
+const ENGINE_LABELS={frequency_distribution_v1:"1 · Frequência e distribuição",trajectory_race_v1:"2 · Trajetória e inclinações",equilibrium_deviation_v1:"3 · Equilíbrio e desvios",conditional_dependence_v1:"4 · Dependência condicional",entropy_rate_v1:"5 · Entropia e informação",trend_windows_v1:"6 · Tendências e janelas",predictive_validation_v1:"7 · Validação preditiva",uniform_control_v1:"8 · Controle uniforme"};
+function renderEngineCards(){
+ if(!S.engineRuns.length)return "<p class='warning'>Nenhuma execução registrada. A ativação do backend e do agendador ainda é necessária.</p>";
+ const newestDay=S.engineRuns[0].created_at.slice(0,10);
+ const currentRuns=S.engineRuns.filter(r=>r.created_at.slice(0,10)===newestDay);
+ const latest={};for(const r of currentRuns){const k=r.engine_id+"|"+r.universe+"|"+r.target;if(!latest[k])latest[k]=r;}
+ const rows=Object.values(latest);
+ const cards=[...new Set(rows.map(r=>r.engine_id+"|"+r.universe))];
+ return "<div class='view-grid'>"+cards.map(key=>{
+  const [id,universe]=key.split("|");
+  const rs=rows.filter(r=>r.engine_id===id&&r.universe===universe);
+  const all=rs.find(r=>r.target==="TODOS"),z=all?.result_summary||{};
+  const pos=rs.filter(r=>r.target!=="TODOS").sort((a,b)=>a.target.localeCompare(b.target));
+  const detail=rs.map(p=>{
+   const sc=S.engineScores.filter(x=>x.engine_run_id===p.id).sort((a,b)=>a.rank-b.rank);
+   const q=p.result_summary||{};
+   return "<details><summary>"+p.target+" · amostra "+(q.sample_size??"—")+" · "+(q.probability_status||"score descritivo")+"</summary><p>Entropia: "+(q.entropy_rate_bits==null?"não aplicável neste alvo":Number(q.entropy_rate_bits).toFixed(4)+" bits")+" · CMI: "+(q.conditional_mutual_information_bits==null?"não aplicável":Number(q.conditional_mutual_information_bits).toFixed(4)+" bits")+"</p><ol>"+sc.map(x=>"<li>Grupo "+String(x.animal_group).padStart(2,"0")+" · score "+Number(x.score).toFixed(6)+" · p "+(x.probability==null?"não calculada":(100*Number(x.probability)).toFixed(3)+"%")+" · "+(x.score_type||"LEGADO")+"</li>").join("")+"</ol></details>";
+  }).join("");
+  return "<article class='motor'><b>"+(ENGINE_LABELS[id]||id)+" · "+(universe==="PTI_REGULAR"?"PT-RIO":"Federal")+"</b><p>Saídas por alvo: "+rs.length+"/6 · posições G1–G5 e agregado TODOS.</p><p>Estado de probabilidade: "+(z.probability_status||"LEGADO / NÃO CLASSIFICADO")+"</p><p>Walk-forward disponível somente para saídas com distribuição probabilística apropriada; métricas descritivas não são vantagem preditiva.</p>"+detail+"</article>";
+ }).join("")+"</div>";
+}
+function renderPerformance(){
+ const rows=S.forecastPerformanceByEngine||[],sys=S.forecastPerformanceSystem||[];
+ const fmt=x=>x==null?"—":(100*Number(x)).toFixed(2)+"%";
+ const system="<h3>Desempenho geral</h3><p>Taxa por palpite mede cada previsão individual. Taxa do conjunto mede a proporção de conjuntos completos (8 motores avaliados no mesmo evento e versão) em que pelo menos um motor acertou.</p><div class='table-wrap'><table><thead><tr><th>Universo</th><th>Alvo</th><th>Acertos</th><th>Avaliáveis</th><th>Pendentes</th><th>Taxa por palpite</th><th>Eventos avaliados</th><th>Conjuntos 8/8</th><th>Conjuntos com acerto</th><th>Taxa do conjunto</th></tr></thead><tbody>"+sys.map(x=>"<tr><td>"+x.universe+"</td><td>"+x.target+"</td><td>"+x.hits+"</td><td>"+x.evaluable+"</td><td>"+x.pending+"</td><td>"+fmt(x.hit_rate)+"</td><td>"+(x.evaluated_events??0)+"</td><td>"+(x.complete_engine_sets??0)+"</td><td>"+(x.engine_sets_with_any_hit??0)+"</td><td>"+fmt(x.engine_set_hit_rate)+"</td></tr>").join("")+"</tbody></table></div>";
+ const engines="<h3>Desempenho por motor</h3><div class='table-wrap'><table><thead><tr><th>Universo</th><th>Motor</th><th>Alvo</th><th>Acertos</th><th>Avaliáveis</th><th>Erros</th><th>Pendentes</th><th>Taxa</th></tr></thead><tbody>"+rows.map(x=>"<tr><td>"+x.universe+"</td><td>"+(ENGINE_LABELS[x.engine_id]||x.engine_id)+"</td><td>"+x.target+"</td><td>"+x.hits+"</td><td>"+x.evaluable+"</td><td>"+x.misses+"</td><td>"+x.pending+"</td><td>"+fmt(x.hit_rate)+"</td></tr>").join("")+"</tbody></table></div>";
+ const bySlot=S.forecastPerformanceByEngineSlot||[];
+ const slots="<h3>Desempenho por horário e motor</h3><div class='table-wrap'><table><thead><tr><th>Universo</th><th>Horário</th><th>Motor</th><th>Alvo</th><th>Acertos</th><th>Avaliáveis</th><th>Pendentes</th><th>Taxa</th></tr></thead><tbody>"+bySlot.map(x=>"<tr><td>"+x.universe+"</td><td>"+String(x.target_slot).slice(0,5)+"</td><td>"+(ENGINE_LABELS[x.engine_id]||x.engine_id)+"</td><td>"+x.target+"</td><td>"+x.hits+"</td><td>"+x.evaluable+"</td><td>"+x.pending+"</td><td>"+fmt(x.hit_rate)+"</td></tr>").join("")+"</tbody></table></div>";
+ const systemBySlot=S.forecastPerformanceSystemSlot||[];
+ const systemSlots="<h3>Desempenho geral por horário</h3><div class='table-wrap'><table><thead><tr><th>Universo</th><th>Horário</th><th>Alvo</th><th>Acertos</th><th>Avaliáveis</th><th>Taxa por palpite</th><th>Eventos avaliados</th><th>Conjuntos 8/8</th><th>Conjuntos com acerto</th><th>Taxa do conjunto</th></tr></thead><tbody>"+systemBySlot.map(x=>"<tr><td>"+x.universe+"</td><td>"+String(x.target_slot).slice(0,5)+"</td><td>"+x.target+"</td><td>"+x.hits+"</td><td>"+x.evaluable+"</td><td>"+fmt(x.hit_rate)+"</td><td>"+(x.evaluated_events??0)+"</td><td>"+(x.complete_engine_sets??0)+"</td><td>"+(x.engine_sets_with_any_hit??0)+"</td><td>"+fmt(x.engine_set_hit_rate)+"</td></tr>").join("")+"</tbody></table></div>";
+ return sys.length||rows.length?system+systemSlots+engines+slots:"<p class='muted'>A apuração será exibida após a aplicação da migração de pontuação e a confirmação de resultados futuros. Previsões antigas sem seleção única não são reescritas.</p>";
+}
+function renderForecastCards(target){
+ const fs=S.forecasts.filter(x=>x.target===target);
+ if(!fs.length)return "<p>Sem previsão para este alvo. É necessário histórico elegível e uma agenda observada recente ou uma regra VALIDATED.</p>";
+ return "<div class='view-grid'>"+fs.map(f=>{const sc=S.forecastScores.filter(x=>x.forecast_id===f.id).sort((a,b)=>a.rank-b.rank);const ev=f.evaluation_metrics;return "<article class='motor'><b>"+(ENGINE_LABELS[f.engine_id]||f.engine_id)+" · "+f.target+" · "+f.universe+"</b><p><strong>Palpite único: Grupo "+String(f.selected_group||f.selected_groups?.[0]||"—").padStart(2,"0")+"</strong></p><p>Estado probabilístico: "+(f.probability_status||"LEGADO / NÃO CLASSIFICADO")+"</p><p>Agenda: "+(f.calendar_status==="VALIDATED"?"VALIDADA":"PROVISÓRIA · inferida do histórico")+"</p><p>Pré-registro: "+f.registered_at+" · corte: "+f.cutoff_at+"</p><p>Hash do histórico: "+String(f.dataset_sha256||"").slice(0,16)+"…</p><p>"+(ev?"Avaliação: "+JSON.stringify(ev):"Aguardando resultado confirmado")+"</p><details><summary>Ranking dos 25 grupos (score e probabilidade normalizada, não calibrada)</summary><ol>"+sc.map(x=>"<li>Grupo "+x.animal_group+" · score "+Number(x.score).toFixed(6)+" · p "+(x.probability==null?"—":(100*Number(x.probability)).toFixed(3)+"%")+" · rank "+x.rank+"</li>").join("")+"</ol></details></article>";}).join("")+"</div>";
+}
+function show(k){let names={overview:"Hoje",real:"Resultados",motors:"Motores",pti:"PT-RIO",federal:"Federal",import:"Importação",calendar:"Agenda",studies:"Laboratório",audit:"Dados e auditoria"};$("#page-title").textContent=names[k];$("#app").classList.toggle("hidden",k!=="overview");$("#view").classList.toggle("hidden",k==="overview");document.querySelectorAll("[data-page]").forEach(b=>b.classList.toggle("active",b.dataset.page===k));if(k==="overview")return;let v=$("#view"),m=H(Array(25).fill(0));let content={
+real:"<h2>Modo REAL</h2><p>Recorte histórico real por universo, posição e datas. A corrida dos 25 grupos e ranking estão na Visão geral. Comparações entre períodos devem ser descritivas até validação fora da amostra.</p><div class='view-grid'><article class='view-card'><b>Entropia marginal</b><p>"+(S.filtered.length?H(Array.from({length:25},(_,i)=>S.filtered.reduce((a,r)=>a+vals(r).filter(g=>g===i+1).length,0))).toFixed(4):"Sem amostra")+" bits no recorte atual.</p></article><article class='view-card'><b>Dinâmica</b><p>Trajetória, ranking, cruzamentos, velocidade e aceleração por janela, para G1–G5 e TODOS.</p></article></div>",
+motors:"<h2>Oito motores — execução no banco central</h2><p>Oito saídas independentes por universo, horário e alvo. Scores descritivos não são probabilidades calibradas.</p>"+renderEngineCards()+"<h2>Desempenho apurado</h2>"+renderPerformance()+"<h2>Próximos palpites pré-registrados</h2>"+(S.forecasts.length?"<p>"+S.forecasts[0].target_date+" · "+String(S.forecasts[0].target_slot).slice(0,5)+" · previsões imutáveis antes do resultado.</p><label for='forecast-target'>Posição avaliada</label><select id='forecast-target'><option value='TODOS'>TODOS</option><option value='G1'>G1</option><option value='G2'>G2</option><option value='G3'>G3</option><option value='G4'>G4</option><option value='G5'>G5</option></select><div id='forecast-list'></div>":"<p class='warning'>Ainda não há previsões futuras. Elas só são criadas depois que uma regra de calendário for homologada e o motor diário for ativado.</p>"),
+pti:"<h2>PTI regular</h2><p>Universo primário isolado. Slots são horários/bancas, fontes são entidades distintas. Referência de slots: 09, 11, 14, 16, 18, 19 e 21, sujeitos à vigência documentada.</p><p class='warning'>Sem importação oficial homologada nesta entrega.</p>",
+federal:"<h2>Federal oficial</h2><p>Universo separado, com histórico, calendário e avaliações próprios. Não misturar Federal com PTI regular nem usar CAIXA como fonte regular do PTI.</p><p class='warning'>Sem base Federal homologada nesta entrega.</p>",
+import:"<h2>Importação CSV</h2><p>Cabeçalho: data,horario,universo,fonte,g1,g2,g3,g4,g5. Data AAAA-MM-DD. Esta versão interpreta G1–G5 como milhares e calcula grupo pela dezena (01–00 → grupos 01–25). Revise antes de homologar.</p><div class='actions'><input type='file' id='csv-file' accept='.csv,text/csv'><button class='primary' id='do-import'>Ler e importar</button><button id='clear-data'>Apagar dados locais deste universo</button></div><p id='import-msg' class='muted'>Candidatos locais no navegador; não são dados oficiais nem entram nos indicadores homologados.</p>",
+calendar:"<h2>Calendário histórico observado</h2><p>Horários abaixo são evidência empírica extraída das fontes, não regras homologadas. A agenda validada é a única que poderá gerar previsões futuras.</p><div class='view-grid'>"+(S.calendarEvidence.length?S.calendarEvidence.slice(0,120).map(x=>"<article class='view-card'><b>"+x.source_code+" · "+(["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"][x.weekday]||"?")+" · "+String(x.draw_slot).slice(0,5)+"</b><p>"+x.first_observed_date+" a "+x.last_observed_date+"</p><p>"+x.dates_observed+" datas · "+x.prize_observations+" posições observadas</p></article>").join(""):"<p>Sem calendário observado carregado. O acervo será analisado após a migração.</p>")+"</div><p class='warning'>Cada regra precisa de vigência, exceções e homologação humana. Consenso estatístico não transforma agenda em regra oficial.</p>",
+studies:"<h2>Laboratório estatístico</h2><p>O sintético já calculado entra como referência fixa versionada. Não haverá geração recorrente de mundos artificiais na rotina.</p><div class='view-grid'><article class='view-card'><b>Variação sintético → real</b><p>Δ = T_real − T_sintético. Variação relativa = 100 × (T_real − T_sintético) / T_sintético, se denominador ≠ 0.</p></article><article class='view-card'><b>Corrente de entropia</b><p>Estimativa sequencial corrigida por viés; entropia marginal não é taxa de entropia.</p></article><article class='view-card'><b>Dependência condicional</b><p>Informação mútua condicional por posição/slot, permutações e incerteza.</p></article><article class='view-card'><b>Vantagem preditiva superficial</b><p>Ganho de log-loss contra uniforme e baselines simples, em walk-forward.</p></article></div><p class='warning'>Os parâmetros numéricos dos estudos anteriores ainda precisam ser vinculados aos relatórios originais; nenhum valor ausente será inventado.</p>",
+audit:"<h2>Auditoria operacional</h2><p>Importado não significa homologado. Estados: observado, simulado, previsto, confirmado, quarentena e conflito. Preservar original, hash, fonte, versão e trilha de correções.</p><div class='view-grid'><article class='view-card'><b>Banco central</b><p>"+(S.cloudReady?"Conectado":"Ainda não configurado")+"</p></article><article class='view-card'><b>Última coleta concluída</b><p>"+(S.cloudHealth?.last_collector_success||"Sem execução registrada")+"</p></article><article class='view-card'><b>Última execução dos motores</b><p>"+(S.cloudHealth?.last_engine_run||"Sem execução registrada")+"</p></article><article class='view-card'><b>Último snapshot diário</b><p>"+(S.cloudHealth?.latest_snapshot_date||"Sem snapshot registrado")+"</p></article><article class='view-card'><b>Eventos em conflito</b><p>"+(S.cloudHealth?.conflict_count??"—")+"</p></article><article class='view-card'><b>Fonte única</b><p>"+(S.cloudHealth?.single_source_events??"—")+"</p></article><article class='view-card'><b>Pendentes</b><p>"+(S.cloudHealth?.pending_events??"—")+"</p></article><article class='view-card'><b>Confirmados</b><p>"+(S.cloudHealth?.confirmed_events??"—")+"</p></article><article class='view-card'><b>Quarentena</b><p>"+(S.cloudHealth?.quarantine_count??"—")+"</p></article><article class='view-card'><b>Período histórico</b><p>"+(S.historicalCoverage[0]?(S.historicalCoverage[0].date_from+" a "+S.historicalCoverage[0].date_to):"Sem histórico")+"</p></article><article class='view-card'><b>Backfill por fonte</b><p>"+(S.backfillCoverage.length?S.backfillCoverage.map(x=>x.source_code+": "+x.months_completed+"/"+x.months_attempted+" meses; ausentes "+x.months_without_archive).join(" · "):"Ainda não executado")+"</p></article></div><p class='warning'>A interface só mostra dados oficiais confirmados. Candidatos locais e consensos de fontes secundárias não entram nos indicadores oficiais.</p>"
+};v.innerHTML=content[k]||"";if(k==="audit"){const stages=S.stageHealth||[];v.innerHTML+="<h2>Monitoramento por etapa</h2>"+(stages.length?"<div class='table-wrap'><table><thead><tr><th>Componente</th><th>Etapa</th><th>Último estado</th><th>Execuções 24h</th><th>Falhas</th><th>Parciais</th><th>Última execução</th></tr></thead><tbody>"+stages.map(x=>"<tr><td>"+x.component+"</td><td>"+x.stage+"</td><td>"+x.last_status+"</td><td>"+x.runs_24h+"</td><td>"+x.failures_24h+"</td><td>"+x.partial_24h+"</td><td>"+(x.last_finished_at||"—")+"</td></tr>").join("")+"</tbody></table></div>":"<p class='warning'>Nenhuma telemetria de etapa registrada ainda. As etapas dos motores e do pré-registro começam a aparecer após a migração 0009 e a próxima execução.</p>");}if(k==="motors"&&S.forecasts.length){const t=$("#forecast-target");$("#forecast-list").innerHTML=renderForecastCards("TODOS");t.onchange=()=>{$("#forecast-list").innerHTML=renderForecastCards(t.value);};}if(k==="import"){$("#do-import").onclick=async()=>{let f=$("#csv-file").files[0];if(!f){$("#import-msg").textContent="Selecione um CSV.";return}let a=csv(await f.text()),good=a.filter(r=>r.valid).map(r=>({...r,source:r.source||f.name,importedAt:new Date().toISOString()}));await save(good);S.rows=S.rows.filter(r=>!good.some(x=>x.id===r.id)).concat(good);apply();$("#import-msg").textContent="Lidos "+a.length+"; estruturalmente válidos "+good.length+"; rejeitados "+(a.length-good.length)+". Importação fica como candidata local e NÃO entra nos indicadores oficiais até ser migrada, reconciliada e homologada no banco central."};$("#clear-data").onclick=async()=>{if(!confirm("Apagar os registros deste universo neste navegador?"))return;let d=await dbopen();await new Promise(ok=>{let t=d.transaction(STORE,"readwrite"),s=t.objectStore(STORE);S.rows.filter(r=>r.universe===S.universe).forEach(r=>s.delete(r.id));t.oncomplete=ok});d.close();S.rows=S.rows.filter(r=>r.universe!==S.universe);apply()}}}
+$("#apply-filter").onclick=apply;$("#universe").onchange=apply;$("#target").onchange=apply;$("#export-data").onclick=()=>{let a=document.createElement("a"),u=URL.createObjectURL(new Blob([JSON.stringify({exportedAt:new Date().toISOString(),records:S.rows},null,2)],{type:"application/json"}));a.href=u;a.download="ptrio-orbit-export.json";a.click();URL.revokeObjectURL(u)};document.querySelectorAll("[data-page]").forEach(b=>b.onclick=()=>show(b.dataset.page));window.addEventListener("resize",draw);load();
+
+========================================================================================
+ARQUIVO: sistema/cloud-config.js
+========================================================================================
+
+// Public client configuration. The Pages workflow fills this file from GitHub Actions Variables.
+window.ORBIT_CONFIG = window.ORBIT_CONFIG || { url: "", anonKey: "" };
+
+
+========================================================================================
+ARQUIVO: sistema/index.html
+========================================================================================
+
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101827"><title>PT-RIO ORBIT · Central</title><link rel="stylesheet" href="styles.css"></head><body><aside class="rail"><div class="brand"><span class="mark">O</span><div><b>PT-RIO ORBIT</b><small>Central de inteligência</small></div></div><nav><button class="active" data-page="overview">Hoje</button><button data-page="real">Resultados</button><button data-page="motors">Motores</button><button data-page="pti">PT-RIO</button><button data-page="federal">Federal</button><button data-page="import">Importação</button><button data-page="calendar">Agenda</button><button data-page="studies">Laboratório</button><button data-page="audit">Dados e auditoria</button></nav><footer>Base independente · versão inicial funcional</footer></aside><main><header><div><small>PT-RIO ORBIT / SISTEMA NOVO</small><h1 id="page-title">Visão geral</h1></div><div><span class="status" id="db-status">BASE LOCAL · SEM CARGA</span> <button class="ghost" id="export-data">Exportar dados</button></div></header><div id="app">
+<section class="hero"><div><p class="eyebrow">CENTRAL OPERACIONAL · PT-RIO ORBIT</p><h2>Resultados, próximos palpites e desempenho dos motores.</h2><p>Um registro único, oito métodos independentes e apuração por resultado confirmado. Tendências e scores não são certezas.</p></div><div class="hero-stat"><small>Histórico oficial carregado</small><strong id="total-records">0</strong><span id="period-label">Aguardando conexão ao banco central</span></div></section>
+<section class="panel"><div class="section-head"><div><small>ACOMPANHAMENTO OPERACIONAL</small><h2>Hoje e próximo evento</h2></div><span class="status" id="db-status">SEM BANCO CENTRAL</span></div><div class="three"><article><b>Último resultado confirmado</b><div id="today-results" class="muted">Aguardando dados oficiais.</div></article><article><b>Próximos palpites</b><div id="next-forecasts" class="muted">Aguardando pré-registros.</div></article><article><b>Alertas do sistema</b><div id="operational-alerts" class="muted">Aguardando sensores.</div></article></div></section>
+<section class="panel"><div class="section-head"><div><small>DESEMPENHO COMPROVADO</small><h2>Taxa de acerto dos palpites</h2><p>Somente previsões pré-registradas e avaliadas contra resultados oficiais.</p></div></div><div id="overall-performance" class="table-wrap"><p class="muted">Sem avaliações registradas.</p></div></section>
+<section class="toolbar"><label>Universo<select id="universe"><option value="PTI_REGULAR">PT-RIO regular</option><option value="FEDERAL_OFICIAL">Federal oficial</option></select></label><label>Alvo<select id="target"><option>TODOS</option><option>G1</option><option>G2</option><option>G3</option><option>G4</option><option>G5</option></select></label><label>De<input type="date" id="date-from"></label><label>Até<input type="date" id="date-to"></label><button id="apply-filter">Aplicar recorte histórico</button></section>
+<section class="kpis"><article><small>Eventos completos no recorte</small><b id="events-count">0</b><span>Resultados oficiais confirmados</span></article><article><small>Grupos distintos / evento</small><b id="distinct-mean">—</b><span>Estatística descritiva</span></article><article><small>Repetição interna</small><b id="repeat-rate">—</b><span>Dentro do evento</span></article><article><small>Entropia marginal</small><b id="entropy-value">—</b><span>Bits · máximo log₂(25)</span></article></section>
+<section class="panel"><details><summary><b>Estudo de frequência — corrida acumulada dos 25 grupos</b></summary><p>Este gráfico é um estudo específico do motor de frequência/ trajetória, não um resumo de todo o sistema. Os 25 grupos permanecem visíveis.</p><div class="chart-wrap"><canvas id="race-chart"></canvas></div><div id="race-legend" class="race-legend" aria-label="Legenda completa dos 25 grupos"></div><div class="table-wrap"><table id="ranking"><thead><tr><th>Animal</th><th>Ocorrências</th><th>Participação</th><th>Posição</th></tr></thead><tbody><tr><td colspan="4">Aguardando histórico oficial.</td></tr></tbody></table></div></details></section>
+</div><section id="view" class="panel hidden"></section></main><script src="cloud-config.js"></script><script src="app.js"></script></body></html>
+
+========================================================================================
+ARQUIVO: sistema/requirements.txt
+========================================================================================
+
+# Painel inicial estático; sem dependências externas.
+
+========================================================================================
+ARQUIVO: sistema/scripts/audit_legacy.py
+========================================================================================
+
+#!/usr/bin/env python3
+"""Inventário somente leitura dos bancos e arquivos históricos preservados."""
+import json, sqlite3
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[2]
+LEGACY=ROOT/"legado_orbit"
+out={"databases":[],"file_inventory":{},"jsonl":[]}
+for db in [LEGACY/"data/store/data.db",LEGACY/"data/lab/lab.db",LEGACY/"data/lab/lab.db.pre_targets.bak"]:
+    item={"database":str(db.relative_to(ROOT)),"exists":db.exists(),"size":db.stat().st_size if db.exists() else 0}
+    if db.exists():
+        con=sqlite3.connect(f"file:{db}?mode=ro",uri=True); con.row_factory=sqlite3.Row
+        item["integrity_check"]=con.execute("PRAGMA integrity_check").fetchone()[0]
+        item["tables"]=[]
+        for row in con.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"):
+            name=row["name"]; quoted='"'+name.replace('"','""')+'"'
+            count=con.execute("SELECT COUNT(*) FROM "+quoted).fetchone()[0]
+            cols=con.execute("PRAGMA table_info("+quoted+")").fetchall()
+            item["tables"].append({"name":name,"rows":count,"columns":[{"name":c["name"],"type":c["type"]} for c in cols]})
+        if "observations" in [x["name"] for x in item["tables"]]:
+            item["observations_by_banca"]=[dict(r) for r in con.execute("SELECT banca,COUNT(*) n,MIN(draw_date) date_from,MAX(draw_date) date_to FROM observations GROUP BY banca")]
+            item["observations_by_source"]=[dict(r) for r in con.execute("SELECT rs.source_name,COUNT(*) n FROM observations o JOIN raw_sources rs ON rs.id=o.raw_id GROUP BY rs.source_name ORDER BY n DESC")]
+            item["observations_by_slot"]=[dict(r) for r in con.execute("SELECT draw_time,COUNT(*) n FROM observations GROUP BY draw_time ORDER BY draw_time")]
+            item["observations_by_position"]=[dict(r) for r in con.execute("SELECT position,COUNT(*) n FROM observations GROUP BY position ORDER BY position")]
+            views=[r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='view'")]
+            item["views"]=views
+            if "v_clean_results" in views:
+                item["clean_results"]=[dict(r) for r in con.execute("SELECT banca,COUNT(*) n,MIN(draw_date) date_from,MAX(draw_date) date_to FROM v_clean_results GROUP BY banca")]
+            if "v_temporal_quarantine" in views:
+                item["temporal_quarantine_count"]=con.execute("SELECT COUNT(*) FROM v_temporal_quarantine").fetchone()[0]
+        con.close()
+    out["databases"].append(item)
+for rel in ["data/store/raw","data/raw_in/COLETA_AUTOMATICA","nova_orbit/data"]:
+    p=LEGACY/rel; files=[x for x in p.rglob("*") if x.is_file()] if p.exists() else []
+    out["file_inventory"][rel]={"files":len(files),"bytes":sum(x.stat().st_size for x in files)}
+for p in LEGACY.rglob("*.jsonl"):
+    try: out["jsonl"].append({"path":str(p.relative_to(ROOT)),"records":sum(1 for line in p.open(encoding="utf-8") if line.strip()),"bytes":p.stat().st_size})
+    except Exception as e: out.setdefault("jsonl_errors",[]).append({"path":str(p.relative_to(ROOT)),"error":str(e)})
+print("LEGACY_AUDIT_JSON_BEGIN"); print(json.dumps(out,ensure_ascii=False,indent=2)); print("LEGACY_AUDIT_JSON_END")
+Path("legacy-audit.json").write_text(json.dumps(out,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+
+
+========================================================================================
+ARQUIVO: sistema/scripts/backfill_blogger_archives.py
+========================================================================================
+
+#!/usr/bin/env python3
+"""Historical Blogger backfill for PT-RIO: 1994-2018. Secondary archive only."""
+import os,re,sys,json,time,hashlib,urllib.request,urllib.parse,urllib.robotparser,xml.etree.ElementTree as ET
+from html.parser import HTMLParser
+from datetime import datetime,timezone
+from pathlib import Path
+
+KEY=os.environ.get("SUPABASE_SERVICE_ROLE_KEY","");SUPA=os.environ.get("SUPABASE_URL","").rstrip();DRY=not(KEY and SUPA)
+START=os.environ.get("ORBIT_BLOGGER_START","1994-01");END=os.environ.get("ORBIT_BLOGGER_END","2024-12")
+UA="PT-RIO-ORBIT/1.0 (historical research archive)"
+MONTHS=["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"]
+NS={"a":"http://www.w3.org/2005/Atom"}
+REPORT={"mode":"DRY_RUN" if DRY else "LIVE_IMPORT","months":0,"months_skipped":0,"feed_pages":0,"posts":0,"parsed_posts":0,"observations":0,"invalid_rows":0,"errors":[]}
+def sha(b):return hashlib.sha256(b).hexdigest()
+def month_range(a,b):
+ y,m=map(int,a.split("-"));ey,em=map(int,b.split("-"))
+ while (y,m)<=(ey,em):
+  yield y,m
+  m+=1
+  if m==13:y+=1;m=1
+def month_start(y,m):return f"{y:04d}-{m:02d}-01"
+def rest(path,method="GET",payload=None,prefer=None):
+ data=None if payload is None else json.dumps(payload,ensure_ascii=False).encode()
+ headers={"apikey":KEY,"Authorization":"Bearer "+KEY,"Content-Type":"application/json"}
+ if prefer:headers["Prefer"]=prefer
+ req=urllib.request.Request(SUPA+"/rest/v1/"+path,data=data,headers=headers,method=method)
+ with urllib.request.urlopen(req,timeout=90) as r:b=r.read()
+ return json.loads(b) if b else []
+def batches(xs,n):
+ for i in range(0,len(xs),n):yield xs[i:i+n]
+class Text(HTMLParser):
+ def __init__(self):super().__init__(convert_charrefs=True);self.parts=[]
+ def handle_starttag(self,tag,attrs):
+  if tag in ("br","p","div","li","tr","h1","h2","h3","h4"):self.parts.append("\n")
+ def handle_endtag(self,tag):
+  if tag in ("p","div","li","tr","h1","h2","h3","h4"):self.parts.append("\n")
+ def handle_data(self,data):self.parts.append(data)
+def plain(html):
+ p=Text();p.feed(html or "");return "\n".join(x.strip() for x in "".join(p.parts).splitlines() if x.strip())
+def norm(s):
+ import unicodedata
+ return "".join(c for c in unicodedata.normalize("NFKD",s).upper() if not unicodedata.combining(c))
+def slot_for(s):
+ h=norm(s)
+ if "FEDERAL" in h or re.search(r"\bFED\b",h):return None
+ for key,slot in [("PPT","09:00"),("PTM","11:00"),("PTV","16:00"),("PTN","18:00")]:
+  if re.search(r"\b"+key+r"\b",h):return slot
+ if "CORUJA" in h or "CORUJINHA" in h or re.search(r"\bCOR\b",h):return "21:00"
+ if re.search(r"\bPT[- ]?(?:RIO|RJ)\b",h) or "PARA TODOS" in h or re.search(r"\bPT\b",h):return "14:00"
+ return None
+def parse_date(text):
+ m=re.search(r"(\d{2})[/-](\d{2})[/-](\d{2,4})",text)
+ if not m:return None
+ y=int(m.group(3));y=y+2000 if y<70 else (y+1900 if y<100 else y)
+ try:return f"{y:04d}-{int(m.group(2)):02d}-{int(m.group(1)):02d}"
+ except:return None
+def parse_entry(title,html):
+ text=plain(html);full=title+"\n"+text;draw_date=parse_date(full)
+ if not draw_date:return [],[]
+ default_slot=slot_for(title) or slot_for(text)
+ current=default_slot;obs=[];bad=[]
+ for line in text.splitlines():
+  n=norm(line)
+  if "FEDERAL" in n or re.search(r"\bFED\b",n):current=None;continue
+  candidate=slot_for(line)
+  if candidate:current=candidate
+  m=re.match(r"^\s*([1-5])\s*(?:[º°.]|[-–])?\s*[-–]?\s*(\d{4})(?:\s*[-–]?\s*(\d{1,2})\b)?",line)
+  if not m or not current:continue
+  pos=int(m.group(1));milhar=m.group(2);last=int(milhar[-2:]);g=25 if last==0 else (last-1)//4+1
+  if milhar=="0000":continue
+  pg=int(m.group(3)) if m.group(3) else None
+  if pg is not None and pg!=g:bad.append({"date":draw_date,"slot":current,"position":pos,"milhar":milhar,"published_group":pg,"derived_group":g});continue
+  obs.append({"date":draw_date,"slot":current,"position":pos,"milhar":milhar,"group":g})
+ # Deduplicate identical rows parsed twice from title/body formatting.
+ uniq={(x["date"],x["slot"],x["position"],x["milhar"]):x for x in obs}
+ return list(uniq.values()),bad
+def robot_delay(base):
+ req=urllib.request.Request(base+"/robots.txt",headers={"User-Agent":UA})
+ try:
+  with urllib.request.urlopen(req,timeout=20) as r:txt=r.read().decode("utf-8","replace")
+ except urllib.error.HTTPError as e:
+  if e.code==404:return 1.2,None
+  raise
+ rp=urllib.robotparser.RobotFileParser();rp.set_url(base+"/robots.txt");rp.parse(txt.splitlines())
+ if not rp.can_fetch(UA,base+"/feeds/posts/default"):raise RuntimeError("robots.txt bloqueia feed "+base)
+ return max(1.0,float(rp.crawl_delay(UA) or rp.crawl_delay("*") or 1.2)),rp
+def fetch(url):
+ req=urllib.request.Request(url,headers={"User-Agent":UA,"Accept":"application/atom+xml,text/html"})
+ with urllib.request.urlopen(req,timeout=45) as r:return r.read()
+def entry_list(xml):
+ root=ET.fromstring(xml);entries=root.findall("a:entry",NS);out=[]
+ for e in entries:
+  title=e.findtext("a:title",default="",namespaces=NS)
+  node=e.find("a:content",NS)
+  if node is None:node=e.find("a:summary",NS)
+  content=node.text if node is not None else ""
+  link=""
+  for l in e.findall("a:link",NS):
+   if l.attrib.get("rel")=="alternate":link=l.attrib.get("href","");break
+  out.append((title,content,link))
+ return out
+def main():
+ sources={
+  "BLOG_ARQUIVOS_1994_2010":{"base":"https://arquivosdojogodobicho.blogspot.com","prefix":"Resultado do jogo do bicho " ,"years":range(1994,2011)},
+  "OBICHEIRO_BLOGGER_2011_2024":{"base":"https://obicheiro.blogspot.com","prefix":"Resultados do Jogo do Bicho ","years":range(2011,2025)}
+ }
+ if DRY:
+  delay_a,rp_a=robot_delay(sources["BLOG_ARQUIVOS_1994_2010"]["base"])
+  delay_b,rp_b=robot_delay(sources["OBICHEIRO_BLOGGER_2011_2024"]["base"])
+  REPORT["robots_allowed"]=True
+ else:
+  source_ids={}
+  for code in sources:
+   got=rest("orbit_sources?select=id&code=eq."+code)
+   if not got:raise RuntimeError("Fonte não cadastrada: "+code)
+   source_ids[code]=got[0]["id"]
+  delay_a,rp_a=robot_delay(sources["BLOG_ARQUIVOS_1994_2010"]["base"])
+  delay_b,rp_b=robot_delay(sources["OBICHEIRO_BLOGGER_2011_2024"]["base"])
+ for y,m in month_range(START,END):
+  code="BLOG_ARQUIVOS_1994_2010" if y<=2010 else "OBICHEIRO_BLOGGER_2011_2024"
+  cfg=sources[code]
+  if y not in cfg["years"]:continue
+  base=cfg["base"];delay=delay_a if code.startswith("BLOG_") else delay_b;rp=rp_a if code.startswith("BLOG_") else rp_b
+  label=cfg["prefix"]+MONTHS[m-1]+" "+str(y)
+  feedbase=base+"/feeds/posts/default/-/"+urllib.parse.quote(label,safe="")
+  REPORT["months"]+=1
+  sid=source_ids[code] if not DRY else "dry:"+code
+  if not DRY:
+   state=rest("orbit_backfill_months?select=status&source_id=eq."+sid+"&month_start=eq."+month_start(y,m))
+   if state and state[0]["status"]=="COMPLETED":REPORT["months_skipped"]+=1;continue
+   rest("orbit_backfill_months?on_conflict=source_id,month_start","POST",{"source_id":sid,"month_start":month_start(y,m),"status":"RUNNING","started_at":datetime.now(timezone.utc).isoformat()},"resolution=merge-duplicates,return=minimal")
+  try:
+   feed_page=1;month_obs=0;month_posts=0;pages=0
+   while True:
+    params=urllib.parse.urlencode({"alt":"atom","max-results":"150","start-index":str((feed_page-1)*150+1)})
+    url=feedbase+"?"+params
+    if rp and not rp.can_fetch(UA,url):raise RuntimeError("robots.txt bloqueia "+url)
+    xml=fetch(url);entries=entry_list(xml)
+    if not entries:break
+    pages+=1;REPORT["feed_pages"]+=1;REPORT["posts"]+=len(entries)
+    captures=[];obs_by_hash={};bad_by_hash={}
+    for title,html,link in entries:
+     obs,bad=parse_entry(title,html)
+     if not obs and not bad:continue
+     entry_body=(title+"\n"+html).encode("utf-8","replace");h=sha(entry_body)
+     captures.append({"source_id":sid,"requested_url":link or url+"#"+str(feed_page)+"-"+str(len(captures)),"captured_at":datetime.now(timezone.utc).isoformat(),"http_status":200,"content_type":"application/atom+xml","content_sha256":h,"byte_length":len(entry_body),"body_text":entry_body.decode("utf-8","replace"),"capture_status":"FETCHED" if obs else "PARSE_ERROR","parser_version":"blogger_archive_v1","error_text":None if obs else "Grupo publicado divergente"})
+     obs_by_hash[h]=obs;bad_by_hash[h]=bad
+    if captures:
+     for cap in captures:
+      if obs_by_hash.get(cap["content_sha256"]):REPORT["parsed_posts"]+=1
+      REPORT["observations"]+=len(obs_by_hash.get(cap["content_sha256"],[]));REPORT["invalid_rows"]+=len(bad_by_hash.get(cap["content_sha256"],[]))
+     if not DRY:
+      hashes=[x["content_sha256"] for x in captures];existing={}
+      for part in batches(hashes,25):
+       q="orbit_raw_captures?select=id,content_sha256&source_id=eq."+sid+"&content_sha256=in.("+",".join(part)+")"
+       for x in rest(q):existing[x["content_sha256"]]=x["id"]
+      new={x["content_sha256"]:x for x in captures if x["content_sha256"] not in existing}
+      for part in batches(list(new.values()),25):
+       for x in rest("orbit_raw_captures","POST",part,"return=representation"):existing[x["content_sha256"]]=x["id"]
+      rows=[];badrows=[]
+      for cap in captures:
+       h=cap["content_sha256"];rid=existing[h]
+       for x in obs_by_hash[h]:
+        rows.append({"raw_capture_id":rid,"source_id":sid,"universe":"PTI_REGULAR","draw_date":x["date"],"draw_slot":x["slot"],"position":x["position"],"milhar":x["milhar"],"animal_group":x["group"],"parser_version":"blogger_archive_v1"})
+       for x in bad_by_hash[h]:
+        badrows.append({"raw_capture_id":rid,"universe":"PTI_REGULAR","draw_date":x["date"],"draw_slot":x["slot"],"position":x["position"],"reason_code":"BLOGGER_GROUP_MISMATCH","dedupe_key":"blogger:"+h+":"+x["date"]+":"+x["slot"]+":"+str(x["position"]),"details":x})
+      for part in batches(rows,500):rest("orbit_source_observations?on_conflict=raw_capture_id,draw_date,draw_slot,position","POST",part,"resolution=ignore-duplicates,return=minimal")
+      for part in batches(badrows,250):rest("orbit_quarantine?on_conflict=dedupe_key","POST",part,"resolution=ignore-duplicates,return=minimal")
+      month_obs+=len(rows)
+    month_posts+=len(entries)
+    feed_page+=1
+    if feed_page>100:raise RuntimeError("Limite de 100 páginas por mês excedido")
+    time.sleep(delay)
+   if month_posts==0:
+    status="NO_ARCHIVE"
+   else:status="COMPLETED"
+   if not DRY:
+    if month_posts:
+     last_day=__import__("calendar").monthrange(y,m)[1]
+     rest("rpc/orbit_reconcile_month","POST",{"p_from":month_start(y,m),"p_to":f"{y:04d}-{m:02d}-{last_day:02d}","p_universe":"PTI_REGULAR"})
+    rest("orbit_backfill_months?on_conflict=source_id,month_start","POST",{"source_id":sid,"month_start":month_start(y,m),"status":status,"pages_found":month_posts,"pages_parsed":pages,"observations_inserted":month_obs,"completed_at":datetime.now(timezone.utc).isoformat()},"resolution=merge-duplicates,return=minimal")
+  except Exception as e:
+   REPORT["errors"].append(f"{code}:{label}:{str(e)[:180]}")
+   if not DRY:
+    try:rest("orbit_backfill_months?on_conflict=source_id,month_start","POST",{"source_id":sid,"month_start":month_start(y,m),"status":"FAILED","error_text":str(e)[:500],"completed_at":datetime.now(timezone.utc).isoformat()},"resolution=merge-duplicates,return=minimal")
+    except:pass
+   if "robots" in str(e).lower():break
+  time.sleep(delay)
+ Path("blogger-backfill-report.json").write_text(json.dumps(REPORT,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+ print("BLOGGER_BACKFILL_REPORT_BEGIN");print(json.dumps(REPORT,ensure_ascii=False,indent=2));print("BLOGGER_BACKFILL_REPORT_END")
+ if REPORT["errors"]:sys.exit(2)
+ if DRY and REPORT["observations"]==0:sys.exit("Nenhuma observação histórica foi interpretada no teste")
+if __name__=="__main__":main()
+
+
+========================================================================================
+ARQUIVO: sistema/scripts/backfill_eojogodobicho_archive.py
+========================================================================================
+
+#!/usr/bin/env python3
+"""Backfill PTI results from the eojogodobicho.com monthly archive.
+Respects robots.txt, stores original HTML + SHA-256, imports only the first five prizes,
+and never auto-confirms a secondary-source result.
+"""
+import os,re,sys,json,time,hashlib,calendar,urllib.request,urllib.parse,urllib.robotparser
+from pathlib import Path
+from datetime import date,datetime,timezone
+from html.parser import HTMLParser
+from urllib.parse import urljoin
+
+BASE_URL="https://www.eojogodobicho.com"
+UA="PT-RIO-ORBIT/1.0 (historical research archive; repository contact)"
+SUPA=os.environ.get("SUPABASE_URL","").rstrip()
+KEY=os.environ.get("SUPABASE_SERVICE_ROLE_KEY","")
+DRY=not(SUPA and KEY)
+START=os.environ.get("ORBIT_BACKFILL_START","2019-07")
+END=os.environ.get("ORBIT_BACKFILL_END",datetime.now().strftime("%Y-%m"))
+DELAY=float(os.environ.get("ORBIT_BACKFILL_DELAY","1.2"))
+MAX_PAGES=int(os.environ.get("ORBIT_BACKFILL_MAX_PAGES","0"))
+REPORT={"mode":"DRY_RUN" if DRY else "LIVE_IMPORT","source":"EOJOGODOBICHO_ARCHIVE","months":0,"months_skipped":0,"pages_found":0,"pages_fetched":0,"pages_parsed":0,"observations":0,"invalid_group_rows":0,"robots_allowed":False,"errors":[]}
+ROBOTS=None
+
+def digest(b):return hashlib.sha256(b).hexdigest()
+def month_range(a,b):
+    y,m=map(int,a.split("-"));ey,em=map(int,b.split("-"))
+    while (y,m)<=(ey,em):
+        yield y,m
+        m+=1
+        if m==13:y+=1;m=1
+def month_start(y,m):return f"{y:04d}-{m:02d}-01"
+def fetch(url):
+    req=urllib.request.Request(url,headers={"User-Agent":UA,"Accept":"text/html"})
+    with urllib.request.urlopen(req,timeout=40) as r:return r.status,r.headers.get("Content-Type",""),r.read()
+def robot_delay():
+    global ROBOTS
+    req=urllib.request.Request(BASE_URL+"/robots.txt",headers={"User-Agent":UA})
+    try:
+        with urllib.request.urlopen(req,timeout=20) as r:txt=r.read().decode("utf-8","replace")
+    except urllib.error.HTTPError as e:
+        if e.code==404:REPORT["robots_allowed"]=True;return 1.2
+        raise RuntimeError("Não foi possível validar robots.txt: HTTP "+str(e.code))
+    rp=urllib.robotparser.RobotFileParser();rp.set_url(BASE_URL+"/robots.txt");rp.parse(txt.splitlines())
+    if not rp.can_fetch(UA,BASE_URL+"/historico.html"):raise RuntimeError("robots.txt não autoriza o arquivo histórico")
+    ROBOTS=rp
+    delay=rp.crawl_delay(UA) or rp.crawl_delay("*") or 1.2
+    REPORT["robots_allowed"]=True
+    return max(1.0,float(delay))
+class Links(HTMLParser):
+    def __init__(self):super().__init__(convert_charrefs=True);self.hrefs=[]
+    def handle_starttag(self,tag,attrs):
+        if tag=="a":
+            d=dict(attrs)
+            if d.get("href"):self.hrefs.append(d["href"])
+class Daily(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True);self.heading="";self.in_h=False;self.in_table=False;self.in_cell=False;self.cell=[];self.row=[];self.rows=[];self.tables=[];self.current_heading=""
+    def handle_starttag(self,tag,attrs):
+        if tag=="h3":self.in_h=True;self.heading=""
+        elif tag=="table":self.in_table=True;self.current_heading=self.heading;self.rows=[]
+        elif tag=="tr" and self.in_table:self.row=[]
+        elif tag in ("td","th") and self.in_table:self.in_cell=True;self.cell=[]
+    def handle_data(self,data):
+        if self.in_h:self.heading+=data
+        if self.in_cell:self.cell.append(data)
+    def handle_endtag(self,tag):
+        if tag in ("td","th") and self.in_cell:
+            self.row.append(" ".join("".join(self.cell).split()));self.in_cell=False
+        elif tag=="tr" and self.in_table:
+            if self.row:self.rows.append(self.row)
+        elif tag=="table" and self.in_table:
+            self.tables.append((self.current_heading,list(self.rows)));self.in_table=False
+        elif tag=="h3":self.in_h=False;self.heading=" ".join(self.heading.split())
+def norm(s):
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFKD",s).upper() if not unicodedata.combining(c))
+def slot_for(heading):
+    h=norm(heading)
+    if "FED" in h or "FEDERAL" in h:return None
+    if re.search(r"\bPPT\b",h):return "09:00"
+    if re.search(r"\bPTM\b",h):return "11:00"
+    if re.search(r"\bPTV\b",h):return "16:00"
+    if re.search(r"\bPTN\b",h):return "18:00"
+    if re.search(r"\bCOR\b",h) or "CORUJ" in h:return "21:00"
+    if re.search(r"\bPT\b",h):return "14:00"
+    return None
+def parse_day(html,url):
+    m=re.search(r"resultados-do-bicho-(\d{2})-(\d{2})-(\d{4})\.html",url)
+    if not m:return [],[]
+    draw_date=f"{m.group(3)}-{m.group(2)}-{m.group(1)}"
+    p=Daily();p.feed(html.decode("utf-8","replace"));p.close()
+    observations=[];bad=[]
+    for heading,rows in p.tables:
+        slot=slot_for(heading)
+        if not slot:continue
+        for row in rows:
+            if len(row)<3:continue
+            pm=re.match(r"\s*(\d+)\s*º?",row[0])
+            if not pm:continue
+            pos=int(pm.group(1))
+            if not 1<=pos<=5:continue
+            mm=re.search(r"\b(\d{4})\b",row[1])
+            gm=re.search(r"\b(\d{1,2})\b",row[2])
+            if not mm:continue
+            milhar=mm.group(1);last=int(milhar[-2:]);group=25 if last==0 else (last-1)//4+1
+            if milhar=="0000":continue
+            if gm and int(gm.group(1))!=group:
+                bad.append({"date":draw_date,"slot":slot,"position":pos,"milhar":milhar,"published_group":int(gm.group(1)),"derived_group":group})
+                continue
+            observations.append({"date":draw_date,"slot":slot,"position":pos,"milhar":milhar,"group":group})
+    return observations,bad
+def rest(path,method="GET",payload=None,prefer=None):
+    data=None if payload is None else json.dumps(payload,ensure_ascii=False).encode()
+    headers={"apikey":KEY,"Authorization":"Bearer "+KEY,"Content-Type":"application/json"}
+    if prefer:headers["Prefer"]=prefer
+    req=urllib.request.Request(SUPA+"/rest/v1/"+path,data=data,headers=headers,method=method)
+    with urllib.request.urlopen(req,timeout=90) as r:
+        b=r.read()
+    return json.loads(b) if b else []
+def batches(xs,n):
+    for i in range(0,len(xs),n):yield xs[i:i+n]
+def main():
+    delay=max(DELAY,robot_delay())
+    hist_status,_,hist=fetch(BASE_URL+"/historico.html")
+    links=Links();links.feed(hist.decode("utf-8","replace"));monthly={}
+    for href in links.hrefs:
+        u=urljoin(BASE_URL,href);m=re.search(r"/arquivo-(\d{4})-(\d{2})\.html$",u)
+        if m:monthly[m.group(1)+"-"+m.group(2)]=u
+    if not monthly:raise RuntimeError("Nenhum link mensal reconhecido em historico.html")
+    source_id=None
+    if not DRY:
+        src=rest("orbit_sources?select=id&code=eq.EOJOGODOBICHO_ARCHIVE")
+        if not src:raise RuntimeError("Fonte EOJOGODOBICHO_ARCHIVE ausente; aplique as migrações Supabase")
+        source_id=src[0]["id"]
+    page_total=0
+    for y,m in month_range(START,END):
+        ym=f"{y:04d}-{m:02d}";month_url=monthly.get(ym)
+        REPORT["months"]+=1
+        if not month_url:
+            if not DRY:
+                rest("orbit_backfill_months?on_conflict=source_id,month_start","POST",{"source_id":source_id,"month_start":month_start(y,m),"status":"NO_ARCHIVE","error_text":"Mês ausente no índice histórico da fonte"},"resolution=merge-duplicates,return=minimal")
+            continue
+        if not DRY:
+            state=rest("orbit_backfill_months?select=status&source_id=eq."+source_id+"&month_start=eq."+month_start(y,m))
+            if state and state[0]["status"]=="COMPLETED":
+                REPORT["months_skipped"]+=1;continue
+            rest("orbit_backfill_months?on_conflict=source_id,month_start","POST",{"source_id":source_id,"month_start":month_start(y,m),"status":"RUNNING","started_at":datetime.now(timezone.utc).isoformat()},"resolution=merge-duplicates,return=minimal")
+        try:
+            if ROBOTS and not ROBOTS.can_fetch(UA,month_url):raise RuntimeError("robots.txt bloqueou "+month_url)
+            st,ct,month_html=fetch(month_url)
+            time.sleep(delay)
+            if st!=200:raise RuntimeError("Mês HTTP "+str(st))
+            ml=Links();ml.feed(month_html.decode("utf-8","replace"))
+            day_urls=sorted({urljoin(BASE_URL,h) for h in ml.hrefs if re.search(r"resultados-do-bicho-\d{2}-\d{2}-\d{4}\.html",h)})
+            REPORT["pages_found"]+=len(day_urls)
+            if MAX_PAGES:day_urls=day_urls[:MAX_PAGES]
+            captures=[];parsed_by_url={};bad_by_url={}
+            for url in day_urls:
+                if ROBOTS and not ROBOTS.can_fetch(UA,url):raise RuntimeError("robots.txt bloqueou "+url)
+                status,ctype,body=fetch(url);REPORT["pages_fetched"]+=1
+                if status!=200:REPORT["errors"].append("HTTP "+str(status)+" "+url);time.sleep(delay);continue
+                obs,bad=parse_day(body,url)
+                REPORT["pages_parsed"]+=1 if obs else 0;REPORT["observations"]+=len(obs);REPORT["invalid_group_rows"]+=len(bad)
+                parsed_by_url[url]=obs;bad_by_url[url]=bad
+                h=digest(body)
+                captures.append({"source_id":source_id,"requested_url":url,"captured_at":datetime.now(timezone.utc).isoformat(),"http_status":status,"content_type":ctype,"content_sha256":h,"byte_length":len(body),"body_text":body.decode("utf-8","replace"),"capture_status":"FETCHED" if obs else "PARSE_ERROR","parser_version":"eojogodobicho_archive_v1","error_text":None if obs else "Nenhuma tabela G1-G5 reconhecida"})
+                time.sleep(delay)
+            if not DRY and captures:
+                hashes=[x["content_sha256"] for x in captures];existing={}
+                for part in batches(hashes,25):
+                    q="orbit_raw_captures?select=id,content_sha256&source_id=eq."+source_id+"&content_sha256=in.("+",".join(part)+")"
+                    for x in rest(q):existing[x["content_sha256"]]=x["id"]
+                new=[x for x in captures if x["content_sha256"] not in existing]
+                for part in batches(new,25):
+                    got=rest("orbit_raw_captures","POST",part,"return=representation")
+                    for x in got:existing[x["content_sha256"]]=x["id"]
+                rows=[];badrows=[]
+                for cap in captures:
+                    rid=existing[cap["content_sha256"]]
+                    url=cap["requested_url"]
+                    for x in parsed_by_url.get(url,[]):
+                        rows.append({"raw_capture_id":rid,"source_id":source_id,"universe":"PTI_REGULAR","draw_date":x["date"],"draw_slot":x["slot"],"position":x["position"],"milhar":x["milhar"],"animal_group":x["group"],"parser_version":"eojogodobicho_archive_v1"})
+                    for x in bad_by_url.get(url,[]):
+                        badrows.append({"raw_capture_id":rid,"universe":"PTI_REGULAR","draw_date":x["date"],"draw_slot":x["slot"],"position":x["position"],"reason_code":"ARCHIVE_GROUP_MISMATCH","dedupe_key":"eojogo:"+cap["content_sha256"]+":"+x["date"]+":"+x["slot"]+":"+str(x["position"]),"details":x})
+                for part in batches(rows,500):rest("orbit_source_observations?on_conflict=raw_capture_id,draw_date,draw_slot,position","POST",part,"resolution=ignore-duplicates,return=minimal")
+                for part in batches(badrows,250):rest("orbit_quarantine?on_conflict=dedupe_key","POST",part,"resolution=ignore-duplicates,return=minimal")
+                rest("rpc/orbit_reconcile_month","POST",{"p_from":month_start(y,m),"p_to":f"{y:04d}-{m:02d}-{calendar.monthrange(y,m)[1]:02d}","p_universe":"PTI_REGULAR"})
+                rest("orbit_backfill_months?on_conflict=source_id,month_start","POST",{"source_id":source_id,"month_start":month_start(y,m),"status":"COMPLETED","pages_found":len(day_urls),"pages_parsed":sum(1 for x in parsed_by_url.values() if x),"observations_inserted":sum(len(x) for x in parsed_by_url.values()),"completed_at":datetime.now(timezone.utc).isoformat()},"resolution=merge-duplicates,return=minimal")
+            page_total+=len(day_urls)
+        except Exception as e:
+            REPORT["errors"].append(ym+":"+str(e)[:200])
+            if not DRY:
+                try:rest("orbit_backfill_months?on_conflict=source_id,month_start","POST",{"source_id":source_id,"month_start":month_start(y,m),"status":"FAILED","error_text":str(e)[:500],"completed_at":datetime.now(timezone.utc).isoformat()},"resolution=merge-duplicates,return=minimal")
+                except:pass
+            if "robots" in str(e).lower():break
+    REPORT["pages_total_processed"]=page_total
+    Path("eojogo-backfill-report.json").write_text(json.dumps(REPORT,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+    print("EOJOGO_BACKFILL_REPORT_BEGIN");print(json.dumps(REPORT,ensure_ascii=False,indent=2));print("EOJOGO_BACKFILL_REPORT_END")
+    if REPORT["errors"]:sys.exit(2)
+if __name__=="__main__":main()
+
+
+========================================================================================
+ARQUIVO: sistema/scripts/migrate_legacy_to_supabase.py
+========================================================================================
+
+#!/usr/bin/env python3
+"""Idempotent import of preserved legacy PT-RIO evidence into Supabase.
+Dry-run (no credentials) inventories and validates only; live import requires URL + service role.
+"""
+import os,sys,json,sqlite3,hashlib,urllib.request,urllib.parse
+from pathlib import Path
+from datetime import datetime,timezone
+ROOT=Path(__file__).resolve().parents[2]
+LEGACY=ROOT/"legado_orbit"
+DATA_DB=LEGACY/"data/store/data.db"
+LAB_DB=LEGACY/"data/lab/lab.db"
+BASE=os.environ.get("SUPABASE_URL","").rstrip("/")
+KEY=os.environ.get("SUPABASE_SERVICE_ROLE_KEY","")
+DRY=not (BASE and KEY)
+REPORT={"mode":"DRY_RUN" if DRY else "LIVE_IMPORT","raw_sources":0,"legacy_observations":0,"clean_observations":0,"quarantine":0,"raw_in_files":0,"raw_in_observations":0,"archive_records":0,"reconciled_events":0,"errors":[]}
+def sha(b): return hashlib.sha256(b).hexdigest()
+def rest(path,method="GET",payload=None,prefer=None):
+    data=None if payload is None else json.dumps(payload,ensure_ascii=False).encode()
+    headers={"apikey":KEY,"Authorization":"Bearer "+KEY,"Content-Type":"application/json"}
+    if prefer: headers["Prefer"]=prefer
+    req=urllib.request.Request(BASE+"/rest/v1/"+path,data=data,headers=headers,method=method)
+    with urllib.request.urlopen(req,timeout=90) as r:
+        raw=r.read()
+    return json.loads(raw) if raw else []
+def iso_epoch(v):
+    try:return datetime.fromtimestamp(int(v),timezone.utc).isoformat()
+    except:return datetime.now(timezone.utc).isoformat()
+def group(m):
+    n=int(str(m)[-2:]);return 25 if n==0 else (n-1)//4+1
+def batches(items,n=200):
+    for i in range(0,len(items),n):yield items[i:i+n]
+def source_id_map():
+    rows=rest("orbit_sources?select=id,code")
+    return {x["code"]:x["id"] for x in rows}
+def ensure_source(code,mapping):
+    if code in mapping:return mapping[code]
+    row={"code":code,"label":"Fonte legada "+code,"base_url":"legacy://"+code,"universe":"DESCONHECIDA","enabled":False}
+    got=rest("orbit_sources?on_conflict=code","POST",row,"resolution=ignore-duplicates,return=representation")
+    if not got: got=rest("orbit_sources?select=id,code&code=eq."+urllib.parse.quote(code,safe=""))
+    sid=got[0]["id"];mapping[code]=sid;return sid
+def raw_capture(source_id,code,name,content,when):
+    digest=sha(content); text=content.decode("utf-8","replace")
+    payload={"source_id":source_id,"requested_url":"legacy://"+code+"/"+name,"captured_at":when,
+      "http_status":200,"content_type":"text/html","content_sha256":digest,"byte_length":len(content),
+      "body_text":text,"capture_status":"FETCHED","parser_version":"legacy_preserved_v1"}
+    if DRY:return "dry:"+digest,digest
+    got=rest("orbit_raw_captures?on_conflict=source_id,content_sha256","POST",payload,"resolution=ignore-duplicates,return=representation")
+    if got:return got[0]["id"],digest
+    found=rest("orbit_raw_captures?select=id&source_id=eq."+source_id+"&content_sha256=eq."+digest)
+    if not found:raise RuntimeError("Captura não encontrada após upsert "+digest)
+    return found[0]["id"],digest
+def insert_rows(rows):
+    if DRY:return
+    for part in batches(rows,250):
+        rest("orbit_source_observations?on_conflict=raw_capture_id,draw_date,draw_slot,position","POST",part,"resolution=ignore-duplicates,return=minimal")
+def archive_rows(rows):
+    REPORT["archive_records"]+=len(rows)
+    if DRY:return
+    for part in batches(rows,200):
+        rest("orbit_legacy_archive","POST",part,"resolution=ignore-duplicates,return=minimal")
+def main():
+    if not DATA_DB.is_file():raise RuntimeError("Banco histórico data.db ausente")
+    con=sqlite3.connect(f"file:{DATA_DB}?mode=ro",uri=True);con.row_factory=sqlite3.Row
+    if con.execute("PRAGMA integrity_check").fetchone()[0]!="ok":raise RuntimeError("integrity_check do banco histórico falhou")
+    clean_ids={r[0] for r in con.execute("SELECT id FROM observations WHERE id IN (SELECT observation_id FROM v_clean_results)")} if False else set()
+    clean_keys={(r["raw_id"],r["draw_date"],r["draw_time"],r["position"]) for r in con.execute("SELECT o.raw_id,o.draw_date,o.draw_time,o.position FROM v_clean_results o")}
+    temporal={r[0] for r in con.execute("SELECT observation_id FROM v_temporal_quarantine")}
+    qmap={}
+    for r in con.execute("SELECT observation_id,divergence_id FROM quarantine"):
+        qmap.setdefault(r["observation_id"],[]).append(r["divergence_id"])
+    voids={r["observation_id"]:r["motivo"] for r in con.execute("SELECT observation_id,motivo FROM anuladas")}
+    srcmap=source_id_map() if not DRY else {}
+    rawmap={}
+    raw_rows=con.execute("SELECT * FROM raw_sources ORDER BY id").fetchall()
+    for rr in raw_rows:
+        p=LEGACY/"data/store"/rr["stored_rel"]
+        if not p.is_file():REPORT["errors"].append("raw_missing:"+rr["stored_rel"]);continue
+        data=p.read_bytes()
+        if len(data)!=rr["size"] or sha(data)!=rr["sha256"]:
+            REPORT["errors"].append("raw_hash_mismatch:"+rr["stored_rel"]);continue
+        code=str(rr["source_name"]).strip().upper()
+        sid=ensure_source(code,srcmap) if not DRY else "dry:"+code
+        rid,digest=raw_capture(sid,code,rr["original_name"],data,iso_epoch(rr["ingested_at"]))
+        rawmap[rr["id"]]=(rid,sid,code)
+        REPORT["raw_sources"]+=1
+    observations=con.execute("SELECT * FROM observations ORDER BY id").fetchall()
+    pending=[]; quarantine_payload=[]
+    for o in observations:
+        if o["raw_id"] not in rawmap:continue
+        rid,sid,code=rawmap[o["raw_id"]]
+        m=str(o["milhar"]).zfill(4)
+        if len(m)!=4 or not m.isdigit() or m=="0000" or group(m)!=int(o["grupo"]):
+            quarantine_payload.append({"raw_capture_id":rid,"universe":"PTI_REGULAR","draw_date":o["draw_date"],"draw_slot":o["draw_time"],"position":o["position"],"reason_code":"LEGACY_INVALID_ROW","dedupe_key":"obs:"+str(o["id"])+":INVALID","details":{"legacy_observation_id":o["id"],"milhar":m,"stored_group":o["grupo"]}})
+            continue
+        pending.append({"raw_capture_id":rid,"source_id":sid,"universe":"PTI_REGULAR" if code in ("PIXNOBICHO","RESULTADO_FACIL","OJOGODOBICHO","JB_PREMIADO") else "DESCONHECIDA",
+          "draw_date":o["draw_date"],"draw_slot":o["draw_time"],"position":o["position"],"milhar":m,"animal_group":group(m),"parser_version":"legacy_database_v1"})
+        key=(o["raw_id"],o["draw_date"],o["draw_time"],o["position"])
+        reason=None;details={"legacy_observation_id":o["id"]}
+        if o["id"] in qmap:reason="LEGACY_SOURCE_DIVERGENCE";details["divergence_ids"]=qmap[o["id"]]
+        if o["id"] in temporal:reason="LEGACY_TEMPORAL_QUARANTINE"
+        if o["id"] in voids:reason="LEGACY_VOID";details["void_reason"]=voids[o["id"]]
+        if reason:quarantine_payload.append({"raw_capture_id":rid,"universe":"PTI_REGULAR","draw_date":o["draw_date"],"draw_slot":o["draw_time"],"position":o["position"],"reason_code":reason,"dedupe_key":"obs:"+str(o["id"])+":"+reason,"details":details})
+    REPORT["legacy_observations"]=len(pending);REPORT["clean_observations"]=len(clean_keys);REPORT["quarantine"]=len(quarantine_payload)
+    insert_rows(pending)
+    if not DRY:
+        for part in batches(quarantine_payload,250):rest("orbit_quarantine?on_conflict=dedupe_key","POST",part,"resolution=ignore-duplicates,return=minimal")
+    # Archive every SQLite table as a separate dataset. This preserves old audit trails and lab predictions without mixing them into official results.
+    for dbpath,dataset_code in [(DATA_DB,"LEGACY_DATA_DB"),(LAB_DB,"LEGACY_LAB_DB"),(LEGACY/"data/lab/lab.db.pre_targets.bak","LEGACY_LAB_DB_PRE_TARGETS")]:
+        if not dbpath.is_file():continue
+        dbsha=sha(dbpath.read_bytes());dbcon=sqlite3.connect(f"file:{dbpath}?mode=ro",uri=True);dbcon.row_factory=sqlite3.Row
+        if dbcon.execute("PRAGMA integrity_check").fetchone()[0]!="ok":raise RuntimeError("integrity_check falhou: "+str(dbpath))
+        for tabrow in dbcon.execute("SELECT name FROM sqlite_master WHERE type='table'"):
+            tab=tabrow[0];quoted='"'+tab.replace('"','""')+'"';legacy=[]
+            for row in dbcon.execute("SELECT * FROM "+quoted):
+                obj=dict(row);key=str(obj.get("id",obj.get("observation_id",obj.get("pred_id",obj.get("seq",sha(json.dumps(obj,sort_keys=True).encode()))))))
+                if tab=="quarantine":key=str(obj.get("observation_id"))+":"+str(obj.get("divergence_id"))
+                legacy.append({"dataset_code":dataset_code,"record_type":tab,"legacy_key":key,"source_file":str(dbpath.relative_to(ROOT)),"source_sha256":dbsha,"payload":obj})
+            archive_rows(legacy)
+        dbcon.close()
+    # Preserve JSONL evidence (including Federal as a separate archive; never merge into PTI).
+    for p in LEGACY.rglob("*.jsonl"):
+        digest=sha(p.read_bytes()); rows=[]
+        for i,line in enumerate(p.read_text(encoding="utf-8",errors="replace").splitlines(),1):
+            if not line.strip():continue
+            try:obj=json.loads(line)
+            except:obj={"raw_line":line}
+            rows.append({"dataset_code":"LEGACY_JSONL","record_type":p.stem,"legacy_key":str(obj.get("id",obj.get("concurso",i)))+":"+str(i),"source_file":str(p.relative_to(ROOT)),"source_sha256":digest,"payload":obj})
+        archive_rows(rows)
+    # Parse every preserved automatic HTML snapshot with the original, read-only parser.
+    sys.path.insert(0,str(LEGACY/"runtime"))
+    from ptrio_parsers import PARSERS
+    auto=LEGACY/"data/raw_in/COLETA_AUTOMATICA"
+    for p in sorted(auto.rglob("*.html")):
+        rel=p.relative_to(auto);code=rel.parts[0].upper()
+        if code not in PARSERS:continue
+        data=p.read_bytes();sid=ensure_source(code,srcmap) if not DRY else "dry:"+code
+        stamp=p.stem
+        try:when=datetime.strptime(stamp,"%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc).isoformat()
+        except:when=datetime.now(timezone.utc).isoformat()
+        rid,digest=raw_capture(sid,code,str(rel),data,when)
+        try:parsed=PARSERS[code][1](data.decode("utf-8","replace"))
+        except Exception as ex:
+            REPORT["errors"].append("parser:"+str(rel)+":"+str(ex)[:120]);continue
+        rows=[]
+        for x in parsed.get("rows",[]):
+            try:
+                date=datetime.strptime(x["data"],"%d/%m/%Y").date().isoformat()
+                slot=str(x["hora"])[:5];pos=int(x["posicao"]);m=str(x["milhar"]).zfill(4)
+                if m=="0000" or len(m)!=4 or not m.isdigit() or not 1<=pos<=5:continue
+                g=group(m)
+                if int(x.get("grupo",g))!=g:continue
+                rows.append({"raw_capture_id":rid,"source_id":sid,"universe":"PTI_REGULAR","draw_date":date,"draw_slot":slot,"position":pos,"milhar":m,"animal_group":g,"parser_version":"legacy_html_parser_v1"})
+            except Exception:continue
+        insert_rows(rows);REPORT["raw_in_files"]+=1;REPORT["raw_in_observations"]+=len(rows)
+    con.close()
+    if not DRY:
+        events=rest("orbit_source_observations?select=draw_date,draw_slot&universe=eq.PTI_REGULAR&limit=20000")
+        keys=sorted({(x["draw_date"],x["draw_slot"]) for x in events})
+        for d,t in keys:
+            rest("rpc/orbit_reconcile_event","POST",{"p_date":d,"p_slot":t,"p_universe":"PTI_REGULAR"})
+            REPORT["reconciled_events"]+=1
+    print("ORBIT_MIGRATION_REPORT_BEGIN")
+    print(json.dumps(REPORT,ensure_ascii=False,indent=2))
+    print("ORBIT_MIGRATION_REPORT_END")
+    Path("orbit-migration-report.json").write_text(json.dumps(REPORT,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+    if REPORT["errors"]:sys.exit(2)
+if __name__=="__main__":main()

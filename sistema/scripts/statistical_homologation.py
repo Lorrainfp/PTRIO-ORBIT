@@ -5,7 +5,7 @@ Entrada JSON:
 {
   "predictions": [{
     "universe":"PTI_REGULAR", "target":"G1", "slot":"09:00",
-    "event_id":"...", "engine_id":"frequency_distribution_v1",
+    "event_id":"...", "event_date":"YYYY-MM-DD", "event_slot":"09:00",\n    "calendar_status":"VALIDATED", "engine_version":"orbit_engines_v5",\n    "engine_id":"frequency_distribution_v1",
     "status":"HIT|MISS|PENDING|VOID", "probability_status":"...",
     "selected_group":7, "observed_group":7, "probabilities":[...25...]
   }],
@@ -58,41 +58,50 @@ def moving_block_bootstrap(
     seeds: Iterable[int] = (11, 29, 47, 83, 131),
 ) -> dict[str, Any]:
     if not values:
-        return {"n": 0, "mean": None, "ci95": [None, None], "p_two_sided": None, "seeds": []}
+        return {"n": 0, "mean": None, "ci95": [None, None], "p_two_sided_bootstrap": None, "seeds": []}
     if repetitions < 100:
         raise ValueError("repetitions must be at least 100")
     n = len(values)
     block = block_length or max(1, round(n ** (1 / 3)))
     block = min(n, max(1, block))
+    observed_mean = sum(values) / n
+    centered = [value - observed_mean for value in values]
     all_draws: list[float] = []
+    null_draws: list[float] = []
     seed_results = []
     for seed in seeds:
         rng = random.Random(int(seed))
         draws = []
+        null_samples = []
         for _ in range(repetitions):
             sample: list[float] = []
+            null_sample: list[float] = []
             while len(sample) < n:
                 start = rng.randrange(n)
-                sample.extend(values[(start + offset) % n] for offset in range(block))
+                indices = [(start + offset) % n for offset in range(block)]
+                sample.extend(values[index] for index in indices)
+                null_sample.extend(centered[index] for index in indices)
             draws.append(sum(sample[:n]) / n)
+            null_samples.append(sum(null_sample[:n]) / n)
         all_draws.extend(draws)
+        null_draws.extend(null_samples)
         seed_results.append({
             "seed": int(seed),
             "mean": sum(draws) / len(draws),
             "ci95": [quantile(draws, 0.025), quantile(draws, 0.975)],
         })
-    negative = (sum(value <= 0 for value in all_draws) + 1) / (len(all_draws) + 1)
-    positive = (sum(value >= 0 for value in all_draws) + 1) / (len(all_draws) + 1)
+    extreme = sum(abs(value) >= abs(observed_mean) for value in null_draws)
+    p_value = (extreme + 1) / (len(null_draws) + 1)
     return {
         "n": n,
         "block_length": block,
-        "mean": sum(values) / n,
+        "mean": observed_mean,
         "ci95": [quantile(all_draws, 0.025), quantile(all_draws, 0.975)],
-        "p_two_sided_bootstrap": min(1.0, 2 * min(negative, positive)),
+        "p_two_sided_bootstrap": min(1.0, p_value),
+        "p_value_method": "CENTERED_MOVING_BLOCK_BOOTSTRAP_NULL",
         "seeds": seed_results,
         "repetitions_per_seed": repetitions,
     }
-
 
 def holm_adjust(p_values: dict[str, float]) -> dict[str, float]:
     ordered = sorted(p_values.items(), key=lambda item: item[1])
@@ -111,57 +120,85 @@ def paired_engine_comparisons(
     control_engine: str = CONTROL_ENGINE,
     repetitions: int = 2000,
 ) -> list[dict[str, Any]]:
-    cohorts: dict[tuple[str, str, str], dict[str, dict[str, bool]]] = defaultdict(lambda: defaultdict(dict))
+    cohorts: dict[tuple[str, str, str, str, str], dict[str, dict[str, tuple[bool, str, str]]]] = defaultdict(lambda: defaultdict(dict))
     for row in predictions:
         status = row.get("status")
         if status not in {"HIT", "MISS"} or not row.get("event_id") or not row.get("engine_id"):
             continue
-        cohort = (str(row.get("universe", "")), str(row.get("target", "")), str(row.get("slot", "")))
-        cohorts[cohort][str(row["engine_id"])][str(row["event_id"])] = status == "HIT"
+        event_date = row.get("event_date") or row.get("draw_date") or row.get("target_date")
+        event_slot = row.get("event_slot") or row.get("draw_slot") or row.get("target_slot") or row.get("slot")
+        calendar_status = row.get("calendar_status")
+        engine_version = row.get("engine_version")
+        if not event_date or not event_slot or not calendar_status or not engine_version:
+            raise ValueError("paired comparisons require event date/slot, calendar_status and engine_version")
+        cohort = (
+            str(row.get("universe", "")),
+            str(row.get("target", "")),
+            str(event_slot),
+            str(calendar_status),
+            str(engine_version),
+        )
+        engine_id = str(row["engine_id"])
+        event_id = str(row["event_id"])
+        if event_id in cohorts[cohort][engine_id]:
+            raise ValueError(f"duplicate forecast for engine/event: {engine_id}/{event_id}")
+        cohorts[cohort][engine_id][event_id] = (status == "HIT", str(event_date), str(event_slot))
 
     reports = []
-    for (universe, target, slot), engines in sorted(cohorts.items()):
+    raw_p: dict[str, float] = {}
+    for cohort, engines in sorted(cohorts.items()):
+        universe, target, slot, calendar_status, engine_version = cohort
         control = engines.get(control_engine, {})
         if not control:
             continue
-        raw_p: dict[str, float] = {}
-        rows_for_cohort = []
         for engine_id, outcomes in sorted(engines.items()):
             if engine_id == control_engine:
                 continue
-            common = sorted(set(outcomes) & set(control))
+            common = set(outcomes) & set(control)
             if not common:
                 continue
-            differences = [int(outcomes[event]) - int(control[event]) for event in common]
-            engine_hits = sum(outcomes[event] for event in common)
-            control_hits = sum(control[event] for event in common)
+            ordered = sorted(
+                common,
+                key=lambda event: (outcomes[event][1], outcomes[event][2], event),
+            )
+            differences = [int(outcomes[event][0]) - int(control[event][0]) for event in ordered]
+            engine_hits = sum(outcomes[event][0] for event in ordered)
+            control_hits = sum(control[event][0] for event in ordered)
             boot = moving_block_bootstrap(differences, repetitions=repetitions)
+            family_key = "|".join((universe, target, slot, calendar_status, engine_version, engine_id))
             row = {
                 "universe": universe,
                 "target": target,
                 "slot": slot,
+                "calendar_status": calendar_status,
+                "engine_version": engine_version,
                 "engine_id": engine_id,
                 "control_engine": control_engine,
-                "paired_events": len(common),
+                "paired_events": len(ordered),
+                "ordered_event_ids": ordered,
                 "engine_hits": engine_hits,
                 "control_hits": control_hits,
-                "engine_hit_rate": engine_hits / len(common),
-                "engine_hit_rate_ci95": wilson_interval(engine_hits, len(common)),
-                "control_hit_rate": control_hits / len(common),
-                "control_hit_rate_ci95": wilson_interval(control_hits, len(common)),
+                "engine_hit_rate": engine_hits / len(ordered),
+                "engine_hit_rate_ci95": wilson_interval(engine_hits, len(ordered)),
+                "control_hit_rate": control_hits / len(ordered),
+                "control_hit_rate_ci95": wilson_interval(control_hits, len(ordered)),
                 "paired_hit_rate_delta": sum(differences) / len(differences),
                 "paired_delta_ci95": boot["ci95"],
                 "p_two_sided_bootstrap": boot["p_two_sided_bootstrap"],
+                "p_value_method": boot["p_value_method"],
                 "bootstrap_seeds": boot["seeds"],
+                "_holm_key": family_key,
             }
-            raw_p[engine_id] = float(boot["p_two_sided_bootstrap"])
-            rows_for_cohort.append(row)
-        adjusted = holm_adjust(raw_p)
-        for row in rows_for_cohort:
-            row["p_holm"] = adjusted[row["engine_id"]]
+            raw_p[family_key] = float(boot["p_two_sided_bootstrap"])
             reports.append(row)
-    return reports
 
+    # One predeclared family across all candidate engines and reported cohorts.
+    adjusted = holm_adjust(raw_p)
+    for row in reports:
+        row["p_holm"] = adjusted[row["_holm_key"]]
+        row["holm_family_size"] = len(raw_p)
+        del row["_holm_key"]
+    return reports
 
 def entropy_bits(sequence: list[int]) -> float:
     if not sequence:

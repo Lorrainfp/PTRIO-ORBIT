@@ -1,9 +1,10 @@
 // Daily descriptive/statistical engine batch. Reads only OFFICIAL_CONFIRMED events.
 import { isEventAvailableAtCutoff } from "../_shared/engine-temporal.ts";
+import { ENGINE_IDS } from "../_shared/engine-catalog.ts";
 const VERSION="orbit_engines_v5";
 const LOG25=Math.log2(25);
 const targets=["G1","G2","G3","G4","G5","TODOS"];
-const engineIds=["frequency_distribution_v1","trajectory_race_v1","equilibrium_deviation_v1","conditional_dependence_v1","entropy_rate_v1","trend_windows_v1","predictive_validation_v1","uniform_control_v1"];
+const engineIds=[...ENGINE_IDS];
 function H(counts:number[]){const n=counts.reduce((a,b)=>a+b,0);return n?counts.filter(x=>x>0).reduce((s,x)=>{const p=x/n;return s-p*Math.log2(p)},0):0;}
 function counts25(a:number[]){const c=Array(25).fill(0);a.forEach(g=>{if(Number.isInteger(g)&&g>=1&&g<=25)c[g-1]++});return c;}
 function softmax(a:number[]){const finite=a.map(x=>Number.isFinite(x)?x:0);const m=Math.max(...finite);const ex=finite.map(x=>Math.exp(Math.max(-60,Math.min(60,x-m))));const z=ex.reduce((x,y)=>x+y,0);return z?ex.map(x=>x/z):Array(25).fill(1/25);}

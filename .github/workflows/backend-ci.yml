@@ -38,8 +38,13 @@ jobs:
         run: supabase start -x studio,inbucket,imgproxy,edge-runtime
       - name: Aplicar todas as migrações no PostgreSQL real
         run: supabase db reset
+      - name: Instalar cliente PostgreSQL para teste de integração
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
       - name: Testar bootstrap idempotente do Vault e pg_cron
-        run: supabase db query --local --file supabase/tests/bootstrap_cron.sql
+        run: |
+          DB_URL="$(supabase status -o env | sed -n 's/^DB_URL=//p' | tr -d '\"')"
+          test -n "$DB_URL"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/bootstrap_cron.sql
       - name: Encerrar Supabase local
         if: always() && steps.setup-supabase-cli.outcome == 'success'
         run: supabase stop --no-backup

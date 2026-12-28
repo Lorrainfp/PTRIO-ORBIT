@@ -203,3 +203,17 @@ A nova infraestrutura em `supabase/` contém:
 O status de consenso de fontes secundárias não equivale à confirmação oficial. A confirmação humana e auditada permanece explícita. O Federal é preservado em arquivo separado e não entra no coletor PTI.
 
 **Estado de implantação:** código e migrações estão no repositório, mas não existe ainda projeto Supabase conectado. Até criar o projeto, configurar variáveis/segredos e executar o SQL de ativação, não existe banco central em produção nem coleta ativa. O checklist de instalação está em [INSTALACAO_BACKEND_CENTRAL.md](INSTALACAO_BACKEND_CENTRAL.md).
+
+## 13. Fontes de backfill histórico descobertas e testadas
+
+Além do acervo local, foram identificados três arquivos públicos complementares:
+
+1. **eojogodobicho.com** — arquivo mensal com páginas diárias desde julho de 2019. O smoke test de janeiro de 2024 percorreu 30 páginas, extraiu 560 ocorrências G1–G5 e encontrou zero divergências entre grupo publicado e grupo derivado. O parser guarda a página original e importa somente os cinco prêmios sorteados; 6º e 7º prêmios derivados ficam de fora.
+2. **arquivosdojogodobicho.blogspot.com** — arquivo de resultados do Rio anterior a 2011, com posts por data/horário e rótulos mensais.
+3. **obicheiro.blogspot.com** — arquivo mensal de 2011 a 2024. O período 2019–2024 se sobrepõe ao eojogodobicho e permite reconciliação entre arquivos.
+
+Os feeds Blogger foram acessados em teste de leitura. Os testes de extração por mês de 1994 e 2012 foram adicionados à validação automática. A migração integral ainda não foi executada porque o projeto Supabase não está conectado.
+
+**Classificação das fontes:** são arquivos secundários que reproduzem resultados divulgados em outras mídias. Um deles declara expressamente não ter relação com a organização do jogo. Portanto, nenhuma captura desses arquivos será automaticamente chamada de resultado oficial. Os registros entram como `SINGLE_SOURCE_ARCHIVE`, `CONSENSUS_SECONDARY` ou `CONFLICT`, e só passam a `OFFICIAL_CONFIRMED` depois de homologação humana auditada.
+
+O intervalo histórico pretendido com esses arquivos é 1994–2026, sujeito à disponibilidade real de cada mês e à validação de conflitos. Não há cobertura comprovada para 1988–1993. A lacuna 2011–2024 será medida pelo backfill; meses ausentes serão registrados, não preenchidos por inferência.

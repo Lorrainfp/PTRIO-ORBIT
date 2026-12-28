@@ -189,4 +189,5 @@ def main():
  Path("blogger-backfill-report.json").write_text(json.dumps(REPORT,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
  print("BLOGGER_BACKFILL_REPORT_BEGIN");print(json.dumps(REPORT,ensure_ascii=False,indent=2));print("BLOGGER_BACKFILL_REPORT_END")
  if REPORT["errors"]:sys.exit(2)
+ if DRY and REPORT["observations"]==0:sys.exit("Nenhuma observação histórica foi interpretada no teste")
 if __name__=="__main__":main()

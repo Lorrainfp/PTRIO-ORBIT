@@ -5,6 +5,8 @@ on:
     paths:
       - "sistema/**"
       - ".github/workflows/pages-novo.yml"
+      - ".github/workflows/backend-ci.yml"
+      - ".github/workflows/deploy-orbit-backend.yml"
   push:
     branches: [main]
     paths:
@@ -40,6 +42,7 @@ jobs:
           ! grep -E 'legado_orbit/' sistema/index.html sistema/app.js sistema/styles.css
           node --check sistema/app.js
           node --check sistema/cloud-config.js
+          ruby -e 'require "yaml"; ARGV.each { |file| YAML.parse_file(file) }' .github/workflows/backend-ci.yml .github/workflows/deploy-orbit-backend.yml .github/workflows/pages-novo.yml
           for tab in overview motors performance studies more; do grep -Fq "data-page=\"$tab\"" sistema/index.html; done
           for route in real pti federal import calendar audit; do grep -Fq "data-route='$route'" sistema/app.js; done
           grep -Fq 'performance:"' sistema/app.js

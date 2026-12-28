@@ -39,26 +39,26 @@ jobs:
       - name: Aplicar migrações PostgreSQL
         env:
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-        run: supabase db push --password "$SUPABASE_DB_PASSWORD"
+        run: supabase db push --password "$SUPABASE_DB_PASSWORD" --remote --yes
       - name: Configurar token privado das Edge Functions
         env:
           SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
           ORBIT_COLLECTOR_TOKEN: ${{ secrets.ORBIT_COLLECTOR_TOKEN }}
         run: |
-          supabase secrets set --project-ref "$SUPABASE_PROJECT_REF" \
+          supabase secrets set --remote="$SUPABASE_PROJECT_REF" --yes \
             ORBIT_COLLECTOR_TOKEN="$ORBIT_COLLECTOR_TOKEN"
       - name: Publicar coletor
         env:
           SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
-        run: supabase functions deploy collect-pt-rio --project-ref "$SUPABASE_PROJECT_REF"
+        run: supabase functions deploy collect-pt-rio --remote="$SUPABASE_PROJECT_REF" --yes
       - name: Publicar motores diários
         env:
           SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
-        run: supabase functions deploy run-engines --project-ref "$SUPABASE_PROJECT_REF"
+        run: supabase functions deploy run-engines --remote="$SUPABASE_PROJECT_REF" --yes
       - name: Publicar ativador interno do cron
         env:
           SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
-        run: supabase functions deploy bootstrap-cron --project-ref "$SUPABASE_PROJECT_REF"
+        run: supabase functions deploy bootstrap-cron --remote="$SUPABASE_PROJECT_REF" --yes
       - name: Ativar agendamentos 24/7 pelo Vault
         env:
           SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}

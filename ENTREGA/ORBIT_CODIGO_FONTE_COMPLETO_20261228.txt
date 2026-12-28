@@ -9348,3 +9348,1716 @@ A auditoria também descreveu duas seleções principais. O contrato atual da br
 13. **TODOS sem sequência artificial:** a auditoria estatística não gera mundos de transição para a chave TODOS; compara HIT/MISS por evento e reserva transições para séries G1–G5 individuais.
 14. **Documentação reconciliada:** `sistema/README.md`, `sistema/ARQUITETURA.md` e `sistema/DATABOOK_E_OPERACAO.md` foram atualizados para o contrato vigente de oito saídas, palpite único e camada sintética transversal; as descrições antigas de dois grupos e motor sintético como motor 7 foram retiradas desses documentos operacionais.
 
+
+
+================================================================================
+ATUALIZAÇÃO CORRETIVA INTEGRADA — 28/12/2026
+Branch: redesign-central-hoje-motores-20261228
+Nota: este apêndice contém o conteúdo integral vigente dos arquivos alterados nesta rodada. Em caso de divergência com blocos anteriores deste pacote, prevalece o arquivo deste apêndice e o caminho indicado.
+
+
+================================================================================
+ARQUIVO: supabase/migrations/202612280016_confirmation_and_system_pending_guard.sql
+BLOB SHA: 48e3bbb7b45fd3a65b81dcdec1841b6f5efb1920
+================================================================================
+-- Correct event confirmation and system-level pending counts.
+-- Applied after 202612280015; earlier migrations remain immutable.
+
+create or replace function public.orbit_confirm_event(p_event_id uuid,p_reason text)
+returns void
+language plpgsql
+security definer
+set search_path=public
+as $$
+declare
+  v_status text;
+  v_consensus_positions integer;
+begin
+  if coalesce(trim(p_reason),'')='' then
+    raise exception 'Motivo da confirmação obrigatório';
+  end if;
+
+  select status
+    into v_status
+  from public.orbit_draw_events
+  where id=p_event_id
+  for update;
+
+  if not found then
+    raise exception 'Evento inexistente';
+  end if;
+
+  if v_status <> 'CONSENSUS_SECONDARY' then
+    raise exception 'Evento não elegível para confirmação: %',v_status;
+  end if;
+
+  select count(*)
+    into v_consensus_positions
+  from (
+    select distinct on (position)
+      position,
+      evidence_source_count
+    from public.orbit_draw_prizes
+    where event_id=p_event_id
+    order by position,version desc
+  ) latest
+  where evidence_source_count >= 2;
+
+  if v_consensus_positions <> 5 then
+    raise exception 'Confirmação exige cinco posições distintas com consenso de pelo menos duas fontes';
+  end if;
+
+  update public.orbit_draw_events
+  set status='OFFICIAL_CONFIRMED',
+      confirmed_at=now(),
+      confirmation_note=p_reason
+  where id=p_event_id;
+
+  insert into public.orbit_audit_events(entity_type,entity_id,action,reason)
+  values('draw_event',p_event_id::text,'OFFICIAL_CONFIRM',p_reason);
+end;
+$$;
+
+revoke all on function public.orbit_confirm_event(uuid,text) from public,anon,authenticated;
+grant execute on function public.orbit_confirm_event(uuid,text) to service_role;
+
+create or replace view public.orbit_forecast_performance_system as
+with pick_performance as (
+ select er.universe,fc.target,
+        count(*) as forecasts_total,
+        count(*) filter(where ol.metrics->>'status' in ('HIT','MISS')) as evaluable,
+        count(*) filter(where ol.metrics->>'status'='HIT') as hits,
+        count(*) filter(where ol.metrics->>'status'='MISS') as misses,
+        count(*) filter(where fc.status='PREREGISTERED' and ol.metrics is null) as pending,
+        count(*) filter(where fc.status='VOID') as void,
+        case when count(*) filter(where ol.metrics->>'status' in ('HIT','MISS'))=0 then null
+             else count(*) filter(where ol.metrics->>'status'='HIT')::double precision /
+                  count(*) filter(where ol.metrics->>'status' in ('HIT','MISS')) end as hit_rate
+ from public.orbit_forecasts fc
+ join public.orbit_engine_runs er on er.id=fc.engine_run_id
+ left join public.orbit_outcome_links ol on ol.forecast_id=fc.id
+ where fc.selected_group is not null
+ group by er.universe,fc.target
+),
+engine_sets as (
+ select er.universe,fc.target,fc.target_slot,fc.calendar_status,ol.event_id,fc.engine_version,
+        count(distinct fc.engine_id) filter(where ol.metrics->>'status' in ('HIT','MISS')) as engines_evaluable,
+        count(distinct fc.engine_id) filter(where ol.metrics->>'status'='HIT') as engines_hit
+ from public.orbit_forecasts fc
+ join public.orbit_engine_runs er on er.id=fc.engine_run_id
+ join public.orbit_outcome_links ol on ol.forecast_id=fc.id
+ where fc.selected_group is not null and ol.event_id is not null
+ group by er.universe,fc.target,fc.target_slot,fc.calendar_status,ol.event_id,fc.engine_version
+),
+set_summary as (
+ select universe,target,
+        count(distinct event_id) as evaluated_events,
+        count(*) as evaluated_engine_sets,
+        count(*) filter(where engines_evaluable=8) as complete_engine_sets,
+        count(*) filter(where engines_evaluable=8 and engines_hit>0) as engine_sets_with_any_hit
+ from engine_sets
+ group by universe,target
+)
+select p.universe,p.target,p.forecasts_total,p.evaluable,p.hits,p.misses,p.pending,p.void,
+       coalesce(s.evaluated_events,0) as evaluated_events,
+       p.hit_rate,
+       coalesce(s.evaluated_engine_sets,0) as evaluated_engine_sets,
+       coalesce(s.complete_engine_sets,0) as complete_engine_sets,
+       coalesce(s.engine_sets_with_any_hit,0) as engine_sets_with_any_hit,
+       case when coalesce(s.complete_engine_sets,0)=0 then null
+            else s.engine_sets_with_any_hit::double precision/s.complete_engine_sets end as engine_set_hit_rate
+from pick_performance p
+left join set_summary s on s.universe=p.universe and s.target=p.target;
+
+grant select on public.orbit_forecast_performance_system to anon,authenticated;
+
+
+
+================================================================================
+ARQUIVO: supabase/migrations/202612280017_engine_execution_status_contract.sql
+BLOB SHA: b656aa0b64594c77055dfe239b6fef1750d39375
+================================================================================
+-- Engine execution is successful only after all 25 score rows are verified.
+alter table public.orbit_engine_runs
+  alter column execution_status set default 'STARTED';
+
+alter table public.orbit_engine_runs
+  add constraint orbit_engine_runs_execution_status_check
+  check (execution_status in ('STARTED','SUCCESS','PARTIAL','FAILED')) not valid;
+
+alter table public.orbit_engine_runs
+  validate constraint orbit_engine_runs_execution_status_check;
+
+
+
+================================================================================
+ARQUIVO: supabase/migrations/202612280018_latest_source_observation_reconciliation.sql
+BLOB SHA: 26a9cee5080760009329be75d1a28f80e769df53
+================================================================================
+-- Reconcile only the latest observation per source; preserve prior observations as evidence.
+create or replace function public.orbit_reconcile_event(p_date date,p_slot time,p_universe text default 'PTI_REGULAR')
+returns jsonb language plpgsql security definer set search_path=public as $$
+declare ev_id uuid; pos integer; distinct_n integer; src_n integer; chosen char(4); grp integer;
+        conflicts integer:=0; completed integer:=0; status_value text:='CONSENSUS_SECONDARY';
+        srcs text[]; current_milhar char(4); next_version integer;
+begin
+  insert into public.orbit_draw_events(universe,draw_date,draw_slot)
+  values(p_universe,p_date,p_slot)
+  on conflict(universe,draw_date,draw_slot) do update set last_reconciled_at=now()
+  returning id into ev_id;
+  for pos in 1..5 loop
+    with latest_by_source as (
+      select distinct on(o.source_id) o.source_id,o.milhar
+      from public.orbit_source_observations o
+      where o.universe=p_universe and o.draw_date=p_date and o.draw_slot=p_slot and o.position=pos
+      order by o.source_id,o.observed_at desc,o.id desc
+    )
+    select count(distinct l.milhar),count(distinct l.source_id),min(l.milhar),
+           array_agg(distinct s.code order by s.code)
+      into distinct_n,src_n,chosen,srcs
+    from latest_by_source l join public.orbit_sources s on s.id=l.source_id;
+    if distinct_n>1 then
+      conflicts:=conflicts+1;
+    elsif distinct_n=1 and src_n>=2 then
+      grp:=case when right(chosen,2)='00' then 25 else ((right(chosen,2)::int-1)/4)+1 end;
+      select milhar into current_milhar from public.orbit_draw_prizes
+      where event_id=ev_id and position=pos order by version desc limit 1;
+      if current_milhar is distinct from chosen then
+        select coalesce(max(version),0)+1 into next_version
+        from public.orbit_draw_prizes where event_id=ev_id and position=pos;
+        insert into public.orbit_draw_prizes(event_id,position,version,milhar,animal_group,evidence_source_count,evidence_sources)
+        values(ev_id,pos,next_version,chosen,grp,src_n,srcs);
+      end if;
+      completed:=completed+1;
+    else
+      status_value:='INCOMPLETE';
+    end if;
+  end loop;
+  if conflicts>0 then status_value:='CONFLICT';
+  elsif completed<5 then status_value:='PENDING_RECONCILIATION';
+  end if;
+  update public.orbit_draw_events set status=status_value,last_reconciled_at=clock_timestamp() where id=ev_id;
+  insert into public.orbit_audit_events(entity_type,entity_id,action,payload)
+  values('draw_event',ev_id::text,'RECONCILE',
+         jsonb_build_object('status',status_value,'positions_consensus',completed,'conflicting_positions',conflicts,
+                            'date',p_date,'slot',p_slot,'observation_policy','LATEST_PER_SOURCE'));
+  return jsonb_build_object('event_id',ev_id,'status',status_value,'positions_consensus',completed,
+                            'conflicting_positions',conflicts,'observation_policy','LATEST_PER_SOURCE');
+end $$;
+
+revoke all on function public.orbit_reconcile_event(date,time,text) from public,anon,authenticated;
+grant execute on function public.orbit_reconcile_event(date,time,text) to service_role;
+
+-- Confirmation requires a current consensus, not just five historical prize rows.
+create or replace function public.orbit_confirm_event(p_event_id uuid,p_reason text)
+returns void language plpgsql security definer set search_path=public as $$
+declare
+  v_status text; v_universe text; v_date date; v_slot time; v_reconciled_at timestamptz;
+  v_consensus_positions integer;
+begin
+  if coalesce(trim(p_reason),'')='' then raise exception 'Motivo da confirmação obrigatório'; end if;
+  select status,universe,draw_date,draw_slot,last_reconciled_at
+    into v_status,v_universe,v_date,v_slot,v_reconciled_at
+  from public.orbit_draw_events where id=p_event_id for update;
+  if not found then raise exception 'Evento inexistente'; end if;
+  if v_status <> 'CONSENSUS_SECONDARY' then
+    raise exception 'Evento não elegível para confirmação: %',v_status;
+  end if;
+  if v_reconciled_at is null or exists(
+    select 1 from public.orbit_source_observations o
+    where o.universe=v_universe and o.draw_date=v_date and o.draw_slot=v_slot
+      and o.observed_at>v_reconciled_at
+  ) then
+    raise exception 'Há observações posteriores à última reconciliação; reconcilie novamente antes de confirmar';
+  end if;
+  select count(*) into v_consensus_positions
+  from (
+    select distinct on(position) position,evidence_source_count
+    from public.orbit_draw_prizes where event_id=p_event_id order by position,version desc
+  ) latest
+  where evidence_source_count>=2;
+  if v_consensus_positions<>5 then
+    raise exception 'Confirmação exige cinco posições distintas com consenso de pelo menos duas fontes';
+  end if;
+  update public.orbit_draw_events
+  set status='OFFICIAL_CONFIRMED',confirmed_at=now(),confirmation_note=p_reason
+  where id=p_event_id;
+  insert into public.orbit_audit_events(entity_type,entity_id,action,reason)
+  values('draw_event',p_event_id::text,'OFFICIAL_CONFIRM',p_reason);
+end $$;
+
+revoke all on function public.orbit_confirm_event(uuid,text) from public,anon,authenticated;
+grant execute on function public.orbit_confirm_event(uuid,text) to service_role;
+
+
+
+================================================================================
+ARQUIVO: supabase/migrations/202612280019_preserve_confirmed_events.sql
+BLOB SHA: c249b8e8797cc58caa5264c908732b232f155f3b
+================================================================================
+-- Officially confirmed events are immutable to automated reconciliation.
+create or replace function public.orbit_reconcile_event(p_date date,p_slot time,p_universe text default 'PTI_REGULAR')
+returns jsonb language plpgsql security definer set search_path=public as $$
+declare
+  ev_id uuid; current_status text; pos integer; distinct_n integer; src_n integer; chosen char(4); grp integer;
+  conflicts integer:=0; completed integer:=0; status_value text:='CONSENSUS_SECONDARY';
+  srcs text[]; current_milhar char(4); next_version integer;
+begin
+  insert into public.orbit_draw_events(universe,draw_date,draw_slot)
+  values(p_universe,p_date,p_slot) on conflict(universe,draw_date,draw_slot) do nothing;
+  select id,status into ev_id,current_status
+  from public.orbit_draw_events
+  where universe=p_universe and draw_date=p_date and draw_slot=p_slot
+  for update;
+  if current_status='OFFICIAL_CONFIRMED' then
+    insert into public.orbit_audit_events(entity_type,entity_id,action,reason,payload)
+    values('draw_event',ev_id::text,'RECONCILIATION_AFTER_CONFIRMATION_BLOCKED',
+           'Evento oficial preservado; nova evidência exige revisão corretiva explícita',
+           jsonb_build_object('universe',p_universe,'date',p_date,'slot',p_slot));
+    return jsonb_build_object('event_id',ev_id,'status','OFFICIAL_CONFIRMED','blocked_after_confirmation',true,
+                              'reason','OFFICIAL_EVENT_IMMUTABLE_TO_AUTOMATIC_RECONCILIATION');
+  end if;
+  for pos in 1..5 loop
+    with latest_by_source as (
+      select distinct on(o.source_id) o.source_id,o.milhar
+      from public.orbit_source_observations o
+      where o.universe=p_universe and o.draw_date=p_date and o.draw_slot=p_slot and o.position=pos
+      order by o.source_id,o.observed_at desc,o.id desc
+    )
+    select count(distinct l.milhar),count(distinct l.source_id),min(l.milhar),
+           array_agg(distinct s.code order by s.code)
+      into distinct_n,src_n,chosen,srcs
+    from latest_by_source l join public.orbit_sources s on s.id=l.source_id;
+    if distinct_n>1 then conflicts:=conflicts+1;
+    elsif distinct_n=1 and src_n>=2 then
+      grp:=case when right(chosen,2)='00' then 25 else ((right(chosen,2)::int-1)/4)+1 end;
+      select milhar into current_milhar from public.orbit_draw_prizes
+      where event_id=ev_id and position=pos order by version desc limit 1;
+      if current_milhar is distinct from chosen then
+        select coalesce(max(version),0)+1 into next_version
+        from public.orbit_draw_prizes where event_id=ev_id and position=pos;
+        insert into public.orbit_draw_prizes(event_id,position,version,milhar,animal_group,evidence_source_count,evidence_sources)
+        values(ev_id,pos,next_version,chosen,grp,src_n,srcs);
+      end if;
+      completed:=completed+1;
+    else status_value:='INCOMPLETE';
+    end if;
+  end loop;
+  if conflicts>0 then status_value:='CONFLICT';
+  elsif completed<5 then status_value:='PENDING_RECONCILIATION';
+  end if;
+  update public.orbit_draw_events set status=status_value,last_reconciled_at=clock_timestamp() where id=ev_id;
+  insert into public.orbit_audit_events(entity_type,entity_id,action,payload)
+  values('draw_event',ev_id::text,'RECONCILE',
+         jsonb_build_object('status',status_value,'positions_consensus',completed,'conflicting_positions',conflicts,
+                            'date',p_date,'slot',p_slot,'observation_policy','LATEST_PER_SOURCE'));
+  return jsonb_build_object('event_id',ev_id,'status',status_value,'positions_consensus',completed,
+                            'conflicting_positions',conflicts,'observation_policy','LATEST_PER_SOURCE');
+end $$;
+
+revoke all on function public.orbit_reconcile_event(date,time,text) from public,anon,authenticated;
+grant execute on function public.orbit_reconcile_event(date,time,text) to service_role;
+
+
+
+================================================================================
+ARQUIVO: supabase/tests/forecast_scoring.sql
+BLOB SHA: c0f1d45e17efab433680fc41a6fb79f6c093aad8
+================================================================================
+begin;
+insert into public.orbit_engine_runs
+(id,engine_id,engine_version,mode,universe,target,slot,date_from,date_to,cutoff_at,dataset_sha256,parameters,result_summary)
+values
+('11111111-1111-4111-8111-111111111111','frequency_distribution_v1','test_v2','LIVE','PTI_REGULAR','G1','12:00','2026-01-01','2026-01-01','2026-01-01 13:59:00+00',repeat('a',64),'{}','{}'),
+('22222222-2222-4222-8222-222222222222','frequency_distribution_v1','test_v2','LIVE','PTI_REGULAR','G2','12:00','2026-01-01','2026-01-01','2026-01-01 13:59:00+00',repeat('b',64),'{}','{}'),
+('33333333-3333-4333-8333-333333333333','frequency_distribution_v1','test_v2','LIVE','PTI_REGULAR','TODOS','12:00','2026-01-01','2026-01-01','2026-01-01 13:59:00+00',repeat('c',64),'{}','{}'),
+('44444444-4444-4444-8444-444444444444','trajectory_race_v1','test_v2','LIVE','PTI_REGULAR','G1','12:00','2026-01-01','2026-01-01','2026-01-01 15:01:00+00',repeat('d',64),'{}','{}'),
+('55555555-5555-4555-8555-555555555555','legacy_multi_pick_v1','legacy_v1','LIVE','PTI_REGULAR','G1','12:00','2026-01-01','2026-01-01','2026-01-01 13:59:00+00',repeat('f',64),'{}','{}');
+insert into public.orbit_forecasts
+(id,engine_run_id,universe,engine_id,engine_version,target,target_date,target_slot,registered_at,cutoff_at,dataset_sha256,selected_groups,selected_group,baseline_name,rationale,calendar_status,probability_status,score_semantics)
+values
+('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','11111111-1111-4111-8111-111111111111','PTI_REGULAR','frequency_distribution_v1','test_v2','G1','2026-01-01','12:00','2026-01-01 13:58:00+00','2026-01-01 13:59:00+00',repeat('a',64),array[7]::smallint[],7,'test','{}','VALIDATED','NORMALIZED_NOT_CALIBRATED','PROBABILITY_ESTIMATE'),
+('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','22222222-2222-4222-8222-222222222222','PTI_REGULAR','frequency_distribution_v1','test_v2','G2','2026-01-01','12:00','2026-01-01 13:58:00+00','2026-01-01 13:59:00+00',repeat('b',64),array[25]::smallint[],25,'test','{}','VALIDATED','NORMALIZED_NOT_CALIBRATED','PROBABILITY_ESTIMATE'),
+('cccccccc-cccc-4ccc-8ccc-cccccccccccc','33333333-3333-4333-8333-333333333333','PTI_REGULAR','frequency_distribution_v1','test_v2','TODOS','2026-01-01','12:00','2026-01-01 13:58:00+00','2026-01-01 13:59:00+00',repeat('c',64),array[7]::smallint[],7,'test','{}','VALIDATED','NORMALIZED_NOT_CALIBRATED','PROBABILITY_ESTIMATE'),
+('dddddddd-dddd-4ddd-8ddd-dddddddddddd','44444444-4444-4444-8444-444444444444','PTI_REGULAR','trajectory_race_v1','test_v2','G1','2026-01-01','12:00','2026-01-01 15:01:00+00','2026-01-01 15:01:00+00',repeat('d',64),array[7]::smallint[],7,'test','{}','VALIDATED','NORMALIZED_NOT_CALIBRATED','PROBABILITY_ESTIMATE'),
+('ffffffff-ffff-4fff-8fff-ffffffffffff','55555555-5555-4555-8555-555555555555','PTI_REGULAR','legacy_multi_pick_v1','legacy_v1','G1','2026-01-01','12:00','2026-01-01 13:58:00+00','2026-01-01 13:59:00+00',repeat('f',64),array[7,8]::smallint[],null,'legacy','{}','VALIDATED','NOT_AVAILABLE','LEGACY_MULTI_PICK');
+insert into public.orbit_draw_events(universe,draw_date,draw_slot,status)
+values('PTI_REGULAR','2026-01-01','12:00','PENDING_RECONCILIATION');
+insert into public.orbit_draw_prizes(event_id,position,version,milhar,animal_group,evidence_source_count,evidence_sources)
+select e.id,v.position,v.version,v.milhar,v.animal_group,2,array['TEST_A','TEST_B']::text[]
+from public.orbit_draw_events e
+cross join (values
+ (1,1,'0025'::char(4),7::smallint),
+ (2,1,'0005'::char(4),2::smallint),
+ (3,1,'0009'::char(4),3::smallint),
+ (4,1,'0013'::char(4),4::smallint),
+ (5,1,'0017'::char(4),5::smallint)
+) as v(position,version,milhar,animal_group)
+where e.universe='PTI_REGULAR' and e.draw_date='2026-01-01' and e.draw_slot='12:00';
+-- Eight forecasts split across two calendar cohorts must not be combined into a false 8/8 set.
+insert into public.orbit_engine_runs
+(id,engine_id,engine_version,mode,universe,target,slot,date_from,date_to,cutoff_at,dataset_sha256,parameters,result_summary)
+select md5('cohort-run-'||i)::uuid,'cohort_engine_'||i,'cohort_v1','LIVE','PTI_REGULAR','G3','12:00',
+       '2026-01-01','2026-01-01','2026-01-01 13:59:00+00',repeat('g',64),'{}','{}'
+from generate_series(1,8) i;
+insert into public.orbit_forecasts
+(id,engine_run_id,universe,engine_id,engine_version,target,target_date,target_slot,registered_at,cutoff_at,dataset_sha256,selected_groups,selected_group,baseline_name,rationale,calendar_status,probability_status,score_semantics)
+select md5('cohort-forecast-'||i)::uuid,md5('cohort-run-'||i)::uuid,'PTI_REGULAR','cohort_engine_'||i,'cohort_v1','G3',
+       '2026-01-01','12:00','2026-01-01 13:58:00+00','2026-01-01 13:59:00+00',repeat('g',64),
+       array[case when i%2=1 then 3 else 25 end]::smallint[],
+       case when i%2=1 then 3 else 25 end,'cohort_test','{}',
+       case when i<=4 then 'VALIDATED' else 'PROVISIONAL' end,
+       'NORMALIZED_NOT_CALIBRATED','PROBABILITY_ESTIMATE'
+from generate_series(1,8) i;
+update public.orbit_draw_events
+set status='CONSENSUS_SECONDARY'
+where universe='PTI_REGULAR' and draw_date='2026-01-01' and draw_slot='12:00';
+select public.orbit_confirm_event(
+ (select id from public.orbit_draw_events where universe='PTI_REGULAR' and draw_date='2026-01-01' and draw_slot='12:00'),
+ 'Teste automatizado: cinco posições com consenso de duas fontes'
+);
+do $$
+begin
+ if (select metrics->>'status' from public.orbit_outcome_links where forecast_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa') <> 'HIT' then raise exception 'G1 forecast should score HIT'; end if;
+ if (select metrics->>'status' from public.orbit_outcome_links where forecast_id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb') <> 'MISS' then raise exception 'G2 forecast should score MISS'; end if;
+ if (select metrics->>'status' from public.orbit_outcome_links where forecast_id='cccccccc-cccc-4ccc-8ccc-cccccccccccc') <> 'HIT' then raise exception 'TODOS forecast should score HIT'; end if;
+ if (select count(*) from public.orbit_forecast_dashboard where id in ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','cccccccc-cccc-4ccc-8ccc-cccccccccccc') and status='SCORED') <> 3 then raise exception 'All eligible forecasts must be presented as SCORED through append-only outcome links'; end if;
+ if (select count(*) from public.orbit_forecasts where id in ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','cccccccc-cccc-4ccc-8ccc-cccccccccccc') and status='PREREGISTERED') <> 3 then raise exception 'Forecast source rows must remain immutable'; end if;
+ if exists(select 1 from public.orbit_outcome_links where forecast_id='dddddddd-dddd-4ddd-8ddd-dddddddddddd') then raise exception 'A forecast registered after the scheduled event cutoff must not be scored'; end if;
+ if (select status from public.orbit_forecasts where id='dddddddd-dddd-4ddd-8ddd-dddddddddddd') <> 'PREREGISTERED' then raise exception 'A late forecast must remain pending, not be scored'; end if;
+ if (select count(*) from public.orbit_stage_runs where component='SCORING' and stage='APPLY_CONFIRMED_OUTCOMES' and status='SUCCESS' and records_in=11 and records_out=11 and details->>'event_id'=(select id::text from public.orbit_draw_events where universe='PTI_REGULAR' and draw_date='2026-01-01' and draw_slot='12:00')) <> 1 then raise exception 'Scoring telemetry must record all eleven eligible forecasts'; end if;
+ if (select count(*) from public.orbit_outcome_links ol join public.orbit_forecasts fc on fc.id=ol.forecast_id where ol.event_id=(select id from public.orbit_draw_events where universe='PTI_REGULAR' and draw_date='2026-01-01' and draw_slot='12:00') and fc.status='PREREGISTERED' and ol.metrics->>'status' in ('HIT','MISS')) <> 11 then raise exception 'All eleven eligible forecasts must have persisted outcomes'; end if;
+ if (select pending from public.orbit_forecast_performance_system where universe='PTI_REGULAR' and target='G1') <> 1 then raise exception 'System-level pending count must exclude forecasts with outcome links'; end if;
+ if (select complete_engine_sets from public.orbit_forecast_performance_system where universe='PTI_REGULAR' and target='G3') <> 0 then raise exception 'Calendar cohorts must not combine into a false complete eight-engine set'; end if;
+ if (select evaluated_engine_sets from public.orbit_forecast_performance_system where universe='PTI_REGULAR' and target='G3') <> 2 then raise exception 'System performance must preserve the two separate calendar cohorts'; end if;
+ if (select complete_engine_sets from public.orbit_forecast_performance_system_slot where universe='PTI_REGULAR' and target='G3' and target_slot='12:00') <> 0 then raise exception 'Slot performance must not combine calendar cohorts'; end if;
+ if (select pending from public.orbit_forecast_performance_system_slot where universe='PTI_REGULAR' and target='G1' and target_slot='12:00') <> 1 then raise exception 'Slot-level pending count must exclude forecasts with outcome links'; end if;
+ if exists(select 1 from public.orbit_forecast_performance_by_engine where engine_id='legacy_multi_pick_v1') then raise exception 'Legacy multi-pick forecasts must not enter official performance denominators'; end if;
+end $$;
+
+do $$
+begin
+ begin
+  insert into public.orbit_forecasts
+  (id,engine_run_id,universe,engine_id,engine_version,target,target_date,target_slot,registered_at,cutoff_at,dataset_sha256,selected_groups,selected_group,baseline_name,rationale,calendar_status,probability_status,score_semantics)
+  values
+  ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','11111111-1111-4111-8111-111111111111','FEDERAL_OFICIAL','frequency_distribution_v1','test_v2','G3','2026-01-01','12:00','2026-01-01 13:58:00+00','2026-01-01 13:59:00+00',repeat('e',64),array[7]::smallint[],7,'test','{}','VALIDATED','NORMALIZED_NOT_CALIBRATED','PROBABILITY_ESTIMATE');
+  raise exception 'A forecast with a universe different from its engine run must be rejected';
+ exception when check_violation then
+  null;
+ end;
+end $$;
+
+-- New forecasts must have one principal group; Top-3 is auxiliary metadata only.
+do $
+declare rejected boolean:=false;
+begin
+ begin
+  insert into public.orbit_forecasts
+  (id,engine_run_id,universe,engine_id,engine_version,target,target_date,target_slot,registered_at,cutoff_at,dataset_sha256,selected_groups,selected_group,baseline_name,rationale,calendar_status,probability_status,score_semantics)
+  values
+  ('99999999-9999-4999-8999-999999999999','11111111-1111-4111-8111-111111111111','PTI_REGULAR','frequency_distribution_v1','test_v2','G4','2026-01-02','12:00','2026-01-02 13:58:00+00','2026-01-02 13:59:00+00',repeat('9',64),array[7,8]::smallint[],7,'test','{}','VALIDATED','NORMALIZED_NOT_CALIBRATED','PROBABILITY_ESTIMATE');
+ exception when others then
+  rejected := sqlerrm='selected_groups must contain exactly selected_group';
+ end;
+ if not rejected then raise exception 'New forecast must reject multiple principal selections'; end if;
+end $;
+
+-- The audit panel's health contract must expose all indicators it requests.
+do $
+declare v record;
+begin
+ select last_engine_run,latest_snapshot_date,pending_events,single_source_events
+ into v
+ from public.orbit_service_health_complete;
+ if v.pending_events is null or v.single_source_events is null then
+  raise exception 'Operational health counters must be non-null';
+ end if;
+end $;
+
+-- Repeated confirmation must not create duplicate outcome links or scoring telemetry.
+do $
+declare
+ v_links_before integer;
+ v_stage_before integer;
+ v_links_after integer;
+ v_stage_after integer;
+begin
+ select count(*) into v_links_before from public.orbit_outcome_links;
+ select count(*) into v_stage_before from public.orbit_stage_runs where component='SCORING' and stage='APPLY_CONFIRMED_OUTCOMES';
+ update public.orbit_draw_events set status='OFFICIAL_CONFIRMED'
+ where universe='PTI_REGULAR' and draw_date='2026-01-01' and draw_slot='12:00';
+ select count(*) into v_links_after from public.orbit_outcome_links;
+ select count(*) into v_stage_after from public.orbit_stage_runs where component='SCORING' and stage='APPLY_CONFIRMED_OUTCOMES';
+ if v_links_after<>v_links_before then raise exception 'Repeated confirmation duplicated outcome links'; end if;
+ if v_stage_after<>v_stage_before then raise exception 'Repeated confirmation duplicated scoring telemetry'; end if;
+end $;
+
+-- Five stored positions are not sufficient when one position lacks independent-source consensus.
+do $
+declare
+ v_event uuid;
+ v_rejected boolean:=false;
+begin
+ insert into public.orbit_draw_events(universe,draw_date,draw_slot,status)
+ values('PTI_REGULAR','2026-01-02','12:00','CONSENSUS_SECONDARY')
+ returning id into v_event;
+ insert into public.orbit_draw_prizes(event_id,position,version,milhar,animal_group,evidence_source_count,evidence_sources)
+ values
+ (v_event,1,1,'0025',7,2,array['A','B']),
+ (v_event,2,1,'0005',2,2,array['A','B']),
+ (v_event,3,1,'0009',3,1,array['A']),
+ (v_event,4,1,'0013',4,2,array['A','B']),
+ (v_event,5,1,'0017',5,2,array['A','B']);
+ begin
+  perform public.orbit_confirm_event(v_event,'Teste de rejeição por consenso insuficiente');
+ exception when others then
+  v_rejected:=true;
+ end;
+ if not v_rejected then raise exception 'Event with a single-source position must not be confirmed'; end if;
+ update public.orbit_draw_events set status='CONFLICT' where id=v_event;
+ v_rejected:=false;
+ begin
+  perform public.orbit_confirm_event(v_event,'Teste de rejeição de conflito');
+ exception when others then
+  v_rejected:=true;
+ end;
+ if not v_rejected then raise exception 'Conflicted event must not be confirmed'; end if;
+end $;
+
+-- Revisions from one source must not create a false conflict; newer evidence must invalidate stale consensus.
+do $$
+declare
+  source_a uuid;
+  source_b uuid;
+  raw_a_old uuid;
+  raw_a_new uuid;
+  raw_b_new uuid;
+  raw_b_conflict uuid;
+  v_event uuid;
+  v_result jsonb;
+  v_rejected boolean:=false;
+begin
+  select id into source_a from public.orbit_sources where code='OJOGODOBICHO';
+  select id into source_b from public.orbit_sources where code='RESULTADO_FACIL';
+
+  insert into public.orbit_raw_captures(source_id,requested_url,http_status,content_type,content_sha256,byte_length,capture_status,parser_version)
+  values(source_a,'https://test.invalid/old',200,'text/html',repeat('1',64),1,'FETCHED','test')
+  returning id into raw_a_old;
+  insert into public.orbit_raw_captures(source_id,requested_url,http_status,content_type,content_sha256,byte_length,capture_status,parser_version)
+  values(source_a,'https://test.invalid/new-a',200,'text/html',repeat('2',64),1,'FETCHED','test')
+  returning id into raw_a_new;
+  insert into public.orbit_raw_captures(source_id,requested_url,http_status,content_type,content_sha256,byte_length,capture_status,parser_version)
+  values(source_b,'https://test.invalid/new-b',200,'text/html',repeat('3',64),1,'FETCHED','test')
+  returning id into raw_b_new;
+
+  insert into public.orbit_source_observations(raw_capture_id,source_id,universe,draw_date,draw_slot,position,milhar,animal_group,parser_version,observed_at)
+  values(raw_a_old,source_a,'PTI_REGULAR','2026-01-03','12:00',1,'0024',6,'test',now()-interval '10 minutes');
+
+  insert into public.orbit_source_observations(raw_capture_id,source_id,universe,draw_date,draw_slot,position,milhar,animal_group,parser_version,observed_at)
+  select raw_a_new,source_a,'PTI_REGULAR','2026-01-03','12:00',v.position,v.milhar,v.animal_group,'test',now()-interval '5 minutes'
+  from (values
+    (1,'0025'::char(4),7::smallint),
+    (2,'0005'::char(4),2::smallint),
+    (3,'0009'::char(4),3::smallint),
+    (4,'0013'::char(4),4::smallint),
+    (5,'0017'::char(4),5::smallint)
+  ) v(position,milhar,animal_group);
+
+  insert into public.orbit_source_observations(raw_capture_id,source_id,universe,draw_date,draw_slot,position,milhar,animal_group,parser_version,observed_at)
+  select raw_b_new,source_b,'PTI_REGULAR','2026-01-03','12:00',v.position,v.milhar,v.animal_group,'test',now()-interval '5 minutes'
+  from (values
+    (1,'0025'::char(4),7::smallint),
+    (2,'0005'::char(4),2::smallint),
+    (3,'0009'::char(4),3::smallint),
+    (4,'0013'::char(4),4::smallint),
+    (5,'0017'::char(4),5::smallint)
+  ) v(position,milhar,animal_group);
+
+  v_result:=public.orbit_reconcile_event('2026-01-03','12:00','PTI_REGULAR');
+  if v_result->>'status'<>'CONSENSUS_SECONDARY' or (v_result->>'positions_consensus')::integer<>5 then
+    raise exception 'Latest-per-source reconciliation should produce five consensual positions: %',v_result;
+  end if;
+  v_event:=(v_result->>'event_id')::uuid;
+  if (select milhar from public.orbit_draw_prizes where event_id=v_event and position=1 order by version desc limit 1)<>'0025' then
+    raise exception 'The latest source observation must supersede the earlier value without deleting it';
+  end if;
+
+  insert into public.orbit_raw_captures(source_id,requested_url,http_status,content_type,content_sha256,byte_length,capture_status,parser_version)
+  values(source_b,'https://test.invalid/conflict',200,'text/html',repeat('4',64),1,'FETCHED','test')
+  returning id into raw_b_conflict;
+  insert into public.orbit_source_observations(raw_capture_id,source_id,universe,draw_date,draw_slot,position,milhar,animal_group,parser_version,observed_at)
+  values(raw_b_conflict,source_b,'PTI_REGULAR','2026-01-03','12:00',2,'0006',2,'test',now()+interval '1 second');
+
+  begin
+    perform public.orbit_confirm_event(v_event,'Não pode confirmar com observação posterior à reconciliação');
+  exception when others then
+    v_rejected:=true;
+  end;
+  if not v_rejected then raise exception 'Stale consensus must not be confirmed after a new observation'; end if;
+
+  v_result:=public.orbit_reconcile_event('2026-01-03','12:00','PTI_REGULAR');
+  if v_result->>'status'<>'CONFLICT' then
+    raise exception 'Conflicting latest observations from distinct sources must remain quarantined: %',v_result;
+  end if;
+  v_rejected:=false;
+  begin
+    perform public.orbit_confirm_event(v_event,'Não pode confirmar evento em conflito');
+  exception when others then
+    v_rejected:=true;
+  end;
+  if not v_rejected then raise exception 'A conflicted event must not be confirmed'; end if;
+end $$;
+
+-- Automated reconciliation must never rewrite a previously confirmed event.
+do $$
+declare
+  source_a uuid;
+  raw_id uuid;
+  v_event uuid;
+  v_before char(4);
+  v_after char(4);
+  v_result jsonb;
+begin
+  select id into source_a from public.orbit_sources where code='OJOGODOBICHO';
+  select id into v_event from public.orbit_draw_events
+  where universe='PTI_REGULAR' and draw_date='2026-01-01' and draw_slot='12:00';
+  select milhar into v_before from public.orbit_draw_prizes
+  where event_id=v_event and position=1 order by version desc limit 1;
+  insert into public.orbit_raw_captures(source_id,requested_url,http_status,content_type,content_sha256,byte_length,capture_status,parser_version)
+  values(source_a,'https://test.invalid/late-after-confirmation',200,'text/html',repeat('5',64),1,'FETCHED','test')
+  returning id into raw_id;
+  insert into public.orbit_source_observations(raw_capture_id,source_id,universe,draw_date,draw_slot,position,milhar,animal_group,parser_version,observed_at)
+  values(raw_id,source_a,'PTI_REGULAR','2026-01-01','12:00',1,'0024',6,'test',now()+interval '2 seconds');
+  v_result:=public.orbit_reconcile_event('2026-01-01','12:00','PTI_REGULAR');
+  if v_result->>'status'<>'OFFICIAL_CONFIRMED' or v_result->>'blocked_after_confirmation'<>'true' then
+    raise exception 'Automated reconciliation must report that official event was preserved: %',v_result;
+  end if;
+  select milhar into v_after from public.orbit_draw_prizes
+  where event_id=v_event and position=1 order by version desc limit 1;
+  if v_after is distinct from v_before then
+    raise exception 'Automated reconciliation changed a confirmed prize';
+  end if;
+  if (select status from public.orbit_draw_events where id=v_event)<>'OFFICIAL_CONFIRMED' then
+    raise exception 'Automated reconciliation changed official event status';
+  end if;
+end $$;
+
+-- Revisions from one source must not create a false conflict; newer evidence invalidates stale consensus.
+do $$
+declare source_a uuid; source_b uuid; raw_a_old uuid; raw_a_new uuid; raw_b_new uuid; raw_b_conflict uuid;
+        v_event uuid; v_result jsonb; v_rejected boolean:=false;
+begin
+  select id into source_a from public.orbit_sources where code='OJOGODOBICHO';
+  select id into source_b from public.orbit_sources where code='RESULTADO_FACIL';
+  insert into public.orbit_raw_captures(source_id,requested_url,http_status,content_type,content_sha256,byte_length,capture_status,parser_version)
+  values(source_a,'https://test.invalid/old',200,'text/html',repeat('1',64),1,'FETCHED','test') returning id into raw_a_old;
+  insert into public.orbit_raw_captures(source_id,requested_url,http_status,content_type,content_sha256,byte_length,capture_status,parser_version)
+  values(source_a,'https://test.invalid/new-a',200,'text/html',repeat('2',64),1,'FETCHED','test') returning id into raw_a_new;
+  insert into public.orbit_raw_captures(source_id,requested_url,http_status,content_type,content_sha256,byte_length,capture_status,parser_version)
+  values(source_b,'https://test.invalid/new-b',200,'text/html',repeat('3',64),1,'FETCHED','test') returning id into raw_b_new;
+  insert into public.orbit_source_observations(raw_capture_id,source_id,universe,draw_date,draw_slot,position,milhar,animal_group,parser_version,observed_at)
+  values(raw_a_old,source_a,'PTI_REGULAR','2026-01-03','12:00',1,'0024',6,'test',now()-interval '10 minutes');
+  insert into public.orbit_source_observations(raw_capture_id,source_id,universe,draw_date,draw_slot,position,milhar,animal_group,parser_version,observed_at)
+  select raw_a_new,source_a,'PTI_REGULAR','2026-01-03','12:00',v.position,v.milhar,v.animal_group,'test',now()-interval '5 minutes'
+  from (values (1,'0025'::char(4),7::smallint),(2,'0005'::char(4),2::smallint),(3,'0009'::char(4),3::smallint),(4,'0013'::char(4),4::smallint),(5,'0017'::char(4),5::smallint)) v(position,milhar,animal_group);
+  insert into public.orbit_source_observations(raw_capture_id,source_id,universe,draw_date,draw_slot,position,milhar,animal_group,parser_version,observed_at)
+  select raw_b_new,source_b,'PTI_REGULAR','2026-01-03','12:00',v.position,v.milhar,v.animal_group,'test',now()-interval '5 minutes'
+  from (values (1,'0025'::char(4),7::smallint),(2,'0005'::char(4),2::smallint),(3,'0009'::char(4),3::smallint),(4,'0013'::char(4),4::smallint),(5,'0017'::char(4),5::smallint)) v(position,milhar,animal_group);
+  v_result:=public.orbit_reconcile_event('2026-01-03','12:00','PTI_REGULAR');
+  if v_result->>'status'<>'CONSENSUS_SECONDARY' or (v_result->>'positions_consensus')::integer<>5 then
+    raise exception 'Latest-per-source reconciliation should produce five consensual positions: %',v_result;
+  end if;
+  v_event:=(v_result->>'event_id')::uuid;
+  if (select milhar from public.orbit_draw_prizes where event_id=v_event and position=1 order by version desc limit 1)<>'0025' then
+    raise exception 'The latest source observation must supersede the earlier value without deleting it';
+  end if;
+  insert into public.orbit_raw_captures(source_id,requested_url,http_status,content_type,content_sha256,byte_length,capture_status,parser_version)
+  values(source_b,'https://test.invalid/conflict',200,'text/html',repeat('4',64),1,'FETCHED','test') returning id into raw_b_conflict;
+  insert into public.orbit_source_observations(raw_capture_id,source_id,universe,draw_date,draw_slot,position,milhar,animal_group,parser_version,observed_at)
+  values(raw_b_conflict,source_b,'PTI_REGULAR','2026-01-03','12:00',2,'0006',2,'test',now()+interval '1 second');
+  begin perform public.orbit_confirm_event(v_event,'Não pode confirmar com observação posterior à reconciliação');
+  exception when others then v_rejected:=true; end;
+  if not v_rejected then raise exception 'Stale consensus must not be confirmed after a new observation'; end if;
+  v_result:=public.orbit_reconcile_event('2026-01-03','12:00','PTI_REGULAR');
+  if v_result->>'status'<>'CONFLICT' then raise exception 'Conflicting latest observations must remain quarantined: %',v_result; end if;
+  v_rejected:=false;
+  begin perform public.orbit_confirm_event(v_event,'Não pode confirmar evento em conflito');
+  exception when others then v_rejected:=true; end;
+  if not v_rejected then raise exception 'A conflicted event must not be confirmed'; end if;
+end $$;
+
+-- Automated reconciliation must never rewrite a previously confirmed event.
+do $$
+declare source_a uuid; raw_id uuid; v_event uuid; v_before char(4); v_after char(4); v_result jsonb;
+begin
+  select id into source_a from public.orbit_sources where code='OJOGODOBICHO';
+  select id into v_event from public.orbit_draw_events where universe='PTI_REGULAR' and draw_date='2026-01-01' and draw_slot='12:00';
+  select milhar into v_before from public.orbit_draw_prizes where event_id=v_event and position=1 order by version desc limit 1;
+  insert into public.orbit_raw_captures(source_id,requested_url,http_status,content_type,content_sha256,byte_length,capture_status,parser_version)
+  values(source_a,'https://test.invalid/late-after-confirmation',200,'text/html',repeat('5',64),1,'FETCHED','test') returning id into raw_id;
+  insert into public.orbit_source_observations(raw_capture_id,source_id,universe,draw_date,draw_slot,position,milhar,animal_group,parser_version,observed_at)
+  values(raw_id,source_a,'PTI_REGULAR','2026-01-01','12:00',1,'0024',6,'test',now()+interval '2 seconds');
+  v_result:=public.orbit_reconcile_event('2026-01-01','12:00','PTI_REGULAR');
+  if v_result->>'status'<>'OFFICIAL_CONFIRMED' or v_result->>'blocked_after_confirmation'<>'true' then
+    raise exception 'Automated reconciliation must preserve official event: %',v_result;
+  end if;
+  select milhar into v_after from public.orbit_draw_prizes where event_id=v_event and position=1 order by version desc limit 1;
+  if v_after is distinct from v_before then raise exception 'Automated reconciliation changed a confirmed prize'; end if;
+  if (select status from public.orbit_draw_events where id=v_event)<>'OFFICIAL_CONFIRMED' then
+    raise exception 'Automated reconciliation changed official event status';
+  end if;
+end $$;
+
+rollback;
+
+
+
+================================================================================
+ARQUIVO: supabase/functions/collect-pt-rio/index.ts
+BLOB SHA: 839d6df40adb2b17a6afd893b98104920b17684b
+================================================================================
+// PT-RIO collector. The function is invoked by Supabase Cron; a private token is required.
+const VERSION = "orbit_collector_v1";
+const UA = "PT-RIO-ORBIT/1.0 (research collector; contact: repository owner)";
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+async function fetchRetry(url:string,init:RequestInit={},attempts=2){
+ let last:unknown;
+ for(let i=0;i<attempts;i++){
+  try{const r=await fetch(url,{...init,signal:init.signal||AbortSignal.timeout(12000)});if(i<attempts-1&&(r.status===429||r.status>=500)){await wait(1000*(2**i));continue;}return r;}
+  catch(e){last=e;if(i<attempts-1){await wait(1000*(2**i));continue;}throw e;}
+ }
+ throw last;
+}
+import { parseOjogo, parseResult, parsePix, type Obs } from "../_shared/pt-rio-parsers.ts";
+async function allowedByRobots(base:string,path:string){
+ try{
+  const r=await fetchRetry(base+"/robots.txt",{headers:{"user-agent":UA}});
+  if(!r.ok&&r.status!==404)return false;
+  if(r.status===404)return true;
+  const txt=await r.text(); let applies=false,blocked:string[]=[];
+  for(const line of txt.split(/\r?\n/)){const [k0,...rest]=line.split(":");const k=(k0||"").trim().toLowerCase(),v=rest.join(":").trim();if(k==="user-agent"){applies=v==="*"||UA.toLowerCase().includes(v.toLowerCase());}else if(applies&&k==="disallow"&&v)blocked.push(v);}
+  return !blocked.some(x=>path.startsWith(x));
+ }catch{return false;}
+}
+async function rest(base:string,key:string,path:string,init:RequestInit={}){
+ const headers=new Headers({"apikey":key,"authorization":"Bearer "+key,"content-type":"application/json"});
+ if(init.headers)new Headers(init.headers).forEach((v,k)=>headers.set(k,v));
+ const method=(init.method||"GET").toUpperCase();const safeRetry=method==="GET"||(headers.get("Prefer")||"").includes("resolution=ignore-duplicates");let r:Response|undefined;for(let i=0;i<(safeRetry?2:1);i++){try{r=await fetch(base+"/rest/v1/"+path,{...init,headers,signal:AbortSignal.timeout(15000)});if(safeRetry&&i<1&&(r.status===429||r.status>=500)){await wait(1000*(2**i));continue;}break;}catch(e){if(!safeRetry||i===1)throw e;await wait(1000*(2**i));}}if(!r)throw new Error("Supabase REST sem resposta");
+ const body=await r.text(); if(!r.ok)throw new Error("Supabase REST "+r.status+": "+body.slice(0,400));
+ return body?JSON.parse(body):null;
+}
+async function stage(base:string,key:string,payload:Record<string,unknown>):Promise<boolean>{
+ try{await rest(base,key,"orbit_stage_runs",{method:"POST",body:JSON.stringify(payload)});return true;}
+ catch(e){console.error("Falha ao registrar telemetria",String(e));return false;}
+}
+async function readTextLimited(response:Response,maxBytes=5*1024*1024):Promise<string>{
+ const declared=Number(response.headers.get("content-length")||0);
+ if(declared>maxBytes)throw new Error("Resposta acima de 5 MB");
+ if(!response.body){const text=await response.text();if(new TextEncoder().encode(text).length>maxBytes)throw new Error("Resposta acima de 5 MB");return text;}
+ const reader=response.body.getReader();const chunks:Uint8Array[]=[];let total=0;
+ try{
+  while(true){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>maxBytes){await reader.cancel();throw new Error("Resposta acima de 5 MB");}chunks.push(value);}
+ }finally{reader.releaseLock();}
+ const merged=new Uint8Array(total);let offset=0;for(const chunk of chunks){merged.set(chunk,offset);offset+=chunk.byteLength;}
+ return new TextDecoder().decode(merged);
+}
+async function sha(text:string){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(text));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");}
+Deno.serve(async(req)=>{
+ const token=Deno.env.get("ORBIT_COLLECTOR_TOKEN")||"", supplied=req.headers.get("x-orbit-collector-token")||"";
+ if(!token||supplied!==token)return new Response("Unauthorized",{status:401});
+ const base=Deno.env.get("SUPABASE_URL")!, key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+ const started=Date.now();
+ let run:any=null; const sourceResults:Record<string,unknown>={}; let captures=0,observations=0,duplicates=0,errors=0;
+ try{
+  run=(await rest(base,key,"orbit_collector_runs",{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify({status:"RUNNING"})}))[0];
+  const sources=await rest(base,key,"orbit_sources?select=id,code,base_url&enabled=eq.true&universe=eq.PTI_REGULAR");
+  if(!sources.length){errors++;sourceResults.NO_ENABLED_SOURCES={status:"FAILED",reason:"Nenhuma fonte PT-RIO habilitada"};}
+  const today=new Date(new Date().toLocaleString("en-US",{timeZone:"America/Sao_Paulo"}));
+  const iso=(d:Date)=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+  const candidates:{source_id:string;date:string;slot:string;position:number;milhar:string;group:number;raw_id:string}[]=[];
+  for(const src of sources){
+   const dates=src.code==="OJOGODOBICHO"?[new Date(today)]:[new Date(today),new Date(today.getTime()-86400000)];
+   for(const d of dates){
+    const sourceStageStarted=Date.now();let sourceInserted=0,sourceDuplicates=0;
+    const br=String(d.getDate()).padStart(2,"0")+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+d.getFullYear();
+    const path=src.code==="OJOGODOBICHO"?"/deu_no_poste.htm":src.code==="RESULTADO_FACIL"?"/resultados-pt-rio-do-dia-"+iso(d):"/resultados/deu-no-poste/"+br;
+    const url=src.base_url+path;
+    if(!await allowedByRobots(src.base_url,path)){errors++;sourceResults[src.code+"_"+iso(d)]={status:"ROBOTS_BLOCKED"};if(!await stage(base,key,{correlation_id:run?.id||null,component:"COLLECTOR",stage:"ROBOTS_CHECK",universe:"PTI_REGULAR",status:"FAILED",started_at:new Date(sourceStageStarted).toISOString(),finished_at:new Date().toISOString(),duration_ms:Date.now()-sourceStageStarted,records_rejected:1,error_code:"ROBOTS_BLOCKED",error_message:"Fonte não autorizou coleta conforme robots.txt",details:{source:src.code,date:iso(d),path}}))errors++;continue;}
+    try{
+     const response=await fetchRetry(url,{headers:{"user-agent":UA,"accept":"text/html"},redirect:"follow"});
+     const html=await readTextLimited(response);
+     const digest=await sha(html);
+     if(!response.ok)errors++;
+     let parsed:Obs[]=response.ok?(src.code==="OJOGODOBICHO"?parseOjogo(html):src.code==="RESULTADO_FACIL"?parseResult(html):parsePix(html)):[];
+     if(response.ok&&!parsed.length)errors++;
+     const capture=await rest(base,key,"orbit_raw_captures?on_conflict=source_id,content_sha256",{method:"POST",headers:{Prefer:"return=representation,resolution=ignore-duplicates"},body:JSON.stringify({source_id:src.id,requested_url:url,http_status:response.status,content_type:response.headers.get("content-type"),content_sha256:digest,byte_length:new TextEncoder().encode(html).length,body_text:html,capture_status:response.ok?(parsed.length?"FETCHED":"PARSE_ERROR"):"HTTP_ERROR",parser_version:VERSION,error_text:parsed.length?null:"Nenhuma linha reconhecida"})});
+     let raw=capture?.[0];
+     if(!raw){const existing=await rest(base,key,"orbit_raw_captures?select=id&source_id=eq."+src.id+"&content_sha256=eq."+digest);raw=existing[0];}
+     if(raw&&response.ok&&parsed.length){
+      captures++;
+      const rows=parsed.map(x=>({raw_capture_id:raw.id,source_id:src.id,universe:"PTI_REGULAR",draw_date:x.date,draw_slot:x.slot,position:x.position,milhar:x.milhar,animal_group:x.group,parser_version:VERSION}));
+      const inserted=await rest(base,key,"orbit_source_observations?on_conflict=raw_capture_id,draw_date,draw_slot,position",{method:"POST",headers:{Prefer:"resolution=ignore-duplicates,return=representation"},body:JSON.stringify(rows)});
+      const insertedCount=Array.isArray(inserted)?inserted.length:0;
+      observations+=insertedCount;
+      sourceInserted=insertedCount;
+      sourceDuplicates=Math.max(0,rows.length-insertedCount);
+      duplicates+=sourceDuplicates;
+      for(const x of parsed)candidates.push({...x,source_id:src.id,raw_id:raw.id});
+     }
+     sourceResults[src.code+"_"+iso(d)]={http:response.status,status:response.ok?(parsed.length?"PARSED":"PARSE_EMPTY"):"HTTP_ERROR",parsed:parsed.length,sha256:digest};
+     if(!await stage(base,key,{correlation_id:run?.id||null,component:"COLLECTOR",stage:"CAPTURE_PARSE_PERSIST",universe:"PTI_REGULAR",status:response.ok?(parsed.length?"SUCCESS":"PARTIAL"):"FAILED",started_at:new Date(sourceStageStarted).toISOString(),finished_at:new Date().toISOString(),duration_ms:Date.now()-sourceStageStarted,records_in:new TextEncoder().encode(html).length,records_out:sourceInserted,error_code:parsed.length?null:"PARSE_EMPTY",error_message:parsed.length?null:"Nenhum resultado reconhecido",details:{source:src.code,date:iso(d),http_status:response.status,capture_sha256:digest,parsed_rows:parsed.length,observations_written:sourceInserted,duplicates_ignored:sourceDuplicates}}))errors++;
+    }catch(e){errors++;sourceResults[src.code+"_"+iso(d)]={error:String(e)};if(!await stage(base,key,{correlation_id:run?.id||null,component:"COLLECTOR",stage:"CAPTURE_PARSE_PERSIST",universe:"PTI_REGULAR",status:"FAILED",started_at:new Date(sourceStageStarted).toISOString(),finished_at:new Date().toISOString(),duration_ms:Date.now()-sourceStageStarted,records_rejected:1,error_code:"SOURCE_EXCEPTION",error_message:String(e).slice(0,2000),details:{source:src.code,date:iso(d),path}}))errors++;}
+    await wait(4000);
+   }
+  }
+  const keys=new Map<string,boolean>(); for(const x of candidates)keys.set(x.date+"|"+x.slot,true);
+  const reconciliations=[];
+  for(const k of keys.keys()){const [d,t]=k.split("|");const reconcileStarted=Date.now();const result=await rest(base,key,"rpc/orbit_reconcile_event",{method:"POST",body:JSON.stringify({p_date:d,p_slot:t,p_universe:"PTI_REGULAR"})});reconciliations.push(result);if(!await stage(base,key,{correlation_id:run?.id||null,component:"RECONCILIATION",stage:"RECONCILE_EVENT",universe:"PTI_REGULAR",status:result?.status==="CONFLICT"?"PARTIAL":result?.status==="PENDING_RECONCILIATION"||result?.status==="INCOMPLETE"?"PARTIAL":"SUCCESS",started_at:new Date(reconcileStarted).toISOString(),finished_at:new Date().toISOString(),duration_ms:Date.now()-reconcileStarted,records_in:candidates.filter(x=>x.date===d&&x.slot===t).length,records_out:result?.positions_consensus||0,records_rejected:result?.conflicting_positions||0,details:{date:d,slot:t,result}}))errors++;}
+  const status=errors===0?"SUCCESS":captures||observations||duplicates?"PARTIAL":"FAILED";
+  await rest(base,key,"orbit_collector_runs?id=eq."+run.id,{method:"PATCH",body:JSON.stringify({finished_at:new Date().toISOString(),status,source_results:{...sourceResults,reconciliations},captured_count:captures,observation_count:observations,error_count:errors,runtime_ms:Date.now()-started})});
+  const telemetryOk=await stage(base,key,{correlation_id:run.id,component:"COLLECTOR",stage:"COLLECTOR_BATCH",universe:"PTI_REGULAR",status,started_at:new Date(started).toISOString(),finished_at:new Date().toISOString(),duration_ms:Date.now()-started,records_in:sources.length,records_out:observations,records_rejected:errors,details:{captures,reconciliations:reconciliations.length,duplicates_ignored:duplicates}});
+  if(!telemetryOk){errors++;const degraded=captures||observations||duplicates?"PARTIAL":"FAILED";await rest(base,key,"orbit_collector_runs?id=eq."+run.id,{method:"PATCH",body:JSON.stringify({status:degraded,error_count:errors})});return Response.json({ok:false,run_id:run.id,status:degraded,captures,observations,duplicates,errors,reconciliations});}
+  return Response.json({ok:errors===0,run_id:run.id,status,captures,observations,duplicates,errors,reconciliations});
+ }catch(e){
+  if(run){try{await rest(base,key,"orbit_collector_runs?id=eq."+run.id,{method:"PATCH",body:JSON.stringify({finished_at:new Date().toISOString(),status:"FAILED",source_results:sourceResults,error_count:errors+1,runtime_ms:Date.now()-started})});}catch{}await stage(base,key,{correlation_id:run.id,component:"COLLECTOR",stage:"COLLECTOR_BATCH",universe:"PTI_REGULAR",status:"FAILED",started_at:new Date(started).toISOString(),finished_at:new Date().toISOString(),duration_ms:Date.now()-started,records_rejected:errors+1,error_code:"COLLECTOR_BATCH_FAILED",error_message:String(e).slice(0,2000),details:{source_results:sourceResults}});}
+  return Response.json({ok:false,error:String(e)},{status:500});
+ }
+});
+
+
+
+================================================================================
+ARQUIVO: supabase/functions/run-engines/index.ts
+BLOB SHA: 7d9b28d15761058c2f429df397560e2b3114cb56
+================================================================================
+// Daily descriptive/statistical engine batch. Reads only OFFICIAL_CONFIRMED events.
+import { isEventAvailableAtCutoff } from "../_shared/engine-temporal.ts";
+import { ENGINE_IDS } from "../_shared/engine-catalog.ts";
+const VERSION="orbit_engines_v5";
+const LOG25=Math.log2(25);
+const targets=["G1","G2","G3","G4","G5","TODOS"];
+const engineIds=[...ENGINE_IDS];
+function H(counts:number[]){const n=counts.reduce((a,b)=>a+b,0);return n?counts.filter(x=>x>0).reduce((s,x)=>{const p=x/n;return s-p*Math.log2(p)},0):0;}
+function counts25(a:number[]){const c=Array(25).fill(0);a.forEach(g=>{if(Number.isInteger(g)&&g>=1&&g<=25)c[g-1]++});return c;}
+function softmax(a:number[]){const finite=a.map(x=>Number.isFinite(x)?x:0);const m=Math.max(...finite);const ex=finite.map(x=>Math.exp(Math.max(-60,Math.min(60,x-m))));const z=ex.reduce((x,y)=>x+y,0);return z?ex.map(x=>x/z):Array(25).fill(1/25);}
+function probabilityVector(engine:string,scores:number[],target?:string){
+ if(target==="TODOS"&&engine!==engineIds[7])return softmax(scores);
+ return [engineIds[0],engineIds[3],engineIds[6],engineIds[7]].includes(engine)?scores:softmax(scores);
+}
+function scoreType(engine:string,target?:string){if(engine===engineIds[7])return "UNIFORM_BASELINE";if(target==="TODOS"&&[engineIds[0],engineIds[3],engineIds[6]].includes(engine))return "EVENT_PRESENCE_SCORE";if([engineIds[0],engineIds[3],engineIds[6],engineIds[7]].includes(engine))return "PROBABILITY_ESTIMATE";if(engine===engineIds[1])return "TRAJECTORY_SLOPE";if(engine===engineIds[2])return "STANDARDIZED_DEVIATION";if(engine===engineIds[4])return "INFORMATION_WEIGHTED_SIGNAL";if(engine===engineIds[5])return "WINDOW_DIFFERENCE";return "DESCRIPTIVE_SCORE";}
+function slope(a:number[]){const n=a.length;if(n<2)return 0;const xbar=(n-1)/2,ybar=a.reduce((x,y)=>x+y,0)/n;let num=0,den=0;a.forEach((y,i)=>{num+=(i-xbar)*(y-ybar);den+=(i-xbar)*(i-xbar)});return den?num/den:0;}
+function transitions(a:number[]){const mat=Array.from({length:25},()=>Array(25).fill(0));for(let i=1;i<a.length;i++)mat[a[i-1]-1][a[i]-1]++;return mat;}
+function entropyRate(mat:number[][]){let total=0,weighted=0;for(const row of mat){const n=row.reduce((a,b)=>a+b,0);if(n){weighted+=n*H(row);total+=n;}}return total?weighted/total:0;}
+function binaryEntropy(p:number){const q=Math.max(1e-12,Math.min(1-1e-12,p));return-q*Math.log2(q)-(1-q)*Math.log2(1-q);}
+function binaryPresenceSignals(rows:number[][]){
+ const n=rows.length;
+ return Array.from({length:25},(_,g)=>{
+  let n00=0,n01=0,n10=0,n11=0;
+  for(let i=1;i<n;i++){
+   const prev=rows[i-1][g]>0?1:0,next=rows[i][g]>0?1:0;
+   if(prev===0&&next===0)n00++;else if(prev===0&&next===1)n01++;else if(prev===1&&next===0)n10++;else n11++;
+  }
+  const n0=n00+n01,n1=n10+n11;
+  const p0=(n01+0.5)/(n0+1),p1=(n11+0.5)/(n1+1);
+  const probability=(rows.at(-1)?.[g]??0)>0?p1:p0;
+  const conditionalEntropy=(n0*binaryEntropy(p0)+n1*binaryEntropy(p1))/Math.max(1,n-1);
+  const reliability=Math.max(0,n-1)/(Math.max(0,n-1)+20);
+  return{probability,conditionalEntropy,score:probability*Math.max(0,1-conditionalEntropy)*reliability};
+ });
+}
+function balanceScores(rows:number[][]){
+ const n=rows.length,w=Math.max(1,Math.min(20,Math.floor(n/3))),prior=rows.slice(0,Math.max(0,n-w)),recent=rows.slice(-w);
+ return Array.from({length:25},(_,g)=>{
+  const base=(prior.filter(row=>(row[g]||0)>0).length+0.5)/(prior.length+1);
+  const observed=(recent.filter(row=>(row[g]||0)>0).length+0.5)/(recent.length+1);
+  const se=Math.sqrt(Math.max(1e-6,base*(1-base)/Math.max(1,recent.length)));
+  return(observed-base)/se;
+ });
+}
+function trendScores(rows:number[][]){
+ const n=rows.length,w=Math.max(1,Math.min(20,Math.floor(n/2))),recent=rows.slice(-w),prior=rows.slice(-2*w,-w);
+ return Array.from({length:25},(_,g)=>(recent.filter(row=>(row[g]||0)>0).length/Math.max(1,recent.length))-(prior.filter(row=>(row[g]||0)>0).length/Math.max(1,prior.length)));
+}
+function mutualInfo(a:number[]){if(a.length<2)return 0;const prev=counts25(a.slice(0,-1)),next=counts25(a.slice(1)),mat=transitions(a),n=a.length-1;let joint=0;for(const row of mat){for(const x of row){if(x){const p=x/n;joint-=p*Math.log2(p)}}}return H(prev)+H(next)-joint;}
+function seededOrder(seed:string){let h=2166136261;for(let i=0;i<seed.length;i++){h^=seed.charCodeAt(i);h=Math.imul(h,16777619);}const rand=()=>{h+=0x6D2B79F5;let t=h;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296;};const a=Array.from({length:25},(_,i)=>i+1);for(let i=24;i>0;i--){const j=Math.floor(rand()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+function recencyScores(a:number[],halfLife=20){const decay=Math.exp(Math.log(0.5)/halfLife);const w=Array(25).fill(0);for(const g of a){for(let i=0;i<25;i++)w[i]*=decay;w[g-1]+=1;}const total=w.reduce((x,y)=>x+y,0);return w.map(x=>(x+0.5)/(total+12.5));}
+function scoresFor(engine:string,a:number[],mat:number[][],eventRows?:number[][]):number[]{
+ const n=a.length,c=counts25(a),last=a.at(-1)??1,prob=mat[last-1].map(x=>(x+0.5)/(mat[last-1].reduce((u,v)=>u+v,0)+12.5));
+ const rows=eventRows||a.map(g=>counts25([g]));
+ if(engine===engineIds[0])return c.map(x=>(x+0.5)/(n+12.5));
+ if(engine===engineIds[1])return Array.from({length:25},(_,g)=>slope(rows.map(row=>row[g]>0?1:0)));
+ if(engine===engineIds[2])return balanceScores(rows);
+ if(engine===engineIds[3])return prob;
+ if(engine===engineIds[4])return binaryPresenceSignals(rows).map(x=>x.score);
+ if(engine===engineIds[5])return trendScores(rows);
+ if(engine===engineIds[6])return predictiveValidationScores(a);
+ if(engine===engineIds[7])return Array(25).fill(1/25);
+ return c.map(x=>(x+0.5)/(n+12.5));
+}
+function predictiveValidationScores(a:number[]):number[]{
+ const min=20;if(a.length<=min)return scoresFor(engineIds[0],a,transitions(a));
+ let frequencyLoss=0,recencyLoss=0,k=0;
+ for(let i=min;i<a.length;i++){
+  const prefix=a.slice(0,i),observed=a[i]-1;
+  const fp=scoresFor(engineIds[0],prefix,transitions(prefix));
+  const rp=recencyScores(prefix,20);
+  frequencyLoss-=Math.log2(Math.max(1e-12,fp[observed]));
+  recencyLoss-=Math.log2(Math.max(1e-12,rp[observed]));
+  k++;
+ }
+ return recencyLoss<frequencyLoss?recencyScores(a,20):scoresFor(engineIds[0],a,transitions(a));
+}
+function predictivePresenceScores(rows:number[][]):number[]{
+ const n=rows.length,min=20,decay=Math.exp(Math.log(0.5)/20);
+ const frequency=Array(25).fill(0);
+ rows.forEach(row=>row.forEach((v,g)=>{if(v>0)frequency[g]++;}));
+ if(n<=min)return frequency.map(v=>(v+0.5)/(n+1));
+ let frequencyLoss=0,recencyLoss=0;
+ for(let i=min;i<n;i++){
+  const weights=Array(25).fill(0),prefixFrequency=Array(25).fill(0);let totalWeight=0;
+  for(let j=0;j<i;j++){for(let g=0;g<25;g++){weights[g]*=decay;if(rows[j][g]>0){weights[g]+=1;prefixFrequency[g]++;}}totalWeight=totalWeight*decay+1;}
+  for(let g=0;g<25;g++){
+   const y=rows[i][g]>0?1:0;
+   const pf=(prefixFrequency[g]+0.5)/(i+1);
+   const pr=(weights[g]+0.5)/(totalWeight+1);
+   frequencyLoss-=y*Math.log(Math.max(1e-12,pf))+(1-y)*Math.log(Math.max(1e-12,1-pf));
+   recencyLoss-=y*Math.log(Math.max(1e-12,pr))+(1-y)*Math.log(Math.max(1e-12,1-pr));
+  }
+ }
+ if(recencyLoss<frequencyLoss){
+  const weights=Array(25).fill(0);let totalWeight=0;
+  for(const row of rows){for(let g=0;g<25;g++)weights[g]*=decay;for(let g=0;g<25;g++)if(row[g]>0)weights[g]+=1;totalWeight=totalWeight*decay+1;}
+  return weights.map(v=>(v+0.5)/(totalWeight+1));
+ }
+ return frequency.map(v=>(v+0.5)/(n+1));
+}
+function scoresForTodos(engine:string,events:any[],flat:number[]):number[]{
+ const per=events.map(ev=>counts25((ev.prizes||[]).map((p:any)=>Number(p.group)).filter((g:number)=>g>=1&&g<=25)));
+ const n=per.length;
+ if(engine===engineIds[0])return Array.from({length:25},(_,g)=>(per.filter(row=>row[g]>0).length+0.5)/(n+1));
+ if(engine===engineIds[1])return Array.from({length:25},(_,g)=>slope(per.map(row=>row[g]>0?1:0)));
+ if(engine===engineIds[2])return balanceScores(per);
+ if(engine===engineIds[3])return binaryPresenceSignals(per).map(x=>x.probability);
+ if(engine===engineIds[4])return binaryPresenceSignals(per).map(x=>x.score);
+ if(engine===engineIds[5])return trendScores(per);
+ if(engine===engineIds[6])return predictivePresenceScores(per);
+ if(engine===engineIds[7])return Array(25).fill(1/25);
+ return scoresFor(engine,flat,transitions(flat));
+}
+function logLossWalk(a:number[],maxFolds=100){const min=20;if(a.length<=min)return null;const start=Math.max(min,a.length-maxFolds);const c=counts25(a.slice(0,start));let loss=0,k=0;for(let i=start;i<a.length;i++){const den=i+12.5;loss-=Math.log2((c[a[i]-1]+0.5)/den);c[a[i]-1]++;k++;}return k?loss/k:null;}
+function logLossRecency(a:number[],halfLife=20,maxFolds=100){const min=20;if(a.length<=min)return null;const decay=Math.exp(Math.log(0.5)/halfLife);const start=Math.max(min,a.length-maxFolds);const w=Array(25).fill(0);for(let i=0;i<start;i++){for(let j=0;j<25;j++)w[j]*=decay;w[a[i]-1]+=1;}let loss=0,k=0;for(let i=start;i<a.length;i++){const den=w.reduce((x,y)=>x+y,0)+12.5;loss-=Math.log2((w[a[i]-1]+0.5)/den);for(let j=0;j<25;j++)w[j]*=decay;w[a[i]-1]+=1;k++;}return k?loss/k:null;}
+function logLossForEngine(a:number[],engine:string,maxFolds=100){const min=20;if(a.length<=min||![engineIds[0],engineIds[3],engineIds[6],engineIds[7]].includes(engine))return null;const start=Math.max(min,a.length-maxFolds);let loss=0,k=0;for(let i=start;i<a.length;i++){const prefix=a.slice(0,i);const mat=transitions(prefix);const probs=scoresFor(engine,prefix,mat);loss-=Math.log2(Math.max(1e-12,probs[a[i]-1]));k++;}return k?{bits:loss/k,folds:k,start_index:start}:null;}
+async function api(base:string,key:string,path:string,method="GET",payload?:unknown,prefer?:string){
+ const headers={apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json",...(prefer?{Prefer:prefer}:{})};
+ const safeRetry=method.toUpperCase()==="GET"||(prefer||"").includes("resolution=ignore-duplicates");
+ let last:unknown;
+ for(let i=0;i<(safeRetry?2:1);i++){
+  try{
+   const r=await fetch(base+"/rest/v1/"+path,{method,headers,body:payload===undefined?undefined:JSON.stringify(payload),signal:AbortSignal.timeout(20000)});
+   if(safeRetry&&i<1&&(r.status===429||r.status>=500)){await new Promise(ok=>setTimeout(ok,1000*(2**i)));continue;}
+   const t=await r.text();if(!r.ok)throw new Error("REST "+r.status+" "+t.slice(0,300));return t?JSON.parse(t):[];
+  }catch(e){last=e;if(!safeRetry||i===1)throw e;await new Promise(ok=>setTimeout(ok,1000*(2**i)));}
+ }
+ throw last;
+}
+async function digest(v:unknown){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(v)));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");}
+async function uuidFromSeed(seed:string){const h=(await digest(seed)).slice(0,32).split("");h[12]="8";h[16]=((parseInt(h[16],16)&3)|8).toString(16);const s=h.join("");return s.slice(0,8)+"-"+s.slice(8,12)+"-"+s.slice(12,16)+"-"+s.slice(16,20)+"-"+s.slice(20,32);}
+function brtNow(){const now=new Date();const p=Object.fromEntries(new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",weekday:"short",hourCycle:"h23"}).formatToParts(now).map(x=>[x.type,x.value]));const wd:Record<string,number>={Sun:0,Mon:1,Tue:2,Wed:3,Thu:4,Fri:5,Sat:6};return{date:p.year+"-"+p.month+"-"+p.day,year:p.year,time:p.hour+":"+p.minute,weekday:wd[p.weekday]};}
+function addDays(iso:string,days:number){const [y,m,d]=iso.split("-").map(Number);const x=new Date(Date.UTC(y,m-1,d+days));return x.toISOString().slice(0,10);}
+Deno.serve(async(req)=>{
+ const activeRunIds:string[]=[];
+ const token=Deno.env.get("ORBIT_COLLECTOR_TOKEN")||"";
+ if(!token||req.headers.get("x-orbit-collector-token")!==token)return new Response("Unauthorized",{status:401});
+ const base=Deno.env.get("SUPABASE_URL")!,key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+ try{
+  const universes=["PTI_REGULAR","FEDERAL_OFICIAL"];const summary:any={};
+  for(const universe of universes){
+   activeRunIds.length=0;
+   const asOf=brtNow();
+   const events=await api(base,key,"orbit_dashboard_events?select=id,universe,draw_date,draw_slot,confirmed_at,status,prizes&universe=eq."+universe+"&status=eq.OFFICIAL_CONFIRMED&draw_date=lte."+asOf.date+"&order=draw_date.asc,draw_slot.asc&limit=20000");
+   const nowMs=Date.now();
+   const eligibleEvents=events.filter((e:any)=>isEventAvailableAtCutoff(e,asOf.date,asOf.time,nowMs));
+   const orderedEvents=eligibleEvents.map((e:any)=>({...e,prizes:(e.prizes||[]).slice().sort((a:any,b:any)=>Number(a.position)-Number(b.position))}));
+   const normalized=orderedEvents.filter((e:any)=>e.prizes.length===5&&e.prizes.every((p:any,i:number)=>Number(p.position)===i+1&&Number.isInteger(Number(p.group))&&Number(p.group)>=1&&Number(p.group)<=25));
+   const rejectedEvents=events.length-normalized.length;
+   const validationAt=new Date().toISOString();
+   await api(base,key,"orbit_stage_runs","POST",{component:"ENGINE_BATCH",stage:"VALIDATE_CONFIRMED_INPUT",universe,status:rejectedEvents?"PARTIAL":"SUCCESS",started_at:validationAt,finished_at:validationAt,records_in:events.length,records_out:normalized.length,records_rejected:rejectedEvents,details:{reason:"REQUIRE_EXACTLY_FIVE_DISTINCT_POSITIONS_AND_VALID_GROUPS",universe}},"return=minimal");
+   if(!normalized.length){
+    const skippedAt=new Date().toISOString();
+    await api(base,key,"orbit_stage_runs","POST",{component:"ENGINE_BATCH",stage:"RUN_ENGINES",universe,status:"SKIPPED",started_at:skippedAt,finished_at:skippedAt,records_in:events.length,records_out:0,records_rejected:rejectedEvents,details:{reason:"NO_ELIGIBLE_CONFIRMED_HISTORY",universe}},"return=minimal");
+    summary[universe]={events:0,rejected_events:rejectedEvents,status:"NO_CONFIRMED_HISTORY"};continue;
+   }
+   const datasetHash=await digest(normalized);const runDay=asOf.date;const slotValues:string[]=[...new Set<string>(normalized.map((e:any)=>String(e.draw_slot).slice(0,5)))].sort();const slots:(string|null)[]=[null,...slotValues];
+   const runIds:string[]=[];const runPayloads:any[]=[];const scoreRows:any[]=[];const stageRows:any[]=[];const runMap:Record<string,any>={};const runMapById=new Map<string,any>();
+   for(const slot of slots){
+    const evs=slot?normalized.filter((e:any)=>String(e.draw_slot).slice(0,5)===slot):normalized;
+    for(const target of targets){
+     let series:number[]=[];
+     for(const ev of evs){const gs=ev.prizes.map((p:any)=>Number(p.group));if(target==="TODOS")series.push(...gs);else{const pos=Number(target.slice(1))-1;series.push(gs[pos]);}}
+     series=series.filter(x=>Number.isInteger(x)&&x>=1&&x<=25);if(target==="TODOS"?evs.length<2:series.length<2)continue;
+     const eventRows:number[][]=evs.map((ev:any)=>counts25(target==="TODOS"?ev.prizes.map((p:any)=>Number(p.group)):[Number(ev.prizes[Number(target.slice(1))-1].group)]));
+     const targetPopulation=evs.map((ev:any)=>({event_id:ev.id,draw_date:ev.draw_date,draw_slot:String(ev.draw_slot).slice(0,5),groups:target==="TODOS"?ev.prizes.map((p:any)=>Number(p.group)):[Number(ev.prizes[Number(target.slice(1))-1].group)]}));
+     const runDatasetHash=await digest({universe,target,slot:slot||"ALL",engine_version:VERSION,population:targetPopulation});
+     const eventPresenceCounts=Array.from({length:25},(_,g)=>eventRows.filter(row=>row[g]>0).length);
+     const sampleSize=target==="TODOS"?evs.length:series.length;
+     const c=counts25(series),mat=transitions(series),h=target==="TODOS"?null:H(c),mi=mutualInfo(series),hr=entropyRate(mat);
+     const ll=target==="TODOS"?null:logLossWalk(series,100),recencyLl=target==="TODOS"?null:logLossRecency(series,20,100),uniform=target==="TODOS"?null:LOG25,gain=ll===null||uniform===null?null:uniform-ll;
+     const perEventGroups=target==="TODOS"?evs.map((e:any)=>e.prizes.map((p:any)=>Number(p.group)).filter((g:number)=>Number.isInteger(g)&&g>=1&&g<=25)):[];
+     const repeatRate=perEventGroups.length?perEventGroups.filter((gs:number[])=>new Set(gs).size<gs.length).length/perEventGroups.length:null;
+     const distinctMean=perEventGroups.length?perEventGroups.reduce((s:number,gs:number[])=>s+new Set(gs).size,0)/perEventGroups.length:null;
+     const observedMetrics:any={entropy_marginal_ratio:h===null?null:h/LOG25,entropy_rate_bits:target==="TODOS"?null:hr,entropy_rate_ratio:target==="TODOS"?null:hr/LOG25,conditional_mi_bits:target==="TODOS"?null:mi,conditional_information_rate_percent:target==="TODOS"?null:mi/LOG25*100,uniform_logloss_bits:uniform,frequency_baseline_logloss_bits:ll,frequency_gain_vs_uniform_bits:gain,frequency_gain_rate_percent:gain===null?null:gain/LOG25*100,recency_walkforward_logloss_bits:recencyLl,recency_gain_vs_uniform_bits:recencyLl===null||uniform===null?null:uniform-recencyLl,recency_gain_rate_percent:recencyLl===null||uniform===null?null:(uniform-recencyLl)/LOG25*100};
+     if(target==="TODOS"){observedMetrics.repeat_rate_real=repeatRate;observedMetrics.distinct_groups_real=distinctMean;}
+     const refs=await api(base,key,"orbit_synthetic_references?select=id,study_id,method,sample_size,metric,metric_value,ci_low,ci_high,parameters,source_document,version&engine_id=eq.synthetic_to_real_v1&universe=eq."+universe+"&target=eq."+target+"&limit=100");
+     const referenceComparisons=refs.map((r:any)=>{const observed=observedMetrics[r.metric];const reference=Number(r.metric_value);return{study_id:r.study_id,metric:r.metric,reference_value:reference,observed_value:observed??null,delta_observed_minus_reference:typeof observed==="number"?observed-reference:null,method:r.method,sample_size:r.sample_size,ci_low:r.ci_low,ci_high:r.ci_high,parameters:r.parameters,version:r.version};});
+     for(const engine of engineIds){
+      const engineStartedAt=Date.now();
+      const score=target==="TODOS"?scoresForTodos(engine,evs,series):scoresFor(engine,series,mat,eventRows);const wf=target!=="TODOS"?logLossForEngine(series,engine,100):null;
+      const semantics=scoreType(engine,target);const summaryJson={sample_size:sampleSize,position_observations:target==="TODOS"?series.length:null,events:evs.length,entropy_marginal_bits:h,entropy_marginal_ratio:h===null?null:h/LOG25,entropy_rate_bits:target==="TODOS"?null:hr,entropy_rate_ratio:target==="TODOS"?null:hr/LOG25,conditional_mutual_information_bits:target==="TODOS"?null:mi,conditional_information_rate_percent:target==="TODOS"?null:mi/LOG25*100,temporal_metrics_applicable:target!=="TODOS",uniform_logloss_bits:uniform,frequency_walkforward_logloss_bits:ll,uniform_minus_model_gain_bits:gain,model_walkforward_logloss_bits:wf?.bits??null,model_walkforward_folds:wf?.folds??0,model_walkforward_start_index:wf?.start_index??null,model_predictive_advantage_rate_percent:wf&&uniform!==null?((uniform-wf.bits)/LOG25*100):null,frequency_predictive_advantage_rate_percent:gain===null?null:gain/LOG25*100,recency_walkforward_logloss_bits:recencyLl,recency_uniform_minus_model_gain_bits:recencyLl===null||uniform===null?null:uniform-recencyLl,recency_predictive_advantage_rate_percent:recencyLl===null||uniform===null?null:(uniform-recencyLl)/LOG25*100,observed_event_metrics:target==="TODOS"?{repeat_rate:repeatRate,mean_distinct_groups:distinctMean}:null,reference_available:refs.length>0,reference_count:refs.length,reference_comparisons:referenceComparisons,synthetic_layer_status:refs.length?"DIAGNOSTIC_ONLY_NOT_CALIBRATION":"REFERENCE_MISSING",calibration_status:"NOT_CALIBRATED",probability_status:"NORMALIZED_NOT_CALIBRATED",score_semantics:semantics,comparison_note:"Distribuição matematicamente normalizada; não equivale a calibração empírica. Sinais descritivos não demonstram vantagem preditiva."};
+      const cutoffAt=new Date().toISOString();const runId=await uuidFromSeed([engine,VERSION,"LIVE",universe,target,slot||"ALL",runDay,runDatasetHash].join("|"));runIds.push(runId);activeRunIds.push(runId);const runEntry={id:runId,scores:score,cutoffAt,sampleSize,datasetHash:runDatasetHash};runMap[engine+"|"+target+"|"+(slot||"ALL")]=runEntry;runMapById.set(runId,runEntry);
+      runPayloads.push({id:runId,engine_id:engine,engine_version:VERSION,mode:"LIVE",universe,target,slot:slot?slot:null,date_from:evs[0].draw_date,date_to:evs.at(-1).draw_date,cutoff_at:cutoffAt,dataset_sha256:runDatasetHash,execution_status:"STARTED",parameters:{version:VERSION,window:20,laplace_alpha:0.5,recency_half_life:20,walkforward_max_folds:100,source:"OFFICIAL_CONFIRMED_ONLY",todos_unit:"EVENT_PRESENCE_PER_EVENT",trajectory_signal:"EVENT_INDICATOR_SLOPE",balance_signal:"RECENT_VS_PRIOR_STANDARDIZED_RESIDUAL",entropy_signal:"GROUP_BINARY_CONDITIONAL_ENTROPY",predictive_todos:"BERNOULLI_WALKFORWARD_FREQUENCY_VS_RECENCY"},result_summary:summaryJson});
+      const probabilities=probabilityVector(engine,score,target);const ordered=engine===engineIds[7]?seededOrder(runDatasetHash+"|"+target+"|"+(slot||"ALL")+"|"+engine).map(g=>({animal_group:g,score:1/25,probability:1/25})):score.map((v:number,i:number)=>({animal_group:i+1,score:Number.isFinite(v)?v:0,probability:probabilities[i]})).sort((a:any,b:any)=>b.score-a.score||a.animal_group-b.animal_group);
+      const rankMap=new Map(ordered.map((x:any,i:number)=>[x.animal_group,i+1]));
+      score.forEach((v:number,i:number)=>scoreRows.push({engine_run_id:runId,animal_group:i+1,score:Number.isFinite(v)?v:0,probability:probabilities[i],score_type:semantics,probability_status:"NORMALIZED_NOT_CALIBRATED",rank:rankMap.get(i+1),details:engine===engineIds[7]?{baseline:"UNIFORM_1_25",deterministic_seed:runDatasetHash+"|"+target+"|"+(slot||"ALL")+"|"+engine}:target==="TODOS"?{event_presence_count:eventPresenceCounts[i],event_presence_rate:eventPresenceCounts[i]/Math.max(1,evs.length)}:{count:c[i],proportion:c[i]/series.length}}));
+      const finishedAt=new Date().toISOString();stageRows.push({correlation_id:runId,component:"ENGINE",stage:engine,engine_id:engine,universe,target,slot:slot||null,status:"SUCCESS",started_at:new Date(engineStartedAt).toISOString(),finished_at:finishedAt,duration_ms:Date.now()-engineStartedAt,records_in:sampleSize,records_out:25,details:{score_semantics:semantics,probability_status:"NORMALIZED_NOT_CALIBRATED"}});
+     }
+    }
+   }
+   for(let i=0;i<runPayloads.length;i+=100)await api(base,key,"orbit_engine_runs?on_conflict=id","POST",runPayloads.slice(i,i+100),"resolution=ignore-duplicates,return=minimal");
+   for(let i=0;i<runIds.length;i+=100){const chunk=runIds.slice(i,i+100);const q=encodeURIComponent("("+chunk.join(",")+")");const saved=await api(base,key,"orbit_engine_runs?select=id,cutoff_at&id=in."+q);for(const row of saved){const entry=runMapById.get(row.id);if(entry)entry.cutoffAt=row.cutoff_at;}}
+   for(let i=0;i<scoreRows.length;i+=500)await api(base,key,"orbit_engine_scores?on_conflict=engine_run_id,animal_group","POST",scoreRows.slice(i,i+500),"resolution=ignore-duplicates,return=minimal");
+   // Read back the persisted ledger before marking any engine run successful.
+   const persistedCounts=new Map<string,number>();
+   for(let i=0;i<runIds.length;i+=30){
+    const chunk=runIds.slice(i,i+30);const q=encodeURIComponent("("+chunk.join(",")+")");
+    const persisted=await api(base,key,"orbit_engine_scores?select=engine_run_id&engine_run_id=in."+q+"&limit=1000");
+    for(const row of persisted)persistedCounts.set(row.engine_run_id,(persistedCounts.get(row.engine_run_id)||0)+1);
+   }
+   const incompleteRuns=runIds.filter(id=>persistedCounts.get(id)!==25);
+   if(incompleteRuns.length)throw new Error("Persistência incompleta dos 25 scores nos motores: "+incompleteRuns.join(","));
+   for(let i=0;i<runIds.length;i+=100){
+    const chunk=runIds.slice(i,i+100);const q=encodeURIComponent("("+chunk.join(",")+")");
+    await api(base,key,"orbit_engine_runs?execution_status=eq.STARTED&id=in."+q,"PATCH",{execution_status:"SUCCESS",diagnostic:{scores_persisted:25,verified_at:new Date().toISOString()}});
+   }
+   for(let i=0;i<stageRows.length;i+=500)await api(base,key,"orbit_stage_runs","POST",stageRows.slice(i,i+500),"return=minimal");
+   const rules=await api(base,key,"orbit_calendar_rules?select=universe,source_code,effective_from,effective_to,weekday,draw_slot&universe=eq."+universe+"&status=eq.VALIDATED&order=effective_from.desc&limit=2000");
+   const local=brtNow();const usedSlots=new Set<string>();const forecastRows:any[]=[];const forecastScoreRows:any[]=[];const forecastStartedAt=Date.now();
+   const scheduleRules:any[]=rules.map((r:any)=>({...r,calendar_status:"VALIDATED"}));
+   const observed=await api(base,key,"orbit_observed_calendar?select=universe,source_code,observed_year,weekday,draw_slot,first_observed_date,last_observed_date,dates_observed,source_captures,prize_observations&universe=eq."+universe+"&last_observed_date=gte."+addDays(local.date,-30)+"&dates_observed=gte.3&order=last_observed_date.desc&limit=2000");
+   // PT-RIO may use a clearly marked provisional observed calendar.
+   // Federal forecasts require an explicitly validated Federal calendar rule.
+   if(universe==="PTI_REGULAR"){
+    for(const o of observed){
+     scheduleRules.push({...o,effective_from:o.first_observed_date,effective_to:null,calendar_status:"PROVISIONAL",calendar_evidence:{source_code:o.source_code,observed_year:o.observed_year,first_observed_date:o.first_observed_date,last_observed_date:o.last_observed_date,dates_observed:o.dates_observed,source_captures:o.source_captures,prize_observations:o.prize_observations}});
+    }
+   }
+   for(const rule of scheduleRules){
+    if(rule.weekday===null||rule.weekday===undefined)continue;
+    const slotKey=String(rule.draw_slot).slice(0,5);const dedupe=String(rule.weekday)+"|"+slotKey;
+    if(usedSlots.has(dedupe))continue;
+    let delta=(Number(rule.weekday)-local.weekday+7)%7;if(delta===0&&slotKey<=local.time)delta=7;
+    const targetDate=addDays(local.date,delta);
+    if(targetDate<rule.effective_from||(rule.effective_to&&targetDate>rule.effective_to))continue;
+    usedSlots.add(dedupe);
+    const existing=await api(base,key,"orbit_forecast_dashboard?select=id,engine_id,engine_version,target,calendar_status,universe&universe=eq."+universe+"&target_date=eq."+targetDate+"&target_slot=eq."+slotKey+"&limit=1000");
+    const existingKeys=new Set(existing.map((x:any)=>x.engine_id+"|"+x.engine_version+"|"+x.target+"|"+x.calendar_status));
+    for(const engine of engineIds)for(const target of targets){
+     
+     const keyRun=runMap[engine+"|"+target+"|"+slotKey];const identity=engine+"|"+VERSION+"|"+target+"|"+rule.calendar_status;
+     if(!keyRun){await api(base,key,"orbit_stage_runs","POST",{correlation_id:null,component:"FORECAST",stage:engine,engine_id:engine,universe,target,slot:slotKey,status:"SKIPPED",started_at:new Date().toISOString(),finished_at:new Date().toISOString(),records_in:0,records_out:0,details:{reason:"MISSING_ENGINE_RUN",target_date:targetDate,calendar_status:rule.calendar_status}},"return=minimal");continue;}if(existingKeys.has(identity))continue;
+     const pvec=probabilityVector(engine,keyRun.scores,target);const ordered=engine===engineIds[7]?seededOrder(keyRun.datasetHash+"|"+targetDate+"|"+slotKey+"|"+target+"|"+engine).map(g=>({animal_group:g,score:1/25,probability:1/25})):keyRun.scores.map((v:number,i:number)=>({animal_group:i+1,score:Number.isFinite(v)?v:0,probability:pvec[i]})).sort((a:any,b:any)=>b.score-a.score||a.animal_group-b.animal_group);
+     const selected=ordered[0].animal_group;const top3=ordered.slice(0,3).map((x:any)=>x.animal_group);const forecastId=await uuidFromSeed(["forecast",engine,VERSION,universe,target,targetDate,slotKey,rule.calendar_status].join("|"));
+     forecastRows.push({id:forecastId,engine_run_id:keyRun.id,engine_id:engine,engine_version:VERSION,universe,event_id:null,target,target_date:targetDate,target_slot:slotKey,calendar_status:rule.calendar_status,registered_at:new Date().toISOString(),cutoff_at:keyRun.cutoffAt,dataset_sha256:keyRun.datasetHash,selected_group:selected,selected_groups:[selected],probability_status:"NORMALIZED_NOT_CALIBRATED",score_semantics:scoreType(engine,target),baseline_name:engine===engineIds[7]?"uniform_1_25":"engine_specific_score",rationale:{engine_id:engine,engine_version:VERSION,sample_size:keyRun.sampleSize,selection_size:1,selected_score:ordered[0],top3_alternative_groups:top3,top3_alternative_scores:ordered.slice(0,3),random_seed:engine===engineIds[7]?keyRun.datasetHash+"|"+targetDate+"|"+slotKey+"|"+target+"|"+engine:null,calendar_status:rule.calendar_status,calendar_evidence:rule.calendar_evidence||null,preregistration:"Palpite principal único por motor, distribuição normalizada não calibrada; sem alegação de vantagem preditiva."}});
+     ordered.forEach((x:any,i:number)=>forecastScoreRows.push({forecast_id:forecastId,animal_group:x.animal_group,score:x.score,probability:x.probability,rank:i+1}));
+    }
+   }
+   const insertedForecastIds=new Set<string>();
+   for(let i=0;i<forecastRows.length;i+=100){const inserted=await api(base,key,"orbit_forecasts?on_conflict=universe,engine_id,engine_version,target_date,target_slot,target,calendar_status","POST",forecastRows.slice(i,i+100),"resolution=ignore-duplicates,return=representation");inserted.forEach((x:any)=>insertedForecastIds.add(x.id));}
+   const newForecastScores=forecastScoreRows.filter(x=>insertedForecastIds.has(x.forecast_id));
+   for(let i=0;i<newForecastScores.length;i+=500)await api(base,key,"orbit_forecast_scores?on_conflict=forecast_id,animal_group","POST",newForecastScores.slice(i,i+500),"resolution=ignore-duplicates,return=minimal");
+   await api(base,key,"orbit_stage_runs","POST",{correlation_id:runIds[0]||null,component:"FORECAST",stage:"PREREGISTRATION",universe,status:forecastRows.length?"SUCCESS":"SKIPPED",started_at:new Date(forecastStartedAt).toISOString(),finished_at:new Date().toISOString(),duration_ms:Date.now()-forecastStartedAt,records_in:forecastRows.length,records_out:insertedForecastIds.size,details:{calendar_rules:scheduleRules.length,forecast_score_rows:newForecastScores.length}},"return=minimal");
+   const snapshot={event_count:normalized.length,date_from:normalized[0].draw_date,date_to:normalized.at(-1).draw_date,dataset_sha256:datasetHash,engine_runs:runIds.length,engines:engineIds,synthetic_layer:"TRANSVERSAL_NOT_A_FORECAST_ENGINE",targets,slots_processed:slots.length};
+   await api(base,key,"orbit_daily_snapshots?on_conflict=snapshot_date,universe,dataset_sha256","POST",{snapshot_date:new Date().toISOString().slice(0,10),universe,dataset_sha256:datasetHash,metrics:snapshot,engine_run_ids:runIds},"resolution=ignore-duplicates,return=minimal");
+   summary[universe]={...snapshot,forecasts_preregistered:insertedForecastIds.size,status:"SNAPSHOT_WRITTEN"};
+  }
+  return Response.json({ok:true,summary});
+ }catch(e){try{
+  for(let i=0;i<activeRunIds.length;i+=100){const chunk=activeRunIds.slice(i,i+100);const q=encodeURIComponent("("+chunk.join(",")+")");await api(base,key,"orbit_engine_runs?execution_status=eq.STARTED&id=in."+q,"PATCH",{execution_status:"FAILED",diagnostic:{error:String(e).slice(0,2000),failed_at:new Date().toISOString()}});}
+  await api(base,key,"orbit_stage_runs","POST",{component:"ENGINE_BATCH",stage:"RUN_ENGINES",status:"FAILED",finished_at:new Date().toISOString(),error_code:"RUN_FAILED",error_message:String(e).slice(0,2000),details:{function:"run-engines"}},"return=minimal");}catch(_){ }return Response.json({ok:false,error:String(e)},{status:500});}
+});
+
+
+
+================================================================================
+ARQUIVO: sistema/scripts/statistical_homologation.py
+BLOB SHA: 778c3b7660f3ff68932c2ba66b6f9ac42166990a
+================================================================================
+#!/usr/bin/env python3
+"""Auditoria estatística pré-registrada para exportações do PT-RIO ORBIT.
+
+Entrada JSON:
+{
+  "predictions": [{
+    "universe":"PTI_REGULAR", "target":"G1", "slot":"09:00",
+    "event_id":"...", "event_date":"YYYY-MM-DD", "event_slot":"09:00",
+    "calendar_status":"VALIDATED", "engine_version":"orbit_engines_v5",
+    "engine_id":"frequency_distribution_v1",
+    "status":"HIT|MISS|PENDING|VOID", "probability_status":"...",
+    "selected_group":7, "observed_group":7, "probabilities":[...25...]
+  }],
+  "sequences": {"PTI_REGULAR|G1|09:00":[1,2,3,...]}
+}
+As referências sintéticas são diagnósticas, não calibram probabilidades nem provam vantagem.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import random
+from collections import Counter, defaultdict
+from pathlib import Path
+from typing import Any, Iterable
+
+CONTROL_ENGINE = "uniform_control_v1"
+
+
+def quantile(values: list[float], probability: float) -> float | None:
+    if not values:
+        return None
+    ordered = sorted(values)
+    position = (len(ordered) - 1) * probability
+    lower = math.floor(position)
+    upper = math.ceil(position)
+    if lower == upper:
+        return ordered[lower]
+    weight = position - lower
+    return ordered[lower] * (1 - weight) + ordered[upper] * weight
+
+
+def wilson_interval(successes: int, total: int, z: float = 1.959963984540054) -> dict[str, float | None]:
+    if total <= 0:
+        return {"low": None, "high": None}
+    p = successes / total
+    z2 = z * z
+    denominator = 1 + z2 / total
+    center = (p + z2 / (2 * total)) / denominator
+    margin = z * math.sqrt((p * (1 - p) / total) + z2 / (4 * total * total)) / denominator
+    return {"low": max(0.0, center - margin), "high": min(1.0, center + margin)}
+
+
+def moving_block_bootstrap(
+    values: list[float],
+    repetitions: int = 2000,
+    block_length: int | None = None,
+    seeds: Iterable[int] = (11, 29, 47, 83, 131),
+) -> dict[str, Any]:
+    if not values:
+        return {"n": 0, "mean": None, "ci95": [None, None], "p_two_sided_bootstrap": None, "seeds": []}
+    if repetitions < 100:
+        raise ValueError("repetitions must be at least 100")
+    n = len(values)
+    block = block_length or max(1, round(n ** (1 / 3)))
+    block = min(n, max(1, block))
+    observed_mean = sum(values) / n
+    centered = [value - observed_mean for value in values]
+    all_draws: list[float] = []
+    null_draws: list[float] = []
+    seed_results = []
+    for seed in seeds:
+        rng = random.Random(int(seed))
+        draws = []
+        null_samples = []
+        for _ in range(repetitions):
+            sample: list[float] = []
+            null_sample: list[float] = []
+            while len(sample) < n:
+                start = rng.randrange(n)
+                indices = [(start + offset) % n for offset in range(block)]
+                sample.extend(values[index] for index in indices)
+                null_sample.extend(centered[index] for index in indices)
+            draws.append(sum(sample[:n]) / n)
+            null_samples.append(sum(null_sample[:n]) / n)
+        all_draws.extend(draws)
+        null_draws.extend(null_samples)
+        seed_results.append({
+            "seed": int(seed),
+            "mean": sum(draws) / len(draws),
+            "ci95": [quantile(draws, 0.025), quantile(draws, 0.975)],
+        })
+    extreme = sum(abs(value) >= abs(observed_mean) for value in null_draws)
+    p_value = (extreme + 1) / (len(null_draws) + 1)
+    return {
+        "n": n,
+        "block_length": block,
+        "mean": observed_mean,
+        "ci95": [quantile(all_draws, 0.025), quantile(all_draws, 0.975)],
+        "p_two_sided_bootstrap": min(1.0, p_value),
+        "p_value_method": "CENTERED_MOVING_BLOCK_BOOTSTRAP_NULL",
+        "seeds": seed_results,
+        "repetitions_per_seed": repetitions,
+    }
+
+def holm_adjust(p_values: dict[str, float]) -> dict[str, float]:
+    ordered = sorted(p_values.items(), key=lambda item: item[1])
+    count = len(ordered)
+    adjusted: dict[str, float] = {}
+    running = 0.0
+    for index, (name, p_value) in enumerate(ordered):
+        candidate = min(1.0, (count - index) * p_value)
+        running = max(running, candidate)
+        adjusted[name] = running
+    return adjusted
+
+
+def paired_engine_comparisons(
+    predictions: list[dict[str, Any]],
+    control_engine: str = CONTROL_ENGINE,
+    repetitions: int = 2000,
+) -> list[dict[str, Any]]:
+    cohorts: dict[tuple[str, str, str, str, str], dict[str, dict[str, tuple[bool, str, str]]]] = defaultdict(lambda: defaultdict(dict))
+    for row in predictions:
+        status = row.get("status")
+        if status not in {"HIT", "MISS"} or not row.get("event_id") or not row.get("engine_id"):
+            continue
+        event_date = row.get("event_date") or row.get("draw_date") or row.get("target_date")
+        event_slot = row.get("event_slot") or row.get("draw_slot") or row.get("target_slot") or row.get("slot")
+        calendar_status = row.get("calendar_status")
+        engine_version = row.get("engine_version")
+        if not event_date or not event_slot or not calendar_status or not engine_version:
+            raise ValueError("paired comparisons require event date/slot, calendar_status and engine_version")
+        cohort = (
+            str(row.get("universe", "")),
+            str(row.get("target", "")),
+            str(event_slot),
+            str(calendar_status),
+            str(engine_version),
+        )
+        engine_id = str(row["engine_id"])
+        event_id = str(row["event_id"])
+        if event_id in cohorts[cohort][engine_id]:
+            raise ValueError(f"duplicate forecast for engine/event: {engine_id}/{event_id}")
+        cohorts[cohort][engine_id][event_id] = (status == "HIT", str(event_date), str(event_slot))
+
+    reports = []
+    raw_p: dict[str, float] = {}
+    for cohort, engines in sorted(cohorts.items()):
+        universe, target, slot, calendar_status, engine_version = cohort
+        control = engines.get(control_engine, {})
+        if not control:
+            continue
+        for engine_id, outcomes in sorted(engines.items()):
+            if engine_id == control_engine:
+                continue
+            common = set(outcomes) & set(control)
+            if not common:
+                continue
+            ordered = sorted(
+                common,
+                key=lambda event: (outcomes[event][1], outcomes[event][2], event),
+            )
+            differences = [int(outcomes[event][0]) - int(control[event][0]) for event in ordered]
+            engine_hits = sum(outcomes[event][0] for event in ordered)
+            control_hits = sum(control[event][0] for event in ordered)
+            boot = moving_block_bootstrap(differences, repetitions=repetitions)
+            family_key = "|".join((universe, target, slot, calendar_status, engine_version, engine_id))
+            row = {
+                "universe": universe,
+                "target": target,
+                "slot": slot,
+                "calendar_status": calendar_status,
+                "engine_version": engine_version,
+                "engine_id": engine_id,
+                "control_engine": control_engine,
+                "paired_events": len(ordered),
+                "ordered_event_ids": ordered,
+                "engine_hits": engine_hits,
+                "control_hits": control_hits,
+                "engine_hit_rate": engine_hits / len(ordered),
+                "engine_hit_rate_ci95": wilson_interval(engine_hits, len(ordered)),
+                "control_hit_rate": control_hits / len(ordered),
+                "control_hit_rate_ci95": wilson_interval(control_hits, len(ordered)),
+                "paired_hit_rate_delta": sum(differences) / len(differences),
+                "paired_delta_ci95": boot["ci95"],
+                "p_two_sided_bootstrap": boot["p_two_sided_bootstrap"],
+                "p_value_method": boot["p_value_method"],
+                "bootstrap_seeds": boot["seeds"],
+                "_holm_key": family_key,
+            }
+            raw_p[family_key] = float(boot["p_two_sided_bootstrap"])
+            reports.append(row)
+
+    # One predeclared family across all candidate engines and reported cohorts.
+    adjusted = holm_adjust(raw_p)
+    for row in reports:
+        row["p_holm"] = adjusted[row["_holm_key"]]
+        row["holm_family_size"] = len(raw_p)
+        del row["_holm_key"]
+    return reports
+
+def entropy_bits(sequence: list[int]) -> float:
+    if not sequence:
+        return 0.0
+    counts = Counter(sequence)
+    n = len(sequence)
+    return -sum((count / n) * math.log2(count / n) for count in counts.values())
+
+
+def entropy_rate_bits(sequence: list[int]) -> float:
+    if len(sequence) < 2:
+        return 0.0
+    transitions: dict[int, Counter[int]] = defaultdict(Counter)
+    for previous, current in zip(sequence, sequence[1:]):
+        transitions[previous][current] += 1
+    total = len(sequence) - 1
+    weighted = 0.0
+    for counts in transitions.values():
+        count = sum(counts.values())
+        weighted += (count / total) * entropy_bits_from_counts(counts)
+    return weighted
+
+
+def entropy_bits_from_counts(counts: Counter[int]) -> float:
+    total = sum(counts.values())
+    if not total:
+        return 0.0
+    return -sum((count / total) * math.log2(count / total) for count in counts.values())
+
+
+def _markov_next(previous: int, transitions: dict[int, Counter[int]], marginal: list[int], rng: random.Random) -> int:
+    counts = transitions.get(previous)
+    if not counts:
+        return rng.choice(marginal)
+    options = sorted(set(marginal) | set(counts))
+    weights = [counts[value] + 0.5 for value in options]
+    return rng.choices(options, weights=weights, k=1)[0]
+
+
+def simulate_reference_worlds(
+    sequence: list[int],
+    worlds: int = 500,
+    seed: int = 20261228,
+) -> dict[str, Any]:
+    if worlds < 1:
+        raise ValueError("worlds must be positive")
+    if len(sequence) < 2:
+        return {"n": len(sequence), "status": "INSUFFICIENT_SEQUENCE"}
+    if any(not isinstance(value, int) or not 1 <= value <= 25 for value in sequence):
+        raise ValueError("sequence must contain integer groups 1..25")
+    rng = random.Random(seed)
+    n = len(sequence)
+    marginal = list(sequence)
+    transitions: dict[int, Counter[int]] = defaultdict(Counter)
+    for previous, current in zip(sequence, sequence[1:]):
+        transitions[previous][current] += 1
+    block = max(1, round(n ** (1 / 3)))
+    families: dict[str, list[tuple[float, float]]] = {
+        "UNIFORM_IID": [],
+        "EMPIRICAL_MARGINAL_IID": [],
+        "EMPIRICAL_MARKOV": [],
+        "CIRCULAR_BLOCK_BOOTSTRAP": [],
+    }
+    for _ in range(worlds):
+        uniform = [rng.randint(1, 25) for _ in range(n)]
+        marginal_iid = [rng.choice(marginal) for _ in range(n)]
+        markov = [rng.choice(marginal)]
+        for _step in range(1, n):
+            markov.append(_markov_next(markov[-1], transitions, marginal, rng))
+        block_sample: list[int] = []
+        while len(block_sample) < n:
+            start = rng.randrange(n)
+            block_sample.extend(sequence[(start + offset) % n] for offset in range(block))
+        for name, sample in (
+            ("UNIFORM_IID", uniform),
+            ("EMPIRICAL_MARGINAL_IID", marginal_iid),
+            ("EMPIRICAL_MARKOV", markov),
+            ("CIRCULAR_BLOCK_BOOTSTRAP", block_sample[:n]),
+        ):
+            families[name].append((entropy_bits(sample), entropy_rate_bits(sample)))
+    output = {}
+    for name, metrics in families.items():
+        marginal_values = [item[0] for item in metrics]
+        rate_values = [item[1] for item in metrics]
+        output[name] = {
+            "worlds": worlds,
+            "entropy_marginal_mean": sum(marginal_values) / worlds,
+            "entropy_marginal_ci95": [quantile(marginal_values, 0.025), quantile(marginal_values, 0.975)],
+            "entropy_rate_mean": sum(rate_values) / worlds,
+            "entropy_rate_ci95": [quantile(rate_values, 0.025), quantile(rate_values, 0.975)],
+        }
+    return {
+        "n": n,
+        "seed": seed,
+        "real_entropy_marginal_bits": entropy_bits(sequence),
+        "real_entropy_rate_bits": entropy_rate_bits(sequence),
+        "interpretation": "DIAGNOSTIC_ONLY_NOT_CALIBRATION_OR_PREDICTIVE_ADVANTAGE",
+        "families": output,
+    }
+
+
+def calibrated_probability_metrics(predictions: list[dict[str, Any]]) -> dict[str, Any]:
+    rows = []
+    for row in predictions:
+        if row.get("target") not in {"G1", "G2", "G3", "G4", "G5"}:
+            continue
+        if row.get("probability_status") != "CALIBRATED":
+            continue
+        probabilities = row.get("probabilities")
+        observed = row.get("observed_group")
+        if not isinstance(probabilities, list) or len(probabilities) != 25 or not isinstance(observed, int) or not 1 <= observed <= 25:
+            continue
+        values = [float(value) for value in probabilities]
+        if any(not math.isfinite(value) or value < 0 or value > 1 for value in values):
+            continue
+        if abs(sum(values) - 1.0) > 1e-8:
+            continue
+        rows.append((values, observed))
+    if not rows:
+        return {"status": "NO_CALIBRATED_PROBABILITIES", "n": 0, "logloss_bits": None, "brier": None}
+    logloss = 0.0
+    brier = 0.0
+    for probabilities, observed in rows:
+        logloss -= math.log2(max(1e-15, probabilities[observed - 1]))
+        brier += sum((probability - (1.0 if index == observed - 1 else 0.0)) ** 2 for index, probability in enumerate(probabilities))
+    return {
+        "status": "CALIBRATED_ROWS_ONLY",
+        "n": len(rows),
+        "logloss_bits": logloss / len(rows),
+        "brier": brier / len(rows),
+    }
+
+
+def build_report(payload: dict[str, Any], repetitions: int = 2000, worlds: int = 500) -> dict[str, Any]:
+    predictions = payload.get("predictions", [])
+    if not isinstance(predictions, list):
+        raise ValueError("predictions must be a list")
+    comparisons = paired_engine_comparisons(predictions, repetitions=repetitions)
+    references = {}
+    for key, sequence in payload.get("sequences", {}).items():
+        parts = str(key).split("|")
+        target = parts[1] if len(parts) > 1 else ""
+        if target == "TODOS":
+            references[key] = {"status": "NOT_APPLICABLE_EVENT_LEVEL_NO_CROSS_POSITION_SEQUENCE"}
+            continue
+        if target not in {"G1", "G2", "G3", "G4", "G5"}:
+            references[key] = {"status": "SKIPPED_UNKNOWN_OR_UNSPECIFIED_TARGET"}
+            continue
+        if isinstance(sequence, list) and len(sequence) >= 2:
+            references[key] = simulate_reference_worlds(sequence, worlds=worlds)
+    return {
+        "status": "RESEARCH_REPORT_NOT_HOMOLOGATION",
+        "prediction_rows": len(predictions),
+        "paired_engine_comparisons_vs_uniform": comparisons,
+        "calibrated_probability_metrics": calibrated_probability_metrics(predictions),
+        "synthetic_reference_diagnostics": references,
+        "limitations": [
+            "bootstrap and synthetic worlds do not replace an untouched out-of-sample test",
+            "only predictions paired to the same event, universe, target and slot are compared",
+            "probability metrics are suppressed unless probability_status is CALIBRATED",
+            "synthetic references are diagnostic and never auto-calibrate a motor",
+        ],
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--input", required=True, help="JSON export with predictions and optional sequences")
+    parser.add_argument("--output", help="output JSON path (default: stdout)")
+    parser.add_argument("--repetitions", type=int, default=2000)
+    parser.add_argument("--worlds", type=int, default=500)
+    args = parser.parse_args()
+    raw = Path(args.input).read_bytes()
+    payload = json.loads(raw.decode("utf-8"))
+    report = build_report(payload, repetitions=args.repetitions, worlds=args.worlds)
+    report["input_sha256"] = hashlib.sha256(raw).hexdigest()
+    text = json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True)
+    if args.output:
+        Path(args.output).write_text(text + "\n", encoding="utf-8")
+    else:
+        print(text)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+
+
+
+================================================================================
+ARQUIVO: sistema/scripts/test_statistical_homologation.py
+BLOB SHA: bfa8cc6399ae73255888b5e6c8fc3c746d681612
+================================================================================
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from statistical_homologation import (
+    build_report, moving_block_bootstrap, simulate_reference_worlds, wilson_interval
+)
+
+
+class StatisticalHomologationTests(unittest.TestCase):
+    def test_wilson_interval_is_bounded(self):
+        interval = wilson_interval(12, 100)
+        self.assertLessEqual(0.0, interval["low"])
+        self.assertLessEqual(interval["high"], 1.0)
+        self.assertLess(interval["low"], interval["high"])
+
+    def test_bootstrap_reproducible_across_fixed_seeds(self):
+        values = [1, 0, 1, 1, 0, 0, 1, 0] * 4
+        first = moving_block_bootstrap(values, repetitions=200, seeds=(7, 13))
+        second = moving_block_bootstrap(values, repetitions=200, seeds=(7, 13))
+        self.assertEqual(first, second)
+        self.assertEqual(len(first["seeds"]), 2)
+
+    def test_synthetic_families_are_separate_and_deterministic(self):
+        sequence = [1, 1, 2, 2, 3, 1, 4, 4, 4, 2, 5, 1]
+        first = simulate_reference_worlds(sequence, worlds=30, seed=91)
+        second = simulate_reference_worlds(sequence, worlds=30, seed=91)
+        self.assertEqual(first, second)
+        self.assertEqual(set(first["families"]), {
+            "UNIFORM_IID", "EMPIRICAL_MARGINAL_IID",
+            "EMPIRICAL_MARKOV", "CIRCULAR_BLOCK_BOOTSTRAP"
+        })
+        self.assertIn("DIAGNOSTIC_ONLY", first["interpretation"])
+
+    def test_todos_never_becomes_a_concatenated_transition_sequence(self):
+        report = build_report({
+            "predictions": [],
+            "sequences": {
+                "PTI_REGULAR|TODOS|09:00": [1, 2, 3, 4, 5, 6],
+                "PTI_REGULAR|G1|09:00": [1, 2, 3, 1, 2, 3],
+            },
+        }, repetitions=200, worlds=20)
+        refs = report["synthetic_reference_diagnostics"]
+        self.assertEqual(
+            refs["PTI_REGULAR|TODOS|09:00"]["status"],
+            "NOT_APPLICABLE_EVENT_LEVEL_NO_CROSS_POSITION_SEQUENCE",
+        )
+        self.assertIn("families", refs["PTI_REGULAR|G1|09:00"])
+
+    def test_report_compares_only_matched_events_and_hides_uncalibrated_probs(self):
+        predictions = []
+        for event, engine_status, control_status in [
+            ("e1", "HIT", "MISS"), ("e2", "MISS", "MISS"),
+            ("e3", "HIT", "HIT"), ("e4", "HIT", "MISS"),
+        ]:
+            predictions.extend([
+                {"universe":"PTI_REGULAR","target":"G1","slot":"09:00","event_id":event,"event_date":"2026-01-"+str(["01","02","03","04"][int(event[1:])-1]),"event_slot":"09:00",
+                 "calendar_status":"VALIDATED","engine_version":"orbit_engines_v5",
+                 "engine_id":"frequency_distribution_v1","status":engine_status,
+                 "probability_status":"NORMALIZED_NOT_CALIBRATED","probabilities":[1/25]*25},
+                {"universe":"PTI_REGULAR","target":"G1","slot":"09:00","event_id":event,"event_date":"2026-01-"+str(["01","02","03","04"][int(event[1:])-1]),"event_slot":"09:00",
+                 "calendar_status":"VALIDATED","engine_version":"orbit_engines_v5",
+                 "engine_id":"uniform_control_v1","status":control_status},
+            ])
+        report = build_report({"predictions": predictions}, repetitions=200, worlds=20)
+        self.assertEqual(len(report["paired_engine_comparisons_vs_uniform"]), 1)
+        comparison = report["paired_engine_comparisons_vs_uniform"][0]
+        self.assertEqual(comparison["paired_events"], 4)
+        self.assertEqual(report["calibrated_probability_metrics"]["status"], "NO_CALIBRATED_PROBABILITIES")
+
+
+    def test_bootstrap_null_is_centered_and_has_nonzero_p_value(self):
+        result = moving_block_bootstrap([0] * 40, repetitions=200, seeds=(7, 13))
+        self.assertEqual(result["p_two_sided_bootstrap"], 1.0)
+        self.assertEqual(result["p_value_method"], "CENTERED_MOVING_BLOCK_BOOTSTRAP_NULL")
+
+    def test_paired_comparison_orders_by_event_date_not_event_id(self):
+        rows = []
+        for event_id, date in [("z-last-id", "2026-01-02"), ("a-first-id", "2026-01-01")]:
+            for engine, status in [("frequency_distribution_v1", "HIT"), ("uniform_control_v1", "MISS")]:
+                rows.append({
+                    "universe":"PTI_REGULAR","target":"G1","slot":"09:00",
+                    "event_id":event_id,"event_date":date,"event_slot":"09:00",
+                    "calendar_status":"VALIDATED","engine_version":"orbit_engines_v5",
+                    "engine_id":engine,"status":status,
+                })
+        report = build_report({"predictions": rows}, repetitions=200, worlds=20)
+        self.assertEqual(report["paired_engine_comparisons_vs_uniform"][0]["ordered_event_ids"], ["a-first-id", "z-last-id"])
+
+    def test_duplicate_engine_event_forecast_is_rejected(self):
+        row = {
+            "universe":"PTI_REGULAR","target":"G1","slot":"09:00",
+            "event_id":"e1","event_date":"2026-01-01","event_slot":"09:00",
+            "calendar_status":"VALIDATED","engine_version":"orbit_engines_v5",
+            "engine_id":"frequency_distribution_v1","status":"HIT",
+        }
+        predictions = [row, dict(row), {
+            **row, "engine_id":"uniform_control_v1", "status":"MISS"
+        }]
+        with self.assertRaisesRegex(ValueError, "duplicate forecast"):
+            build_report({"predictions": predictions}, repetitions=200, worlds=20)
+
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+
+================================================================================
+ARQUIVO: sistema/app.js
+BLOB SHA: be9f69a527d34136eb6bb95c190034e209cfdfac
+================================================================================
+const $=s=>document.querySelector(s),S={rows:[],filtered:[],universe:"PTI_REGULAR",target:"TODOS",cloudReady:false,cloudIssues:[],windowMeta:null,cloudHealth:null,historicalCoverage:[],calendarEvidence:[],backfillCoverage:[],engineRuns:[],engineScores:[],forecasts:[],forecastScores:[],forecastPerformanceByEngine:[],forecastPerformanceSystem:[],forecastPerformanceByEngineSlot:[],forecastPerformanceSystemSlot:[],stageHealth:[],forecastTarget:'TODOS'};const DB="ptrio-orbit-local-v1",STORE="records";
+function dbopen(){return new Promise((ok,no)=>{let r=indexedDB.open(DB,1);r.onupgradeneeded=()=>r.result.createObjectStore(STORE,{keyPath:"id"});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
+async function save(rows){let d=await dbopen();await new Promise((ok,no)=>{let t=d.transaction(STORE,"readwrite");rows.forEach(x=>t.objectStore(STORE).put(x));t.oncomplete=ok;t.onerror=()=>no(t.error)});d.close()}
+async function loadCloud(){
+const cfg=window.ORBIT_CONFIG||{};if(!cfg.url||!cfg.anonKey)return null;
+const headers={apikey:cfg.anonKey,Authorization:"Bearer "+cfg.anonKey};
+const url=cfg.url.replace(/\/$/,"");
+const dp=Object.fromEntries(new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date()).map(x=>[x.type,x.value]));const today=dp.year+"-"+dp.month+"-"+dp.day;
+const [events,health,coverage,calendar,backfill,engineRuns,forecasts,performanceByEngine,performanceSystem,performanceByEngineSlot,performanceSystemSlot,stageHealth]=await Promise.all([
+fetch(url+"/rest/v1/orbit_dashboard_events?select=id,universe,draw_date,draw_slot,status,prizes&universe=in.(PTI_REGULAR,FEDERAL_OFICIAL)&status=eq.OFFICIAL_CONFIRMED&order=draw_date.asc,draw_slot.asc&limit=40000",{headers}),
+fetch(url+"/rest/v1/orbit_service_health_complete?select=*",{headers}),
+fetch(url+"/rest/v1/orbit_historical_coverage?select=*",{headers}),
+fetch(url+"/rest/v1/orbit_observed_calendar?select=*&order=observed_year.asc,weekday.asc,draw_slot.asc&limit=1000",{headers}),
+fetch(url+"/rest/v1/orbit_backfill_coverage?select=*",{headers}),
+fetch(url+"/rest/v1/orbit_engine_dashboard?select=*&slot=is.null&order=created_at.desc&limit=500",{headers}),
+fetch(url+"/rest/v1/orbit_forecast_dashboard?select=*&target_date=gte."+today+"&order=target_date.asc,target_slot.asc&limit=2000",{headers}),
+fetch(url+"/rest/v1/orbit_forecast_performance_by_engine?select=*&order=universe.asc,engine_id.asc,target.asc",{headers}),
+fetch(url+"/rest/v1/orbit_forecast_performance_system?select=*&order=universe.asc,target.asc",{headers}),
+fetch(url+"/rest/v1/orbit_forecast_performance_by_engine_slot?select=*&order=universe.asc,engine_id.asc,target.asc,target_slot.asc",{headers}),
+fetch(url+"/rest/v1/orbit_forecast_performance_system_slot?select=*&order=universe.asc,target.asc,target_slot.asc",{headers}),
+fetch(url+"/rest/v1/orbit_stage_health?select=*&order=component.asc,stage.asc",{headers})
+]);
+const critical=[["eventos",events],["saúde",health],["motores",engineRuns],["previsões",forecasts],["desempenho por motor",performanceByEngine],["desempenho geral",performanceSystem],["desempenho por horário",performanceByEngineSlot],["desempenho geral por horário",performanceSystemSlot],["telemetria",stageHealth]];S.cloudIssues=critical.filter(([name,response])=>!response.ok).map(([name,response])=>name+" (HTTP "+response.status+")");S.cloudReady=S.cloudIssues.length===0;
+if(!events.ok)throw new Error("Banco central: "+events.status);
+const raw=await events.json();S.cloudHealth=health.ok?(await health.json())[0]||null:null;S.historicalCoverage=coverage.ok?await coverage.json():[];S.calendarEvidence=calendar.ok?await calendar.json():[];S.backfillCoverage=backfill.ok?await backfill.json():[];
+S.engineRuns=engineRuns.ok?await engineRuns.json():[];S.engineScores=[];
+if(S.engineRuns.length){const ids=S.engineRuns.map(x=>x.id);const q=encodeURIComponent("("+ids.join(",")+")");const sr=await fetch(url+"/rest/v1/orbit_engine_score_dashboard?select=*&engine_run_id=in."+q+"&order=engine_id.asc,rank.asc&limit=5000",{headers});S.engineScores=sr.ok?await sr.json():[];if(!sr.ok)S.cloudIssues.push("classificação dos motores (HTTP "+sr.status+")");}
+const future=forecasts.ok?await forecasts.json():[];S.forecasts=future;S.forecastScores=[];S.forecastPerformanceByEngine=performanceByEngine.ok?await performanceByEngine.json():[];S.forecastPerformanceSystem=performanceSystem.ok?await performanceSystem.json():[];S.forecastPerformanceByEngineSlot=performanceByEngineSlot.ok?await performanceByEngineSlot.json():[];S.forecastPerformanceSystemSlot=performanceSystemSlot.ok?await performanceSystemSlot.json():[];S.stageHealth=stageHealth.ok?await stageHealth.json():[];
+if(S.forecasts.length){const ids=S.forecasts.map(x=>x.id);const chunks=[];for(let i=0;i<ids.length;i+=100)chunks.push(ids.slice(i,i+100));const pages=await Promise.all(chunks.map(async chunk=>{const q=encodeURIComponent("("+chunk.join(",")+")");const r=await fetch(url+"/rest/v1/orbit_forecast_score_dashboard?select=*&forecast_id=in."+q+"&order=engine_id.asc,target.asc,rank.asc&limit=2500",{headers});return{ok:r.ok,status:r.status,rows:r.ok?await r.json():[]};}));if(pages.some(x=>!x.ok))S.cloudIssues.push("ranking dos palpites (consulta parcial)");S.forecastScores=pages.flatMap(x=>x.rows);}S.cloudReady=S.cloudIssues.length===0;
+return raw.map(e=>{const p=Array(5).fill(null);(e.prizes||[]).forEach(x=>{if(x.position>=1&&x.position<=5)p[x.position-1]=x});
+const prizes=p.map(x=>x?.milhar||"");const groups=p.map(x=>x?.group??null);
+return{id:"cloud:"+e.id,date:e.draw_date,time:String(e.draw_slot).slice(0,5),universe:e.universe,source:"Histórico central homologado",prizes,groups,valid:groups.every(g=>g>=1&&g<=25)&&prizes.every(x=>/^\d{4}$/.test(x)&&x!=="0000"),status:"OFFICIAL_CONFIRMED"};});
+}
+async function load(){try{let d=await dbopen();const local=await new Promise((ok,no)=>{let r=d.transaction(STORE).objectStore(STORE).getAll();r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});d.close();S.rows=local;
+try{const cloud=await loadCloud();if(cloud){S.rows=cloud.concat(local)}}catch(e){console.warn("Falha no banco central",e);S.cloudReady=false}
+}catch(e){console.warn(e)}apply();const active=document.querySelector("[data-page].active");if(active&&active.dataset.page!=="overview")show(active.dataset.page);}
+function csv(text){
+let lines=text.replace(/^\uFEFF/,"").split(/\r?\n/).filter(Boolean);
+if(!lines.length)return [];
+let sep=(lines[0].match(/;/g)||[]).length>(lines[0].match(/,/g)||[]).length?";":",";
+function split(s){let a=[],v="",q=false;for(let i=0;i<s.length;i++){let c=s[i];if(c==='"'){if(q&&s[i+1]==='"'){v+='"';i++}else q=!q}else if(c===sep&&!q){a.push(v.trim());v=""}else v+=c}a.push(v.trim());return a}
+let h=split(lines.shift()).map(x=>x.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]/g,""));
+return lines.map((line,i)=>{
+let a=split(line),get=keys=>{let n=h.findIndex(x=>keys.includes(x));return n<0?"":a[n]||""};
+let rawDate=get(["data","date"]),date=/^\d{2}\/\d{2}\/\d{4}$/.test(rawDate)?rawDate.slice(6)+"-"+rawDate.slice(3,5)+"-"+rawDate.slice(0,2):rawDate;
+let time=get(["horario","hora","time"]),univ=get(["universo","universe"]).toLowerCase();
+let universe=/fed/.test(univ)?"FEDERAL_OFICIAL":/(pti|regular)/.test(univ)?"PTI_REGULAR":S.universe;
+let prizes=[1,2,3,4,5].map(n=>{let x=get(["g"+n,"p"+n,"premio"+n]),m=String(x).match(/^\s*\d{1,4}\s*$/);return m?m[0].trim().padStart(4,"0"):""});
+let groups=prizes.map(x=>x?((Number(x)%100)===0?25:Math.floor(((Number(x)%100)-1)/4)+1):null);
+return {id:date+"|"+time+"|"+universe+"|"+i+"|"+prizes.join(""),date,time,universe,source:get(["fonte","source"]),prizes,groups,valid:/^\d{4}-\d{2}-\d{2}$/.test(date)&&groups.every(g=>g>=1&&g<=25)&&prizes.every(x=>x!=="0000"),status:"IMPORTED_UNREVIEWED"}
+}).filter(x=>x.date)
+}
+function vals(r){return S.target==="TODOS"?r.groups.filter(Boolean):[r.groups[Number(S.target.slice(1))-1]].filter(Boolean)}
+function H(a){let n=a.reduce((x,y)=>x+y,0);return n?-a.filter(Boolean).reduce((s,c)=>{let p=c/n;return s+p*Math.log2(p)},0):0}
+function apply(){S.universe=$("#universe").value;S.target=$("#target").value;let f=$("#date-from").value,t=$("#date-to").value;const base=S.rows.filter(r=>r.universe===S.universe&&r.status==="OFFICIAL_CONFIRMED"&&r.valid&&(!f||r.date>=f)&&(!t||r.date<=t)).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));const size=$("#window-size")?.value||"all",position=Number($("#window-position")?.value||100),length=size==="all"?base.length:Math.min(base.length,Math.max(1,Number(size)||base.length)),start=Math.round((base.length-length)*Math.max(0,Math.min(100,position))/100);S.filtered=base.slice(start,start+length);S.windowMeta={size:length,total:base.length,position};const out=$("#window-position-value");if(out)out.textContent=position+"%";render()}
+function renderOperational(){
+ const today=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+ const current=S.rows.filter(r=>r.universe===S.universe&&r.status==="OFFICIAL_CONFIRMED"&&r.valid).sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time));
+ const latest=current[0];
+ const todayRows=current.filter(r=>r.date===today);
+ const resultHost=$("#today-results");
+ if(resultHost)resultHost.innerHTML=latest?"<p><b>"+latest.date+" · "+latest.time+"</b></p><p>"+(latest.prizes||[]).map((p,i)=>"G"+(i+1)+": "+(p||"—")).join("<br>")+"</p><small>"+(todayRows.length?todayRows.length+" resultado(s) confirmado(s) hoje":"Último resultado disponível; ainda sem evento confirmado hoje")+"</small>":"<p>Sem resultado oficial carregado para este universo.</p>";
+ const upcoming=(S.forecasts||[]).filter(f=>f.universe===S.universe&&f.target===S.target&&f.target_date>=today).sort((a,b)=>(a.target_date+a.target_slot).localeCompare(b.target_date+b.target_slot));
+ const nextHost=$("#next-forecasts");
+ if(nextHost){
+  if(!upcoming.length)nextHost.innerHTML="<p>Nenhum pré-registro disponível para este alvo e universo.</p>";
+  else{
+   const first=upcoming[0],same=upcoming.filter(f=>f.target_date===first.target_date&&f.target_slot===first.target_slot);
+   nextHost.innerHTML="<p><b>"+first.target_date+" · "+String(first.target_slot).slice(0,5)+"</b></p><ul>"+same.map(f=>"<li>"+(ENGINE_LABELS[f.engine_id]||f.engine_id)+": <b>Grupo "+String(f.selected_group||f.selected_groups?.[0]||"—").padStart(2,"0")+"</b></li>").join("")+"</ul><small>"+same.length+"/8 motores pré-registrados · "+(first.calendar_status==="VALIDATED"?"agenda validada":"agenda provisória")+"</small>";
+  }
+ }
+ const perf=(S.forecastPerformanceSystem||[]).find(x=>x.universe===S.universe&&x.target===S.target);
+ const engineCount=new Set((S.engineRuns||[]).filter(x=>x.universe===S.universe&&x.target===S.target).map(x=>x.engine_id)).size;
+ const perfHost=$("#overall-performance");
+ if(perfHost)perfHost.innerHTML=perf?"<p><b>"+perf.hits+"/"+perf.evaluable+" acertos</b> · taxa por palpite: "+(perf.hit_rate==null?"—":(100*Number(perf.hit_rate)).toFixed(2)+"%")+"</p><p>"+perf.misses+" erros · "+perf.pending+" pendentes · "+perf.void+" anulados</p><p>Conjuntos completos 8/8: "+(perf.complete_engine_sets??0)+" · conjuntos com pelo menos um acerto: "+(perf.engine_sets_with_any_hit??0)+" · taxa do conjunto: "+(perf.engine_set_hit_rate==null?"—":(100*Number(perf.engine_set_hit_rate)).toFixed(2)+"%")+"</p><p>"+engineCount+"/8 motores distintos entre as execuções mais recentes carregadas.</p><small>Desempenho acumulado do banco; não acompanha a janela histórica selecionada acima.</small>":"<p class='muted'>Ainda não há previsões apuradas para "+S.universe+" / "+S.target+".</p>";
+ const alertHost=$("#operational-alerts");
+ if(alertHost){
+  const failures=(S.stageHealth||[]).filter(x=>Number(x.failures_24h)>0||x.last_status==="FAILED");
+  const partial=(S.stageHealth||[]).filter(x=>Number(x.partial_24h)>0||x.last_status==="PARTIAL");
+  const collector=S.cloudHealth?.last_collector_status;
+  const items=[];
+  if(S.universe==="FEDERAL_OFICIAL")items.push("Coleta Federal independente ainda não está configurada; este universo não está em operação contínua.");
+  if(collector==="FAILED")items.push("Coletor com falha na última execução.");
+  if(failures.length)items.push(failures.length+" etapa(s) com falha nas últimas 24 horas.");
+  if(partial.length)items.push(partial.length+" etapa(s) com execução parcial.");
+  if(!S.cloudReady)items.push(S.cloudIssues?.length?"Integração parcial: "+S.cloudIssues.join("; ")+".":"Banco central indisponível; dados locais não entram na apuração oficial.");
+  if(!S.stageHealth?.length)items.push("Telemetria ainda sem execução registrada.");
+  alertHost.innerHTML=items.length?"<ul>"+items.map(x=>"<li>"+x+"</li>").join("")+"</ul>":"<p>Nenhuma falha registrada pelos sensores disponíveis.</p>";
+ }
+}
+function render(){let c=Array(25).fill(0),n=0,d=0,rep=0;S.filtered.forEach(r=>{let v=vals(r);v.forEach(g=>c[g-1]++);n+=v.length;d+=new Set(v).size;rep+=v.length-new Set(v).size});$("#total-records").textContent=S.rows.filter(r=>r.status==="OFFICIAL_CONFIRMED").length;$("#events-count").textContent=S.filtered.length;$("#distinct-mean").textContent=S.filtered.length?(d/S.filtered.length).toFixed(2):"—";$("#repeat-rate").textContent=n?(100*rep/n).toFixed(2)+"%":"—";$("#entropy-value").textContent=n?H(c).toFixed(4):"—";$("#period-label").textContent=S.filtered.length?S.filtered[0].date+" → "+S.filtered.at(-1).date+" · janela "+S.windowMeta.size+"/"+S.windowMeta.total+" eventos · posição "+S.windowMeta.position+"%":"Sem registros válidos";$("#db-status").textContent=S.cloudReady?"BANCO CENTRAL · INTEGRAÇÃO COMPLETA":(S.cloudIssues?.length?"CENTRAL · INTEGRAÇÃO PARCIAL":(S.rows.length?"CANDIDATOS LOCAIS · NÃO HOMOLOGADOS":"SEM BANCO CENTRAL"));const operationalStatus=$("#db-status-operational");if(operationalStatus)operationalStatus.textContent=$("#db-status").textContent;let rank=c.map((v,i)=>({g:i+1,v})).sort((a,b)=>b.v-a.v);$("#ranking tbody").innerHTML=rank.map((x,i)=>"<tr><td>Grupo "+String(x.g).padStart(2,"0")+"</td><td>"+x.v+"</td><td>"+(n?100*x.v/n:0).toFixed(2)+"%</td><td>"+(i+1)+"º</td></tr>").join("");draw();renderOperational();const raceDetails=$("#app details");if(raceDetails&&!raceDetails.dataset.bound){raceDetails.dataset.bound="1";raceDetails.addEventListener("toggle",()=>{if(raceDetails.open)draw()});}}
+const GROUP_NAMES=["Avestruz","Águia","Burro","Borboleta","Cachorro","Cabra","Carneiro","Camelo","Cobra","Coelho","Cavalo","Elefante","Galo","Gato","Jacaré","Leão","Macaco","Porco","Pavão","Peru","Touro","Tigre","Urso","Veado","Vaca"];
+function draw(){
+ const canvas=$("#race-chart");
+ const legend=$("#race-legend");
+ if(!canvas)return;
+ const colors=GROUP_NAMES.map((_,i)=>"hsl("+Math.round(i*360/25)+", 72%, 58%)");
+ if(legend)legend.innerHTML=GROUP_NAMES.map((name,i)=>"<span class='race-legend-item'><i class='race-legend-swatch' style='--race-color:"+colors[i]+"'></i><b>"+String(i+1).padStart(2,"0")+"</b><span>"+name+"</span></span>").join("");
+ const ctx=canvas.getContext("2d");
+ if(!ctx)return;
+ const w=canvas.clientWidth,h=canvas.clientHeight,d=window.devicePixelRatio||1;
+ canvas.width=w*d;canvas.height=h*d;ctx.scale(d,d);ctx.clearRect(0,0,w,h);
+ if(!S.filtered.length){ctx.fillStyle="#92a6bd";ctx.font="12px system-ui";ctx.fillText("Importe histórico oficial para visualizar os 25 grupos.",14,25);return;}
+ const series=Array.from({length:25},()=>[]),cumulative=Array(25).fill(0);
+ S.filtered.forEach(row=>{vals(row).forEach(group=>cumulative[group-1]++);cumulative.forEach((value,index)=>series[index].push(value));});
+ const max=Math.max(1,...cumulative),left=34,bottom=h-25;
+ ctx.strokeStyle="#293d54";ctx.fillStyle="#92a6bd";ctx.font="10px system-ui";
+ for(let k=0;k<=4;k++){const y=10+(bottom-10)*k/4;ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(w-8,y);ctx.stroke();ctx.fillText(String(Math.round(max*(1-k/4))),3,y+3);}
+ series.forEach((values,index)=>{ctx.beginPath();values.forEach((value,j)=>{const x=left+(w-left-8)*(values.length===1?0:j/(values.length-1)),y=bottom-(bottom-10)*value/max;j?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.strokeStyle=colors[index];ctx.lineWidth=1.5;ctx.globalAlpha=.92;ctx.stroke();});
+ ctx.globalAlpha=1;ctx.fillStyle="#92a6bd";ctx.fillText(S.filtered[0].date,left,bottom+17);ctx.fillText(S.filtered.at(-1).date,w-75,bottom+17);
+}
+const ENGINE_LABELS={frequency_distribution_v1:"1 · Frequência e distribuição",trajectory_race_v1:"2 · Trajetória e inclinações",equilibrium_deviation_v1:"3 · Equilíbrio e desvios",conditional_dependence_v1:"4 · Dependência condicional",entropy_rate_v1:"5 · Entropia e informação",trend_windows_v1:"6 · Tendências e janelas",predictive_validation_v1:"7 · Validação preditiva",uniform_control_v1:"8 · Controle uniforme"};
+function renderEngineCards(){
+ if(!S.engineRuns.length)return "<p class='warning'>Nenhuma execução registrada. A ativação do backend e do agendador ainda é necessária.</p>";
+ const newestDay=S.engineRuns[0].created_at.slice(0,10);
+ const currentRuns=S.engineRuns.filter(r=>r.created_at.slice(0,10)===newestDay);
+ const latest={};for(const r of currentRuns){const k=r.engine_id+"|"+r.universe+"|"+r.target;if(!latest[k])latest[k]=r;}
+ const rows=Object.values(latest);
+ const cards=[...new Set(rows.map(r=>r.engine_id+"|"+r.universe))];
+ return "<div class='view-grid'>"+cards.map(key=>{
+  const [id,universe]=key.split("|");
+  const rs=rows.filter(r=>r.engine_id===id&&r.universe===universe);
+  const all=rs.find(r=>r.target==="TODOS"),z=all?.result_summary||{};
+  const pos=rs.filter(r=>r.target!=="TODOS").sort((a,b)=>a.target.localeCompare(b.target));
+  const detail=rs.map(p=>{
+   const sc=S.engineScores.filter(x=>x.engine_run_id===p.id).sort((a,b)=>a.rank-b.rank);
+   const q=p.result_summary||{};
+   return "<details><summary>"+p.target+" · amostra "+(q.sample_size??"—")+" · "+(q.probability_status||"score descritivo")+"</summary><p>Entropia: "+(q.entropy_rate_bits==null?"não aplicável neste alvo":Number(q.entropy_rate_bits).toFixed(4)+" bits")+" · CMI: "+(q.conditional_mutual_information_bits==null?"não aplicável":Number(q.conditional_mutual_information_bits).toFixed(4)+" bits")+"</p><ol>"+sc.map(x=>"<li>Grupo "+String(x.animal_group).padStart(2,"0")+" · score "+Number(x.score).toFixed(6)+" · p "+(x.probability==null?"não calculada":(100*Number(x.probability)).toFixed(3)+"%")+" · "+(x.score_type||"LEGADO")+"</li>").join("")+"</ol></details>";
+  }).join("");
+  return "<article class='motor'><b>"+(ENGINE_LABELS[id]||id)+" · "+(universe==="PTI_REGULAR"?"PT-RIO":"Federal")+"</b><p>Saídas por alvo: "+rs.length+"/6 · posições G1–G5 e agregado TODOS.</p><p>Estado de probabilidade: "+(z.probability_status||"LEGADO / NÃO CLASSIFICADO")+"</p><p>Walk-forward disponível somente para saídas com distribuição probabilística apropriada; métricas descritivas não são vantagem preditiva.</p>"+detail+"</article>";
+ }).join("")+"</div>";
+}
+function renderPerformance(){
+ const rows=S.forecastPerformanceByEngine||[],sys=S.forecastPerformanceSystem||[];
+ const fmt=x=>x==null?"—":(100*Number(x)).toFixed(2)+"%";
+ const system="<h3>Desempenho geral</h3><p>Taxa por palpite mede cada previsão individual. Taxa do conjunto mede a proporção de conjuntos completos (8 motores avaliados no mesmo evento e versão) em que pelo menos um motor acertou.</p><div class='table-wrap'><table><thead><tr><th>Universo</th><th>Alvo</th><th>Acertos</th><th>Avaliáveis</th><th>Pendentes</th><th>Taxa por palpite</th><th>Eventos avaliados</th><th>Conjuntos 8/8</th><th>Conjuntos com acerto</th><th>Taxa do conjunto</th></tr></thead><tbody>"+sys.map(x=>"<tr><td>"+x.universe+"</td><td>"+x.target+"</td><td>"+x.hits+"</td><td>"+x.evaluable+"</td><td>"+x.pending+"</td><td>"+fmt(x.hit_rate)+"</td><td>"+(x.evaluated_events??0)+"</td><td>"+(x.complete_engine_sets??0)+"</td><td>"+(x.engine_sets_with_any_hit??0)+"</td><td>"+fmt(x.engine_set_hit_rate)+"</td></tr>").join("")+"</tbody></table></div>";
+ const engines="<h3>Desempenho por motor</h3><div class='table-wrap'><table><thead><tr><th>Universo</th><th>Motor</th><th>Alvo</th><th>Acertos</th><th>Avaliáveis</th><th>Erros</th><th>Pendentes</th><th>Taxa</th></tr></thead><tbody>"+rows.map(x=>"<tr><td>"+x.universe+"</td><td>"+(ENGINE_LABELS[x.engine_id]||x.engine_id)+"</td><td>"+x.target+"</td><td>"+x.hits+"</td><td>"+x.evaluable+"</td><td>"+x.misses+"</td><td>"+x.pending+"</td><td>"+fmt(x.hit_rate)+"</td></tr>").join("")+"</tbody></table></div>";
+ const bySlot=S.forecastPerformanceByEngineSlot||[];
+ const slots="<h3>Desempenho por horário e motor</h3><div class='table-wrap'><table><thead><tr><th>Universo</th><th>Horário</th><th>Motor</th><th>Alvo</th><th>Acertos</th><th>Avaliáveis</th><th>Pendentes</th><th>Taxa</th></tr></thead><tbody>"+bySlot.map(x=>"<tr><td>"+x.universe+"</td><td>"+String(x.target_slot).slice(0,5)+"</td><td>"+(ENGINE_LABELS[x.engine_id]||x.engine_id)+"</td><td>"+x.target+"</td><td>"+x.hits+"</td><td>"+x.evaluable+"</td><td>"+x.pending+"</td><td>"+fmt(x.hit_rate)+"</td></tr>").join("")+"</tbody></table></div>";
+ const systemBySlot=S.forecastPerformanceSystemSlot||[];
+ const systemSlots="<h3>Desempenho geral por horário</h3><div class='table-wrap'><table><thead><tr><th>Universo</th><th>Horário</th><th>Alvo</th><th>Acertos</th><th>Avaliáveis</th><th>Taxa por palpite</th><th>Eventos avaliados</th><th>Conjuntos 8/8</th><th>Conjuntos com acerto</th><th>Taxa do conjunto</th></tr></thead><tbody>"+systemBySlot.map(x=>"<tr><td>"+x.universe+"</td><td>"+String(x.target_slot).slice(0,5)+"</td><td>"+x.target+"</td><td>"+x.hits+"</td><td>"+x.evaluable+"</td><td>"+fmt(x.hit_rate)+"</td><td>"+(x.evaluated_events??0)+"</td><td>"+(x.complete_engine_sets??0)+"</td><td>"+(x.engine_sets_with_any_hit??0)+"</td><td>"+fmt(x.engine_set_hit_rate)+"</td></tr>").join("")+"</tbody></table></div>";
+ return sys.length||rows.length?system+systemSlots+engines+slots:"<p class='muted'>A apuração será exibida após a aplicação da migração de pontuação e a confirmação de resultados futuros. Previsões antigas sem seleção única não são reescritas.</p>";
+}
+function renderForecastCards(target){
+ const fs=S.forecasts.filter(x=>x.target===target);
+ if(!fs.length)return "<p>Sem previsão para este alvo. É necessário histórico elegível e uma agenda observada recente ou uma regra VALIDATED.</p>";
+ return "<div class='view-grid'>"+fs.map(f=>{const sc=S.forecastScores.filter(x=>x.forecast_id===f.id).sort((a,b)=>a.rank-b.rank);const ev=f.evaluation_metrics;return "<article class='motor'><b>"+(ENGINE_LABELS[f.engine_id]||f.engine_id)+" · "+f.target+" · "+f.universe+"</b><p><strong>Palpite único: Grupo "+String(f.selected_group||f.selected_groups?.[0]||"—").padStart(2,"0")+"</strong></p><p>Estado probabilístico: "+(f.probability_status||"LEGADO / NÃO CLASSIFICADO")+"</p><p>Agenda: "+(f.calendar_status==="VALIDATED"?"VALIDADA":"PROVISÓRIA · inferida do histórico")+"</p><p>Pré-registro: "+f.registered_at+" · corte: "+f.cutoff_at+"</p><p>Hash do histórico: "+String(f.dataset_sha256||"").slice(0,16)+"…</p><p>"+(ev?"Avaliação: "+JSON.stringify(ev):"Aguardando resultado confirmado")+"</p><details><summary>Ranking dos 25 grupos (score e probabilidade normalizada, não calibrada)</summary><ol>"+sc.map(x=>"<li>Grupo "+x.animal_group+" · score "+Number(x.score).toFixed(6)+" · p "+(x.probability==null?"—":(100*Number(x.probability)).toFixed(3)+"%")+" · rank "+x.rank+"</li>").join("")+"</ol></details></article>";}).join("")+"</div>";
+}
+function show(k){let names={overview:"Hoje",real:"Resultados",motors:"Motores",pti:"PT-RIO",federal:"Federal",import:"Importação",calendar:"Agenda",studies:"Laboratório",audit:"Dados e auditoria"};$("#page-title").textContent=names[k];$("#app").classList.toggle("hidden",k!=="overview");$("#view").classList.toggle("hidden",k==="overview");document.querySelectorAll("[data-page]").forEach(b=>b.classList.toggle("active",b.dataset.page===k));if(k==="overview")return;let v=$("#view"),m=H(Array(25).fill(0));let content={
+real:"<h2>Modo REAL</h2><p>Recorte histórico real por universo, posição e datas. A corrida dos 25 grupos e ranking estão na Visão geral. Comparações entre períodos devem ser descritivas até validação fora da amostra.</p><div class='view-grid'><article class='view-card'><b>Entropia marginal</b><p>"+(S.filtered.length?H(Array.from({length:25},(_,i)=>S.filtered.reduce((a,r)=>a+vals(r).filter(g=>g===i+1).length,0))).toFixed(4):"Sem amostra")+" bits no recorte atual.</p></article><article class='view-card'><b>Dinâmica</b><p>Trajetória, ranking, cruzamentos, velocidade e aceleração por janela, para G1–G5 e TODOS.</p></article></div>",
+motors:"<h2>Oito motores — execução no banco central</h2><p>Oito saídas independentes por universo, horário e alvo. Scores descritivos não são probabilidades calibradas.</p>"+renderEngineCards()+"<h2>Desempenho apurado</h2>"+renderPerformance()+"<h2>Próximos palpites pré-registrados</h2>"+(S.forecasts.length?"<p>"+S.forecasts[0].target_date+" · "+String(S.forecasts[0].target_slot).slice(0,5)+" · previsões imutáveis antes do resultado.</p><label for='forecast-target'>Posição avaliada</label><select id='forecast-target'><option value='TODOS'>TODOS</option><option value='G1'>G1</option><option value='G2'>G2</option><option value='G3'>G3</option><option value='G4'>G4</option><option value='G5'>G5</option></select><div id='forecast-list'></div>":"<p class='warning'>Ainda não há previsões futuras. Elas só são criadas depois que uma regra de calendário for homologada e o motor diário for ativado.</p>"),
+pti:"<h2>PTI regular</h2><p>Universo primário isolado. Slots são horários/bancas, fontes são entidades distintas. Referência de slots: 09, 11, 14, 16, 18, 19 e 21, sujeitos à vigência documentada.</p><p class='warning'>Sem importação oficial homologada nesta entrega.</p>",
+federal:"<h2>Federal oficial</h2><p>Universo separado, com histórico, calendário e avaliações próprios. Não misturar Federal com PTI regular nem usar CAIXA como fonte regular do PTI.</p><p class='warning'>Sem base Federal homologada nesta entrega.</p>",
+import:"<h2>Importação CSV</h2><p>Cabeçalho: data,horario,universo,fonte,g1,g2,g3,g4,g5. Data AAAA-MM-DD. Esta versão interpreta G1–G5 como milhares e calcula grupo pela dezena (01–00 → grupos 01–25). Revise antes de homologar.</p><div class='actions'><input type='file' id='csv-file' accept='.csv,text/csv'><button class='primary' id='do-import'>Ler e importar</button><button id='clear-data'>Apagar dados locais deste universo</button></div><p id='import-msg' class='muted'>Candidatos locais no navegador; não são dados oficiais nem entram nos indicadores homologados.</p>",
+calendar:"<h2>Calendário histórico observado</h2><p>Horários abaixo são evidência empírica extraída das fontes, não regras homologadas. A agenda validada é a única que poderá gerar previsões futuras.</p><div class='view-grid'>"+(S.calendarEvidence.length?S.calendarEvidence.slice(0,120).map(x=>"<article class='view-card'><b>"+x.source_code+" · "+(["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"][x.weekday]||"?")+" · "+String(x.draw_slot).slice(0,5)+"</b><p>"+x.first_observed_date+" a "+x.last_observed_date+"</p><p>"+x.dates_observed+" datas · "+x.prize_observations+" posições observadas</p></article>").join(""):"<p>Sem calendário observado carregado. O acervo será analisado após a migração.</p>")+"</div><p class='warning'>Cada regra precisa de vigência, exceções e homologação humana. Consenso estatístico não transforma agenda em regra oficial.</p>",
+studies:"<h2>Laboratório estatístico</h2><p>O sintético já calculado entra como referência fixa versionada. Não haverá geração recorrente de mundos artificiais na rotina.</p><div class='view-grid'><article class='view-card'><b>Variação sintético → real</b><p>Δ = T_real − T_sintético. Variação relativa = 100 × (T_real − T_sintético) / T_sintético, se denominador ≠ 0.</p></article><article class='view-card'><b>Corrente de entropia</b><p>Estimativa sequencial corrigida por viés; entropia marginal não é taxa de entropia.</p></article><article class='view-card'><b>Dependência condicional</b><p>Informação mútua condicional por posição/slot, permutações e incerteza.</p></article><article class='view-card'><b>Vantagem preditiva superficial</b><p>Ganho de log-loss contra uniforme e baselines simples, em walk-forward.</p></article></div><p class='warning'>Os parâmetros numéricos dos estudos anteriores ainda precisam ser vinculados aos relatórios originais; nenhum valor ausente será inventado.</p>",
+audit:"<h2>Auditoria operacional</h2><p>Importado não significa homologado. Estados: observado, simulado, previsto, confirmado, quarentena e conflito. Preservar original, hash, fonte, versão e trilha de correções.</p><div class='view-grid'><article class='view-card'><b>Banco central</b><p>"+(S.cloudReady?"Conectado":"Ainda não configurado")+"</p></article><article class='view-card'><b>Última coleta concluída</b><p>"+(S.cloudHealth?.last_collector_success||"Sem execução registrada")+"</p></article><article class='view-card'><b>Última tentativa de coleta</b><p>"+(S.cloudHealth?.last_collector_run||"Sem tentativa registrada")+" · "+(S.cloudHealth?.last_collector_status||"sem estado")+"</p></article><article class='view-card'><b>Última execução dos motores</b><p>"+(S.cloudHealth?.last_engine_run||"Sem execução registrada")+"</p></article><article class='view-card'><b>Último snapshot diário</b><p>"+(S.cloudHealth?.latest_snapshot_date||"Sem snapshot registrado")+"</p></article><article class='view-card'><b>Eventos em conflito</b><p>"+(S.cloudHealth?.conflict_count??"—")+"</p></article><article class='view-card'><b>Fonte única</b><p>"+(S.cloudHealth?.single_source_events??"—")+"</p></article><article class='view-card'><b>Pendentes</b><p>"+(S.cloudHealth?.pending_events??"—")+"</p></article><article class='view-card'><b>Confirmados</b><p>"+(S.cloudHealth?.confirmed_events??"—")+"</p></article><article class='view-card'><b>Quarentena</b><p>"+(S.cloudHealth?.quarantine_count??"—")+"</p></article><article class='view-card'><b>Período histórico</b><p>"+(S.historicalCoverage[0]?(S.historicalCoverage[0].date_from+" a "+S.historicalCoverage[0].date_to):"Sem histórico")+"</p></article><article class='view-card'><b>Backfill por fonte</b><p>"+(S.backfillCoverage.length?S.backfillCoverage.map(x=>x.source_code+": "+x.months_completed+"/"+x.months_attempted+" meses; ausentes "+x.months_without_archive).join(" · "):"Ainda não executado")+"</p></article></div><p class='warning'>A interface só mostra dados oficiais confirmados. Candidatos locais e consensos de fontes secundárias não entram nos indicadores oficiais.</p>"
+};v.innerHTML=content[k]||"";if(k==="audit"){const stages=S.stageHealth||[];v.innerHTML+="<h2>Monitoramento por etapa</h2>"+(stages.length?"<div class='table-wrap'><table><thead><tr><th>Componente</th><th>Etapa</th><th>Último estado</th><th>Execuções 24h</th><th>Falhas</th><th>Parciais</th><th>Última execução</th></tr></thead><tbody>"+stages.map(x=>"<tr><td>"+x.component+"</td><td>"+x.stage+"</td><td>"+x.last_status+"</td><td>"+x.runs_24h+"</td><td>"+x.failures_24h+"</td><td>"+x.partial_24h+"</td><td>"+(x.last_finished_at||"—")+"</td></tr>").join("")+"</tbody></table></div>":"<p class='warning'>Nenhuma telemetria de etapa registrada ainda. As etapas dos motores e do pré-registro começam a aparecer após a migração 0009 e a próxima execução.</p>");}if(k==="motors"&&S.forecasts.length){const t=$("#forecast-target");$("#forecast-list").innerHTML=renderForecastCards("TODOS");t.onchange=()=>{$("#forecast-list").innerHTML=renderForecastCards(t.value);};}if(k==="import"){$("#do-import").onclick=async()=>{let f=$("#csv-file").files[0];if(!f){$("#import-msg").textContent="Selecione um CSV.";return}let a=csv(await f.text()),good=a.filter(r=>r.valid).map(r=>({...r,source:r.source||f.name,importedAt:new Date().toISOString()}));await save(good);S.rows=S.rows.filter(r=>!good.some(x=>x.id===r.id)).concat(good);apply();$("#import-msg").textContent="Lidos "+a.length+"; estruturalmente válidos "+good.length+"; rejeitados "+(a.length-good.length)+". Importação fica como candidata local e NÃO entra nos indicadores oficiais até ser migrada, reconciliada e homologada no banco central."};$("#clear-data").onclick=async()=>{if(!confirm("Apagar os registros deste universo neste navegador?"))return;let d=await dbopen();await new Promise(ok=>{let t=d.transaction(STORE,"readwrite"),s=t.objectStore(STORE);S.rows.filter(r=>r.universe===S.universe).forEach(r=>s.delete(r.id));t.oncomplete=ok});d.close();S.rows=S.rows.filter(r=>r.universe!==S.universe);apply()}}}
+$("#apply-filter").onclick=apply;$("#universe").onchange=apply;$("#target").onchange=apply;$("#window-size").onchange=apply;$("#window-position").oninput=apply;$("#export-data").onclick=()=>{let a=document.createElement("a"),u=URL.createObjectURL(new Blob([JSON.stringify({exportedAt:new Date().toISOString(),records:S.rows},null,2)],{type:"application/json"}));a.href=u;a.download="ptrio-orbit-export.json";a.click();URL.revokeObjectURL(u)};document.querySelectorAll("[data-page]").forEach(b=>b.onclick=()=>show(b.dataset.page));window.addEventListener("resize",draw);load();

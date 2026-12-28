@@ -85,3 +85,113 @@ begin
  return n;
 end $$;
 grant execute on function public.orbit_reconcile_month(date,date,text) to service_role;
+
+-- Single-source archive values remain candidates, not official facts, until a human confirms them.
+alter table public.orbit_draw_events drop constraint if exists orbit_draw_events_status_check;
+alter table public.orbit_draw_events add constraint orbit_draw_events_status_check
+ check(status in ('PENDING_RECONCILIATION','CONSENSUS_SECONDARY','SINGLE_SOURCE_ARCHIVE','CONFLICT','OFFICIAL_CONFIRMED','INCOMPLETE'));
+
+create or replace function public.orbit_reconcile_event(p_date date,p_slot time,p_universe text default 'PTI_REGULAR')
+returns jsonb language plpgsql security definer set search_path=public as $$
+declare ev_id uuid; pos integer; distinct_n integer; src_n integer; chosen char(4); grp integer;
+        conflicts integer:=0; consensus_positions integer:=0; single_positions integer:=0; status_value text;
+        srcs text[]; current_milhar char(4); next_version integer;
+begin
+ insert into orbit_draw_events(universe,draw_date,draw_slot)
+ values(p_universe,p_date,p_slot)
+ on conflict(universe,draw_date,draw_slot) do update set last_reconciled_at=now()
+ returning id into ev_id;
+ for pos in 1..5 loop
+  select count(distinct milhar),count(distinct source_id),min(milhar),array_agg(distinct s.code order by s.code)
+   into distinct_n,src_n,chosen,srcs
+   from orbit_source_observations o join orbit_sources s on s.id=o.source_id
+   where o.universe=p_universe and o.draw_date=p_date and o.draw_slot=p_slot and o.position=pos;
+  if distinct_n>1 then
+   conflicts:=conflicts+1;
+  elsif distinct_n=1 then
+   grp:=case when right(chosen,2)='00' then 25 else ((right(chosen,2)::int-1)/4)+1 end;
+   select milhar into current_milhar from orbit_draw_prizes
+    where event_id=ev_id and position=pos order by version desc limit 1;
+   if current_milhar is distinct from chosen then
+    select coalesce(max(version),0)+1 into next_version from orbit_draw_prizes where event_id=ev_id and position=pos;
+    insert into orbit_draw_prizes(event_id,position,version,milhar,animal_group,evidence_source_count,evidence_sources)
+    values(ev_id,pos,next_version,chosen,grp,src_n,srcs);
+   end if;
+   if src_n>=2 then consensus_positions:=consensus_positions+1;
+   else single_positions:=single_positions+1;
+   end if;
+  end if;
+ end loop;
+ if conflicts>0 then status_value:='CONFLICT';
+ elsif consensus_positions=5 then status_value:='CONSENSUS_SECONDARY';
+ elsif consensus_positions+single_positions=5 then status_value:='SINGLE_SOURCE_ARCHIVE';
+ else status_value:='PENDING_RECONCILIATION';
+ end if;
+ update orbit_draw_events set status=status_value,last_reconciled_at=now() where id=ev_id;
+ insert into orbit_audit_events(entity_type,entity_id,action,payload)
+ values('draw_event',ev_id::text,'RECONCILE',jsonb_build_object('status',status_value,'consensus_positions',consensus_positions,'single_source_positions',single_positions,'conflicting_positions',conflicts,'date',p_date,'slot',p_slot));
+ return jsonb_build_object('event_id',ev_id,'status',status_value,'consensus_positions',consensus_positions,'single_source_positions',single_positions,'conflicting_positions',conflicts);
+end $$;
+
+create or replace function public.orbit_confirm_event(p_event_id uuid,p_reason text)
+returns void language plpgsql security definer set search_path=public as $$
+declare n integer; current_status text;
+begin
+ if coalesce(trim(p_reason),'')='' then raise exception 'Motivo da confirmação obrigatório'; end if;
+ select status into current_status from orbit_draw_events where id=p_event_id;
+ if current_status not in ('CONSENSUS_SECONDARY','SINGLE_SOURCE_ARCHIVE') then
+  raise exception 'Só eventos reconciliados sem conflito podem ser confirmados; status atual: %',current_status;
+ end if;
+ select count(*) into n from (
+  select position from orbit_draw_prizes p
+  where p.event_id=p_event_id and p.version=(select max(p2.version) from orbit_draw_prizes p2 where p2.event_id=p.event_id and p2.position=p.position)
+  group by position
+ ) x;
+ if n<>5 then raise exception 'Evento precisa ter cinco posições reconciliadas'; end if;
+ update orbit_draw_events set status='OFFICIAL_CONFIRMED',confirmed_at=now(),confirmation_note=p_reason where id=p_event_id;
+ insert into orbit_audit_events(entity_type,entity_id,action,reason)
+ values('draw_event',p_event_id::text,'OFFICIAL_CONFIRM',p_reason);
+end $$;
+
+create or replace function public.orbit_confirm_range(p_from date,p_to date,p_reason text,p_universe text default 'PTI_REGULAR')
+returns integer language plpgsql security definer set search_path=public as $$
+declare r record; n integer:=0;
+begin
+ if coalesce(trim(p_reason),'')='' then raise exception 'Motivo da homologação obrigatório'; end if;
+ for r in select id from orbit_draw_events
+  where universe=p_universe and draw_date between p_from and p_to
+    and status in ('CONSENSUS_SECONDARY','SINGLE_SOURCE_ARCHIVE')
+  order by draw_date,draw_slot
+ loop
+  perform orbit_confirm_event(r.id,p_reason); n:=n+1;
+ end loop;
+ return n;
+end $$;
+grant execute on function public.orbit_confirm_event(uuid,text) to service_role;
+grant execute on function public.orbit_confirm_range(date,date,text,text) to service_role;
+
+drop view if exists public.orbit_historical_coverage;
+create view public.orbit_historical_coverage as
+select universe,min(draw_date) date_from,max(draw_date) date_to,count(*) events_total,
+ count(*) filter(where status='OFFICIAL_CONFIRMED') events_official_confirmed,
+ count(*) filter(where status='CONSENSUS_SECONDARY') events_consensus_secondary,
+ count(*) filter(where status='SINGLE_SOURCE_ARCHIVE') events_single_source,
+ count(*) filter(where status='CONFLICT') events_conflict,
+ count(*) filter(where status='PENDING_RECONCILIATION') events_pending
+from public.orbit_draw_events group by universe;
+grant select on public.orbit_historical_coverage to anon,authenticated;
+
+drop view if exists public.orbit_service_health;
+create view public.orbit_service_health as
+select
+ (select max(finished_at) from orbit_collector_runs where status in ('SUCCESS','PARTIAL')) as last_collector_success,
+ (select max(started_at) from orbit_collector_runs) as last_collector_run,
+ (select status from orbit_collector_runs order by started_at desc limit 1) as last_collector_status,
+ (select max(created_at) from orbit_engine_runs) as last_engine_run,
+ (select max(snapshot_date) from orbit_daily_snapshots) as latest_snapshot_date,
+ (select count(*) from orbit_quarantine) as quarantine_count,
+ (select count(*) from orbit_draw_events where status='CONFLICT') as conflict_count,
+ (select count(*) from orbit_draw_events where status='SINGLE_SOURCE_ARCHIVE') as single_source_events,
+ (select count(*) from orbit_draw_events where status='PENDING_RECONCILIATION') as pending_events,
+ (select count(*) from orbit_draw_events where status='OFFICIAL_CONFIRMED') as confirmed_events;
+grant select on public.orbit_service_health to anon,authenticated;

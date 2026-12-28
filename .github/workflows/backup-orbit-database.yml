@@ -1,0 +1,44 @@
+name: Backup diário privado do banco PT-RIO ORBIT
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "37 4 * * *"
+permissions:
+  contents: read
+jobs:
+  backup:
+    if: ${{ vars.SUPABASE_PROJECT_REF != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Verificar credenciais de backup
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          test -n "$SUPABASE_DB_URL"
+          test -n "$SUPABASE_SERVICE_ROLE_KEY"
+      - name: Exportar roles, schema e dados
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          supabase db dump --remote="$SUPABASE_DB_URL" -f roles.sql --role-only
+          supabase db dump --remote="$SUPABASE_DB_URL" -f schema.sql
+          supabase db dump --remote="$SUPABASE_DB_URL" -f data.sql --data-only --use-copy -x "storage.buckets_vectors" -x "storage.vector_indexes"
+          tar -czf "ptrio-orbit-backup-$(date -u +%Y%m%dT%H%M%SZ).tar.gz" roles.sql schema.sql data.sql
+      - name: Enviar backup para bucket privado
+        env:
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          FILE=$(ls ptrio-orbit-backup-*.tar.gz)
+          curl --fail --silent --show-error \
+            -X POST "https://$SUPABASE_PROJECT_REF.supabase.co/storage/v1/object/orbit-backups/$FILE" \
+            -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
+            -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
+            -H "Content-Type: application/gzip" \
+            -H "x-upsert: true" \
+            --data-binary "@$FILE"

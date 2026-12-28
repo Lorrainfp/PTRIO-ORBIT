@@ -3657,3 +3657,1386 @@ begin
  end;
 end $$;
 rollback;
+
+
+========================================================================================
+ARQUIVO: docs/LIVRO_TECNICO_INSTITUCIONAL_ORBIT.md
+========================================================================================
+
+# PT-RIO ORBIT — Livro Técnico Institucional
+## Arquitetura, estatística, operação, auditoria e governança
+
+**Edição:** 1.0 — 28/12/2026  
+**Natureza:** especificação institucional e manual de referência.  
+**Estado:** especificação consolidada; implementação e homologação integral ainda pendentes.  
+**Regra de leitura:** este livro define o que o sistema deve fazer. Não declara como executado aquilo que ainda não tem evidência de execução.
+
+---
+
+## 0. Controle documental
+
+| Campo | Definição |
+|---|---|
+| Sistema | PT-RIO ORBIT |
+| Repositório | Lorrainfp/PTRIO-ORBIT |
+| Produto | Laboratório estatístico integrado com registro de previsões e avaliação |
+| Unidade temporal | Evento de resultado, com data, horário, universo e fonte |
+| Unidades analíticas | G1, G2, G3, G4, G5 e agregado TODOS |
+| Universos | PT-RIO regular e Federal oficial, sempre isolados |
+| Saída operacional | Um grupo selecionado por motor, horário e alvo |
+| Motores | Oito motores independentes; controle uniforme incluído como referência |
+| Camada sintética | Referência e calibração transversal; não é motor de palpite |
+| Evidência | Dados brutos, versões, parâmetros, hashes, previsões imutáveis, outcomes e logs |
+
+### 0.1 Vocabulário normativo
+- **DEVE / NÃO DEVE:** requisito obrigatório.
+- **DEVERIA:** requisito recomendado, cuja exceção deve ser justificada.
+- **PODE:** comportamento opcional.
+- **Fato observado:** resultado capturado de uma fonte.
+- **Resultado confirmado:** evento aprovado para a população oficial.
+- **Candidato:** dado recebido, ainda sem homologação.
+- **Quarentena:** registro impedido de alimentar análises oficiais.
+- **Conflito:** duas evidências incompatíveis para a mesma identidade de evento.
+- **Previsão/pré-registro:** saída gravada antes do resultado, imutável.
+- **Palpite:** um grupo escolhido pelo motor para um horário e alvo.
+- **Score/sinal:** medida própria de um método; não é necessariamente probabilidade.
+- **Probabilidade:** valor entre 0 e 1 pertencente a uma distribuição normalizada.
+- **Calibração:** correspondência empírica entre probabilidades previstas e frequências observadas.
+- **Walk-forward:** avaliação cronológica em que cada previsão usa apenas informação anterior ao evento avaliado.
+- **Controle uniforme:** seleção aleatória reproduzível entre 25 grupos, sem alegação de estratégia.
+- **Sintético→real:** estudo de referência artificial e calibração/diagnóstico de sinais; não produz palpite independente.
+
+---
+
+# PARTE I — PRINCÍPIOS E VISÃO INSTITUCIONAL
+
+## 1. Finalidade
+
+A ORBIT deve funcionar como um sistema integrado de registro, pesquisa, previsão experimental e avaliação. Não é apenas um painel, nem oito fórmulas isoladas, nem um catálogo de gráficos.
+
+O ciclo completo é:
+
+1. receber evidências;
+2. preservar a captura original;
+3. interpretar e validar;
+4. homologar ou colocar em quarentena;
+5. formar a população histórica;
+6. construir recortes reproduzíveis;
+7. executar oito motores com funções distintas;
+8. aplicar referências e correções sintético→real quando justificadas;
+9. produzir e pré-registrar um palpite por motor, horário e alvo;
+10. receber o resultado posterior;
+11. apurar cada previsão;
+12. calcular desempenho individual e coletivo;
+13. disponibilizar informação operacional e auditoria;
+14. monitorar a integridade de todas as etapas.
+
+A finalidade é medir com rigor o desempenho dos palpites. O sistema não promete acerto, não transforma tendências em certezas e não chama uma diferença histórica de vantagem preditiva sem validação fora da amostra.
+
+## 2. Princípios invioláveis
+
+1. A evidência bruta é preservada.
+2. Resultado corrigido nunca apaga a versão anterior.
+3. PT-RIO, Federal e universo desconhecido não se misturam.
+4. Fonte, banca/slot, data, horário e posição são dimensões distintas.
+5. G1–G5 são posições independentes.
+6. TODOS é um agregado das cinco posições; não é G6.
+7. Observado, simulado, previsto, confirmado, quarentena e conflito são estados distintos.
+8. Nenhuma previsão usa informação posterior ao seu corte.
+9. Toda métrica declara população, denominador, período, método e incerteza.
+10. Falha de coleta não é ausência de resultado.
+11. Nenhuma previsão é reescrita após o evento.
+12. Toda execução é rastreável a código, versão, parâmetros e dados.
+13. O painel apresenta fatos persistidos; não inventa ou recalcula informalmente indicadores.
+14. Uma execução parcial não pode ser apresentada como ciclo completo.
+15. O sistema precisa degradar com segurança: falha de um motor não invalida silenciosamente os outros, mas marca a bateria como incompleta.
+
+## 3. O que a máquina executa e o que a pessoa precisa enxergar
+
+### 3.1 Responsabilidade da máquina
+A máquina deve:
+- coletar, capturar, hashear e classificar dados;
+- validar estrutura, duplicidade, consistência e temporalidade;
+- executar os estudos e os motores;
+- calcular scores e probabilidades separadamente;
+- aplicar transformações de calibração versionadas;
+- gerar palpites e gravá-los antes do resultado;
+- associar resultados posteriores e calcular métricas;
+- detectar falhas, atrasos e dados anômalos;
+- produzir relatórios e trilhas de auditoria;
+- economizar recursos por processamento incremental e cache verificável.
+
+### 3.2 Responsabilidade humana
+A pessoa responsável deve:
+- decidir quais universos, horários, posições e janelas analisar;
+- revisar e homologar evidências em conflito ou de fonte secundária;
+- compreender a conclusão e o nível de evidência;
+- comparar desempenho por motor e no conjunto;
+- identificar se a taxa observada é baseada em amostra suficiente;
+- autorizar alterações operacionais sensíveis;
+- inspecionar exceções, alertas e relatórios de auditoria.
+
+### 3.3 Hierarquia da informação
+A tela inicial NÃO deve exibir stack traces, matrizes de transição, hashes longos, JSON ou métricas de diagnóstico sem contexto. Deve exibir:
+1. situação atual da operação;
+2. último resultado confirmado e sua origem;
+3. próximos horários, com qualidade da agenda;
+4. oito palpites pré-registrados e estado de cada um;
+5. desempenho acumulado individual e coletivo;
+6. alertas que exigem ação humana.
+
+Detalhes estatísticos pertencem à área de estudos. Detalhes técnicos pertencem à auditoria. Referências sintéticas e experimentos artificiais ficam no laboratório, não dominam a visão operacional.
+
+---
+
+# PARTE II — DADOS, PROVENIÊNCIA E EVENTOS
+
+## 4. Modelo conceitual do dado
+
+### 4.1 Entidade Evento
+Cada evento de resultado deve ter:
+- identificador interno estável;
+- universo;
+- data local;
+- fuso horário;
+- slot/horário;
+- fonte original;
+- identificador externo, quando existir;
+- estado de homologação;
+- instante de publicação observado;
+- instante de captura;
+- instante de ingestão;
+- versão do parser;
+- evidência bruta e SHA-256;
+- responsável e trilha de homologação.
+
+### 4.2 Posições e grupos
+Cada evento pode conter cinco prêmios:
+- G1: primeiro prêmio;
+- G2: segundo prêmio;
+- G3: terceiro prêmio;
+- G4: quarto prêmio;
+- G5: quinto prêmio.
+
+Cada milhar é preservada como texto de quatro dígitos, inclusive zeros à esquerda. O grupo deve ser derivado por regra documentada e conferido contra o grupo publicado. Divergência gera conflito/quarentena; não se escolhe silenciosamente uma versão.
+
+### 4.3 Universo
+Valores conceituais:
+- PT-RIO regular;
+- Federal oficial;
+- Desconhecido/quarentena.
+
+O Federal é fluxo independente, com coleta, calendário, histórico, estudos, previsões e apuração próprios. É proibido incorporar Federal ao conjunto PT-RIO para completar amostra ou produzir indicadores.
+
+### 4.4 Fonte e slot
+Fonte identifica quem publicou ou forneceu a evidência. Slot identifica o horário da apuração. A mesma fonte pode publicar vários horários; o mesmo horário pode aparecer em várias fontes. Não misturar as duas dimensões.
+
+### 4.5 Estados
+- OBSERVED/CANDIDATE: capturado, ainda não oficial.
+- OFFICIAL_CONFIRMED: aprovado para análise oficial.
+- SIMULATED: dado artificial, nunca resultado real.
+- PREDICTED: previsão emitida antes do evento.
+- QUARANTINED: bloqueado por regra ou revisão.
+- CONFLICT: evidências incompatíveis.
+- INVALIDATED: invalidado por decisão versionada.
+- CORRECTED: nova versão ligada à anterior.
+
+## 5. Pipeline de ingestão
+
+1. Agenda identifica fonte, universo e horário esperado.
+2. Adaptador solicita a fonte.
+3. Resposta bruta é armazenada sem alteração.
+4. Hash SHA-256 e metadados são calculados.
+5. Parser versionado extrai campos.
+6. Validador verifica data, horário, universo, milhares, grupos e cinco posições.
+7. Deduplicador verifica identidade de evento e conteúdo.
+8. Comparador de fontes identifica divergências.
+9. Registros válidos seguem para homologação.
+10. Homologação aprova, rejeita ou mantém em quarentena.
+11. Só eventos aprovados alimentam histórico oficial.
+12. Mudanças recalculam somente dependências afetadas.
+
+### 5.1 Regras de qualidade
+- Completude: cinco posições presentes quando o evento exigir cinco.
+- Validade: data/hora/grupo/milhar obedecem ao contrato.
+- Unicidade: não há duplicação silenciosa.
+- Consistência: divergências são explícitas.
+- Temporalidade: publicação/captura/corte/resultado respeitam a ordem.
+- Proveniência: cada fato aponta para evidência e hash.
+- Isolamento: universos não se misturam.
+- Reprodutibilidade: mesmos dados, código e parâmetros produzem o mesmo resultado.
+
+### 5.2 Correção de dado
+Uma correção deve gerar:
+- novo registro/versão;
+- referência ao registro anterior;
+- autor;
+- motivo;
+- evidência;
+- data da correção;
+- impacto sobre análises e previsões.
+
+Previsões já emitidas não são recalculadas retroativamente para coincidir com a correção. A avaliação pode mudar de estado se o evento for invalidado, mas a alteração deve ser registrada e explicada.
+
+---
+
+# PARTE III — ESCOPO ESTATÍSTICO E JANELAS
+
+## 6. Populações e recortes
+
+Toda execução recebe um objeto de escopo:
+- universo;
+- slot (um horário ou todos, explicitamente identificado);
+- alvo (G1–G5 ou TODOS);
+- limite cronológico inferior e superior;
+- janela percentual;
+- regra de ordenação;
+- estado de homologação aceito;
+- corte temporal;
+- hash do dataset;
+- versão do código e parâmetros.
+
+### 6.1 Janela percentual móvel
+A janela é calculada sobre eventos válidos ordenados cronologicamente, nunca por uma data inicial inventada.
+
+Para N eventos válidos, proporção q e início normalizado s:
+- tamanho da janela = arredondamento documentado de q×N;
+- início = índice correspondente a s×(N−tamanho);
+- fim = início+tamanho.
+
+Exemplos:
+- 100%, início 0%: histórico completo;
+- 80%, início 0%: primeira parte, deixando a cauda final de fora;
+- 80%, início 100%: parte final, deixando o começo de fora;
+- 80%, início intermediário: janela móvel contínua.
+A implementação deve definir e testar regra de arredondamento, inclusive N pequeno.
+
+### 6.2 Treino, validação e teste
+- Treino: ajuste do método.
+- Validação: escolha de hiperparâmetros e calibração.
+- Teste: avaliação final não utilizada na seleção.
+- Walk-forward: simulação temporal contínua do uso real.
+
+Não usar o conjunto de teste para escolher o melhor motor. Não usar informação futura, inclusive calendário futuro inferido de resultados posteriores, no corte da previsão.
+
+## 7. Alvo TODOS
+TODOS significa presença do grupo em qualquer uma das cinco posições de um mesmo evento. Para avaliação:
+- um palpite por motor/evento;
+- acerto se o grupo escolhido aparecer em G1–G5;
+- evento é unidade do denominador;
+- probabilidade de presença é distinta de probabilidade de uma posição específica;
+- a referência uniforme de acerto não é 1/25: para cinco posições independentes uniformes, a probabilidade de presença é 1−(24/25)^5; se as posições não forem independentes, estimar a referência de forma compatível com o desenho.
+A série concatenada G1…G5 pode responder perguntas descritivas específicas, mas não substitui a análise por evento e não pode criar transições artificiais entre o quinto prêmio de um evento e o primeiro do próximo sem regra explícita.
+
+---
+
+# PARTE IV — CONTRATO DOS OITO MOTORES
+
+## 8. Contrato comum de execução
+Cada motor recebe:
+- universo e slot;
+- alvo;
+- janela;
+- dataset snapshot;
+- corte temporal;
+- hash dos dados;
+- parâmetros;
+- versão;
+- baseline;
+- referências sintéticas aplicáveis;
+- conjunto de treino/validação/teste.
+
+Cada execução grava:
+- identificador da execução;
+- motor e versão;
+- estado e duração;
+- população e amostra;
+- sinais próprios;
+- ranking dos 25;
+- seleção de um grupo;
+- probabilidades, se estimáveis;
+- método de calibração;
+- incerteza;
+- justificativa;
+- baseline;
+- hash e corte;
+- logs e exceções.
+
+### 8.1 Motor 1 — Frequência e distribuição
+**Pergunta:** como as ocorrências se distribuem entre os 25 grupos no escopo escolhido?
+
+Cálculos:
+- contagem por grupo;
+- proporção observada;
+- diferença em relação a 1/25;
+- intervalos binomiais/multinomiais;
+- frequência por G1–G5, TODOS e slot;
+- ranking em janelas;
+- estabilidade de ranking;
+- comparação recente/histórica.
+
+Sinal: proporção suavizada e diferença para referência.
+Previsão: distribuição multinomial suavizada; parâmetro de suavização selecionado no treino/validação.
+Palpite: grupo com maior probabilidade calibrada.
+Risco: frequência passada pode ser ruído; amostras pequenas geram incerteza grande.
+
+### 8.2 Motor 2 — Trajetória e corrida
+**Pergunta:** como a frequência acumulada e a posição relativa dos grupos evoluem ao longo das rodadas?
+
+Cálculos:
+- contagem acumulada dos 25 grupos a cada evento;
+- inclinação por regressão linear em índice temporal;
+- inclinação em janelas móveis;
+- segunda diferença/aceleração;
+- cruzamentos de trajetórias;
+- posição no ranking por rodada;
+- persistência e reversão;
+- sensibilidade a janela e ponto inicial.
+
+Sinal: vetor de inclinações, acelerações, posição e mudança de ranking.
+Essas grandezas NÃO são probabilidades.
+Transformação preditiva: estimador treinado exclusivamente no passado que relaciona os sinais de trajetória aos outcomes posteriores; regularização e calibração temporal. Sem amostra suficiente, o motor publica score experimental, não probabilidade homologada.
+Palpite: grupo de maior saída preditiva calibrada, com regra de desempate estável.
+Estudo dos 25 animais: todos os grupos são apresentados. Qualquer destaque de oito deve indicar regra exata, mostrar os 25 e manter os demais visíveis. A corrida é um estudo deste motor, não o produto inteiro.
+
+### 8.3 Motor 3 — Equilíbrio e desvios
+**Pergunta:** quais grupos apresentam desvios em relação a uma referência explicitamente definida?
+
+Cálculos:
+- expectativa sob baseline;
+- resíduos observado−esperado;
+- desvio padronizado;
+- intervalos;
+- estabilidade entre janelas;
+- influência de tamanho amostral;
+- correção de múltiplas comparações (ex.: FDR).
+
+O desvio padronizado é score, não probabilidade.
+Transformação preditiva: mapear o vetor de desvios para distribuição de resultados futuros em treino/validação, com regularização e teste fora da amostra.
+Não presumir que grupo atrasado esteja “devido”.
+
+### 8.4 Motor 4 — Dependência condicional
+**Pergunta:** a sequência/contexto anterior altera a distribuição do próximo grupo?
+
+Cálculos:
+- matriz de transição 25×25;
+- probabilidades condicionais suavizadas;
+- entropia condicional;
+- informação mútua;
+- dependência por posição e slot;
+- permutação que preserve estrutura temporal pertinente;
+- intervalo e tamanho efetivo da amostra.
+
+Previsão: distribuição condicionada ao contexto anterior, com fallback explícito ao baseline quando o contexto for raro.
+Não concatenar slots diferentes nem fronteiras de evento sem regra.
+
+### 8.5 Motor 5 — Entropia e informação
+**Pergunta:** qual o grau de incerteza e quanto contexto anterior reduz essa incerteza?
+
+Estudos separados:
+- entropia marginal H(X);
+- entropia condicional H(X_t|X_{t−1});
+- taxa de entropia;
+- informação mútua;
+- correção de viés;
+- intervalos por bootstrap/permutação;
+- estratificação por posição e horário.
+
+Entropia não identifica, por si só, qual grupo será sorteado.
+Previsão: a camada do motor deve usar medidas informacionais como descritores ou preditores de um modelo treinado; não multiplicar uma probabilidade por um fator escalar sem renormalizar e validar.
+A saída probabilística precisa somar 1.
+
+### 8.6 Motor 6 — Tendências e janelas
+**Pergunta:** sinais recentes diferem do passado e a diferença persiste em dados posteriores?
+
+Cálculos:
+- contagens e proporções por janela recente e anterior;
+- diferença absoluta e relativa;
+- janelas móveis;
+- mudança de regime;
+- persistência;
+- reversão;
+- estabilidade ao deslocar a janela;
+- avaliação posterior da tendência.
+
+Diferença entre janelas é score, não probabilidade.
+Transformação preditiva: modelo validado que relaciona sinais de tendência com resultados futuros; controle de múltiplas janelas para evitar seleção retrospectiva.
+
+### 8.7 Motor 7 — Validação preditiva e seleção
+**Pergunta:** quais modelos demonstraram desempenho futuro melhor que controles sob condições comparáveis?
+
+Funções:
+- executar replay walk-forward de candidatos;
+- manter previsões históricas imutáveis;
+- comparar com uniforme, frequência e recência;
+- medir log-loss, Brier, top-1/top-k, calibração e cobertura;
+- calcular intervalos por bootstrap em blocos/eventos;
+- controlar múltiplas tentativas;
+- medir estabilidade por slot e alvo;
+- selecionar estratégia apenas com regra pré-definida;
+- gerar um palpite próprio com a versão escolhida.
+
+O motor não pode selecionar e avaliar no mesmo conjunto. Se não houver vantagem consistente, deve declarar “sem vantagem demonstrada”.
+
+### 8.8 Motor 8 — Controle uniforme aleatório
+**Pergunta:** qual desempenho seria esperado de uma escolha sem informação, sob o mesmo calendário e escopo?
+
+Funções:
+- escolher um grupo uniforme entre 1 e 25;
+- registrar algoritmo e semente;
+- permitir reprodução exata;
+- emitir um palpite por horário e alvo;
+- apurar nos mesmos eventos dos outros motores;
+- gerar distribuição de referência por simulações;
+- nunca reivindicar estratégia descoberta.
+
+A saída não deve ser confundida com ranking aprendido. Empates de score uniforme não podem ser resolvidos por ordem fixa, pois isso deixaria de ser aleatório.
+
+### 8.9 Registro da implementação dos motores — versão v5
+
+Esta seção descreve o código atualmente implementado na branch de integração. É um registro de método e não uma declaração de homologação ou vantagem preditiva.
+
+**G1–G5 (alvo posicional):**
+- Frequência: distribuição categórica suavizada por Laplace.
+- Trajetória: inclinação temporal do indicador de presença de cada grupo por evento; não é probabilidade.
+- Equilíbrio: desvio padronizado da taxa recente de presença em relação à taxa da janela histórica anterior.
+- Dependência condicional: matriz de transição de primeira ordem 25×25, com suavização.
+- Entropia: sinal por grupo baseado na entropia condicional binária de sua presença, ponderado pela probabilidade estimada de presença e pela quantidade de transições.
+- Tendência: diferença entre taxas de presença na janela recente e na janela anterior.
+- Validação preditiva: seleção entre frequência suavizada e recência, comparadas por log-loss walk-forward expansivo.
+- Controle uniforme: permutação pseudoaleatória reproduzível por semente registrada.
+
+**TODOS (unidade de análise = evento):**
+- Um grupo conta como presente uma vez no evento se aparecer em qualquer uma das cinco posições.
+- Frequência, trajetória, equilíbrio e tendência usam a matriz evento×grupo de presença.
+- Dependência condicional usa transições binárias de presença de cada grupo entre eventos consecutivos.
+- Entropia usa entropia condicional binária por grupo, sem concatenar G1–G5.
+- Validação preditiva compara frequência e recência com perda Bernoulli walk-forward nas 25 variáveis de presença.
+- São exigidos pelo menos dois eventos para os motores que dependem de transições.
+- O tamanho da amostra de TODOS é o número de eventos; o total de observações de posição é registrado separadamente.
+
+**Semântica da saída:** em TODOS, as taxas de presença de grupos não formam uma distribuição categórica mutuamente exclusiva. A distribuição normalizada exibida para escolher um único grupo representa preferência relativa do motor, não a probabilidade calibrada de o grupo aparecer no evento. Toda saída permanece marcada como `NORMALIZED_NOT_CALIBRATED`. O controle uniforme permanece identificado como baseline, e scores de trajetória, equilíbrio, entropia e tendência não são apresentados como probabilidades calibradas.
+
+A seleção preditiva utiliza somente prefixos históricos em cada dobra. A comparação sintética continua transversal e diagnóstica; não altera automaticamente as saídas nem calibra probabilidades.
+
+# 9. Camada sintético→real (não é motor)
+Finalidade: medir quanto dos padrões e sinais observados pode surgir naturalmente em processos artificiais e estimar correções apenas quando houver evidência.
+
+Funções:
+1. catálogo de famílias sintéticas;
+2. sementes reproduzíveis;
+3. geradores com parâmetros e versões;
+4. replicações suficientes;
+5. métricas equivalentes às métricas reais;
+6. distribuição nula e intervalos;
+7. teste de compatibilidade;
+8. estimativa de falso sinal;
+9. calibração do score com resultados reais fora da amostra;
+10. controle de domínio de validade;
+11. versionamento e monitoramento de drift.
+
+Famílias possíveis:
+- uniforme IID;
+- marginais históricas sem dependência;
+- processo com dependência controlada;
+- processo com tendência/regime;
+- reamostragem em blocos, quando apropriada.
+
+Não comparar métricas incompatíveis (por exemplo, entropia plug-in em amostra pequena contra entropia corrigida em outra amostra) sem harmonização. Não aplicar uma subtração genérica “real menos sintético” como correção universal.
+
+A transformação score→probabilidade deve ser ajustada com previsões e outcomes reais em validação temporal. A simulação informa a distribuição de sinais e o risco de falso padrão; não substitui calibração empírica.
+
+---
+
+# PARTE V — PROBABILIDADES, PALPITES E APURAÇÃO
+
+## 10. Contrato de probabilidade
+Para cada alvo posicional G1–G5, uma previsão probabilística completa deve conter 25 valores:
+- cada valor em [0,1];
+- soma igual a 1 dentro da tolerância numérica definida;
+- nenhum NaN/Infinity;
+- versão do estimador;
+- calibração aplicada;
+- conjunto de treino e validação;
+- corte temporal;
+- intervalo/medida de incerteza quando estimável.
+
+Validade matemática não equivale a calibração estatística.
+
+### 10.1 Níveis de maturidade
+- DESCRIPTIVE: score/ranking apenas.
+- EXPERIMENTAL: distribuição calculável, mas validação insuficiente.
+- PROBABILITY_VALID: distribuição normalizada e reprodutível.
+- CALIBRATED: evidência de calibração fora da amostra.
+- ADVANTAGE_SUPPORTED: evidência consistente de melhora frente a baseline, com incerteza e controle de seleção.
+
+O painel deve mostrar o nível, nunca apenas “probabilidade”.
+
+### 10.2 Calibração
+Métodos possíveis (selecionados em validação, não por preferência):
+- suavização Dirichlet/multinomial;
+- regressão logística/multinomial;
+- isotonic/temperature scaling quando adequado;
+- calibração por grupos de probabilidade;
+- ensemble apenas quando pesos forem escolhidos fora da amostra.
+
+A calibração deve medir:
+- reliability diagram;
+- erro de calibração;
+- Brier multiclasses;
+- log-loss;
+- cobertura;
+- intervalo de confiança.
+
+## 11. Palpite único e pré-registro
+Para cada universo, data, horário, alvo e motor:
+- exatamente um grupo selecionado;
+- vetor de 25 scores;
+- vetor de probabilidades quando disponível;
+- ranking completo;
+- justificativa;
+- versão;
+- parâmetros;
+- janela;
+- hash do dataset;
+- corte;
+- estado da agenda (VALIDATED/PROVISIONAL);
+- timestamp de pré-registro.
+
+A previsão é append-only. Nova versão cria nova previsão identificada; nunca substitui uma anterior.
+
+Se o produto operar em múltiplos alvos, cada alvo é uma previsão distinta. TODOS é um alvo agregado próprio, não sexta posição.
+
+## 12. Resultado, apuração e métricas
+Estados de avaliação:
+- PENDING;
+- HIT;
+- MISS;
+- VOID;
+- CONFLICT;
+- NOT_EVALUABLE.
+
+Uma previsão pendente não é erro. Conflito não é outcome. Anulação deve guardar motivo.
+
+### 12.1 Métricas de seleção
+Taxa de acerto = acertos / previsões avaliáveis.
+Sempre apresentar numerador, denominador, pendentes, anulados e intervalo de incerteza.
+
+Para cada motor:
+- total emitido;
+- avaliável;
+- hit/miss;
+- taxa;
+- taxa por slot;
+- taxa por alvo;
+- taxa por janela;
+- taxa por período;
+- streak e evolução temporal, sem interpretação causal;
+- comparação pareada com controles.
+
+### 12.2 Métricas probabilísticas
+- Log-loss multiclasses;
+- Brier multiclasses;
+- top-1/top-k;
+- calibração;
+- cobertura;
+- ganho frente ao uniforme;
+- intervalo por bootstrap em blocos/eventos.
+
+Para G1–G5, baseline uniforme top-1 é 1/25.
+Para TODOS, a chance de presença exige baseline específico do evento e da dependência entre posições; não usar 1/25 automaticamente.
+
+### 12.3 Desempenho geral dos oito
+Apresentar separadamente:
+1. taxa agrupada = soma dos acertos / soma das previsões avaliáveis;
+2. média simples das oito taxas;
+3. mediana;
+4. distribuição por horário/posição;
+5. quantidade de motores acima/abaixo do controle;
+6. concordância entre motores;
+7. desempenho do melhor motor escolhido previamente;
+8. desempenho do conjunto/consenso, se houver método formal e validação própria.
+
+Não contar oito palpites como oito eventos independentes quando a comparação estatística for pareada por sorteio. A unidade de reamostragem deve respeitar evento/horário.
+
+---
+
+# PARTE VI — SENSORES, OPERAÇÃO E CAPACIDADE
+
+## 13. Observabilidade por etapa
+Cada etapa deve emitir eventos de telemetria estruturados:
+- correlation_id / run_id;
+- componente;
+- etapa;
+- início/fim;
+- duração;
+- estado;
+- registros lidos, aprovados, rejeitados e pendentes;
+- retries;
+- erro classificado;
+- versão de código;
+- memória/CPU quando o ambiente permitir;
+- relações com evento, snapshot, motor e previsão.
+
+Sensores obrigatórios:
+1. agenda;
+2. disponibilidade da fonte;
+3. coleta;
+4. captura bruta;
+5. hash;
+6. parser;
+7. validação;
+8. deduplicação;
+9. reconciliação;
+10. homologação;
+11. banco;
+12. snapshots;
+13. recortes;
+14. cada motor individual;
+15. camada sintética;
+16. geração de previsão;
+17. pré-registro;
+18. associação de outcome;
+19. apuração;
+20. API/painel;
+21. backup;
+22. restauração.
+
+Alertas devem indicar severidade, componente, horário, impacto, tentativa automática e ação humana necessária. Falha de motor deve gerar bateria parcial explicitamente identificada.
+
+## 14. Eficiência e memória
+- Processar somente eventos novos/alterados.
+- Criar snapshots identificados por hash e versão.
+- Cache só é válido quando hash, parâmetros e código coincidem.
+- Limitar lotes e concorrência.
+- Separar filas de coleta, motores, apuração e relatórios.
+- Evitar guardar arrays redundantes de todo o histórico.
+- Usar índices para universo/data/slot/estado/target/engine.
+- Persistir agregados e reconstruir detalhes sob demanda.
+- Manter raw em armazenamento de evidência, não duplicar no dashboard.
+- Ter política de retenção explícita para logs e artefatos.
+- Medir duração, pico de memória e tamanho por tarefa.
+- Toda reexecução deve ser idempotente.
+
+## 15. Operação e continuidade
+GitHub Pages publica conteúdo estático; não executa coleta contínua. GitHub Actions é executor de tarefas, não daemon 24/7. Para operação persistente é necessário banco e worker hospedado, com segredos e permissões mínimos.
+
+Nenhuma senha, service-role key ou token deve ser colocado em commit, documentação pública ou chat. O provisionamento de infraestrutura deve ser feito pelo titular da conta no ambiente seguro do provedor.
+
+---
+
+# PARTE VII — PAINEL INSTITUCIONAL
+
+## 16. Princípios de interface
+O painel é ferramenta de operação e análise, não um relatório de engenharia exposto sem hierarquia.
+
+Padrões:
+- tipografia, espaçamento e cores consistentes;
+- contraste e acessibilidade;
+- responsividade mobile/tablet/desktop;
+- tabelas com cabeçalhos, unidades e denominadores;
+- gráficos com eixos, período, amostra, legenda e descrição;
+- estado vazio, erro, carregamento e dado desatualizado;
+- filtros globais claramente indicados;
+- sem gráficos decorativos ou indicadores sem ação;
+- sem esconder categorias para simplificar visual;
+- detalhe progressivo: resumo executivo primeiro, método e auditoria sob demanda.
+
+## 17. Áreas do produto
+1. **Hoje:** status operacional, último resultado, próximos eventos, oito palpites, pendências, alertas e desempenho recente.
+2. **Resultados:** histórico, fontes, G1–G5, TODOS, filtros e divergências.
+3. **Motores:** oito páginas de estudo, cada uma com objetivo, método, sinais, gráficos, palpite, calibração e desempenho.
+4. **Desempenho:** motor a motor e geral; hit rate, cobertura, probabilidades, comparação com controles e evolução.
+5. **Laboratório:** janelas percentuais, treino/teste, walk-forward, sintético-real, simulações e estudos históricos.
+6. **Dados e auditoria:** proveniência, quarentena, conflitos, sensores, execuções, logs, backup e restauração.
+
+## 18. O que mostrar na tela inicial
+- Universo selecionado (PT-RIO por padrão).
+- Data/horário local.
+- Último resultado confirmado e fonte.
+- Próximo horário e qualidade do calendário.
+- Oito palpites: um por motor, sem fingir que previsão experimental é homologada.
+- Estado de cada previsão: pré-registrada, pendente, apurada, anulada.
+- Desempenho: acertos/avaliáveis, taxa e intervalo.
+- Desempenho geral dos oito e controles.
+- Alertas acionáveis.
+Não colocar sintético vs real como bloco dominante da tela inicial.
+
+---
+
+# PARTE VIII — TESTES, HOMOLOGAÇÃO E GOVERNANÇA
+
+## 19. Pirâmide de testes
+### Unitários
+- contagem, frequência, inclinação, aceleração;
+- resíduos e padronização;
+- transições, entropia e informação mútua;
+- janelas e arredondamento;
+- normalização de probabilidades;
+- seleção e desempate;
+- cálculo de acerto para G1–G5 e TODOS;
+- hashes e IDs determinísticos.
+
+### Integração
+- captura → parser → validação → quarentena/homologação;
+- histórico → snapshot → motor → previsão;
+- previsão → outcome → score;
+- retry e idempotência;
+- isolamento de universo;
+- API → painel;
+- falha de um motor sem ocultar os demais.
+
+### Estatísticos
+- dados artificiais com resultado conhecido;
+- ausência de vazamento temporal;
+- calibração fora da amostra;
+- cobertura de intervalos;
+- controle uniforme;
+- correção por múltiplas comparações;
+- bootstrap pareado por evento;
+- teste de robustez a janelas e sementes.
+
+### Operacionais
+- indisponibilidade de fonte;
+- resposta malformada;
+- conflito entre fontes;
+- banco indisponível;
+- falha parcial de motor;
+- timeout;
+- duplicação;
+- restauração de backup;
+- operação prolongada assistida.
+
+## 20. Critérios de homologação
+Não homologar se qualquer um dos seguintes falhar:
+- dados sem proveniência;
+- mistura de universos;
+- previsões mutáveis;
+- corte temporal violado;
+- score tratado como probabilidade;
+- probabilidade fora de [0,1] ou soma diferente de 1;
+- ausência de apuração;
+- divergência entre painel e banco;
+- falha de sensor sem alerta;
+- backup sem restauração testada;
+- resultados de teste sem artefato/referência reproduzível.
+
+Estados finais:
+- NOT_IMPLEMENTED;
+- IMPLEMENTED_NOT_TESTED;
+- TESTED_PASS;
+- TESTED_FAIL;
+- BLOCKED_EXTERNAL_DEPENDENCY;
+- HOMOLOGATED.
+
+## 21. Relatórios e evidências
+Cada ciclo de homologação guarda:
+- commit SHA;
+- workflow/run ID;
+- versão do ambiente;
+- comandos executados;
+- testes e resultados;
+- logs;
+- artefatos;
+- contagens antes/depois;
+- hashes;
+- falhas e correções;
+- aprovador e data.
+
+A homologação de código, estatística, dados e produção é separada. Um teste verde de sintaxe não prova validade estatística; uma migração aplicada não prova qualidade do dado; uma página publicada não prova serviço 24/7.
+
+---
+
+# PARTE IX — ESTUDOS HISTÓRICOS E LIMITES
+
+## 22. Referências recuperadas
+Os seguintes números são referências históricas preservadas em conversas/documentos anteriores; não devem ser anunciados como resultados reproduzidos na base atual sem reexecução:
+- estudo real/sintético de 133 eventos: repetição interna real 30,0752%; média IID sintética 34,7532%; grupos distintos por evento 4,67669 real e 4,61548 sintético; z aproximado −1,13 e p aproximado 0,26;
+- estudo temporal de 129 eventos: entropia marginal 99,44% do máximo; taxa de entropia corrigida média 4,4939 bits; informação mútua condicional média 2,1997 bits e permutação p=0,693;
+- walk-forward histórico: 570 previsões; log-loss condicional 4,6569 bits contra uniforme 4,6439; ganho −0,0131 bits, pior que uniforme; IC bootstrap da diferença de perdas aproximadamente [0,00216; 0,02396];
+- estudo legado da corrida com 116 sorteios: existência reportada, mas dados exatos não recuperados no acervo consultado. Não reconstruir por inferência nem misturar com séries de 112/129/133 eventos.
+
+Esses resultados não demonstram vantagem geral. Estudos antigos precisam de dados, código, parâmetros e população equivalentes para reprodução.
+
+## 23. Limitações de dados conhecidas
+O DataBook registra auditoria de legado em 28/12/2026:
+- SQLite integrity_check: ok;
+- 4.490 observações no banco relacional, 01/11/2026–27/12/2026;
+- view limpa: 4.135;
+- 355 observações sinalizadas;
+- 241 HTML deduplicados;
+- 586 HTMLs adicionais de coleta;
+- 10.915 observações extraídas dessas capturas repetidas, não 10.915 sorteios únicos;
+- 14.815 registros antigos de laboratório/JSONL preservados em simulação de migração;
+- lab.db: 5.025 previsões, 4.995 outcomes, 1.510 previsões legadas, 100 runs e 101 logs.
+O histórico relacional não comprova cobertura integral de anos anteriores. Amostras de arquivos externos não equivalem a backfill integral homologado.
+
+---
+
+# PARTE X — DICIONÁRIO DE FUNÇÕES E CONTRATOS
+
+## 24. Contratos lógicos de funções
+Os nomes abaixo são contratos funcionais; a implementação pode distribuir funções por módulos, mas não pode eliminar responsabilidades.
+
+| Função | Entrada | Saída persistida | Falha que deve detectar |
+|---|---|---|---|
+| schedule_due_sources | agenda, data, universo | tarefas de coleta | horário sem regra |
+| collect_source | fonte, slot, credencial | captura bruta | timeout/HTTP |
+| persist_raw_evidence | payload, metadados | URI/hash | hash divergente |
+| parse_result | raw, parser_version | candidatos | formato desconhecido |
+| validate_result | candidato, schema | relatório de validação | milhar/grupo inválido |
+| classify_universe | fonte/evidência | universo/nível de confiança | universo ambíguo |
+| deduplicate_event | chave, conteúdo | vínculo/duplicata | duplicata conflitante |
+| reconcile_sources | observações | consenso/conflito | divergência |
+| approve_event | candidato, evidência, revisor | evento oficial ou rejeitado | ausência de justificativa |
+| build_dataset_snapshot | escopo/corte | snapshot/hash | vazamento temporal |
+| select_window | eventos, percentuais | IDs/índices do recorte | janela vazia ou inválida |
+| run_engine_01…08 | snapshot/escopo | execução, scores, ranking | score inválido |
+| generate_synthetic_reference | família/semente/parâmetros | referência versionada | gerador não reproduzível |
+| calibrate_engine_output | scores, treino/validação | vetor probabilístico | calibração fora do domínio |
+| validate_probability_vector | vetor, alvo | resultado de validação | NaN, soma inválida |
+| select_single_group | probabilidades/scores | grupo escolhido | empate sem regra |
+| preregister_forecast | previsão/escopo | registro imutável | duplicação/alteração |
+| attach_confirmed_outcome | forecast/evento | vínculo | evento incompatível |
+| score_forecast | previsão/outcome | HIT/MISS/VOID | outcome não confirmado |
+| aggregate_engine_metrics | previsões avaliadas | indicadores por motor | denominador incorreto |
+| aggregate_system_metrics | motores/eventos | indicadores coletivos | dupla contagem |
+| monitor_stage | telemetria | health event/alert | falha silenciosa |
+| rebuild_affected_snapshots | eventos alterados | snapshots versionados | cache obsoleto |
+| verify_backup_restore | backup | relatório de recuperação | hash/contagem divergente |
+
+## 25. Matriz de responsabilidades por área
+- Dados: preservação, captura, proveniência, reconciliação e histórico.
+- Estatística: estudos, incerteza, recortes e controles.
+- Motores: sinais e palpite individual.
+- Calibração: score→probabilidade com evidência fora da amostra.
+- Previsões: pré-registro imutável.
+- Apuração: outcome e classificação HIT/MISS.
+- Desempenho: métricas individuais e gerais.
+- Sensores: detecção e diagnóstico de falhas.
+- Painel: apresentação adequada ao operador.
+- Auditoria: reconstrução independente e evidência.
+
+---
+
+## 26. Declaração de estado
+Este livro constitui a especificação institucional consolidada da ORBIT. A leitura do código-fonte em 28/12/2026 identificou lacunas descritas no relatório de auditoria correspondente. Até que os testes e dependências de infraestrutura sejam executados e documentados, o sistema deve ser considerado **NÃO HOMOLOGADO INTEGRALMENTE**.
+
+A meta não é simplesmente exibir oito motores. É comprovar que cada motor tem função própria, gera um palpite rastreável, é avaliado após o resultado e contribui para uma medida geral correta do desempenho do sistema.
+
+
+========================================================================================
+ARQUIVO: docs/NOTEBOOK_AUDITORIA_ORBIT.ipynb
+========================================================================================
+
+{
+  "cells": [
+    {
+      "cell_type": "markdown",
+      "metadata": {},
+      "source": [
+        "# PT-RIO ORBIT — Notebook institucional de auditoria e validação\n",
+        "\n",
+        "**Edição:** 1.0 · 28/12/2026  \n",
+        "**Status:** caderno de métodos e verificações reproduzíveis; não é evidência de execução em produção.  \n",
+        "\n",
+        "Este notebook acompanha o Livro Técnico Institucional e o Relatório de Auditoria. Ele define verificações matemáticas que devem ser aplicadas aos dados exportados e aos resultados dos motores. Não contém credenciais nem inventa dados reais."
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "metadata": {},
+      "source": [
+        "## 1. Contrato de uma previsão probabilística\n",
+        "Para alvos posicionais, cada previsão precisa ter 25 probabilidades, valores finitos entre zero e um e soma unitária. Um score de inclinação, desvio ou diferença entre janelas não passa por este validador sem transformação probabilística calibrada."
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "metadata": {},
+      "outputs": [],
+      "source": [
+        "import math\n",
+        "from statistics import mean\n",
+        "\n",
+        "N_GROUPS = 25\n",
+        "UNIFORM_P = 1 / N_GROUPS\n",
+        "UNIFORM_LOGLOSS_BITS = math.log2(N_GROUPS)\n",
+        "\n",
+        "def validate_probability_vector(p, tol=1e-9):\n",
+        "    if len(p) != N_GROUPS:\n",
+        "        return {\"valid\": False, \"reason\": \"expected_25_values\"}\n",
+        "    if any(not math.isfinite(float(x)) for x in p):\n",
+        "        return {\"valid\": False, \"reason\": \"non_finite_value\"}\n",
+        "    if any(float(x) < 0 or float(x) > 1 for x in p):\n",
+        "        return {\"valid\": False, \"reason\": \"outside_0_1\"}\n",
+        "    total = sum(map(float, p))\n",
+        "    if abs(total - 1.0) > tol:\n",
+        "        return {\"valid\": False, \"reason\": \"sum_not_one\", \"sum\": total}\n",
+        "    return {\"valid\": True, \"sum\": total}\n",
+        "\n",
+        "validate_probability_vector([UNIFORM_P] * N_GROUPS)"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "metadata": {},
+      "source": [
+        "## 2. Métricas individuais de palpites\n",
+        "A taxa de acerto usa somente previsões avaliáveis. Pendentes, conflitos e anuladas não entram no denominador de acertos/erros. Para G1–G5, o grupo escolhido precisa coincidir com o grupo confirmado na posição."
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "metadata": {},
+      "outputs": [],
+      "source": [
+        "def hit_rate(rows):\n",
+        "    # rows: iterable of dicts with status in HIT/MISS/PENDING/VOID/CONFLICT\n",
+        "    evaluable = [r for r in rows if r.get('status') in {'HIT', 'MISS'}]\n",
+        "    hits = sum(r['status'] == 'HIT' for r in evaluable)\n",
+        "    misses = sum(r['status'] == 'MISS' for r in evaluable)\n",
+        "    return {\n",
+        "        'hits': hits,\n",
+        "        'misses': misses,\n",
+        "        'evaluable': len(evaluable),\n",
+        "        'pending': sum(r.get('status') == 'PENDING' for r in rows),\n",
+        "        'void': sum(r.get('status') == 'VOID' for r in rows),\n",
+        "        'conflict': sum(r.get('status') == 'CONFLICT' for r in rows),\n",
+        "        'hit_rate': hits / len(evaluable) if evaluable else None,\n",
+        "    }\n",
+        "\n",
+        "example = [{'status':'HIT'}, {'status':'MISS'}, {'status':'PENDING'}]\n",
+        "hit_rate(example)"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "metadata": {},
+      "source": [
+        "## 3. Métricas probabilísticas\n",
+        "Log-loss e Brier exigem probabilidades, não scores arbitrários. Para um resultado categórico de 1 a 25, o índice do grupo observado é group-1."
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "metadata": {},
+      "outputs": [],
+      "source": [
+        "def multiclass_logloss(probabilities, observed_group, eps=1e-15):\n",
+        "    check = validate_probability_vector(probabilities)\n",
+        "    if not check['valid']:\n",
+        "        raise ValueError(f\"Invalid probability vector: {check['reason']}\")\n",
+        "    if not 1 <= int(observed_group) <= 25:\n",
+        "        raise ValueError('observed_group must be 1..25')\n",
+        "    return -math.log(max(eps, float(probabilities[int(observed_group)-1])), 2)\n",
+        "\n",
+        "def multiclass_brier(probabilities, observed_group):\n",
+        "    check = validate_probability_vector(probabilities)\n",
+        "    if not check['valid']:\n",
+        "        raise ValueError(f\"Invalid probability vector: {check['reason']}\")\n",
+        "    y = [1.0 if i == int(observed_group)-1 else 0.0 for i in range(25)]\n",
+        "    return sum((float(p)-target)**2 for p, target in zip(probabilities, y))\n",
+        "\n",
+        "uniform = [UNIFORM_P] * 25\n",
+        "{'logloss_uniform': multiclass_logloss(uniform, 7), 'brier_uniform': multiclass_brier(uniform, 7)}"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "metadata": {},
+      "source": [
+        "## 4. Janelas percentuais reproduzíveis\n",
+        "A função recebe uma lista já ordenada por tempo e seleciona uma janela contínua. A convenção aqui define `start_pct=0` como início do histórico e `start_pct=100` como a janela encostada no fim. O arredondamento e os índices precisam ser registrados no snapshot."
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "metadata": {},
+      "outputs": [],
+      "source": [
+        "def select_percent_window(ordered_events, size_pct=100, start_pct=0):\n",
+        "    n = len(ordered_events)\n",
+        "    if not (0 < size_pct <= 100 and 0 <= start_pct <= 100):\n",
+        "        raise ValueError('invalid percentage')\n",
+        "    k = max(1, round(n * size_pct / 100)) if n else 0\n",
+        "    max_start = max(0, n-k)\n",
+        "    start = round(max_start * start_pct / 100)\n",
+        "    end = min(n, start+k)\n",
+        "    return {'items': ordered_events[start:end], 'start_index': start,\n",
+        "            'end_exclusive': end, 'n_total': n, 'n_selected': end-start}\n",
+        "\n",
+        "events = list(range(100))\n",
+        "{'first_80': (select_percent_window(events, 80, 0)['start_index'], select_percent_window(events, 80, 0)['end_exclusive']),\n",
+        " 'last_80': (select_percent_window(events, 80, 100)['start_index'], select_percent_window(events, 80, 100)['end_exclusive'])}"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "metadata": {},
+      "source": [
+        "## 5. Proteção contra vazamento temporal\n",
+        "Cada previsão walk-forward deve usar apenas eventos anteriores ao evento avaliado. Esta verificação simples é um guardrail; a auditoria completa também precisa conferir timestamps de publicação/captura e o corte persistido no banco."
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "metadata": {},
+      "outputs": [],
+      "source": [
+        "def assert_no_future_leakage(training_event_times, forecast_cutoff, outcome_event_time):\n",
+        "    if any(t >= forecast_cutoff for t in training_event_times):\n",
+        "        raise AssertionError('training data reaches or exceeds forecast cutoff')\n",
+        "    if forecast_cutoff >= outcome_event_time:\n",
+        "        raise AssertionError('forecast cutoff is not before target event')\n",
+        "    return True\n",
+        "\n",
+        "# Exemplo sintético de contrato (não é registro real da ORBIT):\n",
+        "assert_no_future_leakage(['2026-01-01T10:00:00Z'], '2026-01-01T11:00:00Z', '2026-01-01T12:00:00Z')"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "metadata": {},
+      "source": [
+        "## 6. Corrida de frequência: todos os 25 grupos\n",
+        "A corrida é um estudo do motor de trajetória/frequência. Esta função calcula contagens acumuladas para uma série de grupos observados. O relatório visual deve exibir todos os 25 grupos; qualquer destaque é adicional e precisa declarar a regra de seleção."
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "metadata": {},
+      "outputs": [],
+      "source": [
+        "def cumulative_group_counts(groups):\n",
+        "    counts = [0] * 25\n",
+        "    history = []\n",
+        "    for group in groups:\n",
+        "        g = int(group)\n",
+        "        if not 1 <= g <= 25:\n",
+        "            raise ValueError('group outside 1..25')\n",
+        "        counts[g-1] += 1\n",
+        "        history.append(counts.copy())\n",
+        "    return history\n",
+        "\n",
+        "def final_frequency_ranking(groups):\n",
+        "    counts = [0] * 25\n",
+        "    for g in groups:\n",
+        "        if not 1 <= int(g) <= 25:\n",
+        "            raise ValueError('group outside 1..25')\n",
+        "        counts[int(g)-1] += 1\n",
+        "    # deterministic tie-break: lower group number first\n",
+        "    return sorted([(g+1, counts[g]) for g in range(25)], key=lambda x: (-x[1], x[0]))\n",
+        "\n",
+        "final_frequency_ranking([1, 1, 2, 3, 25])"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "metadata": {},
+      "source": [
+        "## 7. Baseline uniforme e leitura correta\n",
+        "Para um alvo posicional, o acerto top-1 uniforme é 1/25. Para TODOS (presença em qualquer uma das cinco posições), a referência não é 1/25; precisa considerar a estrutura conjunta das cinco posições. A hipótese de independência uniforme daria `1-(24/25)^5`, mas a independência deve ser testada, não presumida."
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "metadata": {},
+      "outputs": [],
+      "source": [
+        "positional_top1 = 1/25\n",
+        "todos_independent_reference = 1 - (24/25)**5\n",
+        "{'G1_to_G5_uniform_top1': positional_top1,\n",
+        " 'TODOS_independent_uniform_presence_reference': todos_independent_reference}"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "metadata": {},
+      "source": [
+        "## 8. Auditoria de oito motores e camada sintética\n",
+        "O catálogo operacional precisa conter oito motores com responsabilidades distintas. Sintético→real é um serviço transversal de referência/calibração. O controle uniforme é uma referência de comparação e deve ser reportado separadamente de estratégias aprendidas.\n",
+        "\n",
+        "Critérios a conferir no código:\n",
+        "- cada motor tem função, sinais e versão próprias;\n",
+        "- inclinação, desvio e diferença entre janelas são tipados como scores, não probabilidades;\n",
+        "- scores só entram em log-loss/Brier após transformação probabilística validada;\n",
+        "- cada vetor probabilístico tem 25 componentes e soma 1;\n",
+        "- um grupo é escolhido como palpite principal;\n",
+        "- o registro é imutável e anterior ao evento;\n",
+        "- o outcome confirmado é vinculado sem alterar a previsão;\n",
+        "- falha de motor aparece como bateria parcial;\n",
+        "- Federal e PT-RIO são populações independentes."
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "metadata": {},
+      "source": [
+        "## 9. Status e limitações desta edição\n",
+        "Este caderno fornece métodos executáveis e critérios de revisão. Não foi executado contra um banco de produção nesta entrega. Nenhum resultado de exemplo acima deve ser interpretado como resultado real. A homologação exige exportação controlada dos dados, ambiente reproduzível, execução dos testes e armazenamento dos logs/artefatos."
+      ]
+    }
+  ],
+  "metadata": {
+    "kernelspec": {
+      "display_name": "Python 3",
+      "language": "python",
+      "name": "python3"
+    },
+    "language_info": {
+      "name": "python",
+      "version": "3.11.0"
+    }
+  },
+  "nbformat": 4,
+  "nbformat_minor": 5
+}
+
+========================================================================================
+ARQUIVO: docs/RELATORIO_AUDITORIA_INTEGRAL_2026-12-28.md
+========================================================================================
+
+# PT-RIO ORBIT — Relatório de auditoria técnica e situação encontrada
+**Data da inspeção:** 28/12/2026  
+**Referência inspecionada:** branch main no momento da leitura  
+**Escopo:** leitura estática de documentação, painel web e Edge Function run-engines.  
+**Limite:** esta inspeção não executou testes, migrações, deploy, coleta ou homologação de produção.
+
+## 1. Parecer executivo
+**Resultado: NÃO HOMOLOGADO INTEGRALMENTE.**
+
+Há infraestrutura e documentação preparatórias relevantes, mas a execução atual de motores não cumpre o contrato de oito palpites independentes por horário. A implementação mistura sinais descritivos com scores usados como se fossem distribuições, mantém o sintético dentro do catálogo de oito identificadores e o exclui da geração de previsões, enquanto o controle uniforme é um identificador separado. A função grava duas seleções por previsão, não um único grupo. O fluxo consultado processa apenas PTI_REGULAR. A interface busca apenas um subconjunto de execuções e apresenta indicadores técnicos que não são equivalentes ao desempenho real de palpites apurados.
+
+Não é seguro declarar o sistema pronto, nem declarar que probabilidades dos motores estão calibradas.
+
+## 2. Evidências examinadas
+- `sistema/DATABOOK_E_OPERACAO.md`
+- `sistema/PLANO_HOMOLOGACAO.md`
+- `sistema/ESPECIFICACAO_MOTORES.md`
+- `sistema/app.js`
+- `supabase/functions/run-engines/index.ts`
+- `supabase/config.toml`
+- `supabase/migrations/202612280003_synthetic_reference_calibration.sql`
+
+Hashes de blobs lidos na main:
+- DataBook: `112230ee1c9ad03d0dbd7c6fb99a7b7acba2bef0`
+- Plano de homologação: `bbdc92c2bb973836c1f2bd4125c4275f840668f0`
+- Especificação motores: `4aa08b6c2ea80dabd06741730a2db6004d2de14a`
+- app.js: `517dac4c035cc277a8f23248a2096032837390f8`
+- run-engines: `22baf406543f0bac603e9216898ae2d3e5074853`
+- config.toml: `22b34f86a46a7744db5e9e8bfd45974f3736aaf9`
+- referências sintéticas: `75677490c6499e9440e137e342a35f7e2cf915e7`
+
+## 3. Achados críticos
+
+### A-01 — Sintético modelado como um dos oito motores
+**Evidência:** `engineIds` contém `synthetic_to_real_v1` na posição 7; o loop de geração de previsões faz `if(engine===engineIds[6]) continue`.
+**Impacto:** o desenho confunde camada de calibração com motor preditivo. A função atualmente gera previsões para os outros sete identificadores, não oito palpites independentes.
+**Correção:** retirar `synthetic_to_real_v1` da lista de motores preditivos; transformá-lo em serviço transversal de referência/calibração. Definir o oitavo motor de pesquisa/validação separado do controle uniforme. O controle uniforme deve permanecer baseline, não ser contado como estratégia descoberta.
+**Critério:** teste de contrato demonstra oito motores de estudo e uma camada sintética transversal; cada motor produz uma previsão, e o controle uniforme é avaliado em coluna própria.
+
+### A-02 — Semânticas de score incompatíveis são persistidas juntas
+**Evidência em `scoresFor`:**
+- frequência retorna proporções suavizadas;
+- trajetória retorna inclinações;
+- equilíbrio retorna resíduos padronizados;
+- dependência retorna probabilidades condicionais;
+- entropia multiplica vetor de probabilidades por fator escalar;
+- tendências retornam diferenças entre janelas;
+- sintético e aleatório retornam vetores uniformes.
+**Impacto:** os campos `score` não possuem semântica comum. Inclinação, desvio e delta de janela não são probabilidades. A saída do motor de entropia pode não somar 1. Vetor uniforme do sintético não representa previsão.
+**Correção:** armazenar tipo/unidade do score e proibir conversão implícita; cada motor deve ter estimador de probabilidade treinado e validado ou ser marcado DESCRIPTIVE/EXPERIMENTAL. Normalizar e calibrar fora da amostra.
+**Critério:** testes para todos os motores verificam domínio [0,1], soma 1, ausência de NaN e calibração independente; se não calibrado, o painel não exibe “probabilidade válida”.
+
+### A-03 — Dois grupos selecionados por previsão
+**Evidência:** `selected=ordered.slice(0,2)`; `selection_size:2`; texto de pré-registro diz “seleção principal de dois grupos”.
+**Impacto:** contradiz o requisito de um palpite por motor/horário/alvo.
+**Correção:** uma seleção única (`selected_group`) e 25 scores/probabilidades arquivados. Top-3/Top-2 podem existir como análises secundárias, nunca como palpite oficial principal.
+**Critério:** unicidade por universo/data/slot/alvo/motor/versão; uma única escolha auditável.
+
+### A-04 — O fluxo de motores só consulta PTI_REGULAR
+**Evidência:** `const universes=["PTI_REGULAR"]`.
+**Impacto:** Federal não percorre a mesma cadeia de execução, previsão e avaliação. Não há operação completa de segundo universo nesta função.
+**Correção:** implementar adaptadores e execuções independentes por universo, com validação explícita de fonte Federal e sem misturar populações.
+**Critério:** testes negativos provam que evento Federal nunca entra em dataset PT-RIO e vice-versa.
+
+### A-05 — Previsão depende de calendário e chaves de execução que podem faltar
+**Evidência:** a previsão futura exige regra VALIDATED ou calendário observado PROVISIONAL e procura `runMap[engine|target|slot]`; se não houver execução para slot, não há palpite.
+**Impacto:** bateria pode ficar incompleta sem uma falha operacional claramente exposta. O loop de previsão pode omitir motores/alvos silenciosamente.
+**Correção:** criar registro de bateria esperada por horário; persistir sucesso/falha/ausência de cada motor; não ocultar previsões faltantes; calendário provisório deve permanecer marcado.
+**Critério:** teste injeta falha de um motor e confirma status PARTIAL, alerta e preservação das demais previsões.
+
+### A-06 — A função de trajetória é custosa e calcula curvas repetidas
+**Evidência:** a cada evento atualiza contadores e adiciona 25 contagens acumuladas em arrays; depois calcula slope para cada grupo. A função é chamada repetidamente por alvo, slot e motor.
+**Impacto:** trabalho repetido e uso de memória desnecessários em históricos crescentes.
+**Correção:** um passe por série para construir prefix sums/estatísticas suficientes; cache por snapshot/escopo/versão; lote e limite de memória.
+**Critério:** benchmark com histórico crescente mede tempo e memória; igualdade de resultados contra implementação de referência.
+
+## 4. Achados altos
+
+### A-07 — Walk-forward usa escores sem garantir distribuição válida
+**Evidência:** `logLossForEngine` aplica `scoresFor` diretamente ao outcome; log-loss usa `Math.max(1e-12, probs[y])`, sem verificar soma 1 ou semântica.
+**Impacto:** a métrica pode ser numericamente calculável, mas estatisticamente inválida para trajetória, equilíbrio e tendência.
+**Correção:** exigir vetor probabilístico válido; scores descritivos não entram em log-loss até calibração treinada e avaliada fora da amostra.
+**Critério:** teste rejeita scores não normalizados e confirma métricas apenas para modelos elegíveis.
+
+### A-08 — TODOS é concatenado como uma série de cinco posições
+**Evidência:** para TODOS, o código empilha G1–G5 de cada evento em uma série e calcula transições/entropia/log-loss nessa sequência.
+**Impacto:** transições artificiais entre posições de um mesmo evento e entre fronteiras de eventos podem contaminar interpretações temporais. A previsão de presença no evento tem denominador e baseline diferentes.
+**Correção:** manter dois datasets: agregado descritivo de ocorrências e estrutura por evento/posição; modelar presença em qualquer G1–G5 com baseline próprio.
+**Critério:** testes provam que a transição temporal só usa a unidade temporal definida e que TODOS é avaliado por evento.
+
+### A-09 — Slot agregado e slot individual misturados na mesma bateria
+**Evidência:** slots é construído como [null, ...slotValues]; execução agrega todos os slots e depois calcula slots individuais.
+**Impacto:** métricas globais podem ser interpretadas como métricas por horário, e custo de execução é multiplicado.
+**Correção:** identificar explicitamente escopo ALL_SLOTS e não o tratar como previsão de horário. Separar estudos agregados de previsão por horário.
+**Critério:** cada registro traz escopo e o painel nunca rotula ALL_SLOTS como horário.
+
+### A-10 — IDs determinísticos podem impedir novas execuções do mesmo dia
+**Evidência:** runId usa motor, versão, modo, universo, alvo, slot, dia e hash; cutoffAt é calculado antes da inserção; conflito ignora duplicata.
+**Impacto:** reexecução com mesmo dataset/dia pode reutilizar o registro anterior e manter cutoff original; a rotina lê cutoff persistido, o que é bom para repetibilidade, mas não representa nova tentativa. Falhas parciais e revisões não têm identidade própria.
+**Correção:** separar run lógico de tentativa; attempt_id único; snapshot idempotente; preservar falha/reexecução e motivo.
+**Critério:** reexecução não duplica previsões, mas gera tentativa rastreável.
+
+### A-11 — Painel lê somente execuções agregadas e um conjunto parcial de previsões
+**Evidência em `app.js`: `orbit_engine_dashboard?...slot=is.null...limit=48`; previsões carregadas com data futura e limit 1000, depois filtradas para apenas o primeiro target_date/target_slot; forecast scores limit 5000.
+**Impacto:** o painel não representa bateria completa por horário, pode omitir previsões posteriores e não mostra desempenho de apuração histórica abrangente.
+**Correção:** API paginada por filtros de escopo; visão Hoje e histórico de previsões/apuração; não reduzir a lista a um único horário sem explicitar.
+**Critério:** comparação automatizada entre registros no banco e totais apresentados.
+
+### A-12 — Filtro de alvo e datas não implementa o escopo completo
+**Evidência:** estado contém um único target; `apply()` lê um único select e datas manuais; não há janela percentual móvel nem multi-seleção G1–G5.
+**Impacto:** filtro não corresponde ao desenho de estudo solicitado.
+**Correção:** escopo compartilhado com universo, múltiplos alvos, slots e janela percentual; defaults PT-RIO e 100% do histórico válido.
+**Critério:** testes de escopo garantem que todas as áreas consomem o mesmo filtro e exibem a população efetiva.
+
+### A-13 — Indicadores do painel não são taxa de acerto dos palpites
+**Evidência:** visão geral calcula contagem, grupos distintos, repetição, entropia e ranking; cartões de motores mostram entropia, CMI, log-loss de séries e “vantagem aparente”.
+**Impacto:** o usuário não consegue responder com confiabilidade quantos palpites foram acertados em relação aos avaliados, individual e coletivamente.
+**Correção:** criar ledger de forecast/outcome e camada de métricas baseada exclusivamente em previsões pré-registradas e outcomes confirmados.
+**Critério:** totais reconciliam com ledger; taxa = hits/avaliáveis e pendências separadas.
+
+## 5. Achados médios
+
+### A-14 — Métricas de dependência e entropia precisam de desenho de amostra explícito
+**Evidência:** a função concatena séries por slot e usa estimadores plug-in; notas reconhecem incompatibilidade com algumas referências históricas corrigidas.
+**Impacto:** comparações com referências históricas podem ser inválidas por estimador/amostra diferentes.
+**Correção:** especificar estimador, viés, permutação e unidade amostral por estudo; não comparar valores não harmonizados.
+
+### A-15 — Sensores não cobrem todo o ciclo com prova suficiente
+**Evidência:** painel consulta alguns campos agregados de health; o código lido não demonstra telemetria completa de cada motor, etapa e tentativa.
+**Impacto:** falhas podem não ser diagnosticadas por componente e horário.
+**Correção:** contratos de eventos de telemetria, correlation_id, etapa, duração, contagens, retries, severidade e alertas.
+**Critério:** injeção de falhas em cada etapa gera alerta e registro correlacionado.
+
+### A-16 — O backend não está ativo em produção
+**Evidência documental:** DataBook declara que projeto Supabase não está conectado, segredos e deploy ainda dependem de provisionamento; o painel pode operar localmente.
+**Impacto:** não há prova de banco central persistente nem coleta 24/7.
+**Correção:** provisionamento pelo titular, secrets em ambiente seguro, migrações, deploy, smoke tests, cron e operação assistida.
+**Critério:** healthchecks externos e execuções reais com logs por período de observação.
+
+## 6. Situação por domínio
+
+| Domínio | Estado da inspeção | Parecer |
+|---|---|---|
+| Documentação-base | Parcialmente implementada | Precisa consolidar contrato institucional |
+| Histórico relacional | Acervo legado parcial | Não comprova cobertura longa |
+| PT-RIO | Caminho de código presente | Precisa testes e produção |
+| Federal | Isolamento descrito | Fluxo completo não demonstrado |
+| Oito motores | Oito IDs declarados | Não são oito previsões válidas |
+| Sintético→real | Referências históricas inseridas por migration | Camada não está corretamente separada no runner |
+| Controle uniforme | ID e seed determinística | Referência, não estratégia |
+| Palpites | Estrutura parcial | Dois grupos e sete previsões; não atende ao contrato |
+| Apuração | Views/tabelas descritas | Reconciliação ponta a ponta não demonstrada |
+| Desempenho geral | Parcial | Falta ledger e métricas completas |
+| Sensores | Parcial | Sem cobertura comprovada por etapa |
+| Painel | Publicado/local | Não é central operacional homologada |
+| 24/7 | Infraestrutura descrita | Dependências externas não ativadas |
+| Backup/restore | Requisito documentado | Restauração não comprovada nesta inspeção |
+
+## 7. Ordem de correção — dependências
+
+1. Congelar contratos de dado e escopo; manter o legado imutável.
+2. Definir esquema de previsões individuais, outcomes e tentativas.
+3. Separar oito motores de camada sintética e controle uniforme.
+4. Corrigir semânticas: score, ranking, probabilidade e calibração.
+5. Implementar uma seleção única por motor/horário/alvo.
+6. Implementar previsão por universo e slot, com calendário explícito.
+7. Implementar apuração e métricas individuais/coletivas.
+8. Criar sensores e alertas em cada etapa.
+9. Implementar recortes percentuais e walk-forward.
+10. Reorganizar painel por tarefa humana.
+11. Executar testes unitários, integração, estatísticos e operacionais.
+12. Provisionar backend, fazer deploy e observar operação assistida.
+13. Testar backup e restauração.
+14. Emitir relatório de homologação com evidências.
+
+## 8. Limites desta auditoria
+- Não foram executados testes automatizados nesta inspeção.
+- Não foi executado o SQL das migrations.
+- Não foi acessado projeto Supabase de produção.
+- Não foi realizado deploy.
+- Não foi validada a coleta em tempo real.
+- Não foram recalculados os estudos históricos.
+- Não foi validado o PR da corrida dos 25 animais.
+- Não foi modificado o branch main.
+- A inspeção estática não substitui auditoria independente de segurança ou estatística.
+
+**Parecer final:** o repositório contém uma base relevante, mas o produto descrito pelo usuário ainda não está implementado de ponta a ponta. A ORBIT permanece NÃO HOMOLOGADA INTEGRALMENTE até as correções e evidências listadas serem concluídas.
+
+
+---
+
+# Reauditoria integrada — PR #100 (28/12/2026)
+
+## Escopo e segurança da intervenção
+
+- Branch examinada: `redesign-central-hoje-motores-20261228`.
+- PR de integração: #100, ainda aberto e sem merge.
+- A `main` não foi alterada nesta reauditoria.
+- Nenhuma migração foi aplicada ao banco de produção; nenhuma tabela histórica foi reescrita.
+- Alterações foram feitas somente na branch de trabalho e estão sujeitas à validação final do CI.
+
+## Correções implementadas nesta reauditoria
+
+1. **Apuração sem mutar o palpite:** a previsão permanece imutável. O estado `SCORED` é derivado do vínculo append-only com o resultado oficial.
+2. **Desempenho sem contaminação histórica:** as quatro visões de desempenho excluem previsões antigas sem seleção única. Contagens pendentes consideram a ausência de vínculo de apuração, inclusive nas visões por horário.
+3. **Telemetria da apuração:** registra sucesso, quantidade de previsões apuradas e bloqueios por evento confirmado incompleto.
+4. **Identidade de previsão:** trigger impede que universo, motor ou versão de uma previsão divirjam da execução que a originou.
+5. **Calendário Federal:** a criação de previsões Federais deixou de usar calendário apenas observado/provisório; exige regra Federal explicitamente validada e histórico confirmado elegível.
+6. **Qualidade de entrada:** lote de motores rejeita eventos sem exatamente cinco posições distintas, posições fora de 1–5 ou grupos fora de 1–25; registra entrada, saída e rejeições.
+7. **Alvo TODOS:** os oito motores passaram a usar presença por evento, sem tratar G1–G5 concatenados como sequência. Frequência, trajetória, equilíbrio, dependência, entropia, tendência e seleção preditiva usam medidas compatíveis com o critério de acerto por evento.
+8. **Prevenção de vazamento:** seleção preditiva de TODOS compara frequência e recência por perda Bernoulli walk-forward usando apenas o prefixo anterior a cada observação.
+9. **Amostra de TODOS:** `sample_size` passa a representar eventos; observações de posição são registradas separadamente. Métricas posicionais inaplicáveis permanecem nulas.
+10. **Legenda dos 25 grupos:** o gráfico da corrida agora identifica todos os 25 animais, com cores distintas e legenda responsiva.
+11. **Desempenho do conjunto:** além da taxa por palpite, as visões e a tela apresentam conjuntos completos 8/8 e a taxa de conjuntos em que pelo menos um dos oito motores acertou. Conjuntos são separados por versão para não misturar versões de motores.
+
+## Evidência de testes — limite temporal
+
+- Uma execução anterior do CI aplicou as migrações no PostgreSQL descartável e aprovou o teste SQL de acerto G1, erro G2, acerto TODOS, bloqueio de previsão tardia e preservação da linha original.
+- A mesma execução revelou erros de tipos no Deno; foram corrigidos os retornos recursivos e as referências a métricas nulas.
+- Depois disso foram adicionadas novas migrações, testes, fórmulas de motores, filtros de dados e métricas de conjunto. **Essas alterações posteriores ainda precisam ser validadas por uma execução completa do backend CI no último commit.**
+- A validação do Pages/HTML/JavaScript passou em commits recentes; ela não substitui a validação do backend.
+
+## Limitações ainda abertas — não homologar
+
+- Não há prova de migração aplicada em produção, nem de execução 24/7 com credenciais, agendador e coletor reais.
+- O coletor Federal independente e sua cadeia de fontes ainda não estão implementados/validados. A regra de calendário Federal precisa ser alimentada por evidência oficial validada.
+- A janela percentual móvel descrita na especificação ainda não está integrada como controle funcional no painel.
+- As distribuições são normalizadas, mas não calibradas empiricamente; não há vantagem preditiva demonstrada por essa alteração.
+- As novas fórmulas dos motores ainda precisam de testes unitários específicos com séries sintéticas controladas, testes de estabilidade e comparação walk-forward fora da amostra. O CI de tipos não prova validade estatística.
+- A referência histórica de 116 eventos da corrida ainda não é reproduzível exatamente a partir do banco atual; não preencher lacunas por inferência.
+- A auditoria/recuperação histórica mais antiga continua sendo um trabalho separado, com proveniência e conflitos explícitos.
+- O PR #99 de reconstrução da corrida permanece separado; a legenda visual foi corrigida nesta branch, mas isso não homologa a amostra histórica de 116 eventos.
+
+## Critério de conclusão
+
+A PR #100 só deve ser considerada pronta para integração depois que o último commit passar integralmente: parser SQL, reset de todas as migrações, teste de apuração, `deno check`, parsers, scripts e verificações históricas. Mesmo com CI verde, produção, Federal, janela percentual, backup/restore e operação 24/7 continuam exigindo validação própria.

@@ -28,3 +28,31 @@
 @media(max-width:520px){
  .race-legend{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 }
+
+/* Navegação compacta, acessível e confortável em telas pequenas. */
+button,a,input,select{touch-action:manipulation}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--mint);outline-offset:3px}
+nav button{min-height:44px}
+.route-card{font:inherit;color:var(--text);text-align:left;cursor:pointer;min-height:88px}
+.route-card:hover{border-color:var(--mint)}
+@media(max-width:700px){
+ body{display:block;min-height:100vh;padding-bottom:calc(70px + env(safe-area-inset-bottom))}
+ .rail{position:fixed;z-index:20;left:0;right:0;bottom:0;top:auto;width:100%;padding:6px 8px calc(6px + env(safe-area-inset-bottom));gap:0;border-right:0;border-top:1px solid var(--line);background:rgba(13,25,40,.97);backdrop-filter:blur(16px)}
+ .brand,.rail footer{display:none}
+ nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px}
+ nav button{padding:7px 2px;min-width:0;min-height:48px;text-align:center;font-size:11px;white-space:normal;line-height:1.2;border-radius:9px}
+ main{padding:17px 12px 28px}
+ header{gap:8px}
+ header>div:last-child{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+ h1{font-size:23px}
+ .hero{padding:17px;border-radius:15px}
+ .hero h2{font-size:20px}
+ .toolbar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .toolbar label{min-width:0}
+ .toolbar label:last-of-type{grid-column:1/-1}
+ .toolbar button{min-height:44px}
+ .kpis{gap:8px}
+ .kpis article,.panel,.three article{padding:13px}
+ .table-wrap{max-width:100%}
+}
+@media(min-width:701px) and (max-width:900px){body{grid-template-columns:1fr}}

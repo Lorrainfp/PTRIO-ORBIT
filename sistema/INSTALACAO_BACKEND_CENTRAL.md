@@ -30,10 +30,12 @@ Para operação 24/7 sem pausa automática, use projeto Supabase em plano pago. 
    - `SUPABASE_DB_PASSWORD`: senha do banco definida ao criar o projeto.
    - `SUPABASE_SERVICE_ROLE_KEY`: chave secreta de serviço do projeto (nunca publicar no código).
    - `ORBIT_COLLECTOR_TOKEN`: token aleatório longo, exclusivo para o cron.
+   - `SUPABASE_DB_URL`: connection string do Session Pooler, para o backup diário privado.
 3. O push deste repositório fará o workflow aplicar as migrações e publicar as duas Edge Functions. Após o deploy bem-sucedido, os workflows importam automaticamente, em sequência, o acervo local, o arquivo eojogodobicho (2019+) e os arquivos Blogger (1994–2024). Todos são idempotentes e deixam os resultados como candidatos até homologação.
 4. Abrir Supabase → SQL Editor, abrir `supabase/bootstrap/enable_collector.sql`, substituir o Project Ref e o token pelos valores do projeto, e executar uma única vez. Isso ativa o coletor a cada 5 minutos e o processamento diário.
 5. Confirmar em Supabase → Database → Extensions que `pg_cron`, `pg_net` e Vault estão disponíveis.
 6. Conferir `cron.job`, `cron.job_run_details`, `orbit_collector_runs`, `orbit_engine_runs`, `orbit_daily_snapshots` e `orbit_service_health`.
+7. O workflow `Backup diário privado do banco PT-RIO ORBIT` fará dump de roles/schema/dados e enviará um pacote ao bucket privado `orbit-backups`. A string `SUPABASE_DB_URL` deve ser a conexão Session Pooler mostrada em Connect, não a conexão direta IPv6.
 
 ## Segurança
 
@@ -67,3 +69,10 @@ A simulação somente leitura no GitHub Actions confirmou:
 - Arquivo mensal 2011–2024: https://www.obicheiro-resultadosdojogodobicho.com/p/resultados-do-jogo-do-bicho.html
 
 Os três são fontes secundárias. O backfill respeita `robots.txt`, preserva o HTML bruto e não marca eventos como oficiais automaticamente. O processamento de motores só usa eventos com estado `OFFICIAL_CONFIRMED`.
+
+
+## Plano de continuidade
+
+Para operação de produção sem pausa automática e com backup diário, o projeto Supabase deve estar no Pro ou superior. O Pro atualmente começa em US$ 25/mês, com compute/uso sujeito à configuração e consumo; a página oficial lista backup diário com retenção de 7 dias. O Free pausa projetos após uma semana de inatividade e não inclui backup automático. Confirme o preço final e eventuais impostos/consumo antes de contratar.
+
+O backup adicional do GitHub Actions é guardado em bucket privado dentro do próprio projeto. Ele complementa, não substitui, os backups gerenciados do Supabase. Um teste de restauração ainda precisa ser realizado antes do selo final de produção.

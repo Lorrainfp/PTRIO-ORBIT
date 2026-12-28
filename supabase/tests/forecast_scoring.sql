@@ -44,8 +44,12 @@ select md5('cohort-forecast-'||i)::uuid,md5('cohort-run-'||i)::uuid,'PTI_REGULAR
        'NORMALIZED_NOT_CALIBRATED','PROBABILITY_ESTIMATE'
 from generate_series(1,8) i;
 update public.orbit_draw_events
-set status='OFFICIAL_CONFIRMED',confirmed_at='2026-01-01 15:05:00+00'
+set status='CONSENSUS_SECONDARY'
 where universe='PTI_REGULAR' and draw_date='2026-01-01' and draw_slot='12:00';
+select public.orbit_confirm_event(
+ (select id from public.orbit_draw_events where universe='PTI_REGULAR' and draw_date='2026-01-01' and draw_slot='12:00'),
+ 'Teste automatizado: cinco posições com consenso de duas fontes'
+);
 do $$
 begin
  if (select metrics->>'status' from public.orbit_outcome_links where forecast_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa') <> 'HIT' then raise exception 'G1 forecast should score HIT'; end if;
@@ -55,7 +59,9 @@ begin
  if (select count(*) from public.orbit_forecasts where id in ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','cccccccc-cccc-4ccc-8ccc-cccccccccccc') and status='PREREGISTERED') <> 3 then raise exception 'Forecast source rows must remain immutable'; end if;
  if exists(select 1 from public.orbit_outcome_links where forecast_id='dddddddd-dddd-4ddd-8ddd-dddddddddddd') then raise exception 'A forecast registered after the scheduled event cutoff must not be scored'; end if;
  if (select status from public.orbit_forecasts where id='dddddddd-dddd-4ddd-8ddd-dddddddddddd') <> 'PREREGISTERED' then raise exception 'A late forecast must remain pending, not be scored'; end if;
- if (select count(*) from public.orbit_stage_runs where component='SCORING' and stage='APPLY_CONFIRMED_OUTCOMES' and status='SUCCESS' and records_out=3) <> 1 then raise exception 'Scoring stage telemetry must record all three new outcomes'; end if;
+ if (select count(*) from public.orbit_stage_runs where component='SCORING' and stage='APPLY_CONFIRMED_OUTCOMES' and status='SUCCESS' and records_in=11 and records_out=11 and details->>'event_id'=(select id::text from public.orbit_draw_events where universe='PTI_REGULAR' and draw_date='2026-01-01' and draw_slot='12:00')) <> 1 then raise exception 'Scoring telemetry must record all eleven eligible forecasts'; end if;
+ if (select count(*) from public.orbit_outcome_links ol join public.orbit_forecasts fc on fc.id=ol.forecast_id where ol.event_id=(select id from public.orbit_draw_events where universe='PTI_REGULAR' and draw_date='2026-01-01' and draw_slot='12:00') and fc.status='PREREGISTERED' and ol.metrics->>'status' in ('HIT','MISS')) <> 11 then raise exception 'All eleven eligible forecasts must have persisted outcomes'; end if;
+ if (select pending from public.orbit_forecast_performance_system where universe='PTI_REGULAR' and target='G1') <> 1 then raise exception 'System-level pending count must exclude forecasts with outcome links'; end if;
  if (select complete_engine_sets from public.orbit_forecast_performance_system where universe='PTI_REGULAR' and target='G3') <> 0 then raise exception 'Calendar cohorts must not combine into a false complete eight-engine set'; end if;
  if (select evaluated_engine_sets from public.orbit_forecast_performance_system where universe='PTI_REGULAR' and target='G3') <> 2 then raise exception 'System performance must preserve the two separate calendar cohorts'; end if;
  if (select complete_engine_sets from public.orbit_forecast_performance_system_slot where universe='PTI_REGULAR' and target='G3' and target_slot='12:00') <> 0 then raise exception 'Slot performance must not combine calendar cohorts'; end if;
@@ -101,6 +107,56 @@ begin
  if v.pending_events is null or v.single_source_events is null then
   raise exception 'Operational health counters must be non-null';
  end if;
+end $;
+
+-- Repeated confirmation must not create duplicate outcome links or scoring telemetry.
+do $
+declare
+ v_links_before integer;
+ v_stage_before integer;
+ v_links_after integer;
+ v_stage_after integer;
+begin
+ select count(*) into v_links_before from public.orbit_outcome_links;
+ select count(*) into v_stage_before from public.orbit_stage_runs where component='SCORING' and stage='APPLY_CONFIRMED_OUTCOMES';
+ update public.orbit_draw_events set status='OFFICIAL_CONFIRMED'
+ where universe='PTI_REGULAR' and draw_date='2026-01-01' and draw_slot='12:00';
+ select count(*) into v_links_after from public.orbit_outcome_links;
+ select count(*) into v_stage_after from public.orbit_stage_runs where component='SCORING' and stage='APPLY_CONFIRMED_OUTCOMES';
+ if v_links_after<>v_links_before then raise exception 'Repeated confirmation duplicated outcome links'; end if;
+ if v_stage_after<>v_stage_before then raise exception 'Repeated confirmation duplicated scoring telemetry'; end if;
+end $;
+
+-- Five stored positions are not sufficient when one position lacks independent-source consensus.
+do $
+declare
+ v_event uuid;
+ v_rejected boolean:=false;
+begin
+ insert into public.orbit_draw_events(universe,draw_date,draw_slot,status)
+ values('PTI_REGULAR','2026-01-02','12:00','CONSENSUS_SECONDARY')
+ returning id into v_event;
+ insert into public.orbit_draw_prizes(event_id,position,version,milhar,animal_group,evidence_source_count,evidence_sources)
+ values
+ (v_event,1,1,'0025',7,2,array['A','B']),
+ (v_event,2,1,'0005',2,2,array['A','B']),
+ (v_event,3,1,'0009',3,1,array['A']),
+ (v_event,4,1,'0013',4,2,array['A','B']),
+ (v_event,5,1,'0017',5,2,array['A','B']);
+ begin
+  perform public.orbit_confirm_event(v_event,'Teste de rejeição por consenso insuficiente');
+ exception when others then
+  v_rejected:=true;
+ end;
+ if not v_rejected then raise exception 'Event with a single-source position must not be confirmed'; end if;
+ update public.orbit_draw_events set status='CONFLICT' where id=v_event;
+ v_rejected:=false;
+ begin
+  perform public.orbit_confirm_event(v_event,'Teste de rejeição de conflito');
+ exception when others then
+  v_rejected:=true;
+ end;
+ if not v_rejected then raise exception 'Conflicted event must not be confirmed'; end if;
 end $;
 
 rollback;

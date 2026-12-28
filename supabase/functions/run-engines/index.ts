@@ -1,5 +1,6 @@
 // Daily descriptive/statistical engine batch. Reads only OFFICIAL_CONFIRMED events.
 const VERSION="orbit_engines_v1";
+const LOG25=Math.log2(25);
 const targets=["G1","G2","G3","G4","G5","TODOS"];
 const engineIds=["frequency_distribution_v1","trajectory_race_v1","equilibrium_deviation_v1","conditional_dependence_v1","entropy_rate_v1","trend_windows_v1","synthetic_to_real_v1","walkforward_validation_v1"];
 function H(counts:number[]){const n=counts.reduce((a,b)=>a+b,0);return n?counts.filter(x=>x>0).reduce((s,x)=>{const p=x/n;return s-p*Math.log2(p)},0):0;}
@@ -55,20 +56,26 @@ Deno.serve(async(req)=>{
      for(const ev of evs){const gs=ev.prizes.map((p:any)=>Number(p.group));if(target==="TODOS")series.push(...gs);else{const pos=Number(target.slice(1))-1;series.push(gs[pos]);}}
      series=series.filter(x=>Number.isInteger(x)&&x>=1&&x<=25);if(series.length<2)continue;
      const c=counts25(series),mat=transitions(series),h=H(c),mi=mutualInfo(series),hr=entropyRate(mat);
-     const ll=logLossWalk(series),uniform=Math.log2(25),gain=ll===null?null:uniform-ll;
+     const ll=logLossWalk(series),uniform=LOG25,gain=ll===null?null:uniform-ll;
+     const perEventGroups=target==="TODOS"?evs.map((e:any)=>e.prizes.map((p:any)=>Number(p.group)).filter((g:number)=>Number.isInteger(g)&&g>=1&&g<=25)):[];
+     const repeatRate=perEventGroups.length?perEventGroups.filter((gs:number[])=>new Set(gs).size<gs.length).length/perEventGroups.length:null;
+     const distinctMean=perEventGroups.length?perEventGroups.reduce((s:number,gs:number[])=>s+new Set(gs).size,0)/perEventGroups.length:null;
+     const observedMetrics:any={entropy_marginal_ratio:h/LOG25,entropy_rate_bits:hr,entropy_rate_ratio:hr/LOG25,conditional_mi_bits:mi,uniform_logloss_bits:uniform,frequency_baseline_logloss_bits:ll,frequency_gain_vs_uniform_bits:gain};
+     if(target==="TODOS"){observedMetrics.repeat_rate_real=repeatRate;observedMetrics.distinct_groups_real=distinctMean;}
      for(const engine of engineIds){
       const score=scoresFor(engine,series,mat);
-      const refs=engine===engineIds[6]?await api(base,key,"orbit_synthetic_references?select=id,metric,metric_value,version&engine_id=eq."+engine+"&universe=eq."+universe+"&target=eq."+target+"&limit=100"):[];
-      const summaryJson={sample_size:series.length,events:evs.length,entropy_marginal_bits:h,entropy_rate_bits:hr,conditional_mutual_information_bits:mi,uniform_logloss_bits:uniform,frequency_walkforward_logloss_bits:ll,uniform_minus_model_gain_bits:gain,reference_available:refs.length>0,reference_count:refs.length,score_semantics:engine===engineIds[6]&&!refs.length?"DESCRIPTIVE_FALLBACK_REFERENCE_MISSING":"DESCRIPTIVE_SCORE_NOT_HOMOLOGATED"};
-      const runId=crypto.randomUUID();runIds.push(runId);runMap[engine+"|"+target+"|"+(slot||"ALL")]={id:runId,scores:score,cutoffAt:new Date().toISOString(),sampleSize:series.length};
-      runPayloads.push({id:runId,engine_id:engine,engine_version:VERSION,mode:"LIVE",universe,target,slot:slot?slot:null,date_from:evs[0].draw_date,date_to:evs.at(-1).draw_date,cutoff_at:new Date().toISOString(),dataset_sha256:datasetHash,parameters:{version:VERSION,window:20,laplace_alpha:0.5,source:"OFFICIAL_CONFIRMED_ONLY"},result_summary:summaryJson});
+      const refs=engine===engineIds[6]?await api(base,key,"orbit_synthetic_references?select=id,study_id,method,sample_size,metric,metric_value,ci_low,ci_high,parameters,source_document,version&engine_id=eq."+engine+"&universe=eq."+universe+"&target=eq."+target+"&limit=100"):[];
+      const referenceComparisons=refs.map((r:any)=>{const observed=observedMetrics[r.metric];const reference=Number(r.metric_value);return{study_id:r.study_id,metric:r.metric,reference_value:reference,observed_value:observed??null,delta_observed_minus_reference:typeof observed==="number"?observed-reference:null,method:r.method,sample_size:r.sample_size,ci_low:r.ci_low,ci_high:r.ci_high,parameters:r.parameters,version:r.version};});
+      const summaryJson={sample_size:series.length,events:evs.length,entropy_marginal_bits:h,entropy_marginal_ratio:h/LOG25,entropy_rate_bits:hr,entropy_rate_ratio:hr/LOG25,conditional_mutual_information_bits:mi,uniform_logloss_bits:uniform,frequency_walkforward_logloss_bits:ll,uniform_minus_model_gain_bits:gain,observed_event_metrics:target==="TODOS"?{repeat_rate:repeatRate,mean_distinct_groups:distinctMean}:null,reference_available:refs.length>0,reference_count:refs.length,reference_comparisons:referenceComparisons,calibration_status:engine===engineIds[6]?(refs.length?"GLOBAL_HISTORICAL_REFERENCES_ONLY_NOT_ENGINE_SPECIFIC":"REFERENCE_MISSING"):"NOT_CALIBRATED_IN_THIS_ENGINE",comparison_note:"Comparações diagnósticas. Entropia online usa estimador plug-in e série concatenada por slot; referências históricas incluem estimadores corrigidos e amostras diferentes. Não interpretar deltas como validação preditiva.",score_semantics:engine===engineIds[6]?"REFERENCE_DIAGNOSTIC_ONLY_SCORE_REMAINS_FREQUENCY_FALLBACK":"DESCRIPTIVE_SCORE_NOT_HOMOLOGATED"};
+      const runId=crypto.randomUUID();const cutoffAt=new Date().toISOString();runIds.push(runId);runMap[engine+"|"+target+"|"+(slot||"ALL")]={id:runId,scores:score,cutoffAt,sampleSize:series.length};
+      runPayloads.push({id:runId,engine_id:engine,engine_version:VERSION,mode:"LIVE",universe,target,slot:slot?slot:null,date_from:evs[0].draw_date,date_to:evs.at(-1).draw_date,cutoff_at:cutoffAt,dataset_sha256:datasetHash,parameters:{version:VERSION,window:20,laplace_alpha:0.5,source:"OFFICIAL_CONFIRMED_ONLY"},result_summary:summaryJson});
       const ordered=score.map((v:number,i:number)=>({animal_group:i+1,score:Number.isFinite(v)?v:0})).sort((a:any,b:any)=>b.score-a.score||a.animal_group-b.animal_group);
       const rankMap=new Map(ordered.map((x:any,i:number)=>[x.animal_group,i+1]));
       score.forEach((v:number,i:number)=>scoreRows.push({engine_run_id:runId,animal_group:i+1,score:Number.isFinite(v)?v:0,rank:rankMap.get(i+1),details:{count:c[i],proportion:c[i]/series.length}}));
      }
     }
    }
-   for(let i=0;i<runPayloads.length;i+=100)await api(base,key,"orbit_engine_runs","POST",runPayloads.slice(i,i+100),"return=minimal");
+   for(let i=0;i<runPayloads.length;i+=100)await api(base,key,"orbit_engine_runs?on_conflict=id","POST",runPayloads.slice(i,i+100),"resolution=ignore-duplicates,return=minimal");
    for(let i=0;i<scoreRows.length;i+=500)await api(base,key,"orbit_engine_scores?on_conflict=engine_run_id,animal_group","POST",scoreRows.slice(i,i+500),"resolution=ignore-duplicates,return=minimal");
    const rules=await api(base,key,"orbit_calendar_rules?select=universe,source_code,effective_from,effective_to,weekday,draw_slot&universe=eq."+universe+"&status=eq.VALIDATED&limit=2000");
    const local=brtNow();const usedSlots=new Set<string>();const forecastRows:any[]=[];const forecastScoreRows:any[]=[];

@@ -21,22 +21,22 @@ function slot(h:string){return String(Number(h)).padStart(2,"0")+":00";}
 function group(m:string){const d=Number(m.slice(-2));return d===0?25:Math.floor((d-1)/4)+1;}
 type Obs={date:string;slot:string;position:number;milhar:string;group:number};
 function headingSections(html:string){
- const out:{heading:string;body:string}[]=[];const re=/<h([1-6])\\b[^>]*>[\\s\\S]*?<\\/h\\1>/gi;const ms=[...html.matchAll(re)];
+ const out:{heading:string;body:string}[]=[];const re=/<h([1-6])\b[^>]*>[\s\S]*?<\/h\1>/gi;const ms=[...html.matchAll(re)];
  for(let i=0;i<ms.length;i++){const m=ms[i];const heading=clean(m[0]);const from=(m.index||0)+m[0].length;const to=i+1<ms.length?(ms[i+1].index||html.length):html.length;out.push({heading,body:html.slice(from,to)});}
  return out;
 }
 function parseResult(html:string):Obs[]{
  const out:Obs[]=[];
  for(const section of headingSections(html)){
-  const h=/PT-RIO,\\s*RJ,\\s*(\\d{1,2}):(\\d{2})/i.exec(section.heading);if(!h)continue;
-  const dm=/(\\d{2}\\/\\d{2}\\/\\d{4})/.exec(section.heading);if(!dm)continue;
+  const h=/PT-RIO,\s*RJ,\s*(\d{1,2}):(\d{2})/i.exec(section.heading);if(!h)continue;
+  const dm=/(\d{2}\/\d{2}\/\d{4})/.exec(section.heading);if(!dm)continue;
   const d=dateISO(dm[1]);if(!d)continue;const drawSlot=slot(h[1]);
   for(const tb of tables(section.body)){
    if(!tb[0].some(x=>/milhar/i.test(x)))continue;
    for(const row of tb.slice(1)){
-    const p=/^\\s*(\\d{1,2})\\s*º?/.exec(row[0]||"");if(!p)continue;
+    const p=/^\s*(\d{1,2})\s*º?/.exec(row[0]||"");if(!p)continue;
     const pos=Number(p[1]);if(pos<1||pos>5)continue;
-    const m=/^\\s*(\\d{1,4})\\s*$/.exec(row[1]||"");if(!m)continue;
+    const m=/^\s*(\d{1,4})\s*$/.exec(row[1]||"");if(!m)continue;
     const milhar=m[1].padStart(4,"0");if(milhar==="0000")continue;
     out.push({date:d,slot:drawSlot,position:pos,milhar,group:group(milhar)});
    }
@@ -47,15 +47,15 @@ function parseResult(html:string):Obs[]{
 function parsePix(html:string):Obs[]{
  const out:Obs[]=[];
  for(const section of headingSections(html)){
-  const h=/Deu no poste das\\s*(\\d{1,2})\\s*h\\b/i.exec(section.heading);if(!h)continue;
-  const dm=/(\\d{2}\\/\\d{2}\\/\\d{4})/.exec(section.heading);if(!dm)continue;
+  const h=/Deu no poste das\s*(\d{1,2})\s*h\b/i.exec(section.heading);if(!h)continue;
+  const dm=/(\d{2}\/\d{2}\/\d{4})/.exec(section.heading);if(!dm)continue;
   const d=dateISO(dm[1]);if(!d)continue;const drawSlot=slot(h[1]);
   for(const tb of tables(section.body)){
    if(!tb[0].some(x=>/milhar/i.test(x)))continue;
    for(const row of tb.slice(1)){
-    const p=/^\\s*(\\d{1,2})\\s*º?/.exec(row[0]||"");if(!p)continue;
+    const p=/^\s*(\d{1,2})\s*º?/.exec(row[0]||"");if(!p)continue;
     const pos=Number(p[1]);if(pos<1||pos>5)continue;
-    const m=/^\\s*(\\d{1,4})\\s*$/.exec(row[1]||"");if(!m)continue;
+    const m=/^\s*(\d{1,4})\s*$/.exec(row[1]||"");if(!m)continue;
     const milhar=m[1].padStart(4,"0");if(milhar==="0000")continue;
     out.push({date:d,slot:drawSlot,position:pos,milhar,group:group(milhar)});
    }

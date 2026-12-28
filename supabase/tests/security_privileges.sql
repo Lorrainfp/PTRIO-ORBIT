@@ -34,8 +34,11 @@ begin
 
   if has_table_privilege('anon','public.orbit_draw_events','SELECT')
      or has_table_privilege('anon','public.orbit_source_observations','SELECT')
-     or has_table_privilege('anon','public.orbit_outcome_links','SELECT') then
-    raise exception 'anon has direct read access to private evidence or scoring tables';
+     or has_table_privilege('anon','public.orbit_outcome_links','SELECT')
+     or has_table_privilege('authenticated','public.orbit_draw_events','SELECT')
+     or has_table_privilege('authenticated','public.orbit_source_observations','SELECT')
+     or has_table_privilege('authenticated','public.orbit_outcome_links','SELECT') then
+    raise exception 'Client roles have direct read access to private evidence or scoring tables';
   end if;
 
   if not has_table_privilege('anon','public.orbit_dashboard_events','SELECT') then

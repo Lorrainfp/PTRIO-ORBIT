@@ -40,7 +40,14 @@ jobs:
           ! grep -E 'legado_orbit/' sistema/index.html sistema/app.js sistema/styles.css
           node --check sistema/app.js
           node --check sistema/cloud-config.js
-          python sistema/scripts/test_navigation.py
+          for tab in overview motors performance studies more; do grep -Fq "data-page=\"$tab\"" sistema/index.html; done
+          for route in real pti federal import calendar audit; do grep -Fq "data-route='$route'" sistema/app.js; done
+          grep -Fq 'performance:"' sistema/app.js
+          grep -Fq 'renderPerformance()' sistema/app.js
+          grep -Fq 'v.querySelectorAll("[data-route]")' sistema/app.js
+          grep -Fq '@media(max-width:700px)' sistema/styles.css
+          grep -Fq 'env(safe-area-inset-bottom)' sistema/styles.css
+          grep -Fq 'button:focus-visible' sistema/styles.css
       - name: Verificar HTML básico
         run: |
           python - <<'PY'

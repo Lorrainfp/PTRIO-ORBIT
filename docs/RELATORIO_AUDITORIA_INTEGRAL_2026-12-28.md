@@ -185,3 +185,52 @@ Hashes de blobs lidos na main:
 - A inspeção estática não substitui auditoria independente de segurança ou estatística.
 
 **Parecer final:** o repositório contém uma base relevante, mas o produto descrito pelo usuário ainda não está implementado de ponta a ponta. A ORBIT permanece NÃO HOMOLOGADA INTEGRALMENTE até as correções e evidências listadas serem concluídas.
+
+
+---
+
+# Reauditoria integrada — PR #100 (28/12/2026)
+
+## Escopo e segurança da intervenção
+
+- Branch examinada: `redesign-central-hoje-motores-20261228`.
+- PR de integração: #100, ainda aberto e sem merge.
+- A `main` não foi alterada nesta reauditoria.
+- Nenhuma migração foi aplicada ao banco de produção; nenhuma tabela histórica foi reescrita.
+- Alterações foram feitas somente na branch de trabalho e estão sujeitas à validação final do CI.
+
+## Correções implementadas nesta reauditoria
+
+1. **Apuração sem mutar o palpite:** a previsão permanece imutável. O estado `SCORED` é derivado do vínculo append-only com o resultado oficial.
+2. **Desempenho sem contaminação histórica:** as quatro visões de desempenho excluem previsões antigas sem seleção única. Contagens pendentes consideram a ausência de vínculo de apuração, inclusive nas visões por horário.
+3. **Telemetria da apuração:** registra sucesso, quantidade de previsões apuradas e bloqueios por evento confirmado incompleto.
+4. **Identidade de previsão:** trigger impede que universo, motor ou versão de uma previsão divirjam da execução que a originou.
+5. **Calendário Federal:** a criação de previsões Federais deixou de usar calendário apenas observado/provisório; exige regra Federal explicitamente validada e histórico confirmado elegível.
+6. **Qualidade de entrada:** lote de motores rejeita eventos sem exatamente cinco posições distintas, posições fora de 1–5 ou grupos fora de 1–25; registra entrada, saída e rejeições.
+7. **Alvo TODOS:** os oito motores passaram a usar presença por evento, sem tratar G1–G5 concatenados como sequência. Frequência, trajetória, equilíbrio, dependência, entropia, tendência e seleção preditiva usam medidas compatíveis com o critério de acerto por evento.
+8. **Prevenção de vazamento:** seleção preditiva de TODOS compara frequência e recência por perda Bernoulli walk-forward usando apenas o prefixo anterior a cada observação.
+9. **Amostra de TODOS:** `sample_size` passa a representar eventos; observações de posição são registradas separadamente. Métricas posicionais inaplicáveis permanecem nulas.
+10. **Legenda dos 25 grupos:** o gráfico da corrida agora identifica todos os 25 animais, com cores distintas e legenda responsiva.
+11. **Desempenho do conjunto:** além da taxa por palpite, as visões e a tela apresentam conjuntos completos 8/8 e a taxa de conjuntos em que pelo menos um dos oito motores acertou. Conjuntos são separados por versão para não misturar versões de motores.
+
+## Evidência de testes — limite temporal
+
+- Uma execução anterior do CI aplicou as migrações no PostgreSQL descartável e aprovou o teste SQL de acerto G1, erro G2, acerto TODOS, bloqueio de previsão tardia e preservação da linha original.
+- A mesma execução revelou erros de tipos no Deno; foram corrigidos os retornos recursivos e as referências a métricas nulas.
+- Depois disso foram adicionadas novas migrações, testes, fórmulas de motores, filtros de dados e métricas de conjunto. **Essas alterações posteriores ainda precisam ser validadas por uma execução completa do backend CI no último commit.**
+- A validação do Pages/HTML/JavaScript passou em commits recentes; ela não substitui a validação do backend.
+
+## Limitações ainda abertas — não homologar
+
+- Não há prova de migração aplicada em produção, nem de execução 24/7 com credenciais, agendador e coletor reais.
+- O coletor Federal independente e sua cadeia de fontes ainda não estão implementados/validados. A regra de calendário Federal precisa ser alimentada por evidência oficial validada.
+- A janela percentual móvel descrita na especificação ainda não está integrada como controle funcional no painel.
+- As distribuições são normalizadas, mas não calibradas empiricamente; não há vantagem preditiva demonstrada por essa alteração.
+- As novas fórmulas dos motores ainda precisam de testes unitários específicos com séries sintéticas controladas, testes de estabilidade e comparação walk-forward fora da amostra. O CI de tipos não prova validade estatística.
+- A referência histórica de 116 eventos da corrida ainda não é reproduzível exatamente a partir do banco atual; não preencher lacunas por inferência.
+- A auditoria/recuperação histórica mais antiga continua sendo um trabalho separado, com proveniência e conflitos explícitos.
+- O PR #99 de reconstrução da corrida permanece separado; a legenda visual foi corrigida nesta branch, mas isso não homologa a amostra histórica de 116 eventos.
+
+## Critério de conclusão
+
+A PR #100 só deve ser considerada pronta para integração depois que o último commit passar integralmente: parser SQL, reset de todas as migrações, teste de apuração, `deno check`, parsers, scripts e verificações históricas. Mesmo com CI verde, produção, Federal, janela percentual, backup/restore e operação 24/7 continuam exigindo validação própria.

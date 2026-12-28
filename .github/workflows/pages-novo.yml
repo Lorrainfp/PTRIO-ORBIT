@@ -33,6 +33,13 @@ jobs:
           test -s sistema/app.js
           test -s sistema/README.md
           test -s sistema/cloud-config.js
+          test -s sistema/app.webmanifest
+          test -s sistema/sw.js
+          test -s sistema/icon.svg
+          grep -Fq 'rel="manifest" href="app.webmanifest"' sistema/index.html
+          grep -Fq '"display": "standalone"' sistema/app.webmanifest
+          grep -Fq 'navigator.serviceWorker.register("./sw.js"' sistema/app.js
+          grep -Fq 'beforeinstallprompt' sistema/app.js
           grep -Fq "data-route='pti'" sistema/app.js
           grep -Fq "data-route='federal'" sistema/app.js
           grep -Fq "data-route='import'" sistema/app.js
@@ -42,6 +49,7 @@ jobs:
           ! grep -E 'legado_orbit/' sistema/index.html sistema/app.js sistema/styles.css
           node --check sistema/app.js
           node --check sistema/cloud-config.js
+          node --check sistema/sw.js
           ruby -e 'require "yaml"; ARGV.each { |file| YAML.parse_file(file) }' .github/workflows/backend-ci.yml .github/workflows/deploy-orbit-backend.yml .github/workflows/pages-novo.yml
           for tab in overview motors performance studies more; do grep -Fq "data-page=\"$tab\"" sistema/index.html; done
           for route in real pti federal import calendar audit; do grep -Fq "data-route='$route'" sistema/app.js; done

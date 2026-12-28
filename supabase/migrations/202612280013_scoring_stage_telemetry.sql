@@ -253,8 +253,9 @@ set_summary as (
  from engine_sets
  group by universe,target
 )
-select p.*,
+select p.universe,p.target,p.forecasts_total,p.evaluable,p.hits,p.misses,p.pending,p.void,
        coalesce(s.evaluated_events,0) as evaluated_events,
+       p.hit_rate,
        coalesce(s.evaluated_engine_sets,0) as evaluated_engine_sets,
        coalesce(s.complete_engine_sets,0) as complete_engine_sets,
        coalesce(s.engine_sets_with_any_hit,0) as engine_sets_with_any_hit,

@@ -24,9 +24,9 @@ const critical=[["eventos",events],["saúde",health],["motores",engineRuns],["pr
 if(!events.ok)throw new Error("Banco central: "+events.status);
 const raw=await events.json();S.cloudHealth=health.ok?(await health.json())[0]||null:null;S.historicalCoverage=coverage.ok?await coverage.json():[];S.calendarEvidence=calendar.ok?await calendar.json():[];S.backfillCoverage=backfill.ok?await backfill.json():[];
 S.engineRuns=engineRuns.ok?await engineRuns.json():[];S.engineScores=[];
-if(S.engineRuns.length){const ids=S.engineRuns.map(x=>x.id);const q=encodeURIComponent("("+ids.join(",")+")");const sr=await fetch(url+"/rest/v1/orbit_engine_score_dashboard?select=*&engine_run_id=in."+q+"&order=engine_id.asc,rank.asc&limit=5000",{headers});S.engineScores=sr.ok?await sr.json():[];}
+if(S.engineRuns.length){const ids=S.engineRuns.map(x=>x.id);const q=encodeURIComponent("("+ids.join(",")+")");const sr=await fetch(url+"/rest/v1/orbit_engine_score_dashboard?select=*&engine_run_id=in."+q+"&order=engine_id.asc,rank.asc&limit=5000",{headers});S.engineScores=sr.ok?await sr.json():[];if(!sr.ok)S.cloudIssues.push("classificação dos motores (HTTP "+sr.status+")");}
 const future=forecasts.ok?await forecasts.json():[];S.forecasts=future;S.forecastScores=[];S.forecastPerformanceByEngine=performanceByEngine.ok?await performanceByEngine.json():[];S.forecastPerformanceSystem=performanceSystem.ok?await performanceSystem.json():[];S.forecastPerformanceByEngineSlot=performanceByEngineSlot.ok?await performanceByEngineSlot.json():[];S.forecastPerformanceSystemSlot=performanceSystemSlot.ok?await performanceSystemSlot.json():[];S.stageHealth=stageHealth.ok?await stageHealth.json():[];
-if(S.forecasts.length){const ids=S.forecasts.map(x=>x.id);const chunks=[];for(let i=0;i<ids.length;i+=100)chunks.push(ids.slice(i,i+100));const pages=await Promise.all(chunks.map(async chunk=>{const q=encodeURIComponent("("+chunk.join(",")+")");const r=await fetch(url+"/rest/v1/orbit_forecast_score_dashboard?select=*&forecast_id=in."+q+"&order=engine_id.asc,target.asc,rank.asc&limit=2500",{headers});return r.ok?await r.json():[]}));S.forecastScores=pages.flat();}
+if(S.forecasts.length){const ids=S.forecasts.map(x=>x.id);const chunks=[];for(let i=0;i<ids.length;i+=100)chunks.push(ids.slice(i,i+100));const pages=await Promise.all(chunks.map(async chunk=>{const q=encodeURIComponent("("+chunk.join(",")+")");const r=await fetch(url+"/rest/v1/orbit_forecast_score_dashboard?select=*&forecast_id=in."+q+"&order=engine_id.asc,target.asc,rank.asc&limit=2500",{headers});return{ok:r.ok,status:r.status,rows:r.ok?await r.json():[]};}));if(pages.some(x=>!x.ok))S.cloudIssues.push("ranking dos palpites (consulta parcial)");S.forecastScores=pages.flatMap(x=>x.rows);}S.cloudReady=S.cloudIssues.length===0;
 return raw.map(e=>{const p=Array(5).fill(null);(e.prizes||[]).forEach(x=>{if(x.position>=1&&x.position<=5)p[x.position-1]=x});
 const prizes=p.map(x=>x?.milhar||"");const groups=p.map(x=>x?.group??null);
 return{id:"cloud:"+e.id,date:e.draw_date,time:String(e.draw_slot).slice(0,5),universe:e.universe,source:"Histórico central homologado",prizes,groups,valid:groups.every(g=>g>=1&&g<=25)&&prizes.every(x=>/^\d{4}$/.test(x)&&x!=="0000"),status:"OFFICIAL_CONFIRMED"};});
@@ -82,7 +82,7 @@ function renderOperational(){
   if(collector==="FAILED")items.push("Coletor com falha na última execução.");
   if(failures.length)items.push(failures.length+" etapa(s) com falha nas últimas 24 horas.");
   if(partial.length)items.push(partial.length+" etapa(s) com execução parcial.");
-  if(!S.cloudReady)items.push("Banco central indisponível; dados locais não entram na apuração oficial.");
+  if(!S.cloudReady)items.push(S.cloudIssues?.length?"Integração parcial: "+S.cloudIssues.join("; ")+".":"Banco central indisponível; dados locais não entram na apuração oficial.");
   if(!S.stageHealth?.length)items.push("Telemetria ainda sem execução registrada.");
   alertHost.innerHTML=items.length?"<ul>"+items.map(x=>"<li>"+x+"</li>").join("")+"</ul>":"<p>Nenhuma falha registrada pelos sensores disponíveis.</p>";
  }

@@ -395,7 +395,7 @@ begin
     body := '{}'::jsonb
   ); $job$);
  perform cron.schedule('orbit-cron-history-cleanup','20 4 * * *',
-  $$ delete from cron.job_run_details where end_time < now() - interval '30 days' $$);
+  $cleanup$ delete from cron.job_run_details where end_time < now() - interval '30 days' $cleanup$);
  return jsonb_build_object('status','SCHEDULED','collector','*/5 * * * *','engines','15 3 * * * UTC','cleanup','20 4 * * * UTC');
 end $$;
 revoke all on function public.orbit_bootstrap_cron(text,text) from public,anon,authenticated;

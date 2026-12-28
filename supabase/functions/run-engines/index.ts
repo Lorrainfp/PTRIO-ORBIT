@@ -35,7 +35,7 @@ Deno.serve(async(req)=>{
    const events=await api(base,key,"orbit_dashboard_events?select=id,universe,draw_date,draw_slot,status,prizes&universe=eq."+universe+"&status=eq.OFFICIAL_CONFIRMED&order=draw_date.asc,draw_slot.asc&limit=20000");
    const normalized=events.map((e:any)=>({...e,prizes:(e.prizes||[]).sort((a:any,b:any)=>a.position-b.position)})).filter((e:any)=>e.prizes.length===5);
    if(!normalized.length){summary[universe]={events:0,status:"NO_CONFIRMED_HISTORY"};continue;}
-   const datasetHash=await digest(normalized);const slots:[string|null,...(string|null)[]]=[null,...Array.from(new Set(normalized.map((e:any)=>String(e.draw_slot).slice(0,5)))).sort()];
+   const datasetHash=await digest(normalized);const slotValues:string[]=[...new Set<string>(normalized.map((e:any)=>String(e.draw_slot).slice(0,5)))].sort();const slots:(string|null)[]=[null,...slotValues];
    const runIds:string[]=[];const runPayloads:any[]=[];const scoreRows:any[]=[];
    for(const slot of slots){
     const evs=slot?normalized.filter((e:any)=>String(e.draw_slot).slice(0,5)===slot):normalized;

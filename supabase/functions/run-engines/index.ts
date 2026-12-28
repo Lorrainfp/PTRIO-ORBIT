@@ -21,8 +21,17 @@ function scoresFor(engine:string,a:number[],mat:number[][]){
 }
 function logLossWalk(a:number[]){const min=20;if(a.length<=min)return null;let loss=0,k=0;const c=Array(25).fill(0);for(let i=0;i<a.length;i++){const g=a[i];if(i>=min){const den=i+12.5;loss-=Math.log2((c[g-1]+0.5)/den);k++;}c[g-1]++;}return k?loss/k:null;}
 async function api(base:string,key:string,path:string,method="GET",payload?:unknown,prefer?:string){
- const r=await fetch(base+"/rest/v1/"+path,{method,headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json",...(prefer?{Prefer:prefer}:{})},body:payload===undefined?undefined:JSON.stringify(payload)});
- const t=await r.text();if(!r.ok)throw new Error("REST "+r.status+" "+t.slice(0,300));return t?JSON.parse(t):[];
+ const headers={apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json",...(prefer?{Prefer:prefer}:{})};
+ const safeRetry=method.toUpperCase()==="GET"||(prefer||"").includes("resolution=ignore-duplicates");
+ let last:unknown;
+ for(let i=0;i<(safeRetry?3:1);i++){
+  try{
+   const r=await fetch(base+"/rest/v1/"+path,{method,headers,body:payload===undefined?undefined:JSON.stringify(payload)});
+   if(safeRetry&&i<2&&(r.status===429||r.status>=500)){await new Promise(ok=>setTimeout(ok,1000*(2**i)));continue;}
+   const t=await r.text();if(!r.ok)throw new Error("REST "+r.status+" "+t.slice(0,300));return t?JSON.parse(t):[];
+  }catch(e){last=e;if(!safeRetry||i===2)throw e;await new Promise(ok=>setTimeout(ok,1000*(2**i)));}
+ }
+ throw last;
 }
 async function digest(v:unknown){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(v)));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");}
 function brtNow(){const now=new Date();const p=Object.fromEntries(new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",weekday:"short",hourCycle:"h23"}).formatToParts(now).map(x=>[x.type,x.value]));const wd:Record<string,number>={Sun:0,Mon:1,Tue:2,Wed:3,Thu:4,Fri:5,Sat:6};return{date:p.year+"-"+p.month+"-"+p.day,time:p.hour+":"+p.minute,weekday:wd[p.weekday]};}
@@ -60,7 +69,7 @@ Deno.serve(async(req)=>{
     }
    }
    for(let i=0;i<runPayloads.length;i+=100)await api(base,key,"orbit_engine_runs","POST",runPayloads.slice(i,i+100),"return=minimal");
-   for(let i=0;i<scoreRows.length;i+=500)await api(base,key,"orbit_engine_scores","POST",scoreRows.slice(i,i+500),"return=minimal");
+   for(let i=0;i<scoreRows.length;i+=500)await api(base,key,"orbit_engine_scores?on_conflict=engine_run_id,animal_group","POST",scoreRows.slice(i,i+500),"resolution=ignore-duplicates,return=minimal");
    const rules=await api(base,key,"orbit_calendar_rules?select=universe,source_code,effective_from,effective_to,weekday,draw_slot&universe=eq."+universe+"&status=eq.VALIDATED&limit=2000");
    const local=brtNow();const usedSlots=new Set<string>();const forecastRows:any[]=[];const forecastScoreRows:any[]=[];
    for(const rule of rules){
@@ -85,7 +94,7 @@ Deno.serve(async(req)=>{
    const insertedForecastIds=new Set<string>();
    for(let i=0;i<forecastRows.length;i+=100){const inserted=await api(base,key,"orbit_forecasts?on_conflict=engine_id,engine_version,target_date,target_slot,target","POST",forecastRows.slice(i,i+100),"resolution=ignore-duplicates,return=representation");inserted.forEach((x:any)=>insertedForecastIds.add(x.id));}
    const newForecastScores=forecastScoreRows.filter(x=>insertedForecastIds.has(x.forecast_id));
-   for(let i=0;i<newForecastScores.length;i+=500)await api(base,key,"orbit_forecast_scores","POST",newForecastScores.slice(i,i+500),"return=minimal");
+   for(let i=0;i<newForecastScores.length;i+=500)await api(base,key,"orbit_forecast_scores?on_conflict=forecast_id,animal_group","POST",newForecastScores.slice(i,i+500),"resolution=ignore-duplicates,return=minimal");
    const snapshot={event_count:normalized.length,date_from:normalized[0].draw_date,date_to:normalized.at(-1).draw_date,dataset_sha256:datasetHash,engine_runs:runIds.length,engines:engineIds,targets,slots_processed:slots.length};
    await api(base,key,"orbit_daily_snapshots?on_conflict=snapshot_date,universe,dataset_sha256","POST",{snapshot_date:new Date().toISOString().slice(0,10),universe,dataset_sha256:datasetHash,metrics:snapshot,engine_run_ids:runIds},"resolution=ignore-duplicates,return=minimal");
    summary[universe]={...snapshot,forecasts_preregistered:insertedForecastIds.size,status:"SNAPSHOT_WRITTEN"};

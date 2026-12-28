@@ -1,4 +1,5 @@
 // Daily descriptive/statistical engine batch. Reads only OFFICIAL_CONFIRMED events.
+import { isEventAvailableAtCutoff } from "../_shared/engine-temporal.ts";
 const VERSION="orbit_engines_v5";
 const LOG25=Math.log2(25);
 const targets=["G1","G2","G3","G4","G5","TODOS"];
@@ -140,12 +141,7 @@ Deno.serve(async(req)=>{
    const asOf=brtNow();
    const events=await api(base,key,"orbit_dashboard_events?select=id,universe,draw_date,draw_slot,confirmed_at,status,prizes&universe=eq."+universe+"&status=eq.OFFICIAL_CONFIRMED&draw_date=lte."+asOf.date+"&order=draw_date.asc,draw_slot.asc&limit=20000");
    const nowMs=Date.now();
-   const eligibleEvents=events.filter((e:any)=>{
-    const slot=String(e.draw_slot).slice(0,5);
-    const drawIsPast=e.draw_date<asOf.date||(e.draw_date===asOf.date&&slot<asOf.time);
-    const confirmationIsPast=!!e.confirmed_at&&Date.parse(e.confirmed_at)<=nowMs;
-    return drawIsPast&&confirmationIsPast;
-   });
+   const eligibleEvents=events.filter((e:any)=>isEventAvailableAtCutoff(e,asOf.date,asOf.time,nowMs));
    const orderedEvents=eligibleEvents.map((e:any)=>({...e,prizes:(e.prizes||[]).slice().sort((a:any,b:any)=>Number(a.position)-Number(b.position))}));
    const normalized=orderedEvents.filter((e:any)=>e.prizes.length===5&&e.prizes.every((p:any,i:number)=>Number(p.position)===i+1&&Number.isInteger(Number(p.group))&&Number(p.group)>=1&&Number(p.group)<=25));
    const rejectedEvents=events.length-normalized.length;

@@ -5,3 +5,537 @@
 # Este documento concatena os arquivos listados abaixo, preservando os caminhos originais.
 # Para executar o projeto, extraia cada bloco para o caminho indicado no cabeçalho.
 # O pacote é um espelho de leitura/cópia; não substitui a árvore Git nem os arquivos binários.
+
+
+========================================================================================
+ARQUIVO: sistema/ARQUITETURA.md
+========================================================================================
+
+# Arquitetura do PT-RIO ORBIT
+
+## Hierarquia
+1. Histórico Oficial: registros observados, fonte, data, horário, G1–G5, versão e trilha de auditoria.
+2. Laboratório Estatístico: interpreta o real usando parâmetros sintéticos já calculados e versionados.
+3. Oito motores independentes: cada motor tem sua própria conversão sintético→real e parâmetros de validade.
+4. Central de Inteligência: compara saídas, divergências, incerteza e desempenho.
+5. Avaliação posterior: previsões preregistradas ligadas a resultados confirmados, sem vazamento temporal.
+
+## Mundos
+REAL = fato observado. REFERÊNCIA SINTÉTICA = resultado de estudo artificial concluído, não sorteio. PROJEÇÃO = saída prospectiva, nunca gravada como fato.
+
+## Oito motores
+1 Frequência/distribuição; 2 Trajetória/corrida dos 25; 3 Equilíbrio/desvios; 4 Dependência/informação condicional; 5 Entropia/corrente de entropia; 6 Tendências/projeções; 7 Referência sintético→real; 8 Validação preditiva walk-forward.
+
+## Modo REAL
+Seleciona qualquer período e alvo G1–G5/TODOS; acompanha 25 grupos, frequência acumulada, ranking, ultrapassagens, variação por janela, entropia e dependência. Mudança descritiva não é previsão.
+
+## Regras
+PTI/Federal não se misturam. Slots são horários, não fontes. TODOS agrega cinco posições. Baseline uniforme 1/25, salvo hipótese nula explicitada. Atraso não significa que grupo esteja devido. Toda métrica informa amostra, período, baseline, incerteza e método. Correções criam versões novas, sem apagar origem.
+
+========================================================================================
+ARQUIVO: sistema/DATABOOK_E_OPERACAO.md
+========================================================================================
+
+# PT-RIO ORBIT — DataBook e operação
+
+**Estado desta edição:** referência técnica e plano de homologação. Este documento não declara o sistema 24/7 homologado.
+
+## 1. Objetivo e princípios
+
+O PT-RIO ORBIT deve funcionar como um sistema de dados auditável, com histórico oficial imutável, análises reproduzíveis e previsões separadas dos fatos.
+
+Princípios obrigatórios:
+
+1. Preservar o conteúdo bruto recebido, sua origem, URL/identificador da fonte, instante de captura, instante de ingestão e SHA-256.
+2. Nunca substituir silenciosamente um resultado. Correções geram nova versão, com autor, motivo, evidência e vínculo ao registro anterior.
+3. Separar os universos PTI regular, Federal oficial e Desconhecido. Desconhecido fica em quarentena; Federal nunca entra no universo regular.
+4. Separar fonte, banca/slot, data, horário e posição do prêmio. Slot é horário, não fonte.
+5. Tratar G1–G5 como posições individuais. TODOS é uma visão agregada das cinco posições, não uma sexta posição.
+6. Distinguir OBSERVADO, SIMULADO, PREVISTO, CONFIRMADO, QUARENTENA e CONFLITO. Importação estrutural não equivale a homologação.
+7. Toda análise informa período, universo, slot, alvo, tamanho da amostra, baseline, método, incerteza, versão e corte temporal.
+8. Nenhum motor pode usar dados publicados depois do corte da previsão (anti-vazamento temporal).
+9. Falha de fonte não pode ser convertida em ausência de resultado. Ausência só existe quando a agenda e a fonte foram verificadas.
+10. Backups e restauração precisam ser testados; logs e snapshots devem ser retidos.
+
+## 2. Fluxo de dados — ingestão e homologação
+
+```mermaid
+flowchart TD
+ A[Agenda de coleta] --> B[Adaptador da fonte]
+ B --> C[Captura bruta imutável]
+ C --> D[Hash + metadados + horário]
+ D --> E[Parser versionado]
+ E --> F{Validação estrutural}
+ F -->|Inválido| Q[Quarentena com motivo]
+ F -->|Válido| G{Universo e fonte identificados?}
+ G -->|Não| Q
+ G -->|Sim| H{Duplicidade ou conflito?}
+ H -->|Conflito| Q
+ H -->|Duplicata idêntica| I[Registrar ocorrência e deduplicar com trilha]
+ H -->|Novo| J[Registro candidato]
+ I --> K[Homologação]
+ J --> K
+ K -->|Aprovado| L[Histórico oficial append-only]
+ K -->|Reprovado| Q
+ L --> M[Recalcular métricas e snapshots]
+```
+
+## 3. Fluxo de análise e previsão
+
+```mermaid
+flowchart TD
+ A[Histórico oficial homologado] --> B[Snapshot versionado do dataset]
+ B --> C[Recorte: universo, slot, alvo e período]
+ C --> D[Laboratório estatístico]
+ D --> E[Referências sintéticas versionadas]
+ D --> F[Oito motores independentes]
+ E --> F
+ F --> G[Central: comparação, divergência e incerteza]
+ G --> H[Preregistro antes do evento]
+ H --> I[Resultado posterior confirmado]
+ I --> J[Apuração walk-forward]
+ J --> K[Log-loss, Brier, Top-k, cobertura e calibração]
+ K --> L[Relatório de desempenho e nova versão]
+```
+
+A previsão deve guardar os 25 escores/ranks, seleção, justificativa, baseline, incerteza, versão do motor, hash do histórico, parâmetros e data/hora do corte. Uma previsão não pode ser editada depois do evento; correção deve gerar novo registro auditável.
+
+## 4. Fluxo operacional 24/7 pretendido
+
+```mermaid
+flowchart TD
+ A[Agendador externo / fila persistente] --> B[Executar coleta por fonte e slot]
+ B --> C[Capturar resposta bruta]
+ C --> D[Validar e deduplicar]
+ D --> E[Atualizar histórico oficial]
+ E --> F[Executar motores e avaliação aplicável]
+ F --> G[Gravar snapshot diário imutável]
+ G --> H[Atualizar API / banco central]
+ H --> I[Painel consulta dados e estado do serviço]
+ B -->|Erro| X[Retry com limite e backoff]
+ X -->|Persistiu erro| Y[Alerta + fila de falhas]
+ Y --> Z[Reprocessamento idempotente]
+```
+
+**Importante:** GitHub Pages serve arquivos estáticos; não é um processo de coleta em execução contínua e não oferece banco compartilhado. GitHub Actions pode executar tarefas agendadas, mas não é um daemon 24/7 nem garante execução no minuto exato. Para operação contínua, o desenho precisa de um worker/serviço hospedado, armazenamento persistente e monitoramento. A escolha do provedor e a configuração de credenciais são decisões de infraestrutura, não algo que o HTML resolve.
+
+## 5. Contrato mínimo do dado
+
+Cada evento deve permitir reconstruir:
+
+- Identidade: `event_id`, universo, fonte, identificador externo e versão.
+- Tempo: data local, fuso, horário/slot, captura em UTC, ingestão em UTC e publicação observada.
+- Resultado: G1, G2, G3, G4 e G5 como milhares de quatro dígitos e grupos derivados.
+- Proveniência: URL/arquivo bruto, SHA-256, parser e versão, evidência e responsável pela homologação.
+- Estado: candidato, homologado, quarentena, conflito, corrigido ou invalidado.
+- Auditoria: evento anterior relacionado, motivo da alteração e timestamps.
+
+Esquema CSV de intercâmbio: `data,horario,universo,fonte,g1,g2,g3,g4,g5`. O importador atual interpreta G1–G5 como milhares. CSV importado começa como não homologado. O CSV não substitui o registro bruto nem a trilha de proveniência.
+
+## 6. Regras de qualidade e integridade
+
+| Dimensão | Condição de aceite |
+|---|---|
+| Completude | Cinco posições presentes quando o tipo de evento exigir cinco; ausências justificadas e registradas |
+| Validade | Data, hora, universo, fonte, milhar e grupo compatíveis com o contrato |
+| Unicidade | Chave de evento/posição sem duplicata silenciosa |
+| Consistência | Mesma ocorrência não pode ter valores divergentes sem conflito explícito |
+| Temporalidade | Captura, publicação, corte e previsão ordenados e rastreáveis |
+| Proveniência | Todo fato oficial aponta para evidência bruta e hash |
+| Isolamento | PTI, Federal e Desconhecido nunca se misturam |
+| Imutabilidade | Originais preservados; correções versionadas |
+| Reprodutibilidade | Mesmo snapshot + código + parâmetros produzem o mesmo resultado |
+| Recuperação | Backup restaurado em teste e comparado por contagens e hashes |
+| Observabilidade | Última coleta, atraso, falhas, fila, duração e saúde visíveis |
+| Segurança | Segredos fora do código; permissões mínimas; logs sem credenciais |
+
+## 7. Contrato estatístico dos oito motores
+
+1. Frequência e distribuição — contagens e proporções por grupo, posição, slot e janela; referência uniforme 1/25.
+2. Trajetória — curva cumulativa dos 25 grupos, posições, cruzamentos e inclinação.
+3. Equilíbrio e desvios — observado versus esperado, intervalos e correção para múltiplas comparações.
+4. Dependência — entropia condicional e informação mútua condicional, com permutações compatíveis com o desenho temporal.
+5. Entropia — distinguir entropia marginal, condicional e taxa de entropia; corrigir viés e apresentar intervalo.
+6. Tendências — janelas, mudanças de regime e projeções claramente separadas da descrição.
+7. Sintético→real — diferença absoluta e relativa por motor/posição/slot; referência sintética versionada e domínio de validade.
+8. Validação preditiva — walk-forward preregistrado, log-loss, Brier, Top-k, cobertura, calibração e comparação com uniforme e baselines simples.
+
+Nenhum motor recebe selo de vantagem por frequência bruta, atraso ou ajuste retrospectivo. A alegação de vantagem exige desempenho fora da amostra, incerteza, baseline apropriado e correção por múltiplas tentativas.
+
+## 8. Rotina diária e monitoramento
+
+Em cada ciclo, o serviço deve:
+
+1. Ler a agenda vigente e identificar fontes/slots esperados.
+2. Coletar sem duplicar; guardar resposta bruta antes de interpretar.
+3. Validar, classificar universo e colocar ambiguidades em quarentena.
+4. Atualizar o histórico oficial somente após homologação.
+5. Recalcular análises afetadas e executar motores apenas com dados disponíveis no corte.
+6. Avaliar previsões cujo resultado já foi confirmado.
+7. Gravar snapshot diário, métricas, versões e hashes.
+8. Atualizar o painel e emitir alertas de atraso, falha, divergência ou quebra de qualidade.
+
+Painel operacional deve exibir: última coleta bem-sucedida por fonte, último evento homologado, atraso atual, eventos esperados/recebidos, quarentena, conflitos, saúde do worker, última execução dos motores, último snapshot e último backup testado.
+
+## 9. Critérios de homologação para produção
+
+A operação só pode ser declarada homologada quando todos forem demonstrados com evidências:
+
+- [ ] Fonte e permissão de coleta documentadas para cada universo.
+- [ ] Coleta automática agendada pelo Supabase Cron e monitorada, sem depender do navegador do usuário.
+- [ ] Supabase PostgreSQL, Edge Functions e pg_cron ativos em plano sem pausa automática.
+- [ ] Segredos e credenciais configurados em armazenamento seguro.
+- [ ] Histórico oficial migrado, reconciliado e com proveniência.
+- [ ] Agenda observada recente disponível; regras não homologadas geram apenas previsões PROVISIONAL, e regras VALIDATED têm prioridade.
+- [ ] Quarentena, conflito, duplicidade e correção testados.
+- [ ] Oito motores executáveis, versionados e com testes.
+- [ ] Referências sintéticas específicas por motor disponíveis; onde faltarem, registrar ausência e impedir alegação de calibração.
+- [ ] Walk-forward e testes anti-vazamento aprovados.
+- [ ] Snapshots diários, backups e restauração comprovados.
+- [ ] Alertas, retries, idempotência e reprocessamento testados.
+- [ ] Teste ponta a ponta do resultado bruto até painel e auditoria.
+- [ ] Período de operação assistida sem perda de coleta.
+
+## 10. Estado comprovado da publicação e do código
+
+**Comprovado:** o painel está publicado no GitHub Pages; a interface inclui filtros, importação CSV, IndexedDB local, exportação JSON, gráficos de 25 grupos e área de motores/previsões. A publicação da interface e os testes de backend são executados por GitHub Actions.
+
+**Implementado no repositório, mas ainda não ativado em nuvem:** migrações PostgreSQL para banco central, views públicas de leitura, três Edge Functions (coleta, motores e bootstrap), token privado, Vault, agendamento pg_cron (coleta a cada 5 minutos e motores diários às 00:15 BRT), reconciliação e quarentena, backfills 2019+ e 1994–2024, snapshots, pré-registros imutáveis, avaliações e backup privado. O deploy também republica o painel com a URL e chave pública do Supabase.
+
+**Pendente de ação do proprietário da conta:** criar/provisionar o projeto Supabase em plano que não pause, cadastrar as variáveis e segredos privados no GitHub e executar uma vez o workflow de deploy. Sem esse projeto e essas credenciais, não existe banco central onde possamos gravar o histórico nem serviço externo que possa executar 24/7.
+
+**Pendente de homologação dos dados:** os arquivos do legado e os arquivos históricos externos serão importados como candidatos com origem, hash e estado de reconciliação. Concordância entre fontes secundárias não transforma automaticamente um registro em resultado oficial; a confirmação humana continua necessária. O calendário não precisa ser homologado para começar: horários observados recentes podem gerar previsões marcadas PROVISIONAL.
+
+**Limite atual:** o painel publicado ainda pode operar em modo local via IndexedDB enquanto o backend não estiver configurado. Isso não equivale ao banco central nem à operação 24/7.
+
+**Conclusão:** a arquitetura e o código de operação contínua estão preparados no repositório, mas a operação real só começa após a provisão do projeto Supabase e a execução do primeiro deploy. A homologação final depende da carga, reconciliação, confirmação dos dados e teste de recuperação.
+ 
+## 11. Auditoria real do acervo legado (28/12/2026)
+
+A auditoria foi executada em GitHub Actions em modo somente leitura; os bancos originais não foram modificados.
+
+| Item | Resultado verificado |
+|---|---:|
+| Integridade SQLite de `data/store/data.db` | `ok` |
+| Observações PT-RIO no banco | 4.490 |
+| Período disponível no banco | 01/11/2026 a 27/12/2026 |
+| View limpa (`v_clean_results`) | 4.135 |
+| Observações sinalizadas para quarentena/temporal/anulação na migração | 355 |
+| Arquivos HTML deduplicados | 241 |
+| HTMLs de coleta automática adicionais | 586 |
+| Observações extraídas dos HTMLs adicionais | 10.915 ocorrências |
+| Registros antigos de laboratório e JSONL preservados na primeira simulação | 14.815 |
+
+Distribuição das 4.490 observações do banco por fonte: PIXNOBICHO 3.070; RESULTADO_FACIL 770; OJOGODOBICHO 390; JB_PREMIADO 260. Distribuição por slot: 09:00 = 890; 11:00 = 860; 14:00 = 915; 16:00 = 850; 18:00 = 445; 19:00 = 95; 21:00 = 435. Cada posição G1–G5 tem 898 observações.
+
+As 10.915 ocorrências extraídas dos 586 HTMLs adicionais são observações de fonte em capturas repetidas, não 10.915 sorteios únicos. A reconciliação e a deduplicação por evento/posição precisam determinar quantos eventos completos e quantos conflitos existem após a migração.
+
+O banco `lab.db` é um banco de previsões/avaliações (não é o histórico de resultados): contém 5.025 previsões, 4.995 outcomes, 1.510 previsões legadas, 100 execuções e 101 registros de log. Esses registros são preservados em arquivo separado, sem serem misturados ao histórico oficial.
+
+**Conclusão sobre completude histórica:** o acervo relacional existente cobre apenas 01/11/2026–27/12/2026. Ele não comprova um histórico completo de anos anteriores. O pipeline de migração está preparado para carregar tudo que está preservado, mas o período anterior precisa ser obtido de fontes históricas verificáveis. Nenhum resultado será inventado para preencher lacunas.
+
+## 12. Backend central preparado
+
+A nova infraestrutura em `supabase/` contém:
+
+- PostgreSQL com eventos, G1–G5, evidências brutas, observações por fonte, conflitos, quarentena, previsões, execuções de motores, snapshots e arquivo legado.
+- Edge Function `collect-pt-rio`, agendada por pg_cron a cada cinco minutos.
+- Edge Function `run-engines`, agendada diariamente às 00:15 de Brasília.
+- Workflow de implantação Supabase e workflow de migração idempotente do acervo histórico.
+- Painel web que consulta apenas eventos `OFFICIAL_CONFIRMED` e exibe estado do coletor, motores e snapshots.
+
+O status de consenso de fontes secundárias não equivale à confirmação oficial. A confirmação humana e auditada permanece explícita. O Federal é preservado em arquivo separado e não entra no coletor PTI.
+
+**Estado de implantação:** código e migrações estão no repositório, mas não existe ainda projeto Supabase conectado. Até criar o projeto, configurar variáveis/segredos e executar o SQL de ativação, não existe banco central em produção nem coleta ativa. O checklist de instalação está em [INSTALACAO_BACKEND_CENTRAL.md](INSTALACAO_BACKEND_CENTRAL.md).
+
+## 13. Fontes de backfill histórico descobertas e testadas
+
+Além do acervo local, foram identificados três arquivos públicos complementares:
+
+1. **eojogodobicho.com** — arquivo mensal com páginas diárias desde julho de 2019. O smoke test de janeiro de 2024 percorreu 30 páginas, extraiu 560 ocorrências G1–G5 e encontrou zero divergências entre grupo publicado e grupo derivado. O parser guarda a página original e importa somente os cinco prêmios sorteados; 6º e 7º prêmios derivados ficam de fora.
+2. **arquivosdojogodobicho.blogspot.com** — arquivo de resultados do Rio anterior a 2011, com posts por data/horário e rótulos mensais.
+3. **obicheiro.blogspot.com** — arquivo mensal de 2011 a 2024. O período 2019–2024 se sobrepõe ao eojogodobicho e permite reconciliação entre arquivos.
+
+Os feeds Blogger e os parsers foram testados em CI: janeiro/1994 = 80 posts, 71 interpretados, 352 ocorrências e 8 linhas divergentes em quarentena; janeiro/2012 = 108 posts, 100 interpretados, 407 ocorrências e 6 linhas divergentes em quarentena. Janeiro/2024 no eojogodobicho = 30 páginas, 560 ocorrências e zero divergência de grupo. Esses são testes de amostra, não o backfill integral. A migração integral ainda não foi executada porque o projeto Supabase não está conectado.
+
+**Classificação das fontes:** são arquivos secundários que reproduzem resultados divulgados em outras mídias. Um deles declara expressamente não ter relação com a organização do jogo. Portanto, nenhuma captura desses arquivos será automaticamente chamada de resultado oficial. Os registros entram como `SINGLE_SOURCE_ARCHIVE`, `CONSENSUS_SECONDARY` ou `CONFLICT`, e só passam a `OFFICIAL_CONFIRMED` depois de homologação humana auditada.
+
+O intervalo histórico pretendido com esses arquivos é 1994–2026, sujeito à disponibilidade real de cada mês e à validação de conflitos. Não há cobertura comprovada para 1988–1993. A lacuna 2011–2024 será medida pelo backfill; meses ausentes serão registrados, não preenchidos por inferência.
+
+## 14. Calendário, pré-registro e avaliação
+
+Depois da migração, `orbit_observed_calendar` resume horários efetivamente observados por fonte, ano e dia da semana. `orbit_create_calendar_proposals()` transforma essas observações em regras DRAFT; não as homologa. Cada regra só passa a VALIDATED após revisão de vigência, exceções e evidência por `orbit_validate_calendar_rule()`.
+
+A rotina diária dos motores cria rankings para os 25 grupos em G1–G5 e TODOS. Se houver regra VALIDATED para um slot futuro, ela também registra previsões imutáveis antes do sorteio, com os 25 escores, top 3, corte temporal, versão do motor e hash do histórico. Depois que o evento é confirmado humanamente, o sistema calcula automaticamente top-1, top-3, rank recíproco e cobertura por posição, gravando o resultado em `orbit_outcome_links`.
+
+**Sem regra VALIDATED não existe previsão futura. Sem evento OFFICIAL_CONFIRMED não existe avaliação oficial.** Isso evita inventar calendário ou pontuar previsão contra resultado não homologado.
+
+O roteiro SQL de revisão está em `supabase/bootstrap/homologation_queries.sql`. Ele primeiro mostra cobertura, horários observados e fila de revisão; comandos de homologação em lote ficam comentados e exigem decisão explícita.
+
+## 15. Teste de acesso das fontes de coleta diária
+
+O teste automatizado confirmou parsing ao vivo em O Jogo do Bicho e PixNoBicho. O acesso do runner GitHub ao Resultado Fácil retornou HTTP 403. O parser da fonte foi testado com fixture estrutural, e o coletor foi corrigido para registrar HTTP 403/bloqueio de robots como execução PARCIAL — nunca como sucesso sem dados.
+
+**Acesso do runner GitHub não prova o acesso do Supabase Edge.** Depois de provisionar o backend, a primeira coleta precisa confirmar se o IP do Supabase também é aceito. Se não for, a fonte permanece registrada como bloqueada e será substituída por outra fonte que passe no teste. O painel mostrará o estado parcial e não inventará resultados.
+
+## 16. Ativação automatizada do serviço
+
+Depois que o projeto Supabase e os segredos do repositório forem configurados, o workflow de deploy aplica as migrações, publica três Edge Functions e chama `bootstrap-cron` com a chave service_role. A função aceita somente JWT com papel `service_role`, grava URL e token no Vault e agenda os trabalhos sem exigir que o usuário cole segredos no SQL Editor:
+
+- Coletor: a cada 5 minutos.
+- Motores, snapshots e previsões elegíveis: diariamente às 00:15 no horário de Brasília.
+- Limpeza de histórico técnico do pg_cron: diariamente; dados científicos e trilha de auditoria não são apagados.
+
+A ativação é idempotente: reexecutar o deploy atualiza os segredos do Vault e os jobs nomeados, sem criar uma segunda agenda.
+
+## 17. Pipeline de implantação e carga inicial
+
+```mermaid
+flowchart TD
+ A[Projeto Supabase + credenciais no GitHub] --> B[Deploy backend]
+ B --> C[Migrations PostgreSQL]
+ C --> D[Deploy 3 Edge Functions]
+ D --> E[Vault + pg_cron ativados]
+ E --> F[Republicação automática do painel]
+ E --> G[Migração do acervo local preservado]
+ G --> H[Backfill 2019+]
+ G --> I[Backfill 1994–2024]
+ H --> J[Reconciliação e cobertura]
+ I --> J
+ J --> K[Revisão de resultados e calendário]
+ K --> L[Homologação humana]
+ L --> M[Pré-registro diário e avaliação após confirmação]
+```
+
+A carga 2019+ e a carga Blogger 1994–2024 são independentes e podem ocorrer em paralelo depois da migração local. O painel mede a cobertura por mês/fonte e expõe meses sem arquivo, falhas e divergências; não preenche lacunas por estimativa.
+
+## 18. Estado real da calibração dos motores
+
+As referências históricas recuperadas foram carregadas na migração `202612280003_synthetic_reference_calibration.sql`: comparação de repetição e diversidade em 133 eventos/10.000 mundos IID, entropia e dependência em 129 eventos e walk-forward em 114 eventos × 5 posições. O motor 7 compara essas referências com métricas observadas, mas é **diagnóstico global**, não gera ranking por animal e não entra no pré-registro de previsões.
+
+O motor 8 executa uma distribuição de frequência com decaimento exponencial e meia-vida de 20 observações; seu log-loss é avaliado em walk-forward contra uniforme. Os motores 1–6 possuem rankings descritivos/condicionais e suas métricas são armazenadas por alvo e slot.
+
+**Limite de homologação:** ainda não há distribuição sintética histórica específica para cada um dos oito motores, nem validação fora da amostra suficiente para declarar vantagem preditiva. As referências globais recuperadas não serão copiadas artificialmente para os outros motores. A homologação deve exigir as referências próprias de cada motor ou registrar explicitamente a ausência.
+
+### Agenda provisória sem homologação manual
+
+A coleta e os cálculos diários não dependem de calendário homologado. Quando não existe regra VALIDATED, o motor usa horários observados com pelo menos três datas no agrupamento anual e última observação nos últimos 30 dias para gerar pré-registros marcados `PROVISIONAL`. Se houver regra validada, ela tem prioridade. A avaliação posterior preserva o estado do calendário em cada previsão; relatórios podem separar previsões VALIDATED e PROVISIONAL. Assim, o sistema continua operando sem declarar como oficial uma agenda inferida.
+
+### Implementação algorítmica atual dos motores
+
+| Motor | Implementação executável | Limite |
+|---|---|---|
+| 1 · Frequência | Frequência suavizada de Laplace (α=0,5) | Baseline descritivo |
+| 2 · Trajetória | Inclinação da contagem cumulativa de cada grupo | Tendência descritiva |
+| 3 · Equilíbrio | Desvio padronizado contra expectativa uniforme 1/25 | Testes de significância ainda não integrados ao score |
+| 4 · Dependência | Probabilidade de transição de primeira ordem | Dependência de lag-1, não causalidade |
+| 5 · Entropia | Probabilidade de transição ponderada pela taxa de entropia | Fator exploratório, não vantagem comprovada |
+| 6 · Tendência | Diferença entre janela recente e janela anterior (até 20 observações) | Sensível à janela |
+| 7 · Sintético→real | Compara métricas observadas com referências históricas carregadas | Diagnóstico global; não gera ranking preditivo por grupo |
+| 8 · Referência aleatória | Probabilidade uniforme 1/25; permutação determinística com semente derivada do hash do dataset e do alvo | Baseline de referência; ganho esperado zero contra uniforme |
+
+Todos recebem tamanho de amostra, alvo, slot, período, hash do dataset, entropia, informação condicional e log-loss de referência. As taxas normalizadas e ganhos aparentes são mostrados sem selo de vantagem até a homologação estatística.
+
+### Regra de seleção e pontuação
+
+A seleção principal pré-registrada contém **dois grupos**. Para TODOS, os dois grupos presentes entre G1–G5 representam acerto completo; apenas um representa acerto parcial; nenhum representa ausência de acerto. Para G1–G5 individualmente, a seleção de dois grupos é considerada atingida quando o grupo real daquela posição pertence à dupla. O Top 3 é armazenado somente como alternativa comparativa separada, sem misturar seu histórico com a seleção principal.
+
+A frequência com decaimento exponencial (meia-vida de 20 observações) permanece como baseline auxiliar de comparação no relatório walk-forward; não substitui o motor aleatório uniforme.
+
+
+========================================================================================
+ARQUIVO: sistema/ESPECIFICACAO_MOTORES.md
+========================================================================================
+
+# Especificação dos oito motores
+
+Todos recebem universo, slot, alvo, janela, versão/hash do histórico, corte temporal, parâmetros e referência sintética aplicável.
+
+1. **Frequência e distribuição:** contagem/proporção por grupo, posição, slot e janela; baseline 1/25 e incerteza.
+2. **Trajetória e corrida:** curva acumulada de todos os 25, ranking por evento, cruzamentos, inclinação e aceleração.
+3. **Equilíbrio e desvios:** resíduos observado−esperado, intervalos, estabilidade e controle de múltiplas comparações.
+4. **Dependência:** H(X_t|X_{t-1}), informação mútua condicional, permutações compatíveis com desenho temporal.
+5. **Entropia:** separar H marginal, H condicional e taxa de entropia; correção de viés e IC.
+6. **Tendências:** janelas, pontos de mudança e projeção separada da descrição histórica.
+7. **Sintético→real:** Δ=T_real−T_sintético; variação relativa=100×Δ/T_sintético quando denominador não zero; compatibilidade e domínio de validade. Referência específica por motor/posição/slot.
+8. **Validação preditiva:** walk-forward, preregistro, log-loss, top-k, cobertura, calibração e comparação com uniforme/baselines.
+
+Cada execução registra engine_id/version, universo, slot, alvo, janela, data_cutoff, dataset hash, parâmetros, referência sintética/version, scores dos 25, ranking, escolha, justificativa, baseline, incerteza e estado LIVE/BACKTEST.
+
+========================================================================================
+ARQUIVO: sistema/ESQUEMA_DADOS.md
+========================================================================================
+
+# Esquema lógico e integridade
+
+Entidades: universe (PTI_REGULAR/FEDERAL_OFICIAL/DESCONHECIDA); source; raw_record (conteúdo original, SHA-256, captura e ingestão); draw_event; prize (G1–G5, milhar e grupo); calendar_rule (vigência, slot, evidência, exceções); synthetic_reference (estudo, versão, método, amostra, universo, alvo, métrica, valor, intervalo); engine_run; forecast (25 scores/ranking/seleção/preregistro); outcome_link; audit_event.
+
+Regras: preservar milhar com quatro dígitos; grupo pela dezena; 00/0000 inválido e em quarentena; uma posição por evento; conflitos não sobrescritos; TODOS é agregado; não misturar universos; calendário não cria resultados; previsão nunca vira confirmação sem vínculo a resultado observado; correção gera nova versão.
+
+CSV recomendado: `data,horario,universo,fonte,g1,g2,g3,g4,g5`. O importador desta versão interpreta G1–G5 como milhares. Dados importados começam não homologados.
+
+========================================================================================
+ARQUIVO: sistema/INSTALACAO_BACKEND_CENTRAL.md
+========================================================================================
+
+# Backend central — instalação e ativação
+
+O backend usa Supabase PostgreSQL + Edge Function + pg_cron. O painel continua no GitHub Pages. O banco central não é o IndexedDB do navegador.
+
+## Por que esta infraestrutura
+
+GitHub Pages é apenas hospedagem estática. GitHub Actions agendado não é um serviço contínuo confiável: o próprio GitHub avisa que os horários agendados podem atrasar e execuções podem ser descartadas sob carga; em repositórios públicos, agendamentos podem ser desativados após 60 dias sem atividade. Por isso, o agendador de produção será o pg_cron do banco.
+
+Para operação 24/7 sem pausa automática, use projeto Supabase em plano pago. Projetos Free podem ser pausados por inatividade e não têm backup automático diário. O plano pago oferece backups diários conforme o plano contratado.
+
+## Recursos já preparados no repositório
+
+- `supabase/migrations/202612280001_orbit_core.sql`: banco central, evidências, observações por fonte, eventos, G1–G5, quarentena, calendário, referências sintéticas, oito motores, previsões, snapshots e auditoria.
+- `supabase/functions/collect-pt-rio/index.ts`: coletor PTI regular (O Jogo do Bicho, Resultado Fácil e PixNoBicho), respeitando robots.txt, guardando HTML/hash e reconciliando por consenso de fontes.
+- `supabase/functions/run-engines/index.ts`: execução diária dos oito motores, com 25 escores por execução, entropia, dependência condicional, tendências, walk-forward e snapshots; usa apenas eventos oficialmente confirmados.
+- `.github/workflows/deploy-orbit-backend.yml`: implantação automática das migrações, três Edge Functions e ativação do Vault/pg_cron quando os segredos GitHub estiverem configurados.
+- `supabase/bootstrap/enable_collector.sql`: consulta de auditoria dos jobs agendados; a ativação é feita automaticamente pelo workflow de deploy.
+- `sistema/scripts/migrate_legacy_to_supabase.py`: migra os bancos, HTMLs preservados, observações, quarentenas e estudos antigos de forma idempotente. O workflow de migração dispara após o deploy do backend.
+- `sistema/scripts/backfill_eojogodobicho_archive.py`: importa o arquivo diário desde julho de 2019, só G1–G5 e sem confirmar automaticamente.
+- `sistema/scripts/backfill_blogger_archives.py`: importa arquivos mensais 1994–2010 e 2011–2024, preservando HTML por post e reconciliando por mês.
+
+**Regra de segurança dos dados:** consenso entre fontes secundárias é marcado como `CONSENSUS_SECONDARY`, nunca como `OFFICIAL_CONFIRMED`. A confirmação oficial é uma etapa explícita e auditada. Federal permanece separado; este primeiro coletor só coleta PTI regular.
+
+## O que você precisa configurar uma única vez
+
+1. Criar um projeto Supabase em plano que não pause por inatividade. Guardar a senha do banco.
+2. No GitHub, abrir **Settings → Secrets and variables → Actions**.
+
+   **Repository Variables**
+   - `SUPABASE_PROJECT_REF`: identificador do projeto Supabase.
+   - `SUPABASE_ANON_KEY`: chave pública/anon usada pelo painel.
+
+   **Repository Secrets**
+   - `SUPABASE_ACCESS_TOKEN`: token pessoal do Supabase.
+   - `SUPABASE_DB_PASSWORD`: senha do banco definida ao criar o projeto.
+   - `SUPABASE_SERVICE_ROLE_KEY`: chave de serviço, somente para workflows de migração/backfill/backup.
+   - `ORBIT_COLLECTOR_TOKEN`: token aleatório longo e exclusivo para o coletor.
+   - `SUPABASE_DB_URL`: connection string do Session Pooler, usada pelo backup privado.
+
+3. Depois de cadastrar tudo, abrir GitHub → Actions → `Deploy backend central PT-RIO ORBIT` → `Run workflow`. O workflow aplica as migrações, publica as três Edge Functions, ativa Vault + pg_cron e dispara automaticamente uma nova publicação do painel com a URL e a chave pública do backend.
+4. Após o deploy, o workflow migra o acervo local; concluída essa etapa, os backfills 2019+ e 1994–2024 iniciam independentemente, em paralelo. Todos são idempotentes e deixam resultados como candidatos até homologação.
+5. Conferir Supabase → Database → Extensions (`pg_cron`, `pg_net`, Vault) e consultar `cron.job`, `cron.job_run_details`, `orbit_collector_runs`, `orbit_engine_runs`, `orbit_daily_snapshots` e `orbit_service_health`.
+6. `supabase/bootstrap/enable_collector.sql` é somente uma consulta de auditoria; não precisa substituir placeholders nem colar segredos no SQL Editor.
+
+## Segurança
+
+- Nunca colar `service_role`, senha do banco ou token do coletor em conversa, HTML, JavaScript público ou commit.
+- O navegador só deve receber URL do projeto e chave anon/public; RLS e views controlam o acesso. O token de cron fica no Supabase Vault e nas variáveis privadas da Edge Function.
+- O coletor é protegido pelo cabeçalho `x-orbit-collector-token`.
+- Os HTML originais e seus hashes são guardados no banco; observações por fonte não são apagadas.
+- Falhas de fonte, bloqueio por robots e ausência de resultados são estados diferentes.
+
+## Limitações que ainda exigem homologação
+
+O coletor inicial precisa ser validado contra páginas atuais reais. A agenda inferida fica PROVISIONAL até existir regra VALIDATED; isso não impede a coleta nem os cálculos diários. O sistema não transforma consenso de agregadores em fonte oficial. O histórico antigo precisa ser migrado a partir de `legado_orbit/data/store/data.db` e dos arquivos brutos após a auditoria de conteúdo, cobertura, hashes e conflitos. Não importar o banco de previsões `data/lab/lab.db` como se fosse histórico de resultados.
+
+
+## Resultado da auditoria de acervo antes da migração
+
+A simulação somente leitura no GitHub Actions confirmou:
+
+- Banco histórico `data/store/data.db`: integridade SQLite `ok`; 4.490 observações PT-RIO de 2026-11-01 a 2026-12-27; 4.135 observações na view limpa; 355 observações sinalizadas para quarentena/temporal/anulação.
+- Fontes históricas: PIXNOBICHO 3.070 linhas, RESULTADO_FACIL 770, OJOGODOBICHO 390 e JB_PREMIADO 260.
+- 241 originais HTML no armazenamento deduplicado; 586 HTMLs automáticos adicionais analisados pelo parser, gerando 10.915 observações de origem (essas ocorrências incluem repetições de snapshots e não são 10.915 sorteios únicos).
+- A simulação identificou 14.815 registros de laboratório/JSONL preservados, incluindo previsões, avaliações e dados Federal em arquivo separado. A próxima versão da migração também arquiva as tabelas dos três bancos SQLite.
+
+**Limite de cobertura:** a base relacional histórica disponível no repositório começa em 1º de novembro de 2026 e termina em 27 de dezembro de 2026. Portanto, ela não é o histórico completo de todos os anos. O sistema não vai inventar resultados anteriores; será necessário importar fontes históricas adicionais verificáveis para ampliar esse período.
+
+
+## Fontes de arquivo histórico
+
+- eojogodobicho: https://www.eojogodobicho.com/historico.html
+- Arquivos anteriores a 2011: https://arquivosdojogodobicho.blogspot.com/search/label/resultados
+- Arquivo mensal 2011–2024: https://www.obicheiro-resultadosdojogodobicho.com/p/resultados-do-jogo-do-bicho.html
+
+Os três são fontes secundárias. O backfill respeita `robots.txt`, preserva o HTML bruto e não marca eventos como oficiais automaticamente. O processamento de motores só usa eventos com estado `OFFICIAL_CONFIRMED`.
+
+
+## Plano de continuidade
+
+Para operação de produção sem pausa automática e com backup diário, o projeto Supabase deve estar no Pro ou superior. O Pro atualmente começa em US$ 25/mês, com compute/uso sujeito à configuração e consumo; a página oficial lista backup diário com retenção de 7 dias. O Free pausa projetos após uma semana de inatividade e não inclui backup automático. O Pro mantém o projeto ativo e inclui backups diários, mas não oferece SLA contratual de uptime. Se “24/7” significar garantia contratual de disponibilidade e suporte premium 24×7×365, isso é recurso Enterprise, com preço sob consulta. Confirme o preço final e eventuais impostos/consumo antes de contratar.
+
+O backup adicional do GitHub Actions é guardado em bucket privado dentro do próprio projeto. Ele complementa, não substitui, os backups gerenciados do Supabase. Um teste de restauração ainda precisa ser realizado antes do selo final de produção.
+
+
+## Testes de extração realizados em CI
+
+- Arquivo Blogger janeiro/1994: 80 posts, 71 interpretados, 352 observações, 8 linhas com grupo divergente encaminhadas à quarentena.
+- Arquivo Blogger janeiro/2012: 108 posts, 100 interpretados, 407 observações, 6 linhas com grupo divergente encaminhadas à quarentena.
+- Arquivo eojogodobicho janeiro/2024: 30 páginas diárias, 560 observações, zero divergência de grupo.
+
+São amostras de parser. O backfill integral de 1994–2026 só começa depois que o banco central estiver provisionado e os workflows tiverem credenciais.
+
+
+## Homologação após o backfill
+
+1. Abra Supabase → SQL Editor e execute primeiro `supabase/bootstrap/homologation_queries.sql` apenas nas consultas de leitura e na criação de propostas DRAFT.
+2. Revise `orbit_observed_calendar` por ano, fonte, dia e horário; revise `orbit_review_queue` por evento e fonte.
+3. Só então valide regras específicas com `orbit_validate_calendar_rule(UUID, justificativa)`.
+4. Sem validar calendário, o motor já preregistra previsões PROVISIONAL usando horários observados recentemente. Quando você validar uma regra, ela passa a ter prioridade e as previsões ficam marcadas VALIDATED.
+5. Homologue resultados com `orbit_confirm_event` individualmente ou use `orbit_confirm_range` somente depois de auditar todo o intervalo. A confirmação dispara a pontuação automática das previsões correspondentes.
+
+O sistema não promove automaticamente um arquivo secundário a resultado oficial. Conflitos permanecem em conflito até serem resolvidos com evidência.
+
+**Atenção à fonte Resultado Fácil:** o runner do GitHub recebeu HTTP 403 no teste ao vivo. O coletor registra esse caso como PARTIAL/HTTP_ERROR, sem promover dados. Após o backend subir, valide o primeiro acesso do Supabase Edge; se também receber 403, a fonte será desativada e substituída. O Jogo do Bicho e PixNoBicho passaram no teste ao vivo.
+
+O deploy configura somente `ORBIT_COLLECTOR_TOKEN` como segredo customizado da Edge Function. `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY` são variáveis gerenciadas pelo Supabase e não devem ser cadastradas como secrets customizados com prefixo `SUPABASE_`.
+
+Não é obrigatório homologar o calendário para iniciar a operação: se não houver regras VALIDATED, o motor gera previsões marcadas PROVISIONAL a partir de horários observados recentemente. A coleta e as estatísticas diárias continuam; a classificação provisória fica explícita no painel e na avaliação.
+
+
+========================================================================================
+ARQUIVO: sistema/PLANO_HOMOLOGACAO.md
+========================================================================================
+
+# Homologação e estado real
+
+## Bloqueios antes de produção
+1 Fonte oficial e proveniência verificadas; 2 cobertura e lacunas documentadas; 3 calendário e exceções validados; 4 duplicidades/conflitos em quarentena; 5 PTI/Federal isolados; 6 testes anti-vazamento; 7 oito motores avaliados walk-forward; 8 snapshots diários imutáveis; 9 backup/restore testado; 10 backend persistente multiusuário.
+
+## Implementado na interface
+Navegação; filtros; importação CSV estrutural; persistência IndexedDB local; exportação JSON; frequência, ranking, entropia marginal e corrida acumulada dos 25; telas de especificação dos oito motores.
+
+## Ainda não implementado
+Banco central, sincronização entre dispositivos, coleta automática, calendário completo homologado, migração validada do histórico, parâmetros sintéticos numéricos recuperados, execução integral dos oito motores e snapshots diários de servidor.
+
+## Referências anteriores a reconciliar
+Estudo de 133 eventos reportou repetição interna real 30,0752% e média sintética IID 34,7532%; grupos distintos/evento 4,67669 real e 4,61548 sintético; 133 configurações ordenadas únicas em 133 eventos. Estudo de 129 eventos reportou ganho de log-loss condicional frente ao uniforme −0,0131 bits por resultado, pior que uniforme; IC bootstrap para perda condicional menos uniforme aproximadamente [+0,00216;+0,02396]. São resultados históricos, não calibração universal nem validação da base atual.
+
+========================================================================================
+ARQUIVO: sistema/README.md
+========================================================================================
+
+# PT-RIO ORBIT — aplicação nova
+
+Aplicação independente em `sistema/`; o projeto anterior fica preservado em `legado_orbit/` e não é importado nem executado.
+
+- Histórico Oficial é a fonte de verdade; PTI e Federal são universos separados.
+- Laboratório usa referências sintéticas já calculadas, sem gerar mundos artificiais na rotina.
+- Oito motores independentes: seis modelos descritivos/condicionais, um diagnóstico sintético→real com referências históricas globais e um baseline aleatório uniforme. Calibrações sintéticas específicas por motor ainda precisam ser homologadas; o sistema não inventa essas referências.
+- G1–G5 são posições; TODOS é agregado, não sexto prêmio. A seleção principal é de dois grupos; Top 3 fica como alternativa separada.
+- A interface inclui Modo REAL, filtros, gráfico de 25 grupos, ranking, importação CSV, IndexedDB local e exportação JSON.
+
+**Estado atual:** a interface está preparada para consultar o backend Supabase. O esquema PostgreSQL, o coletor, o processamento diário dos oito motores e a migração idempotente do acervo legado já estão versionados. Eles ainda não estão ativos em produção porque é necessário conectar um projeto Supabase e ativar o cron. A base histórica existente cobre apenas 01/11/2026 a 27/12/2026; não representa anos completos.
+
+## Documentação operacional
+
+- [DataBook, fluxogramas, contrato de dados e critérios de operação 24/7](DATABOOK_E_OPERACAO.md)
+
+- [Instalação do backend central e ativação 24/7](INSTALACAO_BACKEND_CENTRAL.md)
+
+
+========================================================================================
+ARQUIVO: sistema/SCHEMA_INICIAL.md
+========================================================================================
+
+# Estrutura lógica
+
+Entidades: universes (PTI_REGULAR, FEDERAL_OFICIAL, DESCONHECIDA), sources, raw_files (SHA-256/origem/captura/ingestão), draw_events, prizes (G1–G5), calendar_slots, study_runs, predictions (25 scores/ranking/seleção/baseline/corte temporal) e outcomes.
+
+Integridade: unicidade por evento/posição; validação de milhar e grupo 01–25; quarentena de conflitos; trilha de alterações; bloqueio de vazamento temporal.

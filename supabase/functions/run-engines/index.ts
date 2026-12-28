@@ -1,5 +1,5 @@
 // Daily descriptive/statistical engine batch. Reads only OFFICIAL_CONFIRMED events.
-const VERSION="orbit_engines_v4";
+const VERSION="orbit_engines_v5";
 const LOG25=Math.log2(25);
 const targets=["G1","G2","G3","G4","G5","TODOS"];
 const engineIds=["frequency_distribution_v1","trajectory_race_v1","equilibrium_deviation_v1","conditional_dependence_v1","entropy_rate_v1","trend_windows_v1","predictive_validation_v1","uniform_control_v1"];

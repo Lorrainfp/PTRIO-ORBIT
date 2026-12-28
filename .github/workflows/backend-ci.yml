@@ -38,7 +38,7 @@ jobs:
       - name: Aplicar todas as migrações no PostgreSQL real
         run: supabase db reset
       - name: Testar bootstrap idempotente do Vault e pg_cron
-        run: supabase db query --file supabase/tests/bootstrap_cron.sql
+        run: supabase db query --local --file supabase/tests/bootstrap_cron.sql
       - name: Encerrar Supabase local
         if: always() && steps.setup-supabase-cli.outcome == 'success'
         run: supabase stop --no-backup

@@ -9,7 +9,7 @@ on:
       end_month:
         description: "Mês final AAAA-MM"
         required: false
-        default: "2018-12"
+        default: "2024-12"
   workflow_run:
     workflows: ["Backfill histórico PT-RIO desde 2019"]
     types: [completed]
@@ -29,7 +29,7 @@ jobs:
           SUPABASE_URL: https://${{ vars.SUPABASE_PROJECT_REF }}.supabase.co
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           ORBIT_BLOGGER_START: ${{ inputs.start_month || '1994-01' }}
-          ORBIT_BLOGGER_END: ${{ inputs.end_month || '2018-12' }}
+          ORBIT_BLOGGER_END: ${{ inputs.end_month || '2024-12' }}
         run: python sistema/scripts/backfill_blogger_archives.py
       - name: Publicar relatório do arquivo Blogger
         uses: actions/upload-artifact@v4

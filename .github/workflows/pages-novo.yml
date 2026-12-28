@@ -13,6 +13,10 @@ on:
       - "sistema/**"
       - ".github/workflows/pages-novo.yml"
   workflow_dispatch:
+  workflow_run:
+    workflows: ["Deploy backend central PT-RIO ORBIT"]
+    types: [completed]
+    branches: [main]
 permissions:
   contents: read
   pages: write
@@ -72,7 +76,7 @@ jobs:
           print("HTML parseado")
           PY
   deploy:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main'
     needs: validate
     environment:
       name: github-pages
@@ -80,6 +84,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
       - name: Gerar configuração pública do banco central
         env:
           SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}

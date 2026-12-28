@@ -218,8 +218,7 @@ on conflict(id) do nothing;
 alter table public.orbit_forecasts add column if not exists target_date date;
 alter table public.orbit_forecasts add column if not exists target_slot time;
 create unique index if not exists orbit_forecast_prereg_key
- on public.orbit_forecasts(engine_run_id,target_date,target_slot,target)
- where target_date is not null and target_slot is not null;
+ on public.orbit_forecasts(engine_run_id,target_date,target_slot,target);
 
 create or replace view public.orbit_observed_calendar as
 select o.universe,s.code as source_code,

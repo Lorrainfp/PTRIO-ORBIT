@@ -121,7 +121,7 @@ end $$;
 -- Legacy two-pick scoring is retained for archived forecasts, but it must obey
 -- the same strict event cutoff as the current one-pick scoring trigger.
 create or replace function public.orbit_score_forecasts_for_event(p_event_id uuid)
-returns integer language plpgsql security definer set search_path=public as $
+returns integer language plpgsql security definer set search_path=public as $$
 declare
   ev record; f record; actuals smallint[]; actual_group smallint; actual_rank integer;
   top1 smallint; selected smallint[]; top3 smallint[]; hits integer; top1hits integer;
@@ -208,7 +208,7 @@ begin
     n=n+1;
   end loop;
   return n;
-end $;
+end $$;
 
 -- Human-reviewed historical archive records remain candidates until explicitly confirmed.
 -- A single-source archive is never auto-promoted; confirmation requires a reason and five positions.

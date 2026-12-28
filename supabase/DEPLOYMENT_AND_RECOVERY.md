@@ -25,7 +25,7 @@ Não coloque nenhum desses valores no repositório, em issues, comentários ou l
 Antes de executar `supabase db push`, o workflow gera três arquivos:
 
 - `roles.sql`: roles personalizados;
-- `schema.sql`: estrutura dos schemas gerenciados pelo projeto;
+- `schema.sql`: estrutura dos schemas da aplicação;
 - `data.sql`: dados, em formato COPY.
 
 O workflow verifica se os três arquivos existem e não estão vazios, empacota-os, criptografa o pacote com AES-256 via GPG usando o segredo `SUPABASE_DB_PASSWORD`, testa a descriptografia e o conteúdo do arquivo, gera `SHA256SUMS` e envia apenas o pacote criptografado, a prévia de migrations e os checksums como artefato `orbit-predeploy-backup-<run_id>`, com retenção de 30 dias. Se o dump, a prévia, a criptografia, a validação ou o upload falhar, a etapa de implantação não continua. A mesma senha do banco usada no momento do backup é necessária para descriptografá-lo.

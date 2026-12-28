@@ -1,19 +1,25 @@
-const $=s=>document.querySelector(s),S={rows:[],filtered:[],universe:"PTI_REGULAR",target:"TODOS",cloudReady:false,cloudHealth:null,historicalCoverage:[],calendarEvidence:[],backfillCoverage:[]};const DB="ptrio-orbit-local-v1",STORE="records";
+const $=s=>document.querySelector(s),S={rows:[],filtered:[],universe:"PTI_REGULAR",target:"TODOS",cloudReady:false,cloudHealth:null,historicalCoverage:[],calendarEvidence:[],backfillCoverage:[],engineRuns:[],engineScores:[],forecasts:[],forecastScores:[],forecastTarget:'TODOS'};const DB="ptrio-orbit-local-v1",STORE="records";
 function dbopen(){return new Promise((ok,no)=>{let r=indexedDB.open(DB,1);r.onupgradeneeded=()=>r.result.createObjectStore(STORE,{keyPath:"id"});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
 async function save(rows){let d=await dbopen();await new Promise((ok,no)=>{let t=d.transaction(STORE,"readwrite");rows.forEach(x=>t.objectStore(STORE).put(x));t.oncomplete=ok;t.onerror=()=>no(t.error)});d.close()}
 async function loadCloud(){
 const cfg=window.ORBIT_CONFIG||{};if(!cfg.url||!cfg.anonKey)return null;
 const headers={apikey:cfg.anonKey,Authorization:"Bearer "+cfg.anonKey};
 const url=cfg.url.replace(/\/$/,"");
-const [events,health,coverage,calendar,backfill]=await Promise.all([
+const [events,health,coverage,calendar,backfill,engineRuns,forecasts]=await Promise.all([
 fetch(url+"/rest/v1/orbit_dashboard_events?select=id,universe,draw_date,draw_slot,status,prizes&universe=eq.PTI_REGULAR&status=eq.OFFICIAL_CONFIRMED&order=draw_date.asc,draw_slot.asc&limit=20000",{headers}),
 fetch(url+"/rest/v1/orbit_service_health?select=*",{headers}),
 fetch(url+"/rest/v1/orbit_historical_coverage?select=*&universe=eq.PTI_REGULAR",{headers}),
 fetch(url+"/rest/v1/orbit_observed_calendar?select=*&universe=eq.PTI_REGULAR&order=observed_year.asc,weekday.asc,draw_slot.asc&limit=500",{headers}),
-fetch(url+"/rest/v1/orbit_backfill_coverage?select=*",{headers})
+fetch(url+"/rest/v1/orbit_backfill_coverage?select=*",{headers}),
+fetch(url+"/rest/v1/orbit_engine_dashboard?select=*&target=eq.TODOS&slot=is.null&order=created_at.desc&limit=8",{headers}),
+fetch(url+"/rest/v1/orbit_forecast_dashboard?select=*&target_date=gte."+new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())+"&order=target_date.asc,target_slot.asc&limit=1000",{headers})
 ]);
 if(!events.ok)throw new Error("Banco central: "+events.status);
 const raw=await events.json();S.cloudHealth=health.ok?(await health.json())[0]||null:null;S.historicalCoverage=coverage.ok?await coverage.json():[];S.calendarEvidence=calendar.ok?await calendar.json():[];S.backfillCoverage=backfill.ok?await backfill.json():[];
+S.engineRuns=engineRuns.ok?await engineRuns.json():[];S.engineScores=[];
+if(S.engineRuns.length){const ids=S.engineRuns.map(x=>x.id);const q=encodeURIComponent("("+ids.join(",")+")");const sr=await fetch(url+"/rest/v1/orbit_engine_score_dashboard?select=*&engine_run_id=in."+q+"&order=engine_id.asc,rank.asc&limit=500",{headers});S.engineScores=sr.ok?await sr.json():[];}
+const future=forecasts.ok?await forecasts.json():[];S.forecasts=future.length?future.filter(x=>x.target_date===future[0].target_date&&x.target_slot===future[0].target_slot):[];S.forecastScores=[];
+if(S.forecasts.length){const ids=S.forecasts.map(x=>x.id);const q=encodeURIComponent("("+ids.join(",")+")");const fs=await fetch(url+"/rest/v1/orbit_forecast_score_dashboard?select=*&forecast_id=in."+q+"&order=engine_id.asc,target.asc,rank.asc&limit=5000",{headers});S.forecastScores=fs.ok?await fs.json():[];}
 return raw.map(e=>{const p=Array(5).fill(null);(e.prizes||[]).forEach(x=>{if(x.position>=1&&x.position<=5)p[x.position-1]=x});
 const prizes=p.map(x=>x?.milhar||"");const groups=p.map(x=>x?.group??null);
 return{id:"cloud:"+e.id,date:e.draw_date,time:String(e.draw_slot).slice(0,5),universe:e.universe,source:"Histórico central homologado",prizes,groups,valid:groups.every(g=>g>=1&&g<=25)&&prizes.every(x=>/^\d{4}$/.test(x)&&x!=="0000"),status:"OFFICIAL_CONFIRMED"};});

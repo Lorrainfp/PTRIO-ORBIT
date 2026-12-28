@@ -60,7 +60,7 @@ Deno.serve(async(req)=>{
   for(const src of sources){
    const dates=src.code==="OJOGODOBICHO"?[new Date(today)]:[new Date(today),new Date(today.getTime()-86400000)];
    for(const d of dates){
-    const sourceStageStarted=Date.now();
+    const sourceStageStarted=Date.now();let sourceInserted=0,sourceDuplicates=0;
     const br=String(d.getDate()).padStart(2,"0")+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+d.getFullYear();
     const path=src.code==="OJOGODOBICHO"?"/deu_no_poste.htm":src.code==="RESULTADO_FACIL"?"/resultados-pt-rio-do-dia-"+iso(d):"/resultados/deu-no-poste/"+br;
     const url=src.base_url+path;
@@ -81,19 +81,21 @@ Deno.serve(async(req)=>{
       const inserted=await rest(base,key,"orbit_source_observations?on_conflict=raw_capture_id,draw_date,draw_slot,position",{method:"POST",headers:{Prefer:"resolution=ignore-duplicates,return=representation"},body:JSON.stringify(rows)});
       const insertedCount=Array.isArray(inserted)?inserted.length:0;
       observations+=insertedCount;
-      duplicates+=Math.max(0,rows.length-insertedCount);
+      sourceInserted=insertedCount;
+      sourceDuplicates=Math.max(0,rows.length-insertedCount);
+      duplicates+=sourceDuplicates;
       for(const x of parsed)candidates.push({...x,source_id:src.id,raw_id:raw.id});
      }
      sourceResults[src.code+"_"+iso(d)]={http:response.status,status:response.ok?(parsed.length?"PARSED":"PARSE_EMPTY"):"HTTP_ERROR",parsed:parsed.length,sha256:digest};
-     if(!if(!await stage(base,key,{correlation_id:run?.id||null,component:"COLLECTOR",stage:"CAPTURE_PARSE_PERSIST",universe:"PTI_REGULAR",status:response.ok?(parsed.length?"SUCCESS":"PARTIAL"):"FAILED",started_at:new Date(sourceStageStarted).toISOString(),finished_at:new Date().toISOString(),duration_ms:Date.now()-sourceStageStarted,records_in:new TextEncoder().encode(html).length,records_out:parsed.length,error_code:parsed.length?null:"PARSE_EMPTY",error_message:parsed.length?null:"Nenhum resultado reconhecido",details:{source:src.code,date:iso(d),http_status:response.status,capture_sha256:digest,parsed_rows:parsed.length,observations_written:observations,duplicates_ignored:duplicates}}))errors++;
-    }catch(e){errors++;sourceResults[src.code+"_"+iso(d)]={error:String(e)};await stage(base,key,{correlation_id:run?.id||null,component:"COLLECTOR",stage:"CAPTURE_PARSE_PERSIST",universe:"PTI_REGULAR",status:"FAILED",started_at:new Date(sourceStageStarted).toISOString(),finished_at:new Date().toISOString(),duration_ms:Date.now()-sourceStageStarted,records_rejected:1,error_code:"SOURCE_EXCEPTION",error_message:String(e).slice(0,2000),details:{source:src.code,date:iso(d),path}}))errors++;}
+     if(!await stage(base,key,{correlation_id:run?.id||null,component:"COLLECTOR",stage:"CAPTURE_PARSE_PERSIST",universe:"PTI_REGULAR",status:response.ok?(parsed.length?"SUCCESS":"PARTIAL"):"FAILED",started_at:new Date(sourceStageStarted).toISOString(),finished_at:new Date().toISOString(),duration_ms:Date.now()-sourceStageStarted,records_in:new TextEncoder().encode(html).length,records_out:sourceInserted,error_code:parsed.length?null:"PARSE_EMPTY",error_message:parsed.length?null:"Nenhum resultado reconhecido",details:{source:src.code,date:iso(d),http_status:response.status,capture_sha256:digest,parsed_rows:parsed.length,observations_written:sourceInserted,duplicates_ignored:sourceDuplicates}}))errors++;
+    }catch(e){errors++;sourceResults[src.code+"_"+iso(d)]={error:String(e)};if(!await stage(base,key,{correlation_id:run?.id||null,component:"COLLECTOR",stage:"CAPTURE_PARSE_PERSIST",universe:"PTI_REGULAR",status:"FAILED",started_at:new Date(sourceStageStarted).toISOString(),finished_at:new Date().toISOString(),duration_ms:Date.now()-sourceStageStarted,records_rejected:1,error_code:"SOURCE_EXCEPTION",error_message:String(e).slice(0,2000),details:{source:src.code,date:iso(d),path}}))errors++;}
     await wait(4000);
    }
   }
   const keys=new Map<string,boolean>(); for(const x of candidates)keys.set(x.date+"|"+x.slot,true);
   const reconciliations=[];
   for(const k of keys.keys()){const [d,t]=k.split("|");const reconcileStarted=Date.now();const result=await rest(base,key,"rpc/orbit_reconcile_event",{method:"POST",body:JSON.stringify({p_date:d,p_slot:t,p_universe:"PTI_REGULAR"})});reconciliations.push(result);if(!await stage(base,key,{correlation_id:run?.id||null,component:"RECONCILIATION",stage:"RECONCILE_EVENT",universe:"PTI_REGULAR",status:result?.status==="CONFLICT"?"PARTIAL":result?.status==="PENDING_RECONCILIATION"||result?.status==="INCOMPLETE"?"PARTIAL":"SUCCESS",started_at:new Date(reconcileStarted).toISOString(),finished_at:new Date().toISOString(),duration_ms:Date.now()-reconcileStarted,records_in:candidates.filter(x=>x.date===d&&x.slot===t).length,records_out:result?.positions_consensus||0,records_rejected:result?.conflicting_positions||0,details:{date:d,slot:t,result}}))errors++;}
-  const status=errors===0?"SUCCESS":captures||observations?"PARTIAL":"FAILED";
+  const status=errors===0?"SUCCESS":captures||observations||duplicates?"PARTIAL":"FAILED";
   await rest(base,key,"orbit_collector_runs?id=eq."+run.id,{method:"PATCH",body:JSON.stringify({finished_at:new Date().toISOString(),status,source_results:{...sourceResults,reconciliations},captured_count:captures,observation_count:observations,error_count:errors,runtime_ms:Date.now()-started})});
   const telemetryOk=await stage(base,key,{correlation_id:run.id,component:"COLLECTOR",stage:"COLLECTOR_BATCH",universe:"PTI_REGULAR",status,started_at:new Date(started).toISOString(),finished_at:new Date().toISOString(),duration_ms:Date.now()-started,records_in:sources.length,records_out:observations,records_rejected:errors,details:{captures,reconciliations:reconciliations.length,duplicates_ignored:duplicates}});
   if(!telemetryOk){errors++;const degraded=captures||observations||duplicates?"PARTIAL":"FAILED";await rest(base,key,"orbit_collector_runs?id=eq."+run.id,{method:"PATCH",body:JSON.stringify({status:degraded,error_count:errors})});return Response.json({ok:false,run_id:run.id,status:degraded,captures,observations,duplicates,errors,reconciliations});}

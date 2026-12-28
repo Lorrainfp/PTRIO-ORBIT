@@ -1,0 +1,37 @@
+begin;
+insert into public.orbit_engine_runs
+(id,engine_id,engine_version,mode,universe,target,slot,date_from,date_to,cutoff_at,dataset_sha256,parameters,result_summary)
+values
+('11111111-1111-4111-8111-111111111111','frequency_distribution_v1','test_v2','LIVE','PTI_REGULAR','G1','12:00','2026-01-01','2026-01-01','2026-01-01 13:59:00+00',repeat('a',64),'{}','{}'),
+('22222222-2222-4222-8222-222222222222','frequency_distribution_v1','test_v2','LIVE','PTI_REGULAR','G2','12:00','2026-01-01','2026-01-01','2026-01-01 13:59:00+00',repeat('b',64),'{}','{}'),
+('33333333-3333-4333-8333-333333333333','frequency_distribution_v1','test_v2','LIVE','PTI_REGULAR','TODOS','12:00','2026-01-01','2026-01-01','2026-01-01 13:59:00+00',repeat('c',64),'{}','{}');
+insert into public.orbit_forecasts
+(id,engine_run_id,target,target_date,target_slot,registered_at,cutoff_at,dataset_sha256,selected_groups,selected_group,baseline_name,rationale,calendar_status,probability_status,score_semantics)
+values
+('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','11111111-1111-4111-8111-111111111111','G1','2026-01-01','12:00','2026-01-01 13:58:00+00','2026-01-01 13:59:00+00',repeat('a',64),array[7]::smallint[],7,'test','{}','VALIDATED','NORMALIZED_NOT_CALIBRATED','PROBABILITY_ESTIMATE'),
+('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','22222222-2222-4222-8222-222222222222','G2','2026-01-01','12:00','2026-01-01 13:58:00+00','2026-01-01 13:59:00+00',repeat('b',64),array[25]::smallint[],25,'test','{}','VALIDATED','NORMALIZED_NOT_CALIBRATED','PROBABILITY_ESTIMATE'),
+('cccccccc-cccc-4ccc-8ccc-cccccccccccc','33333333-3333-4333-8333-333333333333','TODOS','2026-01-01','12:00','2026-01-01 13:58:00+00','2026-01-01 13:59:00+00',repeat('c',64),array[7]::smallint[],7,'test','{}','VALIDATED','NORMALIZED_NOT_CALIBRATED','PROBABILITY_ESTIMATE');
+insert into public.orbit_draw_events(universe,draw_date,draw_slot,status)
+values('PTI_REGULAR','2026-01-01','12:00','PENDING_RECONCILIATION');
+insert into public.orbit_draw_prizes(event_id,position,version,milhar,animal_group,evidence_source_count,evidence_sources)
+select e.id,v.position,v.version,v.milhar,v.animal_group,2,array['TEST_A','TEST_B']::text[]
+from public.orbit_draw_events e
+cross join (values
+ (1,1,'0025'::char(4),7::smallint),
+ (2,1,'0005'::char(4),2::smallint),
+ (3,1,'0009'::char(4),3::smallint),
+ (4,1,'0013'::char(4),4::smallint),
+ (5,1,'0017'::char(4),5::smallint)
+) as v(position,version,milhar,animal_group)
+where e.universe='PTI_REGULAR' and e.draw_date='2026-01-01' and e.draw_slot='12:00';
+update public.orbit_draw_events
+set status='OFFICIAL_CONFIRMED',confirmed_at='2026-01-01 15:05:00+00'
+where universe='PTI_REGULAR' and draw_date='2026-01-01' and draw_slot='12:00';
+do $$
+begin
+ if (select metrics->>'status' from public.orbit_outcome_links where forecast_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa') <> 'HIT' then raise exception 'G1 forecast should score HIT'; end if;
+ if (select metrics->>'status' from public.orbit_outcome_links where forecast_id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb') <> 'MISS' then raise exception 'G2 forecast should score MISS'; end if;
+ if (select metrics->>'status' from public.orbit_outcome_links where forecast_id='cccccccc-cccc-4ccc-8ccc-cccccccccccc') <> 'HIT' then raise exception 'TODOS forecast should score HIT'; end if;
+ if (select count(*) from public.orbit_forecasts where id in ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','cccccccc-cccc-4ccc-8ccc-cccccccccccc') and status='SCORED') <> 3 then raise exception 'All eligible forecasts must transition to SCORED'; end if;
+end $$;
+rollback;

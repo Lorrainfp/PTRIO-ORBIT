@@ -49,6 +49,26 @@ jobs:
         run: supabase start -x studio,mailpit,imgproxy
       - name: Aplicar migrações no PostgreSQL local descartável
         run: supabase db reset
+      - name: Testar pacote de backup criptografado no banco descartável
+        env:
+          ORBIT_BACKUP_TEST_PASSWORD: "orbit-ci-backup-passphrase-only"
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/orbit-predeploy-test
+          supabase db dump --local --file /tmp/orbit-predeploy-test/roles.sql --role-only
+          supabase db dump --local --file /tmp/orbit-predeploy-test/schema.sql
+          supabase db dump --local --file /tmp/orbit-predeploy-test/data.sql --data-only --use-copy
+          test -f /tmp/orbit-predeploy-test/roles.sql
+          test -s /tmp/orbit-predeploy-test/schema.sql
+          test -f /tmp/orbit-predeploy-test/data.sql
+          tar -czf /tmp/orbit-predeploy-test/backup.tar.gz -C /tmp/orbit-predeploy-test roles.sql schema.sql data.sql
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$ORBIT_BACKUP_TEST_PASSWORD" --symmetric --cipher-algo AES256 --output /tmp/orbit-predeploy-test/backup.tar.gz.gpg /tmp/orbit-predeploy-test/backup.tar.gz
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$ORBIT_BACKUP_TEST_PASSWORD" --decrypt --output /tmp/orbit-predeploy-test/restore-check.tar.gz /tmp/orbit-predeploy-test/backup.tar.gz.gpg
+          tar -tzf /tmp/orbit-predeploy-test/restore-check.tar.gz > /tmp/orbit-predeploy-test/file-list.txt
+          grep -Fxq roles.sql /tmp/orbit-predeploy-test/file-list.txt
+          grep -Fxq schema.sql /tmp/orbit-predeploy-test/file-list.txt
+          grep -Fxq data.sql /tmp/orbit-predeploy-test/file-list.txt
+          (cd /tmp/orbit-predeploy-test && sha256sum backup.tar.gz.gpg > SHA256SUMS && sha256sum -c SHA256SUMS)
       - name: Instalar cliente PostgreSQL para teste de integração
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
       - name: Testar bootstrap idempotente do Vault e pg_cron

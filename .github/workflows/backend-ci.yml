@@ -5,7 +5,9 @@ on:
     branches: [main]
     paths:
       - "supabase/**"
-      - "sistema/scripts/**"
+      - "sistema/**"
+      - "docs/**"
+      - "ENTREGA/**"
       - ".github/workflows/backend-ci.yml"
   pull_request:
     branches: [main]

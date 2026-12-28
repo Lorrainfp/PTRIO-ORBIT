@@ -22,8 +22,8 @@ if(!events.ok)throw new Error("Banco central: "+events.status);
 const raw=await events.json();S.cloudHealth=health.ok?(await health.json())[0]||null:null;S.historicalCoverage=coverage.ok?await coverage.json():[];S.calendarEvidence=calendar.ok?await calendar.json():[];S.backfillCoverage=backfill.ok?await backfill.json():[];
 S.engineRuns=engineRuns.ok?await engineRuns.json():[];S.engineScores=[];
 if(S.engineRuns.length){const ids=S.engineRuns.map(x=>x.id);const q=encodeURIComponent("("+ids.join(",")+")");const sr=await fetch(url+"/rest/v1/orbit_engine_score_dashboard?select=*&engine_run_id=in."+q+"&order=engine_id.asc,rank.asc&limit=2000",{headers});S.engineScores=sr.ok?await sr.json():[];}
-const future=forecasts.ok?await forecasts.json():[];S.forecasts=future;S.forecastScores=[];
-if(S.forecasts.length){const ids=S.forecasts.map(x=>x.id);const q=encodeURIComponent("("+ids.join(",")+")");const fs=await fetch(url+"/rest/v1/orbit_forecast_score_dashboard?select=*&forecast_id=in."+q+"&order=engine_id.asc,target.asc,rank.asc&limit=5000",{headers});S.forecastScores=fs.ok?await fs.json():[];}
+const future=forecasts.ok?await forecasts.json():[];S.forecasts=future;S.forecastScores=[];S.forecastPerformanceByEngine=performanceByEngine.ok?await performanceByEngine.json():[];S.forecastPerformanceSystem=performanceSystem.ok?await performanceSystem.json():[];S.stageHealth=stageHealth.ok?await stageHealth.json():[];
+if(S.forecasts.length){const ids=S.forecasts.map(x=>x.id);const chunks=[];for(let i=0;i<ids.length;i+=100)chunks.push(ids.slice(i,i+100));const pages=await Promise.all(chunks.map(async chunk=>{const q=encodeURIComponent("("+chunk.join(",")+")");const r=await fetch(url+"/rest/v1/orbit_forecast_score_dashboard?select=*&forecast_id=in."+q+"&order=engine_id.asc,target.asc,rank.asc&limit=2500",{headers});return r.ok?await r.json():[]}));S.forecastScores=pages.flat();}
 return raw.map(e=>{const p=Array(5).fill(null);(e.prizes||[]).forEach(x=>{if(x.position>=1&&x.position<=5)p[x.position-1]=x});
 const prizes=p.map(x=>x?.milhar||"");const groups=p.map(x=>x?.group??null);
 return{id:"cloud:"+e.id,date:e.draw_date,time:String(e.draw_slot).slice(0,5),universe:e.universe,source:"Histórico central homologado",prizes,groups,valid:groups.every(g=>g>=1&&g<=25)&&prizes.every(x=>/^\d{4}$/.test(x)&&x!=="0000"),status:"OFFICIAL_CONFIRMED"};});
@@ -32,8 +32,7 @@ async function load(){try{let d=await dbopen();const local=await new Promise((ok
 try{const cloud=await loadCloud();if(cloud){S.rows=cloud.concat(local);S.cloudReady=true}}catch(e){console.warn("Falha no banco central",e);S.cloudReady=false}
 }catch(e){console.warn(e)}apply();const active=document.querySelector("[data-page].active");if(active&&active.dataset.page!=="overview")show(active.dataset.page);}
 function csv(text){
-let lines=text.replace(/^\uFEFF/,"").split(/\r?
-/).filter(Boolean);
+let lines=text.replace(/^\uFEFF/,"").split(/\r?\n/).filter(Boolean);
 if(!lines.length)return [];
 let sep=(lines[0].match(/;/g)||[]).length>(lines[0].match(/,/g)||[]).length?";":",";
 function split(s){let a=[],v="",q=false;for(let i=0;i<s.length;i++){let c=s[i];if(c==='"'){if(q&&s[i+1]==='"'){v+='"';i++}else q=!q}else if(c===sep&&!q){a.push(v.trim());v=""}else v+=c}a.push(v.trim());return a}

@@ -15,13 +15,13 @@ function tables(html:string){
 function dateISO(s:string){const m=s.match(/(\d{2})\/(\d{2})\/(\d{4})/);return m?m[3]+"-"+m[2]+"-"+m[1]:null;}
 function slot(h:string){return String(Number(h)).padStart(2,"0")+":00";}
 function group(m:string){const d=Number(m.slice(-2));return d===0?25:Math.floor((d-1)/4)+1;}
-type Obs={date:string;slot:string;position:number;milhar:string;group:number};
+export type Obs={date:string;slot:string;position:number;milhar:string;group:number};
 function headingSections(html:string){
  const out:{heading:string;body:string}[]=[];const re=/<h([1-6])\b[^>]*>[\s\S]*?<\/h\1>/gi;const ms=[...html.matchAll(re)];
  for(let i=0;i<ms.length;i++){const m=ms[i];const heading=clean(m[0]);const from=(m.index||0)+m[0].length;const to=i+1<ms.length?(ms[i+1].index||html.length):html.length;out.push({heading,body:html.slice(from,to)});}
  return out;
 }
-function parseResult(html:string):Obs[]{
+export function parseResult(html:string):Obs[]{
  const out:Obs[]=[];
  for(const section of headingSections(html)){
   const h=/PT-RIO,\s*RJ,\s*(\d{1,2}):(\d{2})/i.exec(section.heading);if(!h)continue;
@@ -40,7 +40,7 @@ function parseResult(html:string):Obs[]{
  }
  return out;
 }
-function parsePix(html:string):Obs[]{
+export function parsePix(html:string):Obs[]{
  const out:Obs[]=[];
  for(const section of headingSections(html)){
   const h=/Deu no poste das\s*(\d{1,2})\s*h\b/i.exec(section.heading);if(!h)continue;
@@ -59,7 +59,7 @@ function parsePix(html:string):Obs[]{
  }
  return out;
 }
-function parseOjogo(html:string):Obs[]{
+export function parseOjogo(html:string):Obs[]{
  const out:Obs[]=[];
  for(const tb of html.match(/<table\b[\s\S]*?<\/table>/gi)||[]){
   const cap=/<caption\b[^>]*>([\s\S]*?)<\/caption>/i.exec(tb); if(!cap)continue;

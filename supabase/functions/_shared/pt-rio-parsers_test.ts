@@ -22,6 +22,10 @@ Deno.test("Resultado Fácil live: registra bloqueio 403 sem mascarar parser",asy
  const rows=parseResult(await r.text());verify("Resultado Fácil live",rows,"2026-12-07");
  if(new Set(rows.map(x=>x.slot)).size<4)throw new Error("Resultado Fácil não separou horários");
 });
+Deno.test("PixNoBicho exclui explicitamente o Federal",()=>{
+ const html="<h2>Deu no poste das 19h - Federal 07/12/2026</h2>"+fixtureTable(9);
+ const rows=parsePix(html);if(rows.length!==0)throw new Error("Federal entrou no universo PTI regular");
+});
 Deno.test("PixNoBicho separa cada horário e lê somente G1-G5",async()=>{
  const rows=parsePix(await page("https://www.pixnobicho.com/resultados/deu-no-poste/07-12-2026"));
  verify("PixNoBicho",rows,"2026-12-07");

@@ -214,3 +214,21 @@ grant select on public.orbit_review_queue to anon,authenticated;
 insert into storage.buckets(id,name,public,file_size_limit)
 values('orbit-backups','orbit-backups',false,1073741824)
 on conflict(id) do nothing;
+
+alter table public.orbit_forecasts add column if not exists target_date date;
+alter table public.orbit_forecasts add column if not exists target_slot time;
+create unique index if not exists orbit_forecast_prereg_key
+ on public.orbit_forecasts(engine_run_id,target_date,target_slot,target)
+ where target_date is not null and target_slot is not null;
+
+create or replace view public.orbit_observed_calendar as
+select o.universe,s.code as source_code,
+       extract(dow from o.draw_date)::integer as weekday,
+       o.draw_slot,min(o.draw_date) as first_observed_date,max(o.draw_date) as last_observed_date,
+       count(distinct o.draw_date) as dates_observed,
+       count(distinct o.raw_capture_id) as source_captures,
+       count(*) as prize_observations
+from public.orbit_source_observations o
+join public.orbit_sources s on s.id=o.source_id
+group by o.universe,s.code,extract(dow from o.draw_date)::integer,o.draw_slot;
+grant select on public.orbit_observed_calendar to anon,authenticated;

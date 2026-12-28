@@ -145,13 +145,13 @@ A operação só pode ser declarada homologada quando todos forem demonstrados c
 
 - [ ] Fonte e permissão de coleta documentadas para cada universo.
 - [ ] Coleta automática agendada pelo Supabase Cron e monitorada, sem depender do navegador do usuário.
-- [ ] Worker/serviço persistente e banco central multiusuário configurados.
+- [ ] Supabase PostgreSQL, Edge Functions e pg_cron ativos em plano sem pausa automática.
 - [ ] Segredos e credenciais configurados em armazenamento seguro.
 - [ ] Histórico oficial migrado, reconciliado e com proveniência.
 - [ ] Agenda observada recente disponível; regras não homologadas geram apenas previsões PROVISIONAL, e regras VALIDATED têm prioridade.
 - [ ] Quarentena, conflito, duplicidade e correção testados.
 - [ ] Oito motores executáveis, versionados e com testes.
-- [ ] Referências sintéticas anteriores recuperadas e vinculadas por motor.
+- [ ] Referências sintéticas específicas por motor disponíveis; onde faltarem, registrar ausência e impedir alegação de calibração.
 - [ ] Walk-forward e testes anti-vazamento aprovados.
 - [ ] Snapshots diários, backups e restauração comprovados.
 - [ ] Alertas, retries, idempotência e reprocessamento testados.

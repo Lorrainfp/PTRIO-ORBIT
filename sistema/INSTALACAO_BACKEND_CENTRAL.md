@@ -37,7 +37,7 @@ Para operação 24/7 sem pausa automática, use projeto Supabase em plano pago. 
    - `ORBIT_COLLECTOR_TOKEN`: token aleatório longo e exclusivo para o coletor.
    - `SUPABASE_DB_URL`: connection string do Session Pooler, usada pelo backup privado.
 
-3. Depois de cadastrar tudo, abrir GitHub → Actions → `Deploy backend central PT-RIO ORBIT` → `Run workflow`. O workflow aplica as migrações, publica as três Edge Functions e ativa Vault + pg_cron automaticamente.
+3. Depois de cadastrar tudo, abrir GitHub → Actions → `Deploy backend central PT-RIO ORBIT` → `Run workflow`. O workflow aplica as migrações, publica as três Edge Functions, ativa Vault + pg_cron e dispara automaticamente uma nova publicação do painel com a URL e a chave pública do backend.
 4. Após o deploy, o workflow migra o acervo local e inicia, em sequência, os backfills históricos 2019+ e 1994–2024. Todos são idempotentes e deixam resultados como candidatos até homologação.
 5. Conferir Supabase → Database → Extensions (`pg_cron`, `pg_net`, Vault) e consultar `cron.job`, `cron.job_run_details`, `orbit_collector_runs`, `orbit_engine_runs`, `orbit_daily_snapshots` e `orbit_service_health`.
 6. `supabase/bootstrap/enable_collector.sql` é somente uma consulta de auditoria; não precisa substituir placeholders nem colar segredos no SQL Editor.

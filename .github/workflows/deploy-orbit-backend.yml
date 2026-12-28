@@ -41,3 +41,7 @@ jobs:
         env:
           SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
         run: supabase functions deploy collect-pt-rio --project-ref "$SUPABASE_PROJECT_REF"
+      - name: Publicar motores diários
+        env:
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+        run: supabase functions deploy run-engines --project-ref "$SUPABASE_PROJECT_REF"

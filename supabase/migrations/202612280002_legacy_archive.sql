@@ -348,3 +348,16 @@ begin
  return n;
 end $$;
 grant execute on function public.orbit_create_calendar_proposals() to service_role;
+
+create or replace view public.orbit_backfill_coverage as
+select s.code as source_code,min(b.month_start) as first_month,max(b.month_start) as last_month,
+       count(*) as months_attempted,
+       count(*) filter(where b.status='COMPLETED') as months_completed,
+       count(*) filter(where b.status='NO_ARCHIVE') as months_without_archive,
+       count(*) filter(where b.status='FAILED') as months_failed,
+       count(*) filter(where b.status='ROBOTS_BLOCKED') as months_robots_blocked,
+       sum(b.pages_found) as pages_or_posts_found,
+       sum(b.observations_inserted) as observations_imported
+from public.orbit_backfill_months b join public.orbit_sources s on s.id=b.source_id
+group by s.code;
+grant select on public.orbit_backfill_coverage to anon,authenticated;

@@ -49,6 +49,18 @@ def main():
    events[(r["draw_date"],r["draw_time"])][p]=g
   except Exception: invalid.append(dict(r))
  draws=[(k,v) for k,v in sorted(events.items()) if set(v)=={1,2,3,4,5}]
+ rawq="""SELECT draw_date,draw_time,position,COUNT(DISTINCT milhar) nm,COUNT(DISTINCT grupo) ng,MIN(grupo) grupo
+ FROM observations WHERE draw_date BETWEEN ? AND ?"""
+ if "banca" in cols: rawq+=" AND UPPER(REPLACE(COALESCE(banca,''),' ','')) IN ('PT-RIO','PTRIO')"
+ rawq+=" GROUP BY draw_date,draw_time,position ORDER BY draw_date,draw_time,position"
+ raw_events=defaultdict(set); raw_bad=defaultdict(set)
+ for r in c.execute(rawq,(START,END)):
+  key=(r["draw_date"],r["draw_time"]); p=int(r["position"])
+  if 1<=p<=5 and r["nm"]==1 and r["ng"]==1 and int(r["grupo"]) in range(1,26): raw_events[key].add(p)
+  else: raw_bad[key].add(p)
+ raw_complete={k for k,v in raw_events.items() if v=={1,2,3,4,5}}
+ clean_keys={k for k,v in draws}
+ raw_only=sorted(raw_complete-clean_keys)
  result={}
  for target,pos in TARGETS.items():
   counts=[0]*25; trajectory=[]
@@ -64,7 +76,7 @@ def main():
    for ix,d,t,cs in trajectory:w.writerow({"round":ix,"date":d,"time":t,**{f"G{x:02d}":cs[x-1] for x in range(1,26)}})
   write_svg(target,trajectory,table)
   result[target]={"n_positions":n,"ranking":table,"trajectory_rows":len(trajectory),"selection_rule":"8 maiores contagens finais; empate pelo menor grupo"}
- report={"source":"legado_orbit/data/store/data.db","integrity_check":integrity,"period":[START,END],"complete_draws":len(draws),"expected_original_draws":116,"exact_116_reproduced":len(draws)==116,"events_with_data":len(events),"invalid_rows":len(invalid),"targets":result,"warning":"Somente registros limpos e sorteios com cinco posições únicas; não confundir recálculo com homologação da fonte."}
+ report={"source":"legado_orbit/data/store/data.db","integrity_check":integrity,"period":[START,END],"complete_draws":len(draws),"expected_original_draws":116,"exact_116_reproduced":len(draws)==116,"events_with_data":len(events),"raw_complete_events_before_quarantine":len(raw_complete),"raw_complete_not_in_clean_view":[{"date":k[0],"time":k[1]} for k in raw_only],"invalid_rows":len(invalid),"targets":result,"warning":"Somente registros limpos e sorteios com cinco posições únicas; não confundir recálculo com homologação da fonte."}
  (OUT/"relatorio_corrida_25.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
  lines=["# Corrida dos 25 animais — recálculo pelo banco preservado","",f"Período: {START} a {END}",f"Sorteios completos encontrados: {len(draws)}",f"Reprodução exata de 116: {'SIM' if len(draws)==116 else 'NÃO'}","Regra top 8: contagem acumulada final; empate pelo menor número do grupo."]
  for target,data in result.items():
@@ -75,5 +87,5 @@ def main():
  print("RANKINGS_BEGIN")
  print(json.dumps({k:v["ranking"] for k,v in result.items()},ensure_ascii=False))
  print("RANKINGS_END")
- print(json.dumps({"integrity":integrity,"complete_draws":len(draws),"exact_116_reproduced":len(draws)==116,"invalid_rows":len(invalid),"outputs":len(list(OUT.iterdir()))}))
+ print(json.dumps({"integrity":integrity,"complete_draws":len(draws),"raw_complete_events":len(raw_complete),"raw_complete_not_clean":len(raw_only),"raw_only_keys":raw_only,"exact_116_reproduced":len(draws)==116,"invalid_rows":len(invalid),"outputs":len(list(OUT.iterdir()))}))
 if __name__=="__main__":main()

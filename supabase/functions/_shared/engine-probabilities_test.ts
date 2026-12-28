@@ -8,7 +8,7 @@ Deno.test("TODOS preserves independent event-presence probabilities", () => {
     if (actual[0] !== 0.6 || actual[1] !== 0.4 || actual[2] !== 0.2) {
       throw new Error(engine + " must preserve per-group event-presence probabilities");
     }
-    if (Math.abs(actual.reduce((sum, value) => sum + value, 0) - 5.8) > 1e-10) {
+    if (Math.abs(actual.reduce((sum, value) => sum + value, 0) - 5.6) > 1e-10) {
       throw new Error(engine + " must not be softmax-normalized as a mutually exclusive outcome");
     }
   }

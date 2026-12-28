@@ -39,9 +39,9 @@ begin
  if exists(select 1 from public.orbit_outcome_links where forecast_id='dddddddd-dddd-4ddd-8ddd-dddddddddddd') then raise exception 'A forecast registered after the scheduled event cutoff must not be scored'; end if;
  if (select status from public.orbit_forecasts where id='dddddddd-dddd-4ddd-8ddd-dddddddddddd') <> 'PREREGISTERED' then raise exception 'A late forecast must remain pending, not be scored'; end if;
  if (select count(*) from public.orbit_stage_runs where component='SCORING' and stage='APPLY_CONFIRMED_OUTCOMES' and status='SUCCESS' and records_out=3) <> 1 then raise exception 'Scoring stage telemetry must record all three new outcomes'; end if;
-end $;
+end $$;
 
-do $
+do $$
 begin
  begin
   insert into public.orbit_forecasts
@@ -52,5 +52,5 @@ begin
  exception when check_violation then
   null;
  end;
-end $;
+end $$;
 rollback;

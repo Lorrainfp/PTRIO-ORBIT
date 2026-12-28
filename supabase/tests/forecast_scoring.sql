@@ -319,11 +319,11 @@ begin
   select id into source_a from public.orbit_sources where code='OJOGODOBICHO';
   select id into source_b from public.orbit_sources where code='RESULTADO_FACIL';
   insert into public.orbit_raw_captures(source_id,requested_url,http_status,content_type,content_sha256,byte_length,capture_status,parser_version)
-  values(source_a,'https://test.invalid/old',200,'text/html',repeat('1',64),1,'FETCHED','test') returning id into raw_a_old;
+  values(source_a,'https://test.invalid/old',200,'text/html',repeat('6',64),1,'FETCHED','test') returning id into raw_a_old;
   insert into public.orbit_raw_captures(source_id,requested_url,http_status,content_type,content_sha256,byte_length,capture_status,parser_version)
-  values(source_a,'https://test.invalid/new-a',200,'text/html',repeat('2',64),1,'FETCHED','test') returning id into raw_a_new;
+  values(source_a,'https://test.invalid/new-a',200,'text/html',repeat('7',64),1,'FETCHED','test') returning id into raw_a_new;
   insert into public.orbit_raw_captures(source_id,requested_url,http_status,content_type,content_sha256,byte_length,capture_status,parser_version)
-  values(source_b,'https://test.invalid/new-b',200,'text/html',repeat('3',64),1,'FETCHED','test') returning id into raw_b_new;
+  values(source_b,'https://test.invalid/new-b',200,'text/html',repeat('8',64),1,'FETCHED','test') returning id into raw_b_new;
   insert into public.orbit_source_observations(raw_capture_id,source_id,universe,draw_date,draw_slot,position,milhar,animal_group,parser_version,observed_at)
   values(raw_a_old,source_a,'PTI_REGULAR','2026-01-03','12:00',1,'0024',6,'test',now()-interval '10 minutes');
   insert into public.orbit_source_observations(raw_capture_id,source_id,universe,draw_date,draw_slot,position,milhar,animal_group,parser_version,observed_at)
@@ -341,7 +341,7 @@ begin
     raise exception 'The latest source observation must supersede the earlier value without deleting it';
   end if;
   insert into public.orbit_raw_captures(source_id,requested_url,http_status,content_type,content_sha256,byte_length,capture_status,parser_version)
-  values(source_b,'https://test.invalid/conflict',200,'text/html',repeat('4',64),1,'FETCHED','test') returning id into raw_b_conflict;
+  values(source_b,'https://test.invalid/conflict',200,'text/html',repeat('9',64),1,'FETCHED','test') returning id into raw_b_conflict;
   insert into public.orbit_source_observations(raw_capture_id,source_id,universe,draw_date,draw_slot,position,milhar,animal_group,parser_version,observed_at)
   values(raw_b_conflict,source_b,'PTI_REGULAR','2026-01-03','12:00',2,'0006',2,'test',now()+interval '1 second');
   begin perform public.orbit_confirm_event(v_event,'Não pode confirmar com observação posterior à reconciliação');
@@ -363,7 +363,7 @@ begin
   select id into v_event from public.orbit_draw_events where universe='PTI_REGULAR' and draw_date='2026-01-01' and draw_slot='12:00';
   select milhar into v_before from public.orbit_draw_prizes where event_id=v_event and position=1 order by version desc limit 1;
   insert into public.orbit_raw_captures(source_id,requested_url,http_status,content_type,content_sha256,byte_length,capture_status,parser_version)
-  values(source_a,'https://test.invalid/late-after-confirmation',200,'text/html',repeat('5',64),1,'FETCHED','test') returning id into raw_id;
+  values(source_a,'https://test.invalid/late-after-confirmation',200,'text/html',repeat('0',64),1,'FETCHED','test') returning id into raw_id;
   insert into public.orbit_source_observations(raw_capture_id,source_id,universe,draw_date,draw_slot,position,milhar,animal_group,parser_version,observed_at)
   values(raw_id,source_a,'PTI_REGULAR','2026-01-01','12:00',1,'0024',6,'test',now()+interval '2 seconds');
   v_result:=public.orbit_reconcile_event('2026-01-01','12:00','PTI_REGULAR');

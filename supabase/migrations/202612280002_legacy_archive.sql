@@ -33,7 +33,8 @@ create index if not exists orbit_source_obs_event_lookup on public.orbit_source_
 create index if not exists orbit_draw_events_status_date on public.orbit_draw_events(universe,status,draw_date,draw_slot);
 create index if not exists orbit_draw_prizes_latest on public.orbit_draw_prizes(event_id,position,version desc);
 create index if not exists orbit_raw_captures_source_time on public.orbit_raw_captures(source_id,captured_at desc);
-create or replace view public.orbit_service_health as
+drop view if exists public.orbit_service_health;
+create view public.orbit_service_health as
 select
  (select max(finished_at) from orbit_collector_runs where status in ('SUCCESS','PARTIAL')) as last_collector_success,
  (select max(started_at) from orbit_collector_runs) as last_collector_run,

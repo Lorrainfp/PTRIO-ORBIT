@@ -9,6 +9,7 @@ function slope(a:number[]){const n=a.length;if(n<2)return 0;const xbar=(n-1)/2,y
 function transitions(a:number[]){const mat=Array.from({length:25},()=>Array(25).fill(0));for(let i=1;i<a.length;i++)mat[a[i-1]-1][a[i]-1]++;return mat;}
 function entropyRate(mat:number[][]){let total=0,weighted=0;for(const row of mat){const n=row.reduce((a,b)=>a+b,0);if(n){weighted+=n*H(row);total+=n;}}return total?weighted/total:0;}
 function mutualInfo(a:number[]){if(a.length<2)return 0;const prev=counts25(a.slice(0,-1)),next=counts25(a.slice(1)),mat=transitions(a),n=a.length-1;let joint=0;for(const row of mat){for(const x of row){if(x){const p=x/n;joint-=p*Math.log2(p)}}}return H(prev)+H(next)-joint;}
+function recencyScores(a:number[],halfLife=20){const decay=Math.exp(Math.log(0.5)/halfLife);const w=Array(25).fill(0);for(const g of a){for(let i=0;i<25;i++)w[i]*=decay;w[g-1]+=1;}const total=w.reduce((x,y)=>x+y,0);return w.map(x=>(x+0.5)/(total+12.5));}
 function scoresFor(engine:string,a:number[],mat:number[][]){
  const n=a.length,c=counts25(a),last=a.at(-1)??1,prob=mat[last-1].map(x=>(x+0.5)/(mat[last-1].reduce((u,v)=>u+v,0)+12.5));
  if(engine===engineIds[0])return c.map(x=>(x+0.5)/(n+12.5));
@@ -17,10 +18,12 @@ function scoresFor(engine:string,a:number[],mat:number[][]){
  if(engine===engineIds[3])return prob;
  if(engine===engineIds[4]){const hr=entropyRate(mat);return prob.map(p=>p*(1-hr/Math.log2(25)));}
  if(engine===engineIds[5]){const w=Math.max(1,Math.min(20,Math.floor(n/2)));const recent=counts25(a.slice(-w)),prior=counts25(a.slice(-2*w,-w));return recent.map((x,i)=>x/w-prior[i]/w);}
- if(engine===engineIds[6])return c.map(x=>(x+0.5)/(n+12.5));
+ if(engine===engineIds[6])return Array(25).fill(1/25);
+ if(engine===engineIds[7])return recencyScores(a,20);
  return c.map(x=>(x+0.5)/(n+12.5));
 }
 function logLossWalk(a:number[]){const min=20;if(a.length<=min)return null;let loss=0,k=0;const c=Array(25).fill(0);for(let i=0;i<a.length;i++){const g=a[i];if(i>=min){const den=i+12.5;loss-=Math.log2((c[g-1]+0.5)/den);k++;}c[g-1]++;}return k?loss/k:null;}
+function logLossRecency(a:number[],halfLife=20){const min=20;if(a.length<=min)return null;const decay=Math.exp(Math.log(0.5)/halfLife);const w=Array(25).fill(0);let loss=0,k=0;for(let i=0;i<a.length;i++){const g=a[i];if(i>=min){const den=w.reduce((x,y)=>x+y,0)+12.5;loss-=Math.log2((w[g-1]+0.5)/den);k++;}for(let j=0;j<25;j++)w[j]*=decay;w[g-1]+=1;}return k?loss/k:null;}
 async function api(base:string,key:string,path:string,method="GET",payload?:unknown,prefer?:string){
  const headers={apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json",...(prefer?{Prefer:prefer}:{})};
  const safeRetry=method.toUpperCase()==="GET"||(prefer||"").includes("resolution=ignore-duplicates");
@@ -56,17 +59,17 @@ Deno.serve(async(req)=>{
      for(const ev of evs){const gs=ev.prizes.map((p:any)=>Number(p.group));if(target==="TODOS")series.push(...gs);else{const pos=Number(target.slice(1))-1;series.push(gs[pos]);}}
      series=series.filter(x=>Number.isInteger(x)&&x>=1&&x<=25);if(series.length<2)continue;
      const c=counts25(series),mat=transitions(series),h=H(c),mi=mutualInfo(series),hr=entropyRate(mat);
-     const ll=logLossWalk(series),uniform=LOG25,gain=ll===null?null:uniform-ll;
+     const ll=logLossWalk(series),recencyLl=logLossRecency(series,20),uniform=LOG25,gain=ll===null?null:uniform-ll;
      const perEventGroups=target==="TODOS"?evs.map((e:any)=>e.prizes.map((p:any)=>Number(p.group)).filter((g:number)=>Number.isInteger(g)&&g>=1&&g<=25)):[];
      const repeatRate=perEventGroups.length?perEventGroups.filter((gs:number[])=>new Set(gs).size<gs.length).length/perEventGroups.length:null;
      const distinctMean=perEventGroups.length?perEventGroups.reduce((s:number,gs:number[])=>s+new Set(gs).size,0)/perEventGroups.length:null;
-     const observedMetrics:any={entropy_marginal_ratio:h/LOG25,entropy_rate_bits:hr,entropy_rate_ratio:hr/LOG25,conditional_mi_bits:mi,uniform_logloss_bits:uniform,frequency_baseline_logloss_bits:ll,frequency_gain_vs_uniform_bits:gain};
+     const observedMetrics:any={entropy_marginal_ratio:h/LOG25,entropy_rate_bits:hr,entropy_rate_ratio:hr/LOG25,conditional_mi_bits:mi,uniform_logloss_bits:uniform,frequency_baseline_logloss_bits:ll,frequency_gain_vs_uniform_bits:gain,recency_walkforward_logloss_bits:recencyLl,recency_gain_vs_uniform_bits:recencyLl===null?null:uniform-recencyLl};
      if(target==="TODOS"){observedMetrics.repeat_rate_real=repeatRate;observedMetrics.distinct_groups_real=distinctMean;}
      for(const engine of engineIds){
       const score=scoresFor(engine,series,mat);
       const refs=engine===engineIds[6]?await api(base,key,"orbit_synthetic_references?select=id,study_id,method,sample_size,metric,metric_value,ci_low,ci_high,parameters,source_document,version&engine_id=eq."+engine+"&universe=eq."+universe+"&target=eq."+target+"&limit=100"):[];
       const referenceComparisons=refs.map((r:any)=>{const observed=observedMetrics[r.metric];const reference=Number(r.metric_value);return{study_id:r.study_id,metric:r.metric,reference_value:reference,observed_value:observed??null,delta_observed_minus_reference:typeof observed==="number"?observed-reference:null,method:r.method,sample_size:r.sample_size,ci_low:r.ci_low,ci_high:r.ci_high,parameters:r.parameters,version:r.version};});
-      const summaryJson={sample_size:series.length,events:evs.length,entropy_marginal_bits:h,entropy_marginal_ratio:h/LOG25,entropy_rate_bits:hr,entropy_rate_ratio:hr/LOG25,conditional_mutual_information_bits:mi,uniform_logloss_bits:uniform,frequency_walkforward_logloss_bits:ll,uniform_minus_model_gain_bits:gain,observed_event_metrics:target==="TODOS"?{repeat_rate:repeatRate,mean_distinct_groups:distinctMean}:null,reference_available:refs.length>0,reference_count:refs.length,reference_comparisons:referenceComparisons,calibration_status:engine===engineIds[6]?(refs.length?"GLOBAL_HISTORICAL_REFERENCES_ONLY_NOT_ENGINE_SPECIFIC":"REFERENCE_MISSING"):"NOT_CALIBRATED_IN_THIS_ENGINE",comparison_note:"Comparações diagnósticas. Entropia online usa estimador plug-in e série concatenada por slot; referências históricas incluem estimadores corrigidos e amostras diferentes. Não interpretar deltas como validação preditiva.",score_semantics:engine===engineIds[6]?"REFERENCE_DIAGNOSTIC_ONLY_SCORE_REMAINS_FREQUENCY_FALLBACK":"DESCRIPTIVE_SCORE_NOT_HOMOLOGATED"};
+      const summaryJson={sample_size:series.length,events:evs.length,entropy_marginal_bits:h,entropy_marginal_ratio:h/LOG25,entropy_rate_bits:hr,entropy_rate_ratio:hr/LOG25,conditional_mutual_information_bits:mi,uniform_logloss_bits:uniform,frequency_walkforward_logloss_bits:ll,uniform_minus_model_gain_bits:gain,observed_event_metrics:target==="TODOS"?{repeat_rate:repeatRate,mean_distinct_groups:distinctMean}:null,reference_available:refs.length>0,reference_count:refs.length,reference_comparisons:referenceComparisons,calibration_status:engine===engineIds[6]?(refs.length?"GLOBAL_HISTORICAL_REFERENCES_ONLY_NOT_ENGINE_SPECIFIC":"REFERENCE_MISSING"):"NOT_CALIBRATED_IN_THIS_ENGINE",comparison_note:"Comparações diagnósticas. Entropia online usa estimador plug-in e série concatenada por slot; referências históricas incluem estimadores corrigidos e amostras diferentes. Não interpretar deltas como validação preditiva.",score_semantics:engine===engineIds[6]?"REFERENCE_DIAGNOSTIC_ONLY_NO_GROUP_RANKING":engine===engineIds[7]?"RECENCY_WEIGHTED_FORECAST_HALF_LIFE_20":"DESCRIPTIVE_SCORE_NOT_HOMOLOGATED"};
       const runId=crypto.randomUUID();const cutoffAt=new Date().toISOString();runIds.push(runId);runMap[engine+"|"+target+"|"+(slot||"ALL")]={id:runId,scores:score,cutoffAt,sampleSize:series.length};
       runPayloads.push({id:runId,engine_id:engine,engine_version:VERSION,mode:"LIVE",universe,target,slot:slot?slot:null,date_from:evs[0].draw_date,date_to:evs.at(-1).draw_date,cutoff_at:cutoffAt,dataset_sha256:datasetHash,parameters:{version:VERSION,window:20,laplace_alpha:0.5,source:"OFFICIAL_CONFIRMED_ONLY"},result_summary:summaryJson});
       const ordered=score.map((v:number,i:number)=>({animal_group:i+1,score:Number.isFinite(v)?v:0})).sort((a:any,b:any)=>b.score-a.score||a.animal_group-b.animal_group);
@@ -90,6 +93,7 @@ Deno.serve(async(req)=>{
     const existing=await api(base,key,"orbit_forecasts?select=id,engine_id,engine_version,target&target_date=eq."+targetDate+"&target_slot=eq."+slotKey+"&limit=1000");
     const existingKeys=new Set(existing.map((x:any)=>x.engine_id+"|"+x.engine_version+"|"+x.target));
     for(const engine of engineIds)for(const target of targets){
+     if(engine===engineIds[6])continue;
      const keyRun=runMap[engine+"|"+target+"|"+slotKey];const identity=engine+"|"+VERSION+"|"+target;
      if(!keyRun||existingKeys.has(identity))continue;
      const ordered=keyRun.scores.map((v:number,i:number)=>({animal_group:i+1,score:Number.isFinite(v)?v:0})).sort((a:any,b:any)=>b.score-a.score||a.animal_group-b.animal_group);

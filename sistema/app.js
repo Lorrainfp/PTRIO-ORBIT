@@ -26,7 +26,7 @@ return{id:"cloud:"+e.id,date:e.draw_date,time:String(e.draw_slot).slice(0,5),uni
 }
 async function load(){try{let d=await dbopen();const local=await new Promise((ok,no)=>{let r=d.transaction(STORE).objectStore(STORE).getAll();r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});d.close();S.rows=local;
 try{const cloud=await loadCloud();if(cloud){S.rows=cloud.concat(local);S.cloudReady=true}}catch(e){console.warn("Falha no banco central",e);S.cloudReady=false}
-}catch(e){console.warn(e)}apply()}
+}catch(e){console.warn(e)}apply();const active=document.querySelector("[data-page].active");if(active&&active.dataset.page!=="overview")show(active.dataset.page);}
 function csv(text){
 let lines=text.replace(/^\uFEFF/,"").split(/\r?\n/).filter(Boolean);
 if(!lines.length)return [];

@@ -27,15 +27,12 @@ jobs:
         env:
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
         run: supabase db push --password "$SUPABASE_DB_PASSWORD"
-      - name: Configurar segredos da Edge Function
+      - name: Configurar token privado das Edge Functions
         env:
           SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           ORBIT_COLLECTOR_TOKEN: ${{ secrets.ORBIT_COLLECTOR_TOKEN }}
         run: |
           supabase secrets set --project-ref "$SUPABASE_PROJECT_REF" \
-            SUPABASE_URL="https://$SUPABASE_PROJECT_REF.supabase.co" \
-            SUPABASE_SERVICE_ROLE_KEY="$SUPABASE_SERVICE_ROLE_KEY" \
             ORBIT_COLLECTOR_TOKEN="$ORBIT_COLLECTOR_TOKEN"
       - name: Publicar coletor
         env:

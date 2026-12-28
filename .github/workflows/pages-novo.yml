@@ -43,6 +43,8 @@ jobs:
           test -s sistema/sw.js
           test -s sistema/icon.svg
           test -s sistema/security.js
+          grep -Fq '"./security.js"' sistema/sw.js
+          ! grep -Eq '\bhh\(' sistema/app.js
           test -s sistema/scripts/test_security.js
           grep -Fq 'workflow_run:' .github/workflows/pages-novo.yml
           grep -Fq "workflows: [\"Deploy backend central PT-RIO ORBIT\"]" .github/workflows/pages-novo.yml

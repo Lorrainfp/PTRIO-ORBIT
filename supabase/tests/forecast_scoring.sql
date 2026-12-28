@@ -38,5 +38,18 @@ begin
  if (select count(*) from public.orbit_forecasts where id in ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','cccccccc-cccc-4ccc-8ccc-cccccccccccc') and status='PREREGISTERED') <> 3 then raise exception 'Forecast source rows must remain immutable'; end if;
  if exists(select 1 from public.orbit_outcome_links where forecast_id='dddddddd-dddd-4ddd-8ddd-dddddddddddd') then raise exception 'A forecast registered after the scheduled event cutoff must not be scored'; end if;
  if (select status from public.orbit_forecasts where id='dddddddd-dddd-4ddd-8ddd-dddddddddddd') <> 'PREREGISTERED' then raise exception 'A late forecast must remain pending, not be scored'; end if;
-end $$;
+end $;
+
+do $
+begin
+ begin
+  insert into public.orbit_forecasts
+  (id,engine_run_id,universe,engine_id,engine_version,target,target_date,target_slot,registered_at,cutoff_at,dataset_sha256,selected_groups,selected_group,baseline_name,rationale,calendar_status,probability_status,score_semantics)
+  values
+  ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','11111111-1111-4111-8111-111111111111','FEDERAL_OFICIAL','frequency_distribution_v1','test_v2','G3','2026-01-01','12:00','2026-01-01 13:58:00+00','2026-01-01 13:59:00+00',repeat('e',64),array[7]::smallint[],7,'test','{}','VALIDATED','NORMALIZED_NOT_CALIBRATED','PROBABILITY_ESTIMATE');
+  raise exception 'A forecast with a universe different from its engine run must be rejected';
+ exception when check_violation then
+  null;
+ end;
+end $;
 rollback;

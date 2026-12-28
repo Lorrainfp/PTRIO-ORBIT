@@ -56,7 +56,27 @@ jobs:
           test -s artifacts/predeploy/schema.sql
           test -s artifacts/predeploy/data.sql
           sha256sum artifacts/predeploy/roles.sql artifacts/predeploy/schema.sql artifacts/predeploy/data.sql > artifacts/predeploy/SHA256SUMS
-      - name: Guardar backup como artefato antes da implantação
+      - name: Pré-visualizar migrations remotas sem gravar
+        env:
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          supabase db push --password "$SUPABASE_DB_PASSWORD" --remote --dry-run | tee artifacts/predeploy/migrations-preview.txt
+          test -s artifacts/predeploy/migrations-preview.txt
+      - name: Criptografar e validar o backup
+        env:
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          tar -czf artifacts/predeploy/database-backup.tar.gz -C artifacts/predeploy roles.sql schema.sql data.sql
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$SUPABASE_DB_PASSWORD" --symmetric --cipher-algo AES256 --output artifacts/predeploy/database-backup.tar.gz.gpg artifacts/predeploy/database-backup.tar.gz
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$SUPABASE_DB_PASSWORD" --decrypt --output /tmp/orbit-predeploy-check.tar.gz artifacts/predeploy/database-backup.tar.gz.gpg
+          tar -tzf /tmp/orbit-predeploy-check.tar.gz | grep -Fxq roles.sql
+          tar -tzf /tmp/orbit-predeploy-check.tar.gz | grep -Fxq schema.sql
+          tar -tzf /tmp/orbit-predeploy-check.tar.gz | grep -Fxq data.sql
+          rm -f artifacts/predeploy/roles.sql artifacts/predeploy/schema.sql artifacts/predeploy/data.sql artifacts/predeploy/database-backup.tar.gz /tmp/orbit-predeploy-check.tar.gz
+          sha256sum artifacts/predeploy/database-backup.tar.gz.gpg artifacts/predeploy/migrations-preview.txt > artifacts/predeploy/SHA256SUMS
+      - name: Guardar backup criptografado como artefato antes da implantação
         uses: actions/upload-artifact@v4
         with:
           name: orbit-predeploy-backup-${{ github.run_id }}

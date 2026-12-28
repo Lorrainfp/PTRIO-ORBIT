@@ -3,7 +3,7 @@
 Respects robots.txt, stores original HTML + SHA-256, imports only the first five prizes,
 and never auto-confirms a secondary-source result.
 """
-import os,re,sys,json,time,hashlib,urllib.request,urllib.parse,urllib.robotparser
+import os,re,sys,json,time,hashlib,calendar,urllib.request,urllib.parse,urllib.robotparser
 from pathlib import Path
 from datetime import date,datetime,timezone
 from html.parser import HTMLParser
@@ -36,11 +36,11 @@ def robot_delay():
     try:
         with urllib.request.urlopen(req,timeout=20) as r:txt=r.read().decode("utf-8","replace")
     except urllib.error.HTTPError as e:
-        if e.code==404:return 1.2
+        if e.code==404:REPORT["robots_allowed"]=True;return 1.2
         raise RuntimeError("Não foi possível validar robots.txt: HTTP "+str(e.code))
     rp=urllib.robotparser.RobotFileParser();rp.set_url(BASE_URL+"/robots.txt");rp.parse(txt.splitlines())
     if not rp.can_fetch(UA,BASE_URL+"/historico.html"):raise RuntimeError("robots.txt não autoriza o arquivo histórico")
-    delay=rp.crawl_delay(UA) or rp.crawl_delay("*") or 1.2
+    global ROBOTS\n    ROBOTS=rp\n    delay=rp.crawl_delay(UA) or rp.crawl_delay("*") or 1.2
     REPORT["robots_allowed"]=True
     return max(1.0,float(delay))
 class Links(HTMLParser):
@@ -140,7 +140,7 @@ def main():
                 REPORT["months_skipped"]+=1;continue
             rest("orbit_backfill_months?on_conflict=source_id,month_start","POST",{"source_id":source_id,"month_start":month_start(y,m),"status":"RUNNING","started_at":datetime.now(timezone.utc).isoformat()},"resolution=merge-duplicates,return=minimal")
         try:
-            st,ct,month_html=fetch(month_url)
+            if ROBOTS and not ROBOTS.can_fetch(UA,month_url):raise RuntimeError("robots.txt bloqueou "+month_url)\n            st,ct,month_html=fetch(month_url)\n            time.sleep(delay)
             if st!=200:raise RuntimeError("Mês HTTP "+str(st))
             ml=Links();ml.feed(month_html.decode("utf-8","replace"))
             day_urls=sorted({urljoin(BASE_URL,h) for h in ml.hrefs if re.search(r"resultados-do-bicho-\d{2}-\d{2}-\d{4}\.html",h)})
@@ -148,7 +148,7 @@ def main():
             if MAX_PAGES:day_urls=day_urls[:MAX_PAGES]
             captures=[];parsed_by_url={};bad_by_url={}
             for url in day_urls:
-                status,ctype,body=fetch(url);REPORT["pages_fetched"]+=1
+                if ROBOTS and not ROBOTS.can_fetch(UA,url):raise RuntimeError("robots.txt bloqueou "+url)\n                status,ctype,body=fetch(url);REPORT["pages_fetched"]+=1
                 if status!=200:REPORT["errors"].append("HTTP "+str(status)+" "+url);time.sleep(delay);continue
                 obs,bad=parse_day(body,url)
                 REPORT["pages_parsed"]+=1 if obs else 0;REPORT["observations"]+=len(obs);REPORT["invalid_group_rows"]+=len(bad)
@@ -172,10 +172,10 @@ def main():
                     for x in parsed_by_url.get(url,[]):
                         rows.append({"raw_capture_id":rid,"source_id":source_id,"universe":"PTI_REGULAR","draw_date":x["date"],"draw_slot":x["slot"],"position":x["position"],"milhar":x["milhar"],"animal_group":x["group"],"parser_version":"eojogodobicho_archive_v1"})
                     for x in bad_by_url.get(url,[]):
-                        badrows.append({"raw_capture_id":rid,"universe":"PTI_REGULAR","draw_date":x["date"],"draw_slot":x["slot"],"position":x["position"],"reason_code":"ARCHIVE_GROUP_MISMATCH","dedupe_key":"eojogo:"+cap["content_sha256"]+":"+str(x["position"]),"details":x})
+                        badrows.append({"raw_capture_id":rid,"universe":"PTI_REGULAR","draw_date":x["date"],"draw_slot":x["slot"],"position":x["position"],"reason_code":"ARCHIVE_GROUP_MISMATCH","dedupe_key":"eojogo:"+cap["content_sha256"]+":"+x["date"]+":"+x["slot"]+":"+str(x["position"]),"details":x})
                 for part in batches(rows,500):rest("orbit_source_observations?on_conflict=raw_capture_id,draw_date,draw_slot,position","POST",part,"resolution=ignore-duplicates,return=minimal")
                 for part in batches(badrows,250):rest("orbit_quarantine?on_conflict=dedupe_key","POST",part,"resolution=ignore-duplicates,return=minimal")
-                rest("rpc/orbit_reconcile_month","POST",{"p_from":month_start(y,m),"p_to":f"{y:04d}-{m:02d}-31","p_universe":"PTI_REGULAR"})
+                rest("rpc/orbit_reconcile_month","POST",{"p_from":month_start(y,m),"p_to":f"{y:04d}-{m:02d}-{calendar.monthrange(y,m)[1]:02d}","p_universe":"PTI_REGULAR"})
                 rest("orbit_backfill_months?on_conflict=source_id,month_start","POST",{"source_id":source_id,"month_start":month_start(y,m),"status":"COMPLETED","pages_found":len(day_urls),"pages_parsed":sum(1 for x in parsed_by_url.values() if x),"observations_inserted":sum(len(x) for x in parsed_by_url.values()),"completed_at":datetime.now(timezone.utc).isoformat()},"resolution=merge-duplicates,return=minimal")
             page_total+=len(day_urls)
         except Exception as e:

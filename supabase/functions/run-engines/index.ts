@@ -103,7 +103,7 @@ Deno.serve(async(req)=>{
      for(const ev of evs){const gs=ev.prizes.map((p:any)=>Number(p.group));if(target==="TODOS")series.push(...gs);else{const pos=Number(target.slice(1))-1;series.push(gs[pos]);}}
      series=series.filter(x=>Number.isInteger(x)&&x>=1&&x<=25);if(series.length<2)continue;
      const c=counts25(series),mat=transitions(series),h=H(c),mi=mutualInfo(series),hr=entropyRate(mat);
-     const ll=logLossWalk(series,100),recencyLl=logLossRecency(series,20,100),uniform=LOG25,gain=ll===null?null:uniform-ll;
+     const ll=target==="TODOS"?null:logLossWalk(series,100),recencyLl=target==="TODOS"?null:logLossRecency(series,20,100),uniform=target==="TODOS"?null:LOG25,gain=ll===null||uniform===null?null:uniform-ll;
      const perEventGroups=target==="TODOS"?evs.map((e:any)=>e.prizes.map((p:any)=>Number(p.group)).filter((g:number)=>Number.isInteger(g)&&g>=1&&g<=25)):[];
      const repeatRate=perEventGroups.length?perEventGroups.filter((gs:number[])=>new Set(gs).size<gs.length).length/perEventGroups.length:null;
      const distinctMean=perEventGroups.length?perEventGroups.reduce((s:number,gs:number[])=>s+new Set(gs).size,0)/perEventGroups.length:null;

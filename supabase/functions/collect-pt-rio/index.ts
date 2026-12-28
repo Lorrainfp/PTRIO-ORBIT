@@ -81,7 +81,9 @@ async function allowedByRobots(base:string,path:string){
  }catch{return false;}
 }
 async function rest(base:string,key:string,path:string,init:RequestInit={}){
- const r=await fetch(base+"/rest/v1/"+path,{...init,headers:{apikey:key,authorization:"Bearer "+key,"content-type":"application/json",...(init.headers||{})}});
+ const headers=new Headers({"apikey":key,"authorization":"Bearer "+key,"content-type":"application/json"});
+ if(init.headers)new Headers(init.headers).forEach((v,k)=>headers.set(k,v));
+ const r=await fetch(base+"/rest/v1/"+path,{...init,headers});
  const body=await r.text(); if(!r.ok)throw new Error("Supabase REST "+r.status+": "+body.slice(0,400));
  return body?JSON.parse(body):null;
 }

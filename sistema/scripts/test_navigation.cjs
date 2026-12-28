@@ -7,7 +7,8 @@ const css = fs.readFileSync("sistema/styles.css", "utf8");
 
 const primary = [...html.matchAll(/<button[^>]*data-page="([^"]+)"[^>]*>([^<]+)<\/button>/g)]
   .map(([, page, label]) => ({ page, label: label.trim() }));
-console.log("check: primary navigation", primary);\nassert.deepEqual(primary, [
+console.log("check: primary navigation", primary);
+assert.deepEqual(primary, [
   { page: "overview", label: "Início" },
   { page: "motors", label: "Palpites" },
   { page: "performance", label: "Desempenho" },
@@ -16,7 +17,8 @@ console.log("check: primary navigation", primary);\nassert.deepEqual(primary, [
 ], "A navegação principal deve ter exatamente cinco áreas, na ordem aprovada.");
 
 const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(([, id]) => id);
-console.log("check: ids", ids.length);\nassert.equal(ids.length, new Set(ids).size, "Não pode haver IDs HTML duplicados.");
+console.log("check: ids", ids.length);
+assert.equal(ids.length, new Set(ids).size, "Não pode haver IDs HTML duplicados.");
 
 for (const id of [
   "app", "view", "export-data", "today-results", "next-forecasts",
@@ -27,18 +29,22 @@ for (const id of [
   "db-status", "db-status-operational",
 ]) assert.match(html, new RegExp('id="' + id + '"'), "Controle legado preservado: " + id);
 
-console.log("check: routes");\nfor (const route of ["real", "pti", "federal", "import", "calendar", "audit"]) {
+console.log("check: routes");
+for (const route of ["real", "pti", "federal", "import", "calendar", "audit"]) {
   assert.match(js, new RegExp("data-route=['\"]" + route + "['\"]"),
     "A área Mais deve manter acesso à rota " + route);
 }
-console.log("check: route declarations");\nfor (const route of ["overview", "motors", "performance", "studies", "more", "real", "pti", "federal", "import", "calendar", "audit"]) {
+console.log("check: route declarations");
+for (const route of ["overview", "motors", "performance", "studies", "more", "real", "pti", "federal", "import", "calendar", "audit"]) {
   assert.match(js, new RegExp(route + ':"'), "Rota não declarada: " + route);
 }
-console.log("check: performance");\nassert.match(js, /performance:"[\s\S]*?renderPerformance\(\)/,
+console.log("check: performance");
+assert.match(js, /performance:"[\s\S]*?renderPerformance\(\)/,
   "Desempenho deve ter tela própria.");
 assert.match(js, /v\.querySelectorAll\("\[data-route\]"\)/,
   "Os atalhos da área Mais devem responder ao toque.");
-console.log("check: css");\nassert.match(css, /@media\(max-width:700px\)/,
+console.log("check: css");
+assert.match(css, /@media\(max-width:700px\)/,
   "Layout móvel dedicado ausente.");
 assert.match(css, /env\(safe-area-inset-bottom\)/,
   "A navegação móvel deve respeitar a área segura inferior.");

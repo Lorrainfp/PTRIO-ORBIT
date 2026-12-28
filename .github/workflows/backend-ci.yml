@@ -47,7 +47,7 @@ jobs:
           printf 'ORBIT_COLLECTOR_TOKEN=orbit-ci-integration-token\n' > supabase/functions/.env
       - name: Subir Supabase local descartável
         run: supabase start -x studio,mailpit,imgproxy
-      - name: Aplicar todas as migrações no PostgreSQL real
+      - name: Aplicar migrações no PostgreSQL local descartável
         run: supabase db reset
       - name: Instalar cliente PostgreSQL para teste de integração
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
@@ -61,6 +61,10 @@ jobs:
           DB_URL="$(supabase status -o env | sed -n 's/^DB_URL=//p' | tr -d '"')"
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/forecast_scoring.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/engine_run_lifecycle.sql
+      - name: Testar privilégios e isolamento de dados
+        run: |
+          DB_URL="$(supabase status -o env | sed -n 's/^DB_URL=//p' | tr -d '"')"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/security_privileges.sql
       - name: Testar fluxo integrado dos oito motores até a apuração
         run: |
           set -euo pipefail

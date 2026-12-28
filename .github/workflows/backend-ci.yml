@@ -1,5 +1,6 @@
 name: Validar backend PT-RIO ORBIT
 on:
+  workflow_dispatch:
   push:
     branches: [main]
     paths:

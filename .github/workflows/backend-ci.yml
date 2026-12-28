@@ -26,6 +26,16 @@ jobs:
         run: python -m pip install --disable-pip-version-check pglast
       - name: Validar sintaxe das migrações PostgreSQL
         run: python sistema/scripts/validate_sql.py
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Subir Supabase local descartável
+        run: supabase start -x studio,inbucket,imgproxy,edge-runtime
+      - name: Aplicar todas as migrações no PostgreSQL real
+        run: supabase db reset
+      - name: Encerrar Supabase local
+        if: always()
+        run: supabase stop --no-backup
       - name: Verificar sintaxe e tipos das Edge Functions
         run: deno check supabase/functions/collect-pt-rio/index.ts supabase/functions/run-engines/index.ts
       - name: Testar parsers contra páginas reais das fontes PT-RIO

@@ -9,7 +9,7 @@ const [events,health,coverage,calendar]=await Promise.all([
 fetch(url+"/rest/v1/orbit_dashboard_events?select=id,universe,draw_date,draw_slot,status,prizes&universe=eq.PTI_REGULAR&status=eq.OFFICIAL_CONFIRMED&order=draw_date.asc,draw_slot.asc&limit=20000",{headers}),
 fetch(url+"/rest/v1/orbit_service_health?select=*",{headers}),
 fetch(url+"/rest/v1/orbit_historical_coverage?select=*&universe=eq.PTI_REGULAR",{headers}),
-fetch(url+"/rest/v1/orbit_observed_calendar?select=*&order=weekday.asc,draw_slot.asc&limit=500",{headers})
+fetch(url+"/rest/v1/orbit_observed_calendar?select=*&universe=eq.PTI_REGULAR&order=weekday.asc,draw_slot.asc&limit=500",{headers})
 ]);
 if(!events.ok)throw new Error("Banco central: "+events.status);
 const raw=await events.json();S.cloudHealth=health.ok?(await health.json())[0]||null:null;S.historicalCoverage=coverage.ok?await coverage.json():[];S.calendarEvidence=calendar.ok?await calendar.json():[];

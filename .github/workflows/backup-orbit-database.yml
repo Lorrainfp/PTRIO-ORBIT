@@ -1,5 +1,8 @@
 name: Backup diário privado do banco PT-RIO ORBIT
 on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/backup-orbit-database.yml"]
   workflow_dispatch:
   schedule:
     - cron: "37 4 * * *"
@@ -14,48 +17,83 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: 3.0.0
-      - name: Verificar credenciais de backup
+      - name: Validar credenciais de backup
         env:
-          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
-          test -n "$SUPABASE_DB_URL"
-          test -n "$SUPABASE_SERVICE_ROLE_KEY"
+          set -euo pipefail
+          test -n "$SUPABASE_PROJECT_REF"
+          test -n "$SUPABASE_ACCESS_TOKEN"
           test -n "$SUPABASE_DB_PASSWORD"
+          test -n "$SUPABASE_SERVICE_ROLE_KEY"
+      - name: Vincular o projeto Supabase
+        env:
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: supabase link --project-ref "$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
       - name: Exportar roles, schema e dados
         env:
-          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
         run: |
           set -euo pipefail
-          supabase db dump --remote="$SUPABASE_DB_URL" -f roles.sql --role-only
-          supabase db dump --remote="$SUPABASE_DB_URL" -f schema.sql
-          supabase db dump --remote="$SUPABASE_DB_URL" -f data.sql --data-only --use-copy -x "storage.buckets_vectors" -x "storage.vector_indexes"
-          ARCHIVE="ptrio-orbit-backup-$(date -u +%Y%m%dT%H%M%SZ).tar.gz"
-          tar -czf "$ARCHIVE" roles.sql schema.sql data.sql
+          mkdir -p backup
+          STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+          ARCHIVE="ptrio-orbit-backup-${STAMP}.tar.gz"
+          printf "%s\n" "$ARCHIVE" > backup/archive-name.txt
+          supabase db dump --remote="$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --file backup/roles.sql --role-only
+          supabase db dump --remote="$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --file backup/schema.sql
+          supabase db dump --remote="$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --file backup/data.sql --data-only --use-copy -x "storage.buckets_vectors" -x "storage.vector_indexes"
+          test -f backup/roles.sql
+          test -s backup/schema.sql
+          test -f backup/data.sql
+          tar -czf "backup/$ARCHIVE" -C backup roles.sql schema.sql data.sql
+      - name: Criptografar, descriptografar e conferir integridade
+        env:
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          ARCHIVE="$(cat backup/archive-name.txt)"
           printf %s "$SUPABASE_DB_PASSWORD" > /tmp/orbit-backup-passphrase
           chmod 600 /tmp/orbit-backup-passphrase
-          gpg --batch --yes --pinentry-mode loopback --passphrase-file /tmp/orbit-backup-passphrase --symmetric --cipher-algo AES256 --output "$ARCHIVE.gpg" "$ARCHIVE"
-          gpg --batch --yes --pinentry-mode loopback --passphrase-file /tmp/orbit-backup-passphrase --decrypt --output /tmp/orbit-backup-verify.tar.gz "$ARCHIVE.gpg"
-          tar -tzf /tmp/orbit-backup-verify.tar.gz | grep -Fxq roles.sql
-          tar -tzf /tmp/orbit-backup-verify.tar.gz | grep -Fxq schema.sql
-          tar -tzf /tmp/orbit-backup-verify.tar.gz | grep -Fxq data.sql
-          sha256sum "$ARCHIVE.gpg" > "$ARCHIVE.gpg.sha256"
-          rm -f roles.sql schema.sql data.sql "$ARCHIVE" /tmp/orbit-backup-passphrase /tmp/orbit-backup-verify.tar.gz
-      - name: Enviar backup para bucket privado
+          gpg --batch --yes --pinentry-mode loopback --passphrase-file /tmp/orbit-backup-passphrase --symmetric --cipher-algo AES256 --output "backup/$ARCHIVE.gpg" "backup/$ARCHIVE"
+          gpg --batch --yes --pinentry-mode loopback --passphrase-file /tmp/orbit-backup-passphrase --decrypt --output /tmp/orbit-backup-verify.tar.gz "backup/$ARCHIVE.gpg"
+          tar -tzf /tmp/orbit-backup-verify.tar.gz > /tmp/orbit-backup-files.txt
+          grep -Fxq roles.sql /tmp/orbit-backup-files.txt
+          grep -Fxq schema.sql /tmp/orbit-backup-files.txt
+          grep -Fxq data.sql /tmp/orbit-backup-files.txt
+          (cd backup && sha256sum "$ARCHIVE.gpg" > "$ARCHIVE.gpg.sha256" && sha256sum -c "$ARCHIVE.gpg.sha256")
+          rm -f backup/roles.sql backup/schema.sql backup/data.sql "backup/$ARCHIVE" /tmp/orbit-backup-passphrase /tmp/orbit-backup-verify.tar.gz /tmp/orbit-backup-files.txt
+      - name: Enviar somente backup criptografado ao bucket privado
         env:
           SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
           set -euo pipefail
-          FILE=$(ls ptrio-orbit-backup-*.tar.gz.gpg)
-          for ITEM in "$FILE" "$FILE.sha256"; do
+          ARCHIVE="$(cat backup/archive-name.txt)"
+          FILE="backup/$ARCHIVE.gpg"
+          CHECKSUM="$FILE.sha256"
+          for ITEM in "$FILE" "$CHECKSUM"; do
+            NAME="$(basename "$ITEM")"
             curl --fail --silent --show-error \
-              -X POST "https://$SUPABASE_PROJECT_REF.supabase.co/storage/v1/object/orbit-backups/$ITEM" \
+              -X POST "https://$SUPABASE_PROJECT_REF.supabase.co/storage/v1/object/orbit-backups/$NAME" \
               -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
               -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
               -H "Content-Type: application/octet-stream" \
-              -H "x-upsert: true" \
+              -H "x-upsert: false" \
               --data-binary "@$ITEM"
           done
+      - name: Guardar cópia criptografada de auditoria
+        uses: actions/upload-artifact@v4
+        with:
+          name: ptrio-orbit-daily-backup-${{ github.run_id }}
+          path: |
+            backup/*.tar.gz.gpg
+            backup/*.tar.gz.gpg.sha256
+          if-no-files-found: error
+          retention-days: 30

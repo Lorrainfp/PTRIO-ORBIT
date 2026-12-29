@@ -48,7 +48,7 @@ jobs:
           mkdir -p supabase/functions
           printf 'ORBIT_COLLECTOR_TOKEN=orbit-ci-integration-token\n' > supabase/functions/.env
       - name: Subir Supabase local descartável
-        run: supabase start -x studio,mailpit,imgproxy
+        run: supabase start -x studio,mailpit,imgproxy,logflare,vector
       - name: Aplicar migrações no PostgreSQL local descartável
         run: supabase db reset
       - name: Testar pacote de backup criptografado no banco descartável
@@ -59,7 +59,8 @@ jobs:
           mkdir -p /tmp/orbit-predeploy-test
           supabase db dump --local --file /tmp/orbit-predeploy-test/roles.sql --role-only
           supabase db dump --local --file /tmp/orbit-predeploy-test/schema.sql
-          supabase db dump --local --file /tmp/orbit-predeploy-test/data.sql --data-only --use-copy
+          # Excluir índices vetoriais gerenciados pelo Supabase, como no backup diário.
+          supabase db dump --local --file /tmp/orbit-predeploy-test/data.sql --data-only --use-copy -x "storage.buckets_vectors" -x "storage.vector_indexes"
           test -f /tmp/orbit-predeploy-test/roles.sql
           test -s /tmp/orbit-predeploy-test/schema.sql
           test -f /tmp/orbit-predeploy-test/data.sql
@@ -73,6 +74,66 @@ jobs:
           (cd /tmp/orbit-predeploy-test && sha256sum backup.tar.gz.gpg > SHA256SUMS && sha256sum -c SHA256SUMS)
       - name: Instalar cliente PostgreSQL para teste de integração
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Restaurar backup em Supabase temporário isolado
+        env:
+          ORBIT_BACKUP_TEST_PASSWORD: "orbit-ci-backup-passphrase-only"
+        run: |
+          set -euo pipefail
+          RESTORE_DIR="/tmp/orbit-restore-stack"
+          INPUT_DIR="/tmp/orbit-restore-input"
+          mkdir -p "$RESTORE_DIR" "$INPUT_DIR"
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$ORBIT_BACKUP_TEST_PASSWORD" --decrypt --output "$INPUT_DIR/backup.tar.gz" /tmp/orbit-predeploy-test/backup.tar.gz.gpg
+          tar -xzf "$INPUT_DIR/backup.tar.gz" -C "$INPUT_DIR"
+          test -s "$INPUT_DIR/roles.sql"
+          test -s "$INPUT_DIR/schema.sql"
+          test -f "$INPUT_DIR/data.sql"
+          cp -R supabase "$RESTORE_DIR/supabase"
+          sed -i 's/^project_id = "ptrio-orbit"$/project_id = "ptrio-orbit-restore"/' "$RESTORE_DIR/supabase/config.toml"
+          # O CI já acrescentou uma seção [db] ao config.toml da stack principal
+          # para escolher uma porta livre. Remova essa seção antes de definir as
+          # portas exclusivas da stack isolada, evitando tabelas TOML duplicadas.
+          python - "$RESTORE_DIR/supabase/config.toml" <<'PY'
+          from pathlib import Path
+          import re
+          import sys
+
+          path = Path(sys.argv[1])
+          config = path.read_text()
+          config, count = re.subn(r"(?ms)^\[db\][ \t]*\n.*?(?=^\[|\Z)", "", config)
+          if count > 1:
+              raise SystemExit(f"Configuração inesperada: {count} seções [db] removidas")
+          path.write_text(config.rstrip() + "\n")
+          PY
+          cat >> "$RESTORE_DIR/supabase/config.toml" <<'TOML'
+
+          [api]
+          port = 55431
+
+          [db]
+          port = 55432
+          shadow_port = 55430
+
+          [db.migrations]
+          enabled = false
+
+          [db.seed]
+          enabled = false
+
+          TOML
+          cleanup_restore() {
+            (cd "$RESTORE_DIR" && supabase stop --no-backup) >/dev/null 2>&1 || true
+          }
+          trap cleanup_restore EXIT
+          (cd "$RESTORE_DIR" && supabase start -x studio,mailpit,imgproxy,logflare,vector,edge-runtime,gotrue,kong,postgres-meta,postgrest,realtime,storage-api,supavisor)
+          RESTORE_STATUS="$(cd "$RESTORE_DIR" && supabase status -o env)"
+          RESTORE_URL="$(printf '%s\n' "$RESTORE_STATUS" | sed -n 's/^DB_URL=//p' | tr -d '"')"
+          test -n "$RESTORE_URL"
+          psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -f "$INPUT_DIR/roles.sql"
+          psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -f "$INPUT_DIR/schema.sql"
+          psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -f "$INPUT_DIR/data.sql"
+          RESTORED_SOURCES="$(psql "$RESTORE_URL" -At -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM public.orbit_sources')"
+          test "$RESTORED_SOURCES" -ge 1
+          echo "Restauração de schema e dados em Supabase descartável concluída; fontes restauradas: $RESTORED_SOURCES"
       - name: Testar bootstrap idempotente do Vault e pg_cron
         run: |
           DB_URL="$(supabase status -o env | sed -n 's/^DB_URL=//p' | tr -d '\"')"

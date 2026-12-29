@@ -72,3 +72,10 @@ body{overscroll-behavior-y:contain}
   header{padding-top:2px}
   #page-title{letter-spacing:-.025em}
 }
+
+/* Janela de oportunidade: controle percentual único e horizontal. */
+.opportunity-control{grid-column:1/-1;display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px;min-width:0;color:var(--text)!important;font-size:13px!important}
+.opportunity-control output{font-size:20px;font-weight:750;color:var(--mint);font-variant-numeric:tabular-nums}
+.opportunity-control input[type=range]{grid-column:1/-1;width:100%;padding:0;accent-color:var(--mint);cursor:ew-resize;min-height:30px}
+.opportunity-control small{grid-column:1/-1;font-size:11px}
+@media(max-width:700px){.toolbar{grid-template-columns:1fr 1fr}.opportunity-control{grid-column:1/-1}.opportunity-control input[type=range]{min-height:40px}}

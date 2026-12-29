@@ -1,0 +1,41 @@
+name: Verificar importação histórica no banco central
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/verify-legacy-migration.yml"
+      - "sistema/scripts/verify_legacy_migration.py"
+  workflow_run:
+    workflows: ["Migrar histórico preservado para o banco central"]
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    if: ${{ github.event_name == 'push' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Localizar relatório da importação
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          MIGRATION_RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_run" ]; then
+            RUN_ID="$MIGRATION_RUN_ID"
+          else
+            RUN_ID="$(gh run list --workflow migrate-legacy-history.yml --json databaseId,conclusion --jq '[.[] | select(.conclusion == "success")][0].databaseId')"
+          fi
+          test -n "$RUN_ID"
+          mkdir -p migration-report
+          gh run download "$RUN_ID" --name ptrio-central-migration-report --dir migration-report
+          test -s migration-report/orbit-migration-report.json
+      - name: Conferir contagens diretamente no Supabase (somente leitura)
+        env:
+          SUPABASE_URL: https://${{ vars.SUPABASE_PROJECT_REF }}.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          MIGRATION_REPORT: migration-report/orbit-migration-report.json
+        run: python sistema/scripts/verify_legacy_migration.py

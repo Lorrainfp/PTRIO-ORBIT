@@ -202,6 +202,8 @@ def restore_storage(base_url: str, key: str, input_dir: Path) -> tuple[int, int]
             raise ApiError(f"Arquivo local ausente ou com hash inválido: {bucket}/{object_name}")
         headers = {"x-upsert": "true"}
         content_type = item.get("content_type") or "application/octet-stream"
+        if item.get("cache_control"):
+            headers["cache-control"] = str(item["cache_control"])
         encoded = quote(object_name, safe="/")
         api_request(
             base_url, key, "POST",

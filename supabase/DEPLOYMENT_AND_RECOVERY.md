@@ -41,15 +41,31 @@ O workflow **Backup diário privado do banco PT-RIO ORBIT** é agendado para 04:
 
 A limpeza dos artefatos antigos do GitHub Actions ocorre **somente depois** de o novo backup ter sido restaurado com sucesso. Se a criação ou a restauração falhar, os artefatos antigos não devem ser apagados.
 
-## Limites de cobertura
+## Modalidades adicionais: Auth e Storage
 
-O dump da CLI não é um backup integral do projeto Supabase. Schemas gerenciados como Auth e Storage, arquivos binários dos objetos do Storage, configurações do projeto, segredos, extensões gerenciadas e agendamentos externos exigem procedimentos próprios. O conteúdo do bucket `orbit-backups` protege os dumps SQL criptografados; ele não é uma cópia de todos os objetos de Storage da aplicação.
+O workflow diário agora inclui um inventário paginado de usuários pelo Auth Admin API e uma cópia dos objetos binários de cada bucket da aplicação, exceto o próprio bucket privado `orbit-backups`. Também registra a configuração dos buckets (visibilidade, limite de tamanho e MIME types), caminhos, tamanho, tipo de conteúdo e SHA-256 dos objetos. O pacote completo é criptografado antes de sair do runner; somente o arquivo GPG e seu checksum são enviados ao bucket privado.
+
+Na restauração isolada, o workflow recria buckets ausentes, envia os arquivos ao Storage local e baixa cada objeto novamente para comparar SHA-256. A validação falha se algum bucket tiver configuração divergente, se faltar um arquivo ou se o hash restaurado não corresponder ao manifesto.
+
+**Limite específico do Auth:** `auth/users.json` é um inventário de recuperação com IDs, emails, telefones, metadados e identidades retornados pelo Admin API. Ele não contém nem restaura senhas, hashes de senha, sessões, refresh tokens ou fatores MFA. Portanto, não substitui um backup/restauro do schema Auth. A continuidade integral das contas depende de uma restauração de banco compatível (por exemplo, backup gerenciado Supabase/PITR quando disponível) ou de um procedimento específico de exportação/restauração do schema Auth, seguido de ensaio controlado.
+
+**Limite específico do Storage:** a cópia adicional preserva configurações de buckets e bytes dos objetos da aplicação. As políticas RLS, triggers e demais definições SQL do schema Storage não são reconstruídas por esse inventário; precisam estar no backup SQL compatível ou ser reaplicadas a partir de migrations/configuração versionada. O bucket `orbit-backups` é excluído da cópia de objetos para evitar recursão; seus próprios pacotes GPG permanecem armazenados nele.
+
+## Limites de cobertura restantes
+
+Configurações de projeto (JWT/API keys, provedores OAuth, SMTP, domínios, restrições de rede, integrações), segredos do Supabase/Vault, agendamentos externos e extensões gerenciadas não são recriados por este workflow. As Edge Functions têm seu código versionado no repositório e são publicadas pelo workflow de implantação, mas os segredos necessários à execução precisam ser cadastrados novamente no destino de recuperação. Backups gerenciados do Supabase/PITR, quando disponíveis no plano, continuam sendo a modalidade de recuperação do banco completo; backups do banco não incluem os bytes dos objetos de Storage.
 
 Portanto:
-- não declarar recuperação integral homologada com base apenas no teste atual;
+- não declarar recuperação integral homologada com base apenas neste teste;
 - manter os mecanismos de backup/PITR oferecidos pelo plano Supabase, quando disponíveis;
-- planejar e registrar um ensaio de recuperação em projeto descartável que inclua Auth, Storage, permissões, extensões, Vault/cron e contagens completas;
+- executar e registrar ensaio em projeto descartável para Auth (incluindo credenciais/sessões/MFA, se o método suportar), Storage (objetos e políticas), extensões, Vault/cron, funções e configurações;
 - preservar os arquivos originais e não restaurar sobre produção durante um teste.
+
+Referências oficiais:
+- [Supabase: Database backups e PITR](https://supabase.com/docs/guides/platform/backups)
+- [Supabase: restaurar projeto de plataforma](https://supabase.com/docs/guides/self-hosting/restore-from-platform)
+- [Supabase: baixar objetos do Storage](https://supabase.com/docs/guides/storage/management/download-objects)
+- [Supabase: listar usuários pelo Auth Admin API](https://supabase.com/docs/reference/javascript/auth-admin-listusers)
 
 ## Verificação manual do pacote
 

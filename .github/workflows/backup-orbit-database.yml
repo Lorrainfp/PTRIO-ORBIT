@@ -64,7 +64,7 @@ jobs:
           (cd "$INPUT_DIR" && sha256sum -c "$ARCHIVE.gpg.sha256")
           printf %s "$SUPABASE_DB_PASSWORD" > /tmp/orbit-existing-backup-passphrase
           chmod 600 /tmp/orbit-existing-backup-passphrase
-          gpg --batch --yes --pinentry-mode loopback --passphrase-file /tmp/orbit-real-backup-passphrase --decrypt --output "$INPUT_DIR/backup.tar.gz" "$INPUT_DIR/$ARCHIVE.gpg"
+          gpg --batch --yes --pinentry-mode loopback --passphrase-file /tmp/orbit-existing-backup-passphrase --decrypt --output "$INPUT_DIR/backup.tar.gz" "$INPUT_DIR/$ARCHIVE.gpg"
           tar -xzf "$INPUT_DIR/backup.tar.gz" -C "$INPUT_DIR"
           test -s "$INPUT_DIR/roles.sql"
           test -s "$INPUT_DIR/schema.sql"
@@ -99,7 +99,7 @@ jobs:
           TOML
           cleanup_restore() {
             (cd "$RESTORE_DIR" && supabase stop --no-backup) >/dev/null 2>&1 || true
-            rm -f /tmp/orbit-real-backup-passphrase
+            rm -f /tmp/orbit-existing-backup-passphrase
           }
           trap cleanup_restore EXIT
           (cd "$RESTORE_DIR" && supabase start -x studio,mailpit,imgproxy,logflare,vector,edge-runtime,gotrue,kong,postgres-meta,postgrest,realtime,storage-api,supavisor)

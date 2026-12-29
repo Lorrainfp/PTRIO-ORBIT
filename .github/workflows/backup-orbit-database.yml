@@ -38,6 +38,8 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: 3.0.0
+      - name: Instalar cliente PostgreSQL para restauração isolada
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
       - name: Restaurar a cópia de produção já existente no bucket privado
         env:
           SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}

@@ -27,7 +27,7 @@ Atualizado em 29/12/2026, após a integração da PR #105.
 
 - Backup pré-implantação criptografado e validado foi armazenado como artefato.
 - O workflow de backup diário foi corrigido para autenticar com as credenciais Supabase já usadas no deploy, sem depender de uma variável extra de conexão `SUPABASE_DB_URL`.
-- Cada backup diário terá nome UTC próprio, criptografia AES-256, checksum, cópia no bucket privado `orbit-backups` e artefato GitHub com retenção de 30 dias.
+- Cada backup diário terá nome UTC próprio, criptografia AES-256, checksum, cópia no bucket privado `orbit-backups` e artefato GitHub com retenção de 30 dias. A retenção de 30 dias aplica-se ao artefato GitHub; uma política automática de expiração dos objetos no bucket ainda não foi configurada.
 - O CI foi ampliado para restaurar schema e dados em um banco temporário isolado. A aprovação desse teste ainda depende da execução do CI desta alteração.
 - A primeira execução do backup diário e um exercício de restauração de um backup real de produção ainda precisam ser observados. Não declarar recuperação de desastre homologada antes disso.
 

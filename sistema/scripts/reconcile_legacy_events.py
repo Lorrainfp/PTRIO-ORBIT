@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Complete PTI_REGULAR event reconciliation after a legacy import; never imports or edits evidence."""
 import json, os, urllib.request
+from datetime import date, timedelta
 from pathlib import Path
 
 base=os.environ["SUPABASE_URL"].rstrip("/")
@@ -14,15 +15,24 @@ def post(path,payload):
     req=urllib.request.Request(base+"/rest/v1/"+path,data=data,headers={"apikey":key,"Authorization":"Bearer "+key,"Content-Type":"application/json"},method="POST")
     with urllib.request.urlopen(req,timeout=600) as response:
         raw=response.read()
-        return json.loads(raw) if raw else None
+        return json.loads(raw) if raw else 0
 first=get("orbit_source_observations?select=draw_date&universe=eq.PTI_REGULAR&order=draw_date.asc&limit=1")
 last=get("orbit_source_observations?select=draw_date&universe=eq.PTI_REGULAR&order=draw_date.desc&limit=1")
 if not first or not last:
     result={"universe":"PTI_REGULAR","events_reconciled":0,"reason":"no_observations"}
 else:
-    start,end=first[0]["draw_date"],last[0]["draw_date"]
-    total=post("rpc/orbit_reconcile_month",{"p_from":start,"p_to":end,"p_universe":"PTI_REGULAR"})
-    result={"universe":"PTI_REGULAR","date_from":start,"date_to":end,"events_reconciled":int(total or 0),"mode":"DATABASE_SIDE_COMPLETE_RECONCILIATION"}
+    start=date.fromisoformat(first[0]["draw_date"])
+    end=date.fromisoformat(last[0]["draw_date"])
+    cursor=date(start.year,start.month,1)
+    total=0
+    while cursor<=end:
+        next_month=date(cursor.year+1,1,1) if cursor.month==12 else date(cursor.year,cursor.month+1,1)
+        month_end=next_month-timedelta(days=1)
+        lower=max(start,cursor)
+        upper=min(end,month_end)
+        total+=int(post("rpc/orbit_reconcile_month",{"p_from":lower.isoformat(),"p_to":upper.isoformat(),"p_universe":"PTI_REGULAR"}) or 0)
+        cursor=next_month
+    result={"universe":"PTI_REGULAR","date_from":start.isoformat(),"date_to":end.isoformat(),"events_reconciled":total,"mode":"DATABASE_SIDE_MONTHLY_RECONCILIATION"}
 Path("reconciliation-catchup.json").write_text(json.dumps(result,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
 print("ORBIT_RECONCILIATION_CATCHUP_BEGIN")
 print(json.dumps(result,ensure_ascii=False,indent=2))

@@ -1,18 +1,23 @@
 name: Deploy backend central PT-RIO ORBIT
 on:
-  push:
-    branches: [main]
-    paths:
-      - "supabase/**"
-      - ".github/workflows/deploy-orbit-backend.yml"
   workflow_dispatch:
+    inputs:
+      confirm_production:
+        description: "Digite APPLY-PT-RIO-ORBIT para autorizar a implantação real"
+        required: true
+        type: string
 permissions:
   contents: read
-  actions: write
 jobs:
   deploy:
-    if: ${{ vars.SUPABASE_PROJECT_REF != '' }}
+    if: ${{ inputs.confirm_production == 'APPLY-PT-RIO-ORBIT' }}
     runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://lorrainfp.github.io/PTRIO-ORBIT/
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
     steps:
       - uses: actions/checkout@v4
       - uses: supabase/setup-cli@v1
@@ -25,8 +30,13 @@ jobs:
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           ORBIT_COLLECTOR_TOKEN: ${{ secrets.ORBIT_COLLECTOR_TOKEN }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+          CONFIRM_PRODUCTION: ${{ inputs.confirm_production }}
         run: |
+          test "$CONFIRM_PRODUCTION" = "APPLY-PT-RIO-ORBIT"
           test -n "$SUPABASE_PROJECT_REF"
+          test -n "$SUPABASE_PUBLISHABLE_KEY" || test -n "$SUPABASE_ANON_KEY"
           test -n "$SUPABASE_ACCESS_TOKEN"
           test -n "$SUPABASE_DB_PASSWORD"
           test -n "$SUPABASE_SERVICE_ROLE_KEY"
@@ -37,6 +47,48 @@ jobs:
           SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
         run: supabase link --project-ref "$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
+      - name: Criar backup verificável antes de qualquer migração
+        env:
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/predeploy
+          supabase db dump --remote="$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --file artifacts/predeploy/roles.sql --role-only
+          supabase db dump --remote="$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --file artifacts/predeploy/schema.sql
+          supabase db dump --remote="$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --file artifacts/predeploy/data.sql --data-only --use-copy
+          test -f artifacts/predeploy/roles.sql
+          test -s artifacts/predeploy/schema.sql
+          test -f artifacts/predeploy/data.sql
+          sha256sum artifacts/predeploy/roles.sql artifacts/predeploy/schema.sql artifacts/predeploy/data.sql > artifacts/predeploy/SHA256SUMS
+      - name: Pré-visualizar migrations remotas sem gravar
+        env:
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          supabase db push --password "$SUPABASE_DB_PASSWORD" --remote --dry-run | tee artifacts/predeploy/migrations-preview.txt
+          test -s artifacts/predeploy/migrations-preview.txt
+      - name: Criptografar e validar o backup
+        env:
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          tar -czf artifacts/predeploy/database-backup.tar.gz -C artifacts/predeploy roles.sql schema.sql data.sql
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$SUPABASE_DB_PASSWORD" --symmetric --cipher-algo AES256 --output artifacts/predeploy/database-backup.tar.gz.gpg artifacts/predeploy/database-backup.tar.gz
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$SUPABASE_DB_PASSWORD" --decrypt --output /tmp/orbit-predeploy-check.tar.gz artifacts/predeploy/database-backup.tar.gz.gpg
+          tar -tzf /tmp/orbit-predeploy-check.tar.gz > /tmp/orbit-predeploy-files.txt
+          grep -Fxq roles.sql /tmp/orbit-predeploy-files.txt
+          grep -Fxq schema.sql /tmp/orbit-predeploy-files.txt
+          grep -Fxq data.sql /tmp/orbit-predeploy-files.txt
+          rm -f artifacts/predeploy/roles.sql artifacts/predeploy/schema.sql artifacts/predeploy/data.sql artifacts/predeploy/database-backup.tar.gz /tmp/orbit-predeploy-check.tar.gz /tmp/orbit-predeploy-files.txt
+          (cd artifacts/predeploy && sha256sum database-backup.tar.gz.gpg migrations-preview.txt > SHA256SUMS)
+      - name: Guardar backup criptografado como artefato antes da implantação
+        uses: actions/upload-artifact@v4
+        with:
+          name: orbit-predeploy-backup-${{ github.run_id }}
+          path: artifacts/predeploy/
+          if-no-files-found: error
+          retention-days: 30
       - name: Aplicar migrações PostgreSQL
         env:
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
@@ -71,14 +123,3 @@ jobs:
             -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
             -H "Content-Type: application/json" \
             --data '{}'
-      - name: Republicar painel com as credenciais públicas do backend
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          curl --fail --silent --show-error \
-            -X POST "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/workflows/pages-novo.yml/dispatches" \
-            -H "Accept: application/vnd.github+json" \
-            -H "Authorization: Bearer $GH_TOKEN" \
-            -H "X-GitHub-Api-Version: 2022-11-28" \
-            -H "Content-Type: application/json" \
-            --data '{"ref":"main"}'

@@ -74,23 +74,16 @@ python -m nova_orbit.cli transfer \
 
 Os parâmetros de planilha, prints e snapshots são opcionais se ainda não estiverem disponíveis. A execução lê os bancos legados sem escrita, cria o banco próprio em `data/nova_orbit/nova.db`, recalcula os históricos possíveis e gera o HTML novo. Prints pequenos são incorporados ao HTML com seu hash; snapshots JSON ficam preservados por painel e data.
 
-## Publicação estática na Cloudflare Workers
+## Integração Cloudflare — retirada da arquitetura
 
-O repositório inclui `wrangler.jsonc`, que publica somente os arquivos da pasta `dist/`, e `scripts/build_cloudflare.sh`, que gera `dist/index.html` antes do deploy. O script usa um banco temporário para a compilação e lê os bancos de origem sem alterá-los.
+A publicação pelo Cloudflare Workers foi descontinuada para o PT-RIO ORBIT. O Worker legado `ptrio-orbit` não é requisito para executar, validar ou publicar o sistema.
 
-Configuração no Cloudflare Dashboard → Workers & Pages → `ptrio-orbit` → Settings → Builds:
-- Root directory: `/` (raiz do repositório).
-- Build command: `bash scripts/build_cloudflare.sh`.
-- Deploy command: `npx wrangler@4.177.0 deploy`.
-- Preview command: `npx wrangler@4.177.0 preview`.
+- Hospedagem principal prevista: GitHub Pages.
+- Execução e validação: GitHub Actions.
+- Backend: Supabase, sujeito a implantação e homologação próprias.
+- Não configurar novos Workers, builds, previews, tokens ou dependências Cloudflare para este projeto.
 
-O arquivo Wrangler inclui `previews: {}` para satisfazer a configuração de Worker Previews. O preview de uma branch gera uma URL de teste; o deploy da branch de produção publica o endereço principal. Não habilite produção antes de conferir a prévia e importar os arquivos históricos que faltam.
-
-Para reproduzir localmente:
-```bash
-bash scripts/build_cloudflare.sh
-```
-O HTML resultante estará em `dist/index.html`.
+Os arquivos históricos de configuração do Worker são mantidos apenas como referência de legado; não devem ser usados para novos deploys. A remoção da integração externa da conta Cloudflare/GitHub precisa ser feita nas configurações da própria conta, pois não é uma operação disponível pelo conector do repositório.
 
 ## Histórico por quadro
 Cada quadro tem chave independente, versões append-only, fingerprint das fontes e recortes por mês. O painel mostra todas as versões, não apenas a última. A reconstrução de propagação segue a lógica do painel legado (quatro estratégias, BACKTEST pontuado, k=3 e janelas móveis). O comparador pareado mantém A e B direcionais e calcula separadamente os seis universos G1–G5/TODOS.

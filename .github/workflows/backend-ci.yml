@@ -5,7 +5,9 @@ on:
     branches: [main]
     paths:
       - "supabase/**"
-      - "sistema/scripts/**"
+      - "sistema/**"
+      - "docs/**"
+      - "ENTREGA/**"
       - ".github/workflows/backend-ci.yml"
   pull_request:
     branches: [main]
@@ -13,6 +15,8 @@ on:
       - "supabase/**"
       - "sistema/scripts/**"
       - ".github/workflows/backend-ci.yml"
+      - ".github/workflows/deploy-orbit-backend.yml"
+      - ".github/workflows/pages-novo.yml"
 concurrency:
   group: backend-ci-${{ github.ref }}
   cancel-in-progress: true
@@ -34,10 +38,39 @@ jobs:
         id: setup-supabase-cli
         with:
           version: 3.0.0
+      - name: Escolher porta PostgreSQL livre para o Supabase de teste
+        run: |
+          DB_PORT="$(python -c 'import socket; s=socket.socket(); s.bind(("0.0.0.0", 0)); print(s.getsockname()[1]); s.close()')"
+          printf '\n[db]\nport = %s\n' "$DB_PORT" >> supabase/config.toml
+          echo "PostgreSQL de teste usará a porta $DB_PORT"
+      - name: Preparar token temporário do coletor no runtime local
+        run: |
+          mkdir -p supabase/functions
+          printf 'ORBIT_COLLECTOR_TOKEN=orbit-ci-integration-token\n' > supabase/functions/.env
       - name: Subir Supabase local descartável
-        run: supabase start -x studio,inbucket,imgproxy,edge-runtime
-      - name: Aplicar todas as migrações no PostgreSQL real
+        run: supabase start -x studio,mailpit,imgproxy
+      - name: Aplicar migrações no PostgreSQL local descartável
         run: supabase db reset
+      - name: Testar pacote de backup criptografado no banco descartável
+        env:
+          ORBIT_BACKUP_TEST_PASSWORD: "orbit-ci-backup-passphrase-only"
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/orbit-predeploy-test
+          supabase db dump --local --file /tmp/orbit-predeploy-test/roles.sql --role-only
+          supabase db dump --local --file /tmp/orbit-predeploy-test/schema.sql
+          supabase db dump --local --file /tmp/orbit-predeploy-test/data.sql --data-only --use-copy
+          test -f /tmp/orbit-predeploy-test/roles.sql
+          test -s /tmp/orbit-predeploy-test/schema.sql
+          test -f /tmp/orbit-predeploy-test/data.sql
+          tar -czf /tmp/orbit-predeploy-test/backup.tar.gz -C /tmp/orbit-predeploy-test roles.sql schema.sql data.sql
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$ORBIT_BACKUP_TEST_PASSWORD" --symmetric --cipher-algo AES256 --output /tmp/orbit-predeploy-test/backup.tar.gz.gpg /tmp/orbit-predeploy-test/backup.tar.gz
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$ORBIT_BACKUP_TEST_PASSWORD" --decrypt --output /tmp/orbit-predeploy-test/restore-check.tar.gz /tmp/orbit-predeploy-test/backup.tar.gz.gpg
+          tar -tzf /tmp/orbit-predeploy-test/restore-check.tar.gz > /tmp/orbit-predeploy-test/file-list.txt
+          grep -Fxq roles.sql /tmp/orbit-predeploy-test/file-list.txt
+          grep -Fxq schema.sql /tmp/orbit-predeploy-test/file-list.txt
+          grep -Fxq data.sql /tmp/orbit-predeploy-test/file-list.txt
+          (cd /tmp/orbit-predeploy-test && sha256sum backup.tar.gz.gpg > SHA256SUMS && sha256sum -c SHA256SUMS)
       - name: Instalar cliente PostgreSQL para teste de integração
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
       - name: Testar bootstrap idempotente do Vault e pg_cron
@@ -45,15 +78,60 @@ jobs:
           DB_URL="$(supabase status -o env | sed -n 's/^DB_URL=//p' | tr -d '\"')"
           test -n "$DB_URL"
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/bootstrap_cron.sql
+      - name: Testar apuração automática de palpites
+        run: |
+          DB_URL="$(supabase status -o env | sed -n 's/^DB_URL=//p' | tr -d '"')"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/forecast_scoring.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/confirmation_temporal_guard.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/engine_run_lifecycle.sql
+      - name: Testar privilégios e isolamento de dados
+        run: |
+          DB_URL="$(supabase status -o env | sed -n 's/^DB_URL=//p' | tr -d '"')"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/security_privileges.sql
+      - name: Testar fluxo integrado dos oito motores até a apuração
+        run: |
+          set -euo pipefail
+          STATUS_ENV="$(supabase status -o env)"
+          API_URL="$(printf '%s\n' "$STATUS_ENV" | sed -n 's/^API_URL=//p' | tr -d '"')"
+          DB_URL="$(printf '%s\n' "$STATUS_ENV" | sed -n 's/^DB_URL=//p' | tr -d '"')"
+          ANON_KEY="$(printf '%s\n' "$STATUS_ENV" | sed -n 's/^ANON_KEY=//p' | tr -d '"')"
+          test -n "$API_URL"
+          test -n "$DB_URL"
+          test -n "$ANON_KEY"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/engine_pipeline_seed.sql
+          TOKEN="orbit-ci-integration-token"
+          HTTP_CODE="000"
+          for attempt in $(seq 1 60); do
+            HTTP_CODE="$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H "apikey: $ANON_KEY" -H "Authorization: Bearer $ANON_KEY" "$API_URL/functions/v1/run-engines" 2>/dev/null || true)"
+            if [ "$HTTP_CODE" = "401" ]; then break; fi
+            sleep 2
+          done
+          test "$HTTP_CODE" = "401"
+          HTTP_CODE="$(curl -sS -o /tmp/orbit-run-engines-response.json -w '%{http_code}' -X POST -H "apikey: $ANON_KEY" -H "Authorization: Bearer $ANON_KEY" -H "x-orbit-collector-token: $TOKEN" -H 'content-type: application/json' -d '{}' "$API_URL/functions/v1/run-engines")"
+          if [ "$HTTP_CODE" != "200" ]; then cat /tmp/orbit-run-engines-response.json; exit 1; fi
+          python -c 'import json; d=json.load(open("/tmp/orbit-run-engines-response.json")); assert d.get("ok") is True, d; print("run-engines:", json.dumps(d.get("summary",{}), ensure_ascii=False))'
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/engine_pipeline_finish.sql
+      - name: Testar exclusão de quarentena e fontes inelegíveis
+        run: |
+          DB_URL="$(supabase status -o env | sed -n 's/^DB_URL=//p' | tr -d '"')"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/quarantine_reconciliation.sql
       - name: Encerrar Supabase local
         if: always() && steps.setup-supabase-cli.outcome == 'success'
-        run: supabase stop --no-backup
+        run: |
+          supabase stop --no-backup
+          rm -f supabase/functions/.env
       - name: Verificar sintaxe e tipos das Edge Functions
         run: deno check supabase/functions/collect-pt-rio/index.ts supabase/functions/run-engines/index.ts supabase/functions/bootstrap-cron/index.ts
+      - name: Testar contrato dos oito motores
+        run: deno test supabase/functions/_shared/engine-catalog_test.ts supabase/functions/_shared/engine-probabilities_test.ts
+      - name: Testar corte temporal e prevenção de vazamento futuro
+        run: deno test supabase/functions/_shared/engine-temporal_test.ts
       - name: Testar parsers contra páginas reais das fontes PT-RIO
         run: deno test --allow-net=www.ojogodobicho.com,www.resultadofacil.com.br,www.pixnobicho.com supabase/functions/_shared/pt-rio-parsers_test.ts
       - name: Compilar scripts de migração e auditoria
-        run: python -m py_compile sistema/scripts/audit_legacy.py sistema/scripts/migrate_legacy_to_supabase.py sistema/scripts/backfill_eojogodobicho_archive.py sistema/scripts/smoke_blogger_feeds.py sistema/scripts/backfill_blogger_archives.py sistema/scripts/validate_sql.py
+        run: python -m py_compile sistema/scripts/audit_legacy.py sistema/scripts/migrate_legacy_to_supabase.py sistema/scripts/backfill_eojogodobicho_archive.py sistema/scripts/smoke_blogger_feeds.py sistema/scripts/backfill_blogger_archives.py sistema/scripts/validate_sql.py sistema/scripts/statistical_homologation.py sistema/scripts/test_statistical_homologation.py
+      - name: Testar auditoria estatística reprodutível
+        run: python sistema/scripts/test_statistical_homologation.py
       - name: Simular migração sem gravar no banco
         run: python sistema/scripts/migrate_legacy_to_supabase.py
       - name: Verificar feeds dos arquivos históricos 1994-2018
@@ -74,3 +152,17 @@ jobs:
           ORBIT_BACKFILL_END: "2024-01"
           ORBIT_BACKFILL_DELAY: "1.0"
         run: python sistema/scripts/backfill_eojogodobicho_archive.py
+      - name: Empacotar projeto validado para entrega
+        if: success()
+        run: |
+          zip -qr /tmp/PTRIO_ORBIT_CORRIGIDO.zip . -x '.git/*' 'node_modules/*' '.venv/*' '__pycache__/*' '*.pyc'
+          unzip -Z1 /tmp/PTRIO_ORBIT_CORRIGIDO.zip | grep -Fq '.github/workflows/backend-ci.yml'
+          unzip -Z1 /tmp/PTRIO_ORBIT_CORRIGIDO.zip | grep -Fq 'supabase/migrations/202612280024_todos_two_group_scoring.sql'
+      - name: Publicar pacote ZIP do projeto
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PTRIO_ORBIT_CORRIGIDO
+          path: /tmp/PTRIO_ORBIT_CORRIGIDO.zip
+          if-no-files-found: error
+          retention-days: 7

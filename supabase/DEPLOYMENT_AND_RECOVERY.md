@@ -2,7 +2,7 @@
 
 ## Regra de produção
 
-A implantação do backend é manual e exige a confirmação literal `APPLY-PT-RIO-ORBIT` no workflow **Deploy backend central PT-RIO ORBIT**. O merge da branch, por si só, não aplica migrations nem publica Edge Functions. O workflow executa `supabase db push --remote --dry-run` e guarda a lista de migrations previstas antes de qualquer gravação. O job usa o ambiente GitHub `production`; configure proteção e revisores obrigatórios nas configurações do repositório antes de habilitar a implantação.
+A implantação do backend é manual e exige a confirmação literal `APPLY-PT-RIO-ORBIT` no workflow **Deploy backend central PT-RIO ORBIT**. O merge de uma branch, por si só, não aplica migrations nem publica Edge Functions. O workflow executa `supabase db push --remote --dry-run` e guarda a prévia das migrations antes de qualquer gravação. Depois do backup e do teste de restauração isolada, aplica as migrations, publica as Edge Functions e ativa os agendamentos. O job usa o ambiente GitHub `production`; configure proteção e revisores obrigatórios nas configurações do repositório.
 
 O painel é publicado por um gatilho `workflow_run` somente quando o workflow de backend termina com sucesso na branch `main`; o acionamento manual do workflow Pages executa apenas validações e não publica. A configuração exige `SUPABASE_PROJECT_REF` e uma das variáveis `SUPABASE_PUBLISHABLE_KEY` ou `SUPABASE_ANON_KEY`; se faltar, o deploy do Pages falha em vez de publicar uma tela sem backend.
 
@@ -17,54 +17,68 @@ Repository secrets:
 - `SUPABASE_DB_PASSWORD`
 - `SUPABASE_SERVICE_ROLE_KEY`
 - `ORBIT_COLLECTOR_TOKEN`
+- `ORBIT_BACKUP_PASSPHRASE` — senha exclusiva e forte para criptografar os backups; não reutilize a senha do banco.
 
-Não coloque nenhum desses valores no repositório, em issues, comentários ou logs.
+O bucket privado `orbit-backups` também precisa existir no Supabase. A migration `202612280002_legacy_archive.sql` o cria como privado. O workflow de implantação verifica que o bucket existe e que `public=false` antes de prosseguir.
 
-## Backup automático antes das migrations
+Não coloque nenhum desses valores no repositório, em issues, comentários ou logs. Nunca envie a senha de backup ao ChatGPT.
 
-Antes de executar `supabase db push`, o workflow gera três arquivos:
+## Backup antes das migrations
 
+O workflow **Deploy backend central PT-RIO ORBIT** gera:
 - `roles.sql`: roles personalizados;
-- `schema.sql`: estrutura dos schemas da aplicação;
-- `data.sql`: dados, em formato COPY.
+- `schema.sql`: estrutura incluída no dump da CLI;
+- `data.sql`: dados incluídos no dump da CLI;
+- `migrations-preview.txt`: prévia das migrations que seriam aplicadas.
 
-O workflow verifica se os três arquivos existem e se o dump de schema não está vazio, empacota-os, criptografa o pacote com AES-256 via GPG usando o segredo `SUPABASE_DB_PASSWORD`, testa a descriptografia e o conteúdo do arquivo, gera `SHA256SUMS` e envia apenas o pacote criptografado, a prévia de migrations e os checksums como artefato `orbit-predeploy-backup-<run_id>`, com retenção de 30 dias. Se o dump, a prévia, a criptografia, a validação ou o upload falhar, a etapa de implantação não continua. A mesma senha do banco usada no momento do backup é necessária para descriptografá-lo.
+O pacote é criptografado com GPG/AES-256 usando `ORBIT_BACKUP_PASSPHRASE`, enviado ao bucket privado `orbit-backups`, baixado novamente e comparado byte a byte com o arquivo enviado. O workflow então descriptografa o pacote e tenta restaurá-lo em uma instância Supabase local isolada, antes de executar qualquer migration remota. Se qualquer etapa falhar, a sequência de deploy é interrompida.
 
-**Limite importante:** o dump da CLI exclui schemas gerenciados pelo Supabase, como Auth e Storage, e schemas criados por extensões. Portanto, esse artefato é uma cópia de segurança do banco de aplicação, não um backup integral do projeto Supabase nem dos objetos armazenados no Storage. A rotina verifica criptografia, integridade e conteúdo do pacote, mas não executa uma restauração integral em um projeto isolado. Antes de declarar recuperação homologada, é obrigatório realizar e registrar um ensaio de restauração em projeto descartável, incluindo validação de permissões e contagens. Para recuperação integral, use também os mecanismos de backup/PITR disponíveis no plano do projeto.
+**Limite da validação:** o teste atual de restauração confirma que os SQL são aplicáveis e que a tabela `public.orbit_sources` contém ao menos um registro restaurado. Ele ainda não compara contagens e hashes de todas as tabelas entre origem e restauração, nem comprova recuperação integral do projeto.
 
-## Verificação do backup
+## Backup diário
 
-1. Abra o workflow de implantação que criou o artefato.
-2. Baixe `orbit-predeploy-backup-<run_id>`.
-3. Verifique os arquivos públicos do artefato:
+O workflow **Backup diário privado do banco PT-RIO ORBIT** é agendado para 04:37 UTC (01:37 no horário de Brasília) e também pode ser acionado manualmente. Ele exporta roles, schema e dados, criptografa o pacote, envia o arquivo e seu checksum para o bucket privado, baixa os objetos, confere o checksum e restaura em uma instância local isolada.
+
+A limpeza dos artefatos antigos do GitHub Actions ocorre **somente depois** de o novo backup ter sido restaurado com sucesso. Se a criação ou a restauração falhar, os artefatos antigos não devem ser apagados.
+
+## Limites de cobertura
+
+O dump da CLI não é um backup integral do projeto Supabase. Schemas gerenciados como Auth e Storage, arquivos binários dos objetos do Storage, configurações do projeto, segredos, extensões gerenciadas e agendamentos externos exigem procedimentos próprios. O conteúdo do bucket `orbit-backups` protege os dumps SQL criptografados; ele não é uma cópia de todos os objetos de Storage da aplicação.
+
+Portanto:
+- não declarar recuperação integral homologada com base apenas no teste atual;
+- manter os mecanismos de backup/PITR oferecidos pelo plano Supabase, quando disponíveis;
+- planejar e registrar um ensaio de recuperação em projeto descartável que inclua Auth, Storage, permissões, extensões, Vault/cron e contagens completas;
+- preservar os arquivos originais e não restaurar sobre produção durante um teste.
+
+## Verificação manual do pacote
+
+Após obter o arquivo criptografado do bucket e seu checksum, confira o checksum:
 
 ```bash
-sha256sum -c SHA256SUMS
+sha256sum -c <arquivo>.sha256
 ```
 
-4. Com a senha do banco que estava configurada quando o backup foi criado, descriptografe o pacote:
+Descriptografe com a senha exclusiva de backup:
 
 ```bash
-gpg --batch --yes --pinentry-mode loopback --passphrase "$SUPABASE_DB_PASSWORD" --decrypt --output database-backup.tar.gz database-backup.tar.gz.gpg
+gpg --batch --yes --pinentry-mode loopback --passphrase "$ORBIT_BACKUP_PASSPHRASE" --decrypt --output database-backup.tar.gz database-backup.tar.gz.gpg
 tar -xzf database-backup.tar.gz
 ```
 
-5. Confirme que `roles.sql`, `schema.sql` e `data.sql` estão presentes. A prévia `migrations-preview.txt` registra quais migrations o CLI pretendia aplicar.
-
-
+Confirme que `roles.sql`, `schema.sql` e `data.sql` estão presentes. Não publique nem compartilhe o pacote descriptografado.
 
 ## Recuperação
 
 Não execute `supabase db reset --remote` em produção. Esse comando é destrutivo.
 
-O artefato permite reconstruir os objetos e dados de aplicação em um projeto de recuperação compatível, usando a ferramenta `psql` e a ordem roles → schema → data, após revisar o dump e preparar o projeto de destino. A restauração integral de Auth, Storage, extensões e configurações gerenciadas exige procedimentos próprios do Supabase. O pacote contém dados da aplicação e deve permanecer em armazenamento controlado; não publique o pacote descriptografado.
+O pacote permite reconstruir os objetos e dados cobertos pelo dump em um projeto de recuperação compatível, usando `psql` na ordem roles → schema → data, após revisar o conteúdo e preparar o destino. A recuperação de Auth, Storage, objetos binários, extensões e configurações gerenciadas exige procedimentos próprios do Supabase.
 
-**Não existe rollback automático das migrations neste workflow.** Se uma migration falhar, o workflow interrompe a sequência antes da publicação das funções e do painel. Preserve o artefato, os logs e o estado do banco; avalie a migration corretiva ou a restauração em projeto separado antes de qualquer ação sobre produção.
+**Não existe rollback automático das migrations neste workflow.** Se uma migration falhar, preserve o backup, os logs e o estado do banco. Avalie uma migration corretiva ou uma restauração em projeto separado antes de qualquer ação sobre produção.
 
 ## Evidências após a implantação
 
 A conclusão do workflow, isoladamente, não prova operação contínua. Depois da implantação, verificar separadamente:
-
 - resposta autenticada e rejeição sem token das Edge Functions;
 - execução do coletor e registro das etapas;
 - execução dos oito motores;

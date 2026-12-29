@@ -92,7 +92,7 @@ SELECT jsonb_pretty(jsonb_build_object(
 def run_psql(url: str, sql: str) -> str:
     result = subprocess.run(
         ["psql", url, "-X", "-qAt", "-v", "ON_ERROR_STOP=1"],
-        input=sql, check=True, capture_output=True, text=True,
+        input=sql, check=True, capture_output=True, text=True, timeout=90,
     )
     return result.stdout.strip()
 

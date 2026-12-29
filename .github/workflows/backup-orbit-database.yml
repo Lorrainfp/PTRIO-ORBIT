@@ -84,7 +84,7 @@ jobs:
           supabase db dump --remote="$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --schema auth --file backup/auth-data.sql --data-only --use-copy -x "auth.instances" -x "auth.schema_migrations"
           python scripts/backup_supabase_catalog.py capture --database-url "$SUPABASE_DB_URL" --output backup/database-catalog.json
           # Preserve the project root encryption key only inside the GPG-encrypted archive.
-          curl --fail --silent --show-error \
+          curl --fail --silent --show-error --connect-timeout 10 --max-time 30 \
             -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
             "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF/pgsodium" \
             -o backup/project-root-key.json

@@ -167,6 +167,17 @@ jobs:
           echo "RESTAURACAO DO BACKUP REAL DO BUCKET VALIDADA; orbit_sources=$RESTORED_SOURCES"
           rm -rf "$INPUT_DIR"
 
+      - name: Publicar cópia criptografada no GitHub Actions
+        uses: actions/upload-artifact@v4
+        with:
+          name: ptrio-orbit-daily-backup-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            backup/*.gpg
+            backup/*.gpg.sha256
+            backup/archive-name.txt
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Excluir artefatos antigos de backup publicados no GitHub
         env:
           GH_TOKEN: ${{ github.token }}
@@ -178,7 +189,7 @@ jobs:
           for PAGE in $(seq 1 100); do
             RESPONSE="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100&page=$PAGE")"
             COUNT="$(printf '%s' "$RESPONSE" | jq '.artifacts | length')"
-            printf '%s' "$RESPONSE" | jq -r '.artifacts[] | select((.name | startswith("ptrio-orbit-daily-backup-")) or (.name | startswith("orbit-predeploy-backup-")) or (.name | startswith("ptrio-backup-semanal"))) | .id' >> "$IDS_FILE"
+            printf '%s' "$RESPONSE" | jq -r --argjson current_run "$GITHUB_RUN_ID" '.artifacts[] | select(.workflow_run.id != $current_run) | select((.name | startswith("ptrio-orbit-daily-backup-")) or (.name | startswith("orbit-predeploy-backup-")) or (.name | startswith("ptrio-backup-semanal"))) | .id' >> "$IDS_FILE"
             [ "$COUNT" -lt 100 ] && break
           done
           while IFS= read -r ARTIFACT_ID; do

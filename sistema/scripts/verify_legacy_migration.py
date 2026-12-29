@@ -98,7 +98,7 @@ result = {
 result["all_checks_passed"] = all(result["checks"].values())
 print("ORBIT_LIVE_DATABASE_VERIFICATION_BEGIN")
 print(json.dumps(result, ensure_ascii=False, indent=2))
-Path("database-verification.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+Path("database-verification.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 print("ORBIT_LIVE_DATABASE_VERIFICATION_END")
 if not result["all_checks_passed"]:
     sys.exit(2)

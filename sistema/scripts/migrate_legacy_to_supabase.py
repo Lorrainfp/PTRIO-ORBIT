@@ -2,7 +2,7 @@
 """Idempotent import of preserved legacy PT-RIO evidence into Supabase.
 Dry-run (no credentials) inventories and validates only; live import requires URL + service role.
 """
-import os,sys,json,sqlite3,hashlib,urllib.request,urllib.parse
+import os,sys,json,sqlite3,hashlib,urllib.request,urllib.parse,urllib.error
 from pathlib import Path
 from datetime import datetime,timezone
 ROOT=Path(__file__).resolve().parents[2]
@@ -19,8 +19,12 @@ def rest(path,method="GET",payload=None,prefer=None):
     headers={"apikey":KEY,"Authorization":"Bearer "+KEY,"Content-Type":"application/json"}
     if prefer: headers["Prefer"]=prefer
     req=urllib.request.Request(BASE+"/rest/v1/"+path,data=data,headers=headers,method=method)
-    with urllib.request.urlopen(req,timeout=90) as r:
-        raw=r.read()
+    try:
+        with urllib.request.urlopen(req,timeout=90) as r:
+            raw=r.read()
+    except urllib.error.HTTPError as exc:
+        detail=exc.read().decode("utf-8","replace")[:4000]
+        raise RuntimeError(f"Supabase REST {method} {path.split(chr(63))[0]}: HTTP {exc.code}: {detail}") from exc
     return json.loads(raw) if raw else []
 def iso_epoch(v):
     try:return datetime.fromtimestamp(int(v),timezone.utc).isoformat()

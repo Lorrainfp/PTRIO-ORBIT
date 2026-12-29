@@ -18,27 +18,44 @@ jobs:
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
         run: |
           test -n "$SUPABASE_DB_URL"
           test -n "$SUPABASE_SERVICE_ROLE_KEY"
+          test -n "$SUPABASE_DB_PASSWORD"
       - name: Exportar roles, schema e dados
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
         run: |
+          set -euo pipefail
           supabase db dump --remote="$SUPABASE_DB_URL" -f roles.sql --role-only
           supabase db dump --remote="$SUPABASE_DB_URL" -f schema.sql
           supabase db dump --remote="$SUPABASE_DB_URL" -f data.sql --data-only --use-copy -x "storage.buckets_vectors" -x "storage.vector_indexes"
-          tar -czf "ptrio-orbit-backup-$(date -u +%Y%m%dT%H%M%SZ).tar.gz" roles.sql schema.sql data.sql
+          ARCHIVE="ptrio-orbit-backup-$(date -u +%Y%m%dT%H%M%SZ).tar.gz"
+          tar -czf "$ARCHIVE" roles.sql schema.sql data.sql
+          printf %s "$SUPABASE_DB_PASSWORD" > /tmp/orbit-backup-passphrase
+          chmod 600 /tmp/orbit-backup-passphrase
+          gpg --batch --yes --pinentry-mode loopback --passphrase-file /tmp/orbit-backup-passphrase --symmetric --cipher-algo AES256 --output "$ARCHIVE.gpg" "$ARCHIVE"
+          gpg --batch --yes --pinentry-mode loopback --passphrase-file /tmp/orbit-backup-passphrase --decrypt --output /tmp/orbit-backup-verify.tar.gz "$ARCHIVE.gpg"
+          tar -tzf /tmp/orbit-backup-verify.tar.gz | grep -Fxq roles.sql
+          tar -tzf /tmp/orbit-backup-verify.tar.gz | grep -Fxq schema.sql
+          tar -tzf /tmp/orbit-backup-verify.tar.gz | grep -Fxq data.sql
+          sha256sum "$ARCHIVE.gpg" > "$ARCHIVE.gpg.sha256"
+          rm -f roles.sql schema.sql data.sql "$ARCHIVE" /tmp/orbit-backup-passphrase /tmp/orbit-backup-verify.tar.gz
       - name: Enviar backup para bucket privado
         env:
           SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
-          FILE=$(ls ptrio-orbit-backup-*.tar.gz)
-          curl --fail --silent --show-error \
-            -X POST "https://$SUPABASE_PROJECT_REF.supabase.co/storage/v1/object/orbit-backups/$FILE" \
-            -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
-            -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
-            -H "Content-Type: application/gzip" \
-            -H "x-upsert: true" \
-            --data-binary "@$FILE"
+          set -euo pipefail
+          FILE=$(ls ptrio-orbit-backup-*.tar.gz.gpg)
+          for ITEM in "$FILE" "$FILE.sha256"; do
+            curl --fail --silent --show-error \
+              -X POST "https://$SUPABASE_PROJECT_REF.supabase.co/storage/v1/object/orbit-backups/$ITEM" \
+              -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
+              -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
+              -H "Content-Type: application/octet-stream" \
+              -H "x-upsert: true" \
+              --data-binary "@$ITEM"
+          done

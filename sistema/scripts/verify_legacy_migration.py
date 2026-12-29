@@ -31,9 +31,10 @@ queries={
     "archive_jsonl":"orbit_legacy_archive?select=id&dataset_code=eq.LEGACY_JSONL",
     "regular_events_total":"orbit_draw_events?select=id&universe=eq.PTI_REGULAR",
     "reconciliation_audit_events":"orbit_audit_events?select=id&action=eq.RECONCILE",
+    "single_source_events":"orbit_draw_events?select=id&universe=eq.PTI_REGULAR&status=eq.SINGLE_SOURCE_ARCHIVE",
 }
 actual={name:count(path) for name,path in queries.items()}
-coverage=request("orbit_historical_coverage?select=universe,date_from,date_to,events_total,events_official_confirmed,events_consensus_secondary,events_single_source,events_conflict,events_pending")
+coverage=request("orbit_historical_coverage?select=universe,date_from,date_to,events_total,events_official_confirmed,events_consensus_secondary,events_conflict,events_pending")
 expected_reconciled=int(catchup.get("events_reconciled",0))
 parsed_html=int(report.get("raw_in_observations",0))
 persisted_html=actual["legacy_html_observations"]

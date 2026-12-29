@@ -166,11 +166,13 @@ def main():
         insert_rows(rows);REPORT["raw_in_files"]+=1;REPORT["raw_in_observations"]+=len(rows)
     con.close()
     if not DRY:
-        events=rest("orbit_source_observations?select=draw_date,draw_slot&universe=eq.PTI_REGULAR&limit=20000")
-        keys=sorted({(x["draw_date"],x["draw_slot"]) for x in events})
-        for d,t in keys:
-            rest("rpc/orbit_reconcile_event","POST",{"p_date":d,"p_slot":t,"p_universe":"PTI_REGULAR"})
-            REPORT["reconciled_events"]+=1
+        first=rest("orbit_source_observations?select=draw_date&universe=eq.PTI_REGULAR&order=draw_date.asc&limit=1")
+        last=rest("orbit_source_observations?select=draw_date&universe=eq.PTI_REGULAR&order=draw_date.desc&limit=1")
+        if first and last:
+            REPORT["reconciled_events"]=rest(
+                "rpc/orbit_reconcile_month","POST",
+                {"p_from":first[0]["draw_date"],"p_to":last[0]["draw_date"],"p_universe":"PTI_REGULAR"}
+            )
     print("ORBIT_MIGRATION_REPORT_BEGIN")
     print(json.dumps(REPORT,ensure_ascii=False,indent=2))
     print("ORBIT_MIGRATION_REPORT_END")

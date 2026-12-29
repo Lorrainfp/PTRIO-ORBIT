@@ -112,6 +112,12 @@ jobs:
           port = 55432
           shadow_port = 55430
 
+          [db.migrations]
+          enabled = false
+
+          [db.seed]
+          enabled = false
+
           TOML
           cleanup_restore() {
             (cd "$RESTORE_DIR" && supabase stop --no-backup) >/dev/null 2>&1 || true

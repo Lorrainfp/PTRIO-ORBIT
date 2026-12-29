@@ -104,11 +104,6 @@ jobs:
           port = 55432
           shadow_port = 55430
 
-          [studio]
-          port = 55433
-
-          [inbucket]
-          port = 55434
           TOML
           cleanup_restore() {
             (cd "$RESTORE_DIR" && supabase stop --no-backup) >/dev/null 2>&1 || true

@@ -36,7 +36,7 @@ BEGIN
       INSERT INTO orbit_optional_inventory
       SELECT 'cron_jobs', jsonb_build_object(
         'jobid', jobid, 'schedule', schedule, 'active', active,
-        'command_sha256', md5(command))
+        'command_fingerprint_md5', md5(command))
       FROM cron.job
     $q$;
   END IF;
@@ -44,7 +44,7 @@ BEGIN
     EXECUTE $q$
       INSERT INTO orbit_optional_inventory
       SELECT 'vault_secret_metadata', jsonb_build_object(
-        'name', name, 'description', description, 'updated_at', updated_at)
+        'name', name, 'updated_at', updated_at)
       FROM vault.secrets
     $q$;
   END IF;
@@ -69,12 +69,12 @@ SELECT jsonb_pretty(jsonb_build_object(
     FROM orbit_optional_inventory WHERE kind='vault_secret_metadata'), '[]'::jsonb),
   'database_settings', COALESCE((SELECT jsonb_object_agg(name, setting ORDER BY name)
     FROM pg_settings
-    WHERE name !~* '(password|secret|token|credential|private|key)'
+    WHERE name !~* '(password|passphrase|secret|token|credential|private|key|conninfo|command|uri|url|certificate|cert|ssl|archive)'
       AND name NOT IN ('data_directory','config_file','hba_file','ident_file','ssl_key_file','ssl_cert_file')), '{}'::jsonb),
   'role_database_settings', COALESCE((
     SELECT jsonb_agg(jsonb_build_object('role_oid', s.setrole, 'database_oid', s.setdatabase,
       'settings', to_jsonb(array(SELECT v FROM unnest(s.setconfig) v
-        WHERE v !~* '(password|secret|token|credential|private|key)'))))
+        WHERE v !~* '(password|passphrase|secret|token|credential|private|key|conninfo|command|uri|url|certificate|cert|ssl|archive)'))))
     FROM pg_db_role_setting s), '[]'::jsonb),
   'publications', COALESCE((SELECT jsonb_agg(jsonb_build_object(
     'name', pubname, 'all_tables', puballtables, 'insert', pubinsert,

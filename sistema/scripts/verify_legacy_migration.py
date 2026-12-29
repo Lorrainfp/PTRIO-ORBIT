@@ -7,6 +7,8 @@ key = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
 report_path = os.environ.get("MIGRATION_REPORT", "migration-report/orbit-migration-report.json")
 with open(report_path, encoding="utf-8") as f:
     report = json.load(f)
+with open("reconciliation-catchup.json", encoding="utf-8") as f:
+    catchup = json.load(f)
 
 def count(path):
     req = urllib.request.Request(
@@ -39,15 +41,19 @@ checks = {
     "reconciliation_audit_events": "orbit_audit_events?select=id&action=eq.RECONCILE",
 }
 actual = {name: count(path) for name, path in checks.items()}
+expected_reconciled = int(catchup.get("events_reconciled", 0))
 result = {
-    "verification_mode": "READ_ONLY_LIVE_DATABASE",
+    "verification_mode": "READ_ONLY_LIVE_DATABASE_AFTER_COMPLETE_RECONCILIATION",
     "migration_report": report,
+    "reconciliation": catchup,
     "database_counts": actual,
     "checks": {
         "migration_report_has_zero_errors": len(report.get("errors", [])) == 0,
         "legacy_database_observations_present": actual["legacy_database_observations"] > 0,
         "legacy_archive_present": sum(actual[k] for k in ("archive_data_db", "archive_lab_db", "archive_lab_backup", "archive_jsonl")) > 0,
-        "reconciled_events_present": actual["reconciliation_audit_events"] >= int(report.get("reconciled_events", 0)),
+        "complete_reconciliation_reported": expected_reconciled > 0,
+        "database_events_cover_reconciliation": actual["regular_events_total"] >= expected_reconciled,
+        "reconciliation_audit_events_cover_report": actual["reconciliation_audit_events"] >= expected_reconciled,
     },
 }
 result["all_checks_passed"] = all(result["checks"].values())

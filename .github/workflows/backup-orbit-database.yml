@@ -14,7 +14,7 @@ permissions:
   actions: write
 jobs:
   backup:
-    if: ${{ vars.SUPABASE_PROJECT_REF != '' && (github.event_name != 'pull_request' || github.head_ref == 'fix/recovery-modalities-20261229') }}
+    if: ${{ vars.SUPABASE_PROJECT_REF != '' && (github.event_name != 'pull_request' || (github.head_ref == 'fix/recovery-modalities-20261229' || github.head_ref == 'fix/full-project-recovery-capture-20261229')) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

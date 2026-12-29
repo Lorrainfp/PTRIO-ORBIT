@@ -73,6 +73,23 @@ jobs:
           (cd /tmp/orbit-predeploy-test && sha256sum backup.tar.gz.gpg > SHA256SUMS && sha256sum -c SHA256SUMS)
       - name: Instalar cliente PostgreSQL para teste de integração
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Restaurar backup em banco temporário isolado
+        run: |
+          set -euo pipefail
+          DB_URL="$(supabase status -o env | sed -n 's/^DB_URL=//p' | tr -d '"')"
+          test -n "$DB_URL"
+          RESTORE_DB="orbit_restore_test"
+          RESTORE_URL="${DB_URL%/*}/$RESTORE_DB"
+          cleanup_restore() {
+            psql "$DB_URL" -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS $RESTORE_DB WITH (FORCE)" >/dev/null 2>&1 || true
+          }
+          trap cleanup_restore EXIT
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -c "CREATE DATABASE $RESTORE_DB"
+          psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -f /tmp/orbit-predeploy-test/schema.sql
+          psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -f /tmp/orbit-predeploy-test/data.sql
+          RESTORED_SOURCES="$(psql "$RESTORE_URL" -At -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM public.orbit_sources')"
+          test "$RESTORED_SOURCES" -ge 1
+          echo "Restauração real em banco isolado concluída; fontes restauradas: $RESTORED_SOURCES"
       - name: Testar bootstrap idempotente do Vault e pg_cron
         run: |
           DB_URL="$(supabase status -o env | sed -n 's/^DB_URL=//p' | tr -d '\"')"

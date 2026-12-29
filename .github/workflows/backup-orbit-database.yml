@@ -30,9 +30,11 @@ jobs:
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
           ORBIT_BACKUP_PASSPHRASE: ${{ secrets.ORBIT_BACKUP_PASSPHRASE }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
           set -euo pipefail
           test -n "$SUPABASE_PROJECT_REF"
+          test -n "$SUPABASE_DB_URL"
           test -n "$SUPABASE_ACCESS_TOKEN"
           test -n "$SUPABASE_DB_PASSWORD"
           test -n "$ORBIT_BACKUP_PASSPHRASE"
@@ -49,6 +51,7 @@ jobs:
           SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
           set -euo pipefail
           mkdir -p backup
@@ -58,9 +61,15 @@ jobs:
           supabase db dump --remote="$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --file backup/roles.sql --role-only
           supabase db dump --remote="$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --file backup/schema.sql
           supabase db dump --remote="$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --file backup/data.sql --data-only --use-copy -x "storage.buckets_vectors" -x "storage.vector_indexes"
+          # Explicitly capture Auth data omitted from Supabase CLI's default managed-schema dump.
+          # Keep Auth bootstrap rows owned by the local Auth service out of the data restore.
+          supabase db dump --remote="$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --schema auth --file backup/auth-data.sql --data-only --use-copy -x "auth.instances" -x "auth.schema_migrations"
+          python scripts/backup_supabase_catalog.py capture --database-url "$SUPABASE_DB_URL" --output backup/database-catalog.json
           test -f backup/roles.sql
           test -s backup/schema.sql
           test -f backup/data.sql
+          test -s backup/auth-data.sql
+          test -s backup/database-catalog.json
           python scripts/backup_supabase_resources.py export \
             --url "https://$SUPABASE_PROJECT_REF.supabase.co" \
             --directory backup/resources
@@ -82,11 +91,13 @@ jobs:
           grep -Fxq roles.sql /tmp/orbit-backup-files.txt
           grep -Fxq schema.sql /tmp/orbit-backup-files.txt
           grep -Fxq data.sql /tmp/orbit-backup-files.txt
+          grep -Fxq auth-data.sql /tmp/orbit-backup-files.txt
+          grep -Fxq database-catalog.json /tmp/orbit-backup-files.txt
           grep -Fxq resources/auth/users.json /tmp/orbit-backup-files.txt
           grep -Fxq resources/storage/buckets.json /tmp/orbit-backup-files.txt
           grep -Fxq resources/storage/manifest.json /tmp/orbit-backup-files.txt
           (cd backup && sha256sum "$ARCHIVE.gpg" > "$ARCHIVE.gpg.sha256" && sha256sum -c "$ARCHIVE.gpg.sha256")
-          rm -f backup/roles.sql backup/schema.sql backup/data.sql "backup/$ARCHIVE" /tmp/orbit-backup-passphrase /tmp/orbit-backup-verify.tar.gz /tmp/orbit-backup-files.txt
+          rm -f backup/roles.sql backup/schema.sql backup/data.sql backup/auth-data.sql backup/database-catalog.json "backup/$ARCHIVE" /tmp/orbit-backup-passphrase /tmp/orbit-backup-verify.tar.gz /tmp/orbit-backup-files.txt
           rm -rf backup/resources
       - name: Enviar somente backup criptografado ao bucket privado
         env:
@@ -136,6 +147,8 @@ jobs:
           test -s "$INPUT_DIR/roles.sql"
           test -s "$INPUT_DIR/schema.sql"
           test -f "$INPUT_DIR/data.sql"
+          test -s "$INPUT_DIR/auth-data.sql"
+          test -s "$INPUT_DIR/database-catalog.json"
           test -s "$INPUT_DIR/resources/auth/users.json"
           test -s "$INPUT_DIR/resources/storage/buckets.json"
           test -s "$INPUT_DIR/resources/storage/manifest.json"
@@ -183,6 +196,8 @@ jobs:
           psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -f "$INPUT_DIR/roles.sql"
           psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -f "$INPUT_DIR/schema.sql"
           psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -f "$INPUT_DIR/data.sql"
+          psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -f "$INPUT_DIR/auth-data.sql"
+          python scripts/backup_supabase_catalog.py verify-auth --database-url "$RESTORE_URL" --expected "$INPUT_DIR/database-catalog.json"
           RESTORED_SOURCES="$(psql "$RESTORE_URL" -At -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM public.orbit_sources')"
           test "$RESTORED_SOURCES" -ge 1
           SUPABASE_SERVICE_ROLE_KEY="$RESTORE_SERVICE_ROLE_KEY" python scripts/backup_supabase_resources.py restore \

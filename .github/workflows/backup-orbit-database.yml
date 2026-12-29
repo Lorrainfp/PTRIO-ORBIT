@@ -54,17 +54,17 @@ jobs:
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
         run: |
           set -euo pipefail
+          ARCHIVE="$(cat backup/archive-name.txt)"
           printf %s "$SUPABASE_DB_PASSWORD" > /tmp/orbit-backup-passphrase
           chmod 600 /tmp/orbit-backup-passphrase
           gpg --batch --yes --pinentry-mode loopback --passphrase-file /tmp/orbit-backup-passphrase --symmetric --cipher-algo AES256 --output "backup/$ARCHIVE.gpg" "backup/$ARCHIVE"
-          gpg --batch --yes --pinentry-mode loopback --passphrase-file /tmp/orbit-backup-passphrase --decrypt --output /tmp/orbit-backup-verify.tar.gz backup/$ARCHIVE.gpg
+          gpg --batch --yes --pinentry-mode loopback --passphrase-file /tmp/orbit-backup-passphrase --decrypt --output /tmp/orbit-backup-verify.tar.gz "backup/$ARCHIVE.gpg"
           tar -tzf /tmp/orbit-backup-verify.tar.gz > /tmp/orbit-backup-files.txt
           grep -Fxq roles.sql /tmp/orbit-backup-files.txt
           grep -Fxq schema.sql /tmp/orbit-backup-files.txt
           grep -Fxq data.sql /tmp/orbit-backup-files.txt
-          (cd backup && sha256sum ptrio-orbit-backup.tar.gz.gpg > ptrio-orbit-backup.tar.gz.gpg.sha256)
-          sha256sum -c backup/$ARCHIVE.gpg.sha256 --ignore-missing
-          rm -f backup/roles.sql backup/schema.sql backup/data.sql backup/$ARCHIVE /tmp/orbit-backup-passphrase /tmp/orbit-backup-verify.tar.gz /tmp/orbit-backup-files.txt
+          (cd backup && sha256sum "$ARCHIVE.gpg" > "$ARCHIVE.gpg.sha256" && sha256sum -c "$ARCHIVE.gpg.sha256")
+          rm -f backup/roles.sql backup/schema.sql backup/data.sql "backup/$ARCHIVE" /tmp/orbit-backup-passphrase /tmp/orbit-backup-verify.tar.gz /tmp/orbit-backup-files.txt
       - name: Enviar somente backup criptografado ao bucket privado
         env:
           SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
@@ -81,7 +81,7 @@ jobs:
               -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
               -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
               -H "Content-Type: application/octet-stream" \
-              -H "x-upsert: true" \
+              -H "x-upsert: false" \
               --data-binary "@$ITEM"
           done
       - name: Guardar cópia criptografada de auditoria

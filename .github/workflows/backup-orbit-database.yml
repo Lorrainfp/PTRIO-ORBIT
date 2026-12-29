@@ -14,7 +14,7 @@ permissions:
   actions: write
 jobs:
   backup:
-    if: ${{ vars.SUPABASE_PROJECT_REF != '' && (github.event_name != 'pull_request' || github.head_ref == 'fix/recovery-modalities-20261229') }}
+    if: ${{ vars.SUPABASE_PROJECT_REF != '' && (github.event_name != 'pull_request' || (github.head_ref == 'fix/recovery-modalities-20261229' || github.head_ref == 'fix/full-project-recovery-capture-20261229')) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -23,6 +23,26 @@ jobs:
           version: 3.6.0
       - name: Instalar cliente PostgreSQL para restauração isolada
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Resolver conexão SQL segura sem exigir segredo adicional
+        env:
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          if [ -n "$SUPABASE_DB_URL" ]; then
+            printf 'SUPABASE_DB_URL=%s\n' "$SUPABASE_DB_URL" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          PROJECT_INFO="$(curl --fail --silent --show-error \
+            -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+            "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF")"
+          REGION="$(printf '%s' "$PROJECT_INFO" | jq -r '.region // empty')"
+          test -n "$REGION"
+          PASSWORD_ESCAPED="$(SUPABASE_DB_PASSWORD="$SUPABASE_DB_PASSWORD" python -c 'import os; from urllib.parse import quote; print(quote(os.environ["SUPABASE_DB_PASSWORD"], safe=""))')"
+          printf 'SUPABASE_DB_URL=postgresql://postgres.%s:%s@aws-0-%s.pooler.supabase.com:5432/postgres\n' \
+            "$SUPABASE_PROJECT_REF" "$PASSWORD_ESCAPED" "$REGION" >> "$GITHUB_ENV"
       - name: Validar credenciais de backup
         env:
           SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
@@ -33,6 +53,7 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$SUPABASE_PROJECT_REF"
+          test -n "$SUPABASE_DB_URL"
           test -n "$SUPABASE_ACCESS_TOKEN"
           test -n "$SUPABASE_DB_PASSWORD"
           test -n "$ORBIT_BACKUP_PASSPHRASE"
@@ -58,16 +79,39 @@ jobs:
           supabase db dump --remote="$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --file backup/roles.sql --role-only
           supabase db dump --remote="$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --file backup/schema.sql
           supabase db dump --remote="$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --file backup/data.sql --data-only --use-copy -x "storage.buckets_vectors" -x "storage.vector_indexes"
+          # Explicitly capture Auth data omitted from Supabase CLI's default managed-schema dump.
+          # Keep Auth bootstrap rows owned by the local Auth service out of the data restore.
+          supabase db dump --remote="$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --schema auth --file backup/auth-data.sql --data-only --use-copy -x "auth.instances" -x "auth.schema_migrations"
+          python scripts/backup_supabase_catalog.py capture --database-url "$SUPABASE_DB_URL" --output backup/database-catalog.json
+          # Preserve the project root encryption key only inside the GPG-encrypted archive.
+          curl --fail --silent --show-error --connect-timeout 10 --max-time 30 \
+            -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+            "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF/pgsodium" \
+            -o backup/project-root-key.json
+          python - backup/project-root-key.json <<'PY'
+          import json, re, sys
+          from pathlib import Path
+          data = json.loads(Path(sys.argv[1]).read_text())
+          if not isinstance(data, dict) or not any(
+              isinstance(value, str) and re.fullmatch(r"[0-9a-fA-F]{64}", value)
+              for value in data.values()
+          ):
+              raise SystemExit("Resposta da API de chave raiz inválida")
+          PY
           test -f backup/roles.sql
           test -s backup/schema.sql
           test -f backup/data.sql
+          test -s backup/auth-data.sql
+          test -s backup/database-catalog.json
+          test -s backup/vault-secrets.json
+          test -s backup/project-root-key.json
           python scripts/backup_supabase_resources.py export \
             --url "https://$SUPABASE_PROJECT_REF.supabase.co" \
             --directory backup/resources
           test -s backup/resources/auth/users.json
           test -s backup/resources/storage/buckets.json
           test -s backup/resources/storage/manifest.json
-          tar -czf "backup/$ARCHIVE" -C backup roles.sql schema.sql data.sql resources
+          tar -czf "backup/$ARCHIVE" -C backup roles.sql schema.sql data.sql auth-data.sql database-catalog.json vault-secrets.json project-root-key.json resources
       - name: Criptografar, descriptografar e conferir integridade
         env:
           ORBIT_BACKUP_PASSPHRASE: ${{ secrets.ORBIT_BACKUP_PASSPHRASE }}
@@ -82,11 +126,15 @@ jobs:
           grep -Fxq roles.sql /tmp/orbit-backup-files.txt
           grep -Fxq schema.sql /tmp/orbit-backup-files.txt
           grep -Fxq data.sql /tmp/orbit-backup-files.txt
+          grep -Fxq auth-data.sql /tmp/orbit-backup-files.txt
+          grep -Fxq database-catalog.json /tmp/orbit-backup-files.txt
+          grep -Fxq vault-secrets.json /tmp/orbit-backup-files.txt
+          grep -Fxq project-root-key.json /tmp/orbit-backup-files.txt
           grep -Fxq resources/auth/users.json /tmp/orbit-backup-files.txt
           grep -Fxq resources/storage/buckets.json /tmp/orbit-backup-files.txt
           grep -Fxq resources/storage/manifest.json /tmp/orbit-backup-files.txt
           (cd backup && sha256sum "$ARCHIVE.gpg" > "$ARCHIVE.gpg.sha256" && sha256sum -c "$ARCHIVE.gpg.sha256")
-          rm -f backup/roles.sql backup/schema.sql backup/data.sql "backup/$ARCHIVE" /tmp/orbit-backup-passphrase /tmp/orbit-backup-verify.tar.gz /tmp/orbit-backup-files.txt
+          rm -f backup/roles.sql backup/schema.sql backup/data.sql backup/auth-data.sql backup/database-catalog.json backup/vault-secrets.json backup/project-root-key.json "backup/$ARCHIVE" /tmp/orbit-backup-passphrase /tmp/orbit-backup-verify.tar.gz /tmp/orbit-backup-files.txt
           rm -rf backup/resources
       - name: Enviar somente backup criptografado ao bucket privado
         env:
@@ -136,6 +184,10 @@ jobs:
           test -s "$INPUT_DIR/roles.sql"
           test -s "$INPUT_DIR/schema.sql"
           test -f "$INPUT_DIR/data.sql"
+          test -s "$INPUT_DIR/auth-data.sql"
+          test -s "$INPUT_DIR/database-catalog.json"
+          test -s "$INPUT_DIR/vault-secrets.json"
+          test -s "$INPUT_DIR/project-root-key.json"
           test -s "$INPUT_DIR/resources/auth/users.json"
           test -s "$INPUT_DIR/resources/storage/buckets.json"
           test -s "$INPUT_DIR/resources/storage/manifest.json"
@@ -183,6 +235,9 @@ jobs:
           psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -f "$INPUT_DIR/roles.sql"
           psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -f "$INPUT_DIR/schema.sql"
           psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -f "$INPUT_DIR/data.sql"
+          psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -f "$INPUT_DIR/auth-data.sql"
+          python scripts/backup_supabase_catalog.py verify-auth --database-url "$RESTORE_URL" --expected "$INPUT_DIR/database-catalog.json"
+          python scripts/backup_supabase_catalog.py restore-vault --database-url "$RESTORE_URL" --secrets-file "$INPUT_DIR/vault-secrets.json"
           RESTORED_SOURCES="$(psql "$RESTORE_URL" -At -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM public.orbit_sources')"
           test "$RESTORED_SOURCES" -ge 1
           SUPABASE_SERVICE_ROLE_KEY="$RESTORE_SERVICE_ROLE_KEY" python scripts/backup_supabase_resources.py restore \
@@ -191,7 +246,7 @@ jobs:
           AUTH_INVENTORY_USERS="$(python -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["count"] == len(d["users"]); print(d["count"])' "$INPUT_DIR/resources/auth/users.json")"
           STORAGE_OBJECTS_EXPECTED="$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["object_count"])' "$INPUT_DIR/resources/storage/manifest.json")"
           echo "RESTAURACAO SQL VALIDADA; orbit_sources=$RESTORED_SOURCES"
-          echo "INVENTARIO AUTH PRESERVADO E VALIDADO; users=$AUTH_INVENTORY_USERS (não representa restauração de credenciais/sessões)"
+          echo "AUTH SQL RESTAURADO E VALIDADO; inventário API users=$AUTH_INVENTORY_USERS"
           echo "STORAGE RESTAURADO E HASHES VERIFICADOS; objects=$STORAGE_OBJECTS_EXPECTED"
           rm -rf "$INPUT_DIR"
 

@@ -57,12 +57,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p /tmp/orbit-predeploy-test
-          supabase db dump --local --file $INPUT_DIR/roles.sql --role-only
-          supabase db dump --local --file $INPUT_DIR/schema.sql
-          supabase db dump --local --file $INPUT_DIR/data.sql --data-only --use-copy
-          test -f $INPUT_DIR/roles.sql
-          test -s $INPUT_DIR/schema.sql
-          test -f $INPUT_DIR/data.sql
+          supabase db dump --local --file /tmp/orbit-predeploy-test/roles.sql --role-only
+          supabase db dump --local --file /tmp/orbit-predeploy-test/schema.sql
+          supabase db dump --local --file /tmp/orbit-predeploy-test/data.sql --data-only --use-copy
+          test -f /tmp/orbit-predeploy-test/roles.sql
+          test -s /tmp/orbit-predeploy-test/schema.sql
+          test -f /tmp/orbit-predeploy-test/data.sql
           tar -czf /tmp/orbit-predeploy-test/backup.tar.gz -C /tmp/orbit-predeploy-test roles.sql schema.sql data.sql
           gpg --batch --yes --pinentry-mode loopback --passphrase "$ORBIT_BACKUP_TEST_PASSWORD" --symmetric --cipher-algo AES256 --output /tmp/orbit-predeploy-test/backup.tar.gz.gpg /tmp/orbit-predeploy-test/backup.tar.gz
           gpg --batch --yes --pinentry-mode loopback --passphrase "$ORBIT_BACKUP_TEST_PASSWORD" --decrypt --output /tmp/orbit-predeploy-test/restore-check.tar.gz /tmp/orbit-predeploy-test/backup.tar.gz.gpg
@@ -121,9 +121,9 @@ jobs:
           RESTORE_STATUS="$(cd "$RESTORE_DIR" && supabase status -o env)"
           RESTORE_URL="$(printf '%s\n' "$RESTORE_STATUS" | sed -n 's/^DB_URL=//p' | tr -d '"')"
           test -n "$RESTORE_URL"
-          psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -f $INPUT_DIR/roles.sql
-          psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -f $INPUT_DIR/schema.sql
-          psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -f $INPUT_DIR/data.sql
+          psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -f "$INPUT_DIR/roles.sql"
+          psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -f "$INPUT_DIR/schema.sql"
+          psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -f "$INPUT_DIR/data.sql"
           RESTORED_SOURCES="$(psql "$RESTORE_URL" -At -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM public.orbit_sources')"
           test "$RESTORED_SOURCES" -ge 1
           echo "Restauração de schema e dados em Supabase descartável concluída; fontes restauradas: $RESTORED_SOURCES"

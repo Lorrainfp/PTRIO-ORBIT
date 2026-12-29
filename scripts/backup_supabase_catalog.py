@@ -108,6 +108,8 @@ def capture(url: str, output: Path) -> None:
 
 def verify_auth(url: str, expected_path: Path) -> None:
     expected = json.loads(expected_path.read_text(encoding="utf-8")).get("auth_table_counts", {})
+    # These rows are local Supabase Auth bootstrap metadata, not project identities.
+    expected = {name: count for name, count in expected.items() if name not in {"instances", "schema_migrations"}}
     mismatches = []
     for table, count in expected.items():
         if not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_]*", table):

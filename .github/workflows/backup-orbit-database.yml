@@ -3,6 +3,9 @@ on:
   push:
     branches: [main, fix/recovery-modalities-20261229]
     paths: [".github/workflows/backup-orbit-database.yml"]
+  pull_request:
+    branches: [main]
+    paths: [".github/workflows/backup-orbit-database.yml"]
   workflow_dispatch:
   schedule:
     - cron: "37 4 * * *"
@@ -11,7 +14,7 @@ permissions:
   actions: write
 jobs:
   backup:
-    if: ${{ vars.SUPABASE_PROJECT_REF != '' }}
+    if: ${{ vars.SUPABASE_PROJECT_REF != '' && (github.event_name != 'pull_request' || github.head_ref == 'fix/recovery-modalities-20261229') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

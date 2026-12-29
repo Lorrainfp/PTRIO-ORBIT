@@ -168,16 +168,27 @@ jobs:
             rm -f /tmp/orbit-real-backup-passphrase
           }
           trap cleanup_restore EXIT
-          (cd "$RESTORE_DIR" && supabase start -x studio,mailpit,imgproxy,logflare,vector,edge-runtime,gotrue,kong,postgres-meta,postgrest,realtime,storage-api,supavisor)
+          (cd "$RESTORE_DIR" && supabase start -x studio,mailpit,imgproxy,logflare,vector,edge-runtime,postgres-meta,postgrest,realtime,supavisor)
           RESTORE_STATUS="$(cd "$RESTORE_DIR" && supabase status -o env)"
           RESTORE_URL="$(printf '%s\n' "$RESTORE_STATUS" | sed -n 's/^DB_URL=//p' | tr -d '"')"
+          RESTORE_API_URL="$(printf '%s\n' "$RESTORE_STATUS" | sed -n 's/^API_URL=//p' | tr -d '"')"
+          RESTORE_SERVICE_ROLE_KEY="$(printf '%s\n' "$RESTORE_STATUS" | sed -n 's/^SERVICE_ROLE_KEY=//p' | tr -d '"')"
           test -n "$RESTORE_URL"
+          test -n "$RESTORE_API_URL"
+          test -n "$RESTORE_SERVICE_ROLE_KEY"
           psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -f "$INPUT_DIR/roles.sql"
           psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -f "$INPUT_DIR/schema.sql"
           psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -f "$INPUT_DIR/data.sql"
           RESTORED_SOURCES="$(psql "$RESTORE_URL" -At -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM public.orbit_sources')"
           test "$RESTORED_SOURCES" -ge 1
-          echo "RESTAURACAO DO BACKUP REAL DO BUCKET VALIDADA; orbit_sources=$RESTORED_SOURCES"
+          SUPABASE_SERVICE_ROLE_KEY="$RESTORE_SERVICE_ROLE_KEY" python scripts/backup_supabase_resources.py restore \
+            --url "$RESTORE_API_URL" \
+            --directory "$INPUT_DIR/resources"
+          AUTH_INVENTORY_USERS="$(python -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["count"] == len(d["users"]); print(d["count"])' "$INPUT_DIR/resources/auth/users.json")"
+          STORAGE_OBJECTS_EXPECTED="$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["object_count"])' "$INPUT_DIR/resources/storage/manifest.json")"
+          echo "RESTAURACAO SQL VALIDADA; orbit_sources=$RESTORED_SOURCES"
+          echo "INVENTARIO AUTH PRESERVADO E VALIDADO; users=$AUTH_INVENTORY_USERS (não representa restauração de credenciais/sessões)"
+          echo "STORAGE RESTAURADO E HASHES VERIFICADOS; objects=$STORAGE_OBJECTS_EXPECTED"
           rm -rf "$INPUT_DIR"
 
       - name: Publicar cópia criptografada no GitHub Actions

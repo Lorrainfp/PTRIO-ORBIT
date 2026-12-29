@@ -107,9 +107,9 @@ def capture(url: str, output: Path) -> None:
     )
     vault_secrets = json.loads(vault_raw)
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+    output.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     (output.parent / "vault-secrets.json").write_text(
-        json.dumps(vault_secrets, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8"
+        json.dumps(vault_secrets, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     print("DATABASE_CATALOG_CAPTURED")
     print(f"AUTH_TABLES_INVENTORIED={len(data['auth_table_counts'])}")

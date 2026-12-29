@@ -19,7 +19,7 @@ fetch(url+"/rest/v1/orbit_forecast_performance_system?select=*&order=universe.as
 fetch(url+"/rest/v1/orbit_forecast_performance_by_engine_slot?select=*&order=universe.asc,engine_id.asc,target.asc,target_slot.asc",{headers}),
 fetch(url+"/rest/v1/orbit_forecast_performance_system_slot?select=*&order=universe.asc,target.asc,target_slot.asc",{headers}),
 fetch(url+"/rest/v1/orbit_stage_health?select=*&order=component.asc,stage.asc",{headers}),
-fetch(url+"/rest/v1/orbit_observation_explorer?select=observation_id,universe,draw_date,draw_slot,position,milhar,animal_group,source_code,source_label,content_sha256,capture_status,event_status,quarantine_reason,observed_at&universe=eq."+encodeURIComponent(S.universe)+"&order=draw_date.desc,draw_slot.desc,position.asc&limit=10000",{headers})
+fetch(url+"/rest/v1/orbit_observation_explorer?select=observation_id,universe,draw_date,draw_slot,position,milhar,animal_group,source_code,source_label,content_sha256,capture_status,event_status,quarantine_reason,observed_at&order=draw_date.desc,draw_slot.desc,position.asc&limit=10000",{headers})
 ]);
 const critical=[["eventos",events],["saúde",health],["cobertura histórica",coverage],["calendário",calendar],["backfill",backfill],["motores",engineRuns],["previsões",forecasts],["desempenho por motor",performanceByEngine],["desempenho geral",performanceSystem],["desempenho por horário",performanceByEngineSlot],["desempenho geral por horário",performanceSystemSlot],["telemetria",stageHealth]];S.cloudIssues=critical.filter(([name,response])=>!response.ok).map(([name,response])=>name+" (HTTP "+response.status+")");S.cloudReady=S.cloudIssues.length===0;
 if(!events.ok)throw new Error("Banco central: "+events.status);
@@ -154,7 +154,7 @@ function renderImportCandidates(){
  host.innerHTML="<h3>"+rows.length+" candidato(s) local(is) · "+h(S.universe)+"</h3><p class='warning'>Estes registros ainda não foram revisados, reconciliados nem confirmados. Não entram em resultados oficiais, palpites ou desempenho.</p><div class='table-wrap'><table><thead><tr><th>Data</th><th>Horário</th><th>Fonte informada</th><th>G1</th><th>G2</th><th>G3</th><th>G4</th><th>G5</th><th>Grupos</th><th>Estado</th></tr></thead><tbody>"+rows.map(r=>"<tr><td>"+h(r.date)+"</td><td>"+h(r.time||"—")+"</td><td>"+h(r.source||"—")+"</td>"+(r.prizes||[]).map(x=>"<td>"+h(x||"—")+"</td>").join("")+"<td>"+(r.groups||[]).map(x=>x==null?"—":String(x).padStart(2,"0")).join(" · ")+"</td><td>CANDIDATO LOCAL</td></tr>").join("")+"</tbody></table></div>";
 }
 function renderObservationExplorer(){
- const rows=S.observationExplorer||[];
+ const rows=(S.observationExplorer||[]).filter(r=>r.universe===S.universe);
  const counts={};for(const r of rows){const k=r.quarantine_reason?'QUARENTENA':r.event_status||'PENDENTE';counts[k]=(counts[k]||0)+1;}
  const summary=Object.entries(counts).map(([k,v])=>"<span class='status'>"+h(k)+": "+v+"</span>").join(" ");
  const body=rows.slice(0,80).map(r=>"<tr><td>"+h(r.draw_date)+"</td><td>"+h(String(r.draw_slot).slice(0,5))+"</td><td>"+h(r.source_label||r.source_code)+"</td><td>G"+r.position+"</td><td>"+h(r.milhar)+"</td><td>"+String(r.animal_group).padStart(2,"0")+"</td><td>"+h(r.quarantine_reason||r.event_status)+"</td><td>"+h(r.content_sha256||"—").slice(0,12)+"…</td></tr>").join("");

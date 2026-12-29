@@ -23,6 +23,26 @@ jobs:
           version: 3.6.0
       - name: Instalar cliente PostgreSQL para restauração isolada
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Resolver conexão SQL segura sem exigir segredo adicional
+        env:
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          if [ -n "$SUPABASE_DB_URL" ]; then
+            printf 'SUPABASE_DB_URL=%s\n' "$SUPABASE_DB_URL" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          PROJECT_INFO="$(curl --fail --silent --show-error \
+            -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+            "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF")"
+          REGION="$(printf '%s' "$PROJECT_INFO" | jq -r '.region // empty')"
+          test -n "$REGION"
+          PASSWORD_ESCAPED="$(SUPABASE_DB_PASSWORD="$SUPABASE_DB_PASSWORD" python -c 'import os; from urllib.parse import quote; print(quote(os.environ["SUPABASE_DB_PASSWORD"], safe=""))')"
+          printf 'SUPABASE_DB_URL=postgresql://postgres.%s:%s@aws-0-%s.pooler.supabase.com:5432/postgres\n' \
+            "$SUPABASE_PROJECT_REF" "$PASSWORD_ESCAPED" "$REGION" >> "$GITHUB_ENV"
       - name: Validar credenciais de backup
         env:
           SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}

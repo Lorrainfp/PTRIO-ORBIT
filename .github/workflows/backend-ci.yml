@@ -113,6 +113,7 @@ jobs:
           RESTORE_STATUS="$(cd "$RESTORE_DIR" && supabase status -o env)"
           RESTORE_URL="$(printf '%s\n' "$RESTORE_STATUS" | sed -n 's/^DB_URL=//p' | tr -d '"')"
           test -n "$RESTORE_URL"
+          psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -f /tmp/orbit-predeploy-test/roles.sql
           psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -f /tmp/orbit-predeploy-test/schema.sql
           psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -f /tmp/orbit-predeploy-test/data.sql
           RESTORED_SOURCES="$(psql "$RESTORE_URL" -At -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM public.orbit_sources')"

@@ -246,7 +246,7 @@ jobs:
           AUTH_INVENTORY_USERS="$(python -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["count"] == len(d["users"]); print(d["count"])' "$INPUT_DIR/resources/auth/users.json")"
           STORAGE_OBJECTS_EXPECTED="$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["object_count"])' "$INPUT_DIR/resources/storage/manifest.json")"
           echo "RESTAURACAO SQL VALIDADA; orbit_sources=$RESTORED_SOURCES"
-          echo "INVENTARIO AUTH PRESERVADO E VALIDADO; users=$AUTH_INVENTORY_USERS (não representa restauração de credenciais/sessões)"
+          echo "AUTH SQL RESTAURADO E VALIDADO; inventário API users=$AUTH_INVENTORY_USERS"
           echo "STORAGE RESTAURADO E HASHES VERIFICADOS; objects=$STORAGE_OBJECTS_EXPECTED"
           rm -rf "$INPUT_DIR"
 

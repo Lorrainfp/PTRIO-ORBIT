@@ -111,7 +111,7 @@ jobs:
           test -s backup/resources/auth/users.json
           test -s backup/resources/storage/buckets.json
           test -s backup/resources/storage/manifest.json
-          tar -czf "backup/$ARCHIVE" -C backup roles.sql schema.sql data.sql resources
+          tar -czf "backup/$ARCHIVE" -C backup roles.sql schema.sql data.sql auth-data.sql database-catalog.json vault-secrets.json project-root-key.json resources
       - name: Criptografar, descriptografar e conferir integridade
         env:
           ORBIT_BACKUP_PASSPHRASE: ${{ secrets.ORBIT_BACKUP_PASSPHRASE }}

@@ -15,26 +15,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Excluir artefatos antigos de backup publicados no GitHub
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          IDS_FILE="$(mktemp)"
-          trap 'rm -f "$IDS_FILE"' EXIT
-          for PAGE in $(seq 1 100); do
-            RESPONSE="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100&page=$PAGE")"
-            COUNT="$(printf '%s' "$RESPONSE" | jq '.artifacts | length')"
-            printf '%s' "$RESPONSE" | jq -r '.artifacts[] | select((.name | startswith("ptrio-orbit-daily-backup-")) or (.name | startswith("orbit-predeploy-backup-")) or (.name | startswith("ptrio-backup-semanal"))) | .id' >> "$IDS_FILE"
-            [ "$COUNT" -lt 100 ] && break
-          done
-          while IFS= read -r ARTIFACT_ID; do
-            [ -n "$ARTIFACT_ID" ] || continue
-            gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID"
-            echo "Artefato de backup removido: $ARTIFACT_ID"
-          done < "$IDS_FILE"
-
       - uses: supabase/setup-cli@v1
         with:
           version: 3.0.0
@@ -186,3 +166,23 @@ jobs:
           test "$RESTORED_SOURCES" -ge 1
           echo "RESTAURACAO DO BACKUP REAL DO BUCKET VALIDADA; orbit_sources=$RESTORED_SOURCES"
           rm -rf "$INPUT_DIR"
+
+      - name: Excluir artefatos antigos de backup publicados no GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          IDS_FILE="$(mktemp)"
+          trap 'rm -f "$IDS_FILE"' EXIT
+          for PAGE in $(seq 1 100); do
+            RESPONSE="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100&page=$PAGE")"
+            COUNT="$(printf '%s' "$RESPONSE" | jq '.artifacts | length')"
+            printf '%s' "$RESPONSE" | jq -r '.artifacts[] | select((.name | startswith("ptrio-orbit-daily-backup-")) or (.name | startswith("orbit-predeploy-backup-")) or (.name | startswith("ptrio-backup-semanal"))) | .id' >> "$IDS_FILE"
+            [ "$COUNT" -lt 100 ] && break
+          done
+          while IFS= read -r ARTIFACT_ID; do
+            [ -n "$ARTIFACT_ID" ] || continue
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID"
+            echo "Artefato de backup removido: $ARTIFACT_ID"
+          done < "$IDS_FILE"

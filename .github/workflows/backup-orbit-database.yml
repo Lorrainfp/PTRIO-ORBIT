@@ -39,13 +39,16 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p backup
+          STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+          ARCHIVE="ptrio-orbit-backup-${STAMP}.tar.gz"
+          printf "%s\n" "$ARCHIVE" > backup/archive-name.txt
           supabase db dump --remote="$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --file backup/roles.sql --role-only
           supabase db dump --remote="$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --file backup/schema.sql
           supabase db dump --remote="$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --file backup/data.sql --data-only --use-copy
           test -f backup/roles.sql
           test -s backup/schema.sql
           test -f backup/data.sql
-          tar -czf backup/ptrio-orbit-backup.tar.gz -C backup roles.sql schema.sql data.sql
+          tar -czf "backup/$ARCHIVE" -C backup roles.sql schema.sql data.sql
       - name: Criptografar, descriptografar e conferir integridade
         env:
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
@@ -53,25 +56,26 @@ jobs:
           set -euo pipefail
           printf %s "$SUPABASE_DB_PASSWORD" > /tmp/orbit-backup-passphrase
           chmod 600 /tmp/orbit-backup-passphrase
-          gpg --batch --yes --pinentry-mode loopback --passphrase-file /tmp/orbit-backup-passphrase --symmetric --cipher-algo AES256 --output backup/ptrio-orbit-backup.tar.gz.gpg backup/ptrio-orbit-backup.tar.gz
-          gpg --batch --yes --pinentry-mode loopback --passphrase-file /tmp/orbit-backup-passphrase --decrypt --output /tmp/orbit-backup-verify.tar.gz backup/ptrio-orbit-backup.tar.gz.gpg
+          gpg --batch --yes --pinentry-mode loopback --passphrase-file /tmp/orbit-backup-passphrase --symmetric --cipher-algo AES256 --output "backup/$ARCHIVE.gpg" "backup/$ARCHIVE"
+          gpg --batch --yes --pinentry-mode loopback --passphrase-file /tmp/orbit-backup-passphrase --decrypt --output /tmp/orbit-backup-verify.tar.gz backup/$ARCHIVE.gpg
           tar -tzf /tmp/orbit-backup-verify.tar.gz > /tmp/orbit-backup-files.txt
           grep -Fxq roles.sql /tmp/orbit-backup-files.txt
           grep -Fxq schema.sql /tmp/orbit-backup-files.txt
           grep -Fxq data.sql /tmp/orbit-backup-files.txt
           (cd backup && sha256sum ptrio-orbit-backup.tar.gz.gpg > ptrio-orbit-backup.tar.gz.gpg.sha256)
-          sha256sum -c backup/ptrio-orbit-backup.tar.gz.gpg.sha256 --ignore-missing
-          rm -f backup/roles.sql backup/schema.sql backup/data.sql backup/ptrio-orbit-backup.tar.gz /tmp/orbit-backup-passphrase /tmp/orbit-backup-verify.tar.gz /tmp/orbit-backup-files.txt
+          sha256sum -c backup/$ARCHIVE.gpg.sha256 --ignore-missing
+          rm -f backup/roles.sql backup/schema.sql backup/data.sql backup/$ARCHIVE /tmp/orbit-backup-passphrase /tmp/orbit-backup-verify.tar.gz /tmp/orbit-backup-files.txt
       - name: Enviar somente backup criptografado ao bucket privado
         env:
           SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
           set -euo pipefail
-          FILE=backup/ptrio-orbit-backup.tar.gz.gpg
+          ARCHIVE="$(cat backup/archive-name.txt)"
+          FILE="backup/$ARCHIVE.gpg"
           CHECKSUM="$FILE.sha256"
           for ITEM in "$FILE" "$CHECKSUM"; do
-            NAME="${ITEM#backup/}"
+            NAME="$(basename "$ITEM")"
             curl --fail --silent --show-error \
               -X POST "https://$SUPABASE_PROJECT_REF.supabase.co/storage/v1/object/orbit-backups/$NAME" \
               -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
@@ -85,7 +89,7 @@ jobs:
         with:
           name: ptrio-orbit-daily-backup-${{ github.run_id }}
           path: |
-            backup/ptrio-orbit-backup.tar.gz.gpg
-            backup/ptrio-orbit-backup.tar.gz.gpg.sha256
+            backup/*.tar.gz.gpg
+            backup/*.tar.gz.gpg.sha256
           if-no-files-found: error
           retention-days: 30

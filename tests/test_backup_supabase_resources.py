@@ -25,6 +25,7 @@ class StorageMock(BaseHTTPRequestHandler):
     }]
     target_buckets = []
     target_objects = {}
+    target_cache_control = {}
 
     def log_message(self, *_args):
         pass
@@ -75,7 +76,7 @@ class StorageMock(BaseHTTPRequestHandler):
             prefix = payload.get("prefix", "")
             if prefix == "":
                 self._json(200, [
-                    {"name": "hello.txt", "id": "file-1", "metadata": {"mimetype": "text/plain", "size": 11}},
+                    {"name": "hello.txt", "id": "file-1", "metadata": {"mimetype": "text/plain", "size": 11, "cacheControl": "3600"}},
                     {"name": "sub", "id": None},
                 ])
             elif prefix == "sub":
@@ -94,6 +95,7 @@ class StorageMock(BaseHTTPRequestHandler):
         if parsed.path.startswith(prefix):
             object_name = unquote(parsed.path[len(prefix):])
             self.target_objects[object_name] = body
+            self.target_cache_control[object_name] = self.headers.get("cache-control")
             self._json(200, {"Key": f"documents/{object_name}"})
             return
         self._json(404, {"message": "unknown route"})
@@ -116,6 +118,7 @@ class BackupResourceTests(unittest.TestCase):
     def setUp(self):
         StorageMock.target_buckets = []
         StorageMock.target_objects = {}
+        StorageMock.target_cache_control = {}
 
     def test_export_auth_and_nested_storage_then_restore_and_verify_hashes(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -133,6 +136,7 @@ class BackupResourceTests(unittest.TestCase):
             self.assertEqual(restored_objects, 2)
             self.assertEqual(StorageMock.target_objects, StorageMock.source_objects)
             self.assertEqual(StorageMock.target_buckets[0]["id"], "documents")
+            self.assertEqual(StorageMock.target_cache_control["hello.txt"], "3600")
             self.server.role = "source"
 
     def test_rejects_path_traversal(self):

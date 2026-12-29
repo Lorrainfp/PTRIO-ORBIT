@@ -166,13 +166,20 @@ def main():
         insert_rows(rows);REPORT["raw_in_files"]+=1;REPORT["raw_in_observations"]+=len(rows)
     con.close()
     if not DRY:
+        from datetime import date,timedelta
         first=rest("orbit_source_observations?select=draw_date&universe=eq.PTI_REGULAR&order=draw_date.asc&limit=1")
         last=rest("orbit_source_observations?select=draw_date&universe=eq.PTI_REGULAR&order=draw_date.desc&limit=1")
         if first and last:
-            REPORT["reconciled_events"]=rest(
-                "rpc/orbit_reconcile_month","POST",
-                {"p_from":first[0]["draw_date"],"p_to":last[0]["draw_date"],"p_universe":"PTI_REGULAR"}
-            )
+            start=date.fromisoformat(first[0]["draw_date"]);end=date.fromisoformat(last[0]["draw_date"])
+            cursor=date(start.year,start.month,1)
+            while cursor<=end:
+                next_month=date(cursor.year+1,1,1) if cursor.month==12 else date(cursor.year,cursor.month+1,1)
+                upper=min(end,next_month-timedelta(days=1));lower=max(start,cursor)
+                REPORT["reconciled_events"]+=int(rest(
+                    "rpc/orbit_reconcile_month","POST",
+                    {"p_from":lower.isoformat(),"p_to":upper.isoformat(),"p_universe":"PTI_REGULAR"}
+                ) or 0)
+                cursor=next_month
     print("ORBIT_MIGRATION_REPORT_BEGIN")
     print(json.dumps(REPORT,ensure_ascii=False,indent=2))
     print("ORBIT_MIGRATION_REPORT_END")

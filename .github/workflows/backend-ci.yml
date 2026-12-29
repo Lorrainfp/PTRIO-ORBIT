@@ -48,7 +48,7 @@ jobs:
           mkdir -p supabase/functions
           printf 'ORBIT_COLLECTOR_TOKEN=orbit-ci-integration-token\n' > supabase/functions/.env
       - name: Subir Supabase local descartável
-        run: supabase start -x studio,mailpit,imgproxy,analytics
+        run: supabase start -x studio,mailpit,imgproxy
       - name: Aplicar migrações no PostgreSQL local descartável
         run: supabase db reset
       - name: Testar pacote de backup criptografado no banco descartável
@@ -117,7 +117,7 @@ jobs:
             (cd "$RESTORE_DIR" && supabase stop --no-backup) >/dev/null 2>&1 || true
           }
           trap cleanup_restore EXIT
-          (cd "$RESTORE_DIR" && supabase start -x studio,mailpit,imgproxy)
+          (cd "$RESTORE_DIR" && supabase start -x studio,mailpit,imgproxy,analytics)
           RESTORE_STATUS="$(cd "$RESTORE_DIR" && supabase status -o env)"
           RESTORE_URL="$(printf '%s\n' "$RESTORE_STATUS" | sed -n 's/^DB_URL=//p' | tr -d '"')"
           test -n "$RESTORE_URL"

@@ -114,6 +114,7 @@ begin
  if abs((select hit_rate from public.orbit_forecast_performance_system where universe='PTI_REGULAR' and target='TODOS')-0.5)>0.000001 then raise exception 'Full-hit rate must count partial outcomes as evaluated non-full hits'; end if;
  if (select sum(partials) from public.orbit_forecast_performance_by_engine where universe='PTI_REGULAR' and engine_id='frequency_distribution_v1' and target='TODOS') <> 1 then raise exception 'Per-engine performance must expose partial TODOS outcomes'; end if;
  if (select partials from public.orbit_forecast_performance_system_slot where universe='PTI_REGULAR' and target='TODOS' and target_slot='12:00') <> 1 then raise exception 'Slot performance must expose partial TODOS outcomes'; end if;
+ if abs((select hit_rate from public.orbit_forecast_performance_system_slot where universe='PTI_REGULAR' and target='TODOS' and target_slot='12:00')-0.5)>0.000001 then raise exception 'Slot hit_rate denominator must include PARTIAL as evaluated non-full hit'; end if;
  if (select sum(partials) from public.orbit_forecast_performance_by_engine_slot where universe='PTI_REGULAR' and engine_id='frequency_distribution_v1' and target='TODOS' and target_slot='12:00') <> 1 then raise exception 'Per-engine slot performance must expose partial TODOS outcomes'; end if;
  if (select evaluated_events from public.orbit_forecast_performance_system_slot where universe='PTI_REGULAR' and target='TODOS' and target_slot='12:00') <> 1 then raise exception 'Slot performance must expose evaluated events'; end if;
  if (select evaluated_engine_sets from public.orbit_forecast_performance_system_slot where universe='PTI_REGULAR' and target='TODOS' and target_slot='12:00') <> 2 then raise exception 'Slot performance must count engine-version sets'; end if;
@@ -155,7 +156,7 @@ begin
   values
   ('99999999-9999-4999-8999-999999999999','11111111-1111-4111-8111-111111111111','PTI_REGULAR','frequency_distribution_v1','test_v2','G4','2026-01-02','12:00','2026-01-02 13:58:00+00','2026-01-02 13:59:00+00',repeat('9',64),array[7,8]::smallint[],7,'test','{}','VALIDATED','NORMALIZED_NOT_CALIBRATED','PROBABILITY_ESTIMATE');
  exception when others then
-  rejected := sqlerrm='selected_groups must contain exactly selected_group';
+  rejected := sqlerrm='selected_groups must contain exactly selected_group in 1..25';
  end;
  if not rejected then raise exception 'Positional forecast must reject multiple principal selections'; end if;
 end $$;
@@ -422,7 +423,7 @@ begin
   values
   ('77777777-7777-4777-8777-777777777778','77777777-7777-4777-8777-777777777777','PTI_REGULAR','null_second_group_test_v1','test_v1','TODOS','2026-01-02','12:00','2026-01-02 13:58:00+00','2026-01-02 13:59:00+00',repeat('7',64),array[7,NULL]::smallint[],7,'test','{}','VALIDATED','NORMALIZED_NOT_CALIBRATED','PROBABILITY_ESTIMATE');
  exception when others then
-  rejected := sqlerrm='TODOS selected_groups must contain two distinct groups, with selected_group first';
+  rejected := sqlerrm='TODOS selected_groups must contain two distinct groups in 1..25, with selected_group first';
  end;
  if not rejected then raise exception 'TODOS must reject a null second selected group'; end if;
 end $null_test$;
@@ -436,7 +437,7 @@ begin
   values
   ('88888888-8888-4888-8888-888888888889','88888888-8888-4888-8888-888888888888','PTI_REGULAR','null_first_group_test_v1','test_v1','TODOS','2026-01-03','12:00','2026-01-03 13:58:00+00','2026-01-03 13:59:00+00',repeat('8',64),array[NULL,7]::smallint[],7,'test','{}','VALIDATED','NORMALIZED_NOT_CALIBRATED','PROBABILITY_ESTIMATE');
  exception when others then
-  rejected := sqlerrm='TODOS selected_groups must contain two distinct groups, with selected_group first';
+  rejected := sqlerrm='TODOS selected_groups must contain two distinct groups in 1..25, with selected_group first';
  end;
  if not rejected then raise exception 'TODOS must reject a null first selected group'; end if;
 end $null_test$;
@@ -456,9 +457,45 @@ begin
   values
   ('99999999-9999-4999-8999-999999999997','99999999-9999-4999-8999-999999999998','PTI_REGULAR','null_positional_group_test_v1','test_v1','G4','2026-01-04','12:00','2026-01-04 13:58:00+00','2026-01-04 13:59:00+00',repeat('9',64),array[NULL]::smallint[],7,'test','{}','VALIDATED','NORMALIZED_NOT_CALIBRATED','PROBABILITY_ESTIMATE');
  exception when others then
-  rejected := sqlerrm='selected_groups must contain exactly selected_group';
+  rejected := sqlerrm='selected_groups must contain exactly selected_group in 1..25';
  end;
  if not rejected then raise exception 'G1-G5 must reject a null selected group'; end if;
 end $null_test$;
+
+
+-- The second TODOS group must reject values outside the supported 1..25 range.
+insert into public.orbit_engine_runs
+(id,engine_id,engine_version,mode,universe,target,slot,date_from,date_to,cutoff_at,dataset_sha256,parameters,result_summary)
+values
+('abababab-abab-4bab-8bab-abababababab','todos_second_group_26_test_v1','test_v1','LIVE','PTI_REGULAR','TODOS','12:00','2026-01-05','2026-01-05','2026-01-05 13:59:00+00',repeat('a',64),'{}','{}'),
+('bcbcbcbc-bcbc-4cbc-8cbc-bcbcbcbcbcbc','todos_second_group_0_test_v1','test_v1','LIVE','PTI_REGULAR','TODOS','12:00','2026-01-06','2026-01-06','2026-01-06 13:59:00+00',repeat('b',64),'{}','{}');
+
+do $range_test$
+declare rejected boolean:=false;
+begin
+ begin
+  insert into public.orbit_forecasts
+  (id,engine_run_id,universe,engine_id,engine_version,target,target_date,target_slot,registered_at,cutoff_at,dataset_sha256,selected_groups,selected_group,baseline_name,rationale,calendar_status,probability_status,score_semantics)
+  values
+  ('abababab-abab-4bab-8bab-abababababac','abababab-abab-4bab-8bab-abababababab','PTI_REGULAR','todos_second_group_26_test_v1','test_v1','TODOS','2026-01-05','12:00','2026-01-05 13:58:00+00','2026-01-05 13:59:00+00',repeat('a',64),array[7,26]::smallint[],7,'test','{}','VALIDATED','NORMALIZED_NOT_CALIBRATED','PROBABILITY_ESTIMATE');
+ exception when others then
+  rejected := sqlerrm='TODOS selected_groups must contain two distinct groups in 1..25, with selected_group first';
+ end;
+ if not rejected then raise exception 'TODOS must reject a second group above 25'; end if;
+end $range_test$;
+
+do $range_test$
+declare rejected boolean:=false;
+begin
+ begin
+  insert into public.orbit_forecasts
+  (id,engine_run_id,universe,engine_id,engine_version,target,target_date,target_slot,registered_at,cutoff_at,dataset_sha256,selected_groups,selected_group,baseline_name,rationale,calendar_status,probability_status,score_semantics)
+  values
+  ('bcbcbcbc-bcbc-4cbc-8cbc-bcbcbcbcbcb0','bcbcbcbc-bcbc-4cbc-8cbc-bcbcbcbcbcbc','PTI_REGULAR','todos_second_group_0_test_v1','test_v1','TODOS','2026-01-06','12:00','2026-01-06 13:58:00+00','2026-01-06 13:59:00+00',repeat('b',64),array[7,0]::smallint[],7,'test','{}','VALIDATED','NORMALIZED_NOT_CALIBRATED','PROBABILITY_ESTIMATE');
+ exception when others then
+  rejected := sqlerrm='TODOS selected_groups must contain two distinct groups in 1..25, with selected_group first';
+ end;
+ if not rejected then raise exception 'TODOS must reject a second group below 1'; end if;
+end $range_test$;
 
 rollback;

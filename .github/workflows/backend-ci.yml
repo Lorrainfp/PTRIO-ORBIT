@@ -59,7 +59,7 @@ jobs:
           mkdir -p /tmp/orbit-predeploy-test
           supabase db dump --local --file /tmp/orbit-predeploy-test/roles.sql --role-only
           supabase db dump --local --file /tmp/orbit-predeploy-test/schema.sql
-          supabase db dump --local --file /tmp/orbit-predeploy-test/data.sql --data-only --use-copy
+          supabase db dump --local --file /tmp/orbit-predeploy-test/data.sql --data-only --use-copy -x "storage.buckets_vectors" -x "storage.vector_indexes"
           test -f /tmp/orbit-predeploy-test/roles.sql
           test -s /tmp/orbit-predeploy-test/schema.sql
           test -f /tmp/orbit-predeploy-test/data.sql

@@ -8,6 +8,7 @@ on:
     - cron: "37 4 * * *"
 permissions:
   contents: read
+  actions: write
 jobs:
   backup:
     if: ${{ vars.SUPABASE_PROJECT_REF != '' }}
@@ -88,12 +89,92 @@ jobs:
               -H "x-upsert: false" \
               --data-binary "@$ITEM"
           done
-      - name: Guardar cópia criptografada de auditoria
-        uses: actions/upload-artifact@v4
-        with:
-          name: ptrio-orbit-daily-backup-${{ github.run_id }}
-          path: |
-            backup/*.tar.gz.gpg
-            backup/*.tar.gz.gpg.sha256
-          if-no-files-found: error
-          retention-days: 30
+      - name: Baixar do bucket privado e restaurar em Supabase local isolado
+        env:
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          ARCHIVE="$(cat backup/archive-name.txt)"
+          RESTORE_DIR="/tmp/orbit-real-backup-restore"
+          INPUT_DIR="/tmp/orbit-real-backup-input"
+          mkdir -p "$RESTORE_DIR" "$INPUT_DIR"
+          curl --fail --silent --show-error \
+            "https://$SUPABASE_PROJECT_REF.supabase.co/storage/v1/object/orbit-backups/$ARCHIVE.gpg" \
+            -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
+            -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
+            -o "$INPUT_DIR/$ARCHIVE.gpg"
+          curl --fail --silent --show-error \
+            "https://$SUPABASE_PROJECT_REF.supabase.co/storage/v1/object/orbit-backups/$ARCHIVE.gpg.sha256" \
+            -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
+            -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
+            -o "$INPUT_DIR/$ARCHIVE.gpg.sha256"
+          (cd "$INPUT_DIR" && sha256sum -c "$ARCHIVE.gpg.sha256")
+          printf %s "$SUPABASE_DB_PASSWORD" > /tmp/orbit-real-backup-passphrase
+          chmod 600 /tmp/orbit-real-backup-passphrase
+          gpg --batch --yes --pinentry-mode loopback --passphrase-file /tmp/orbit-real-backup-passphrase --decrypt --output "$INPUT_DIR/backup.tar.gz" "$INPUT_DIR/$ARCHIVE.gpg"
+          tar -xzf "$INPUT_DIR/backup.tar.gz" -C "$INPUT_DIR"
+          test -s "$INPUT_DIR/roles.sql"
+          test -s "$INPUT_DIR/schema.sql"
+          test -f "$INPUT_DIR/data.sql"
+          cp -R supabase "$RESTORE_DIR/supabase"
+          sed -i 's/^project_id = "ptrio-orbit"$/project_id = "ptrio-orbit-real-backup-restore"/' "$RESTORE_DIR/supabase/config.toml"
+          python - "$RESTORE_DIR/supabase/config.toml" <<'PY'
+          from pathlib import Path
+          import re
+          import sys
+          path = Path(sys.argv[1])
+          config = path.read_text()
+          config, count = re.subn(r"(?ms)^\[db\][ \t]*\n.*?(?=^\[|\Z)", "", config)
+          if count > 1:
+              raise SystemExit(f"Configuração inesperada: {count} seções [db] removidas")
+          path.write_text(config.rstrip() + "\n")
+          PY
+          cat >> "$RESTORE_DIR/supabase/config.toml" <<'TOML'
+
+          [api]
+          port = 56431
+
+          [db]
+          port = 56432
+          shadow_port = 56430
+
+          [db.migrations]
+          enabled = false
+
+          [db.seed]
+          enabled = false
+          TOML
+          cleanup_restore() {
+            (cd "$RESTORE_DIR" && supabase stop --no-backup) >/dev/null 2>&1 || true
+            rm -f /tmp/orbit-real-backup-passphrase
+          }
+          trap cleanup_restore EXIT
+          (cd "$RESTORE_DIR" && supabase start -x studio,mailpit,imgproxy,logflare,vector,edge-runtime,gotrue,kong,postgres-meta,postgrest,realtime,storage-api,supavisor)
+          RESTORE_STATUS="$(cd "$RESTORE_DIR" && supabase status -o env)"
+          RESTORE_URL="$(printf '%s\n' "$RESTORE_STATUS" | sed -n 's/^DB_URL=//p' | tr -d '"')"
+          test -n "$RESTORE_URL"
+          psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -f "$INPUT_DIR/roles.sql"
+          psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -f "$INPUT_DIR/schema.sql"
+          psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -f "$INPUT_DIR/data.sql"
+          RESTORED_SOURCES="$(psql "$RESTORE_URL" -At -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM public.orbit_sources')"
+          test "$RESTORED_SOURCES" -ge 1
+          echo "RESTAURACAO DO BACKUP REAL DO BUCKET VALIDADA; orbit_sources=$RESTORED_SOURCES"
+          rm -rf "$INPUT_DIR"
+      - name: Excluir artefatos antigos de backup publicados no GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          for PAGE in $(seq 1 100); do
+            RESPONSE="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100&page=$PAGE")"
+            COUNT="$(printf '%s' "$RESPONSE" | jq '.artifacts | length')"
+            while IFS= read -r ARTIFACT_ID; do
+              [ -n "$ARTIFACT_ID" ] || continue
+              gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID"
+              echo "Artefato de backup removido: $ARTIFACT_ID"
+            done < <(printf '%s' "$RESPONSE" | jq -r '.artifacts[] | select(.name | startswith("ptrio-orbit-daily-backup-")) | .id')
+            [ "$COUNT" -lt 100 ] && break
+          done

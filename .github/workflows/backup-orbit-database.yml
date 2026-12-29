@@ -1,6 +1,9 @@
 name: Backup diário privado do banco PT-RIO ORBIT
 on:
   push:
+    branches: [main, fix/recovery-modalities-20261229]
+    paths: [".github/workflows/backup-orbit-database.yml"]
+  pull_request:
     branches: [main]
     paths: [".github/workflows/backup-orbit-database.yml"]
   workflow_dispatch:
@@ -11,13 +14,13 @@ permissions:
   actions: write
 jobs:
   backup:
-    if: ${{ vars.SUPABASE_PROJECT_REF != '' }}
+    if: ${{ vars.SUPABASE_PROJECT_REF != '' && (github.event_name != 'pull_request' || github.head_ref == 'fix/recovery-modalities-20261229') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: supabase/setup-cli@v1
         with:
-          version: 3.0.0
+          version: 3.6.0
       - name: Instalar cliente PostgreSQL para restauração isolada
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
       - name: Validar credenciais de backup
@@ -40,11 +43,12 @@ jobs:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
         run: supabase link --project-ref "$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
-      - name: Exportar roles, schema e dados
+      - name: Exportar roles, schema, dados, inventário Auth e objetos Storage
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
           set -euo pipefail
           mkdir -p backup
@@ -57,7 +61,13 @@ jobs:
           test -f backup/roles.sql
           test -s backup/schema.sql
           test -f backup/data.sql
-          tar -czf "backup/$ARCHIVE" -C backup roles.sql schema.sql data.sql
+          python scripts/backup_supabase_resources.py export \
+            --url "https://$SUPABASE_PROJECT_REF.supabase.co" \
+            --directory backup/resources
+          test -s backup/resources/auth/users.json
+          test -s backup/resources/storage/buckets.json
+          test -s backup/resources/storage/manifest.json
+          tar -czf "backup/$ARCHIVE" -C backup roles.sql schema.sql data.sql resources
       - name: Criptografar, descriptografar e conferir integridade
         env:
           ORBIT_BACKUP_PASSPHRASE: ${{ secrets.ORBIT_BACKUP_PASSPHRASE }}
@@ -72,8 +82,12 @@ jobs:
           grep -Fxq roles.sql /tmp/orbit-backup-files.txt
           grep -Fxq schema.sql /tmp/orbit-backup-files.txt
           grep -Fxq data.sql /tmp/orbit-backup-files.txt
+          grep -Fxq resources/auth/users.json /tmp/orbit-backup-files.txt
+          grep -Fxq resources/storage/buckets.json /tmp/orbit-backup-files.txt
+          grep -Fxq resources/storage/manifest.json /tmp/orbit-backup-files.txt
           (cd backup && sha256sum "$ARCHIVE.gpg" > "$ARCHIVE.gpg.sha256" && sha256sum -c "$ARCHIVE.gpg.sha256")
           rm -f backup/roles.sql backup/schema.sql backup/data.sql "backup/$ARCHIVE" /tmp/orbit-backup-passphrase /tmp/orbit-backup-verify.tar.gz /tmp/orbit-backup-files.txt
+          rm -rf backup/resources
       - name: Enviar somente backup criptografado ao bucket privado
         env:
           SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
@@ -122,6 +136,9 @@ jobs:
           test -s "$INPUT_DIR/roles.sql"
           test -s "$INPUT_DIR/schema.sql"
           test -f "$INPUT_DIR/data.sql"
+          test -s "$INPUT_DIR/resources/auth/users.json"
+          test -s "$INPUT_DIR/resources/storage/buckets.json"
+          test -s "$INPUT_DIR/resources/storage/manifest.json"
           cp -R supabase "$RESTORE_DIR/supabase"
           sed -i 's/^project_id = "ptrio-orbit"$/project_id = "ptrio-orbit-real-backup-restore"/' "$RESTORE_DIR/supabase/config.toml"
           python - "$RESTORE_DIR/supabase/config.toml" <<'PY'
@@ -155,17 +172,39 @@ jobs:
             rm -f /tmp/orbit-real-backup-passphrase
           }
           trap cleanup_restore EXIT
-          (cd "$RESTORE_DIR" && supabase start -x studio,mailpit,imgproxy,logflare,vector,edge-runtime,gotrue,kong,postgres-meta,postgrest,realtime,storage-api,supavisor)
+          (cd "$RESTORE_DIR" && supabase start -x studio,mailpit,imgproxy,logflare,vector,edge-runtime,postgres-meta,postgrest,realtime,supavisor)
           RESTORE_STATUS="$(cd "$RESTORE_DIR" && supabase status -o env)"
           RESTORE_URL="$(printf '%s\n' "$RESTORE_STATUS" | sed -n 's/^DB_URL=//p' | tr -d '"')"
+          RESTORE_API_URL="$(printf '%s\n' "$RESTORE_STATUS" | sed -n 's/^API_URL=//p' | tr -d '"')"
+          RESTORE_SERVICE_ROLE_KEY="$(printf '%s\n' "$RESTORE_STATUS" | sed -n 's/^SERVICE_ROLE_KEY=//p' | tr -d '"')"
           test -n "$RESTORE_URL"
+          test -n "$RESTORE_API_URL"
+          test -n "$RESTORE_SERVICE_ROLE_KEY"
           psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -f "$INPUT_DIR/roles.sql"
           psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -f "$INPUT_DIR/schema.sql"
           psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -f "$INPUT_DIR/data.sql"
           RESTORED_SOURCES="$(psql "$RESTORE_URL" -At -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM public.orbit_sources')"
           test "$RESTORED_SOURCES" -ge 1
-          echo "RESTAURACAO DO BACKUP REAL DO BUCKET VALIDADA; orbit_sources=$RESTORED_SOURCES"
+          SUPABASE_SERVICE_ROLE_KEY="$RESTORE_SERVICE_ROLE_KEY" python scripts/backup_supabase_resources.py restore \
+            --url "$RESTORE_API_URL" \
+            --directory "$INPUT_DIR/resources"
+          AUTH_INVENTORY_USERS="$(python -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["count"] == len(d["users"]); print(d["count"])' "$INPUT_DIR/resources/auth/users.json")"
+          STORAGE_OBJECTS_EXPECTED="$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["object_count"])' "$INPUT_DIR/resources/storage/manifest.json")"
+          echo "RESTAURACAO SQL VALIDADA; orbit_sources=$RESTORED_SOURCES"
+          echo "INVENTARIO AUTH PRESERVADO E VALIDADO; users=$AUTH_INVENTORY_USERS (não representa restauração de credenciais/sessões)"
+          echo "STORAGE RESTAURADO E HASHES VERIFICADOS; objects=$STORAGE_OBJECTS_EXPECTED"
           rm -rf "$INPUT_DIR"
+
+      - name: Publicar cópia criptografada no GitHub Actions
+        uses: actions/upload-artifact@v4
+        with:
+          name: ptrio-orbit-daily-backup-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            backup/*.gpg
+            backup/*.gpg.sha256
+            backup/archive-name.txt
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Excluir artefatos antigos de backup publicados no GitHub
         env:
@@ -175,10 +214,11 @@ jobs:
           set -euo pipefail
           IDS_FILE="$(mktemp)"
           trap 'rm -f "$IDS_FILE"' EXIT
+          CUTOFF="$(date -u -d '30 days ago' +%Y-%m-%dT%H:%M:%SZ)"
           for PAGE in $(seq 1 100); do
             RESPONSE="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100&page=$PAGE")"
             COUNT="$(printf '%s' "$RESPONSE" | jq '.artifacts | length')"
-            printf '%s' "$RESPONSE" | jq -r '.artifacts[] | select((.name | startswith("ptrio-orbit-daily-backup-")) or (.name | startswith("orbit-predeploy-backup-")) or (.name | startswith("ptrio-backup-semanal"))) | .id' >> "$IDS_FILE"
+            printf '%s' "$RESPONSE" | jq -r --arg cutoff "$CUTOFF" --argjson current_run "$GITHUB_RUN_ID" '.artifacts[] | select(.workflow_run.id != $current_run) | select(.name | startswith("ptrio-orbit-daily-backup-")) | select(.created_at < $cutoff) | .id' >> "$IDS_FILE"
             [ "$COUNT" -lt 100 ] && break
           done
           while IFS= read -r ARTIFACT_ID; do

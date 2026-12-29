@@ -1,5 +1,8 @@
 name: Backup diário privado do banco PT-RIO ORBIT
 on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/backup-orbit-database.yml"]
   workflow_dispatch:
   schedule:
     - cron: "37 4 * * *"

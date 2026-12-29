@@ -80,6 +80,21 @@ jobs:
           mkdir -p "$RESTORE_DIR"
           cp -R supabase "$RESTORE_DIR/supabase"
           sed -i 's/^project_id = "ptrio-orbit"$/project_id = "ptrio-orbit-restore"/' "$RESTORE_DIR/supabase/config.toml"
+          # O CI já acrescentou uma seção [db] ao config.toml da stack principal
+          # para escolher uma porta livre. Remova essa seção antes de definir as
+          # portas exclusivas da stack isolada, evitando tabelas TOML duplicadas.
+          python - "$RESTORE_DIR/supabase/config.toml" <<'PY'
+          from pathlib import Path
+          import re
+          import sys
+
+          path = Path(sys.argv[1])
+          config = path.read_text()
+          config, count = re.subn(r"(?m)^\\[db\\][ \\t]*\\n(?:^[ \\t].*\\n|^\\s*\\n)*", "", config)
+          if count > 1:
+              raise SystemExit(f"Configuração inesperada: {count} seções [db] removidas")
+          path.write_text(config.rstrip() + "\\n")
+          PY
           cat >> "$RESTORE_DIR/supabase/config.toml" <<'TOML'
 
           [api]

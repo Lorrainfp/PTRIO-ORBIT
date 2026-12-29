@@ -32,6 +32,7 @@ jobs:
           ORBIT_COLLECTOR_TOKEN: ${{ secrets.ORBIT_COLLECTOR_TOKEN }}
           SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
           SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+          ORBIT_BACKUP_PASSPHRASE: ${{ secrets.ORBIT_BACKUP_PASSPHRASE }}
           CONFIRM_PRODUCTION: ${{ inputs.confirm_production }}
         run: |
           test "$CONFIRM_PRODUCTION" = "APPLY-PT-RIO-ORBIT"
@@ -41,6 +42,12 @@ jobs:
           test -n "$SUPABASE_DB_PASSWORD"
           test -n "$SUPABASE_SERVICE_ROLE_KEY"
           test -n "$ORBIT_COLLECTOR_TOKEN"
+          test -n "$ORBIT_BACKUP_PASSPHRASE"
+          curl --fail --silent --show-error \
+            "https://$SUPABASE_PROJECT_REF.supabase.co/storage/v1/bucket/orbit-backups" \
+            -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
+            -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
+            | jq -e '.public == false' > /dev/null
       - name: Vincular projeto
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
@@ -56,7 +63,7 @@ jobs:
           mkdir -p artifacts/predeploy
           supabase db dump --remote="$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --file artifacts/predeploy/roles.sql --role-only
           supabase db dump --remote="$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --file artifacts/predeploy/schema.sql
-          supabase db dump --remote="$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --file artifacts/predeploy/data.sql --data-only --use-copy
+          supabase db dump --remote="$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --file artifacts/predeploy/data.sql --data-only --use-copy -x "storage.buckets_vectors" -x "storage.vector_indexes"
           test -f artifacts/predeploy/roles.sql
           test -s artifacts/predeploy/schema.sql
           test -f artifacts/predeploy/data.sql
@@ -70,25 +77,93 @@ jobs:
           test -s artifacts/predeploy/migrations-preview.txt
       - name: Criptografar e validar o backup
         env:
-          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          ORBIT_BACKUP_PASSPHRASE: ${{ secrets.ORBIT_BACKUP_PASSPHRASE }}
         run: |
           set -euo pipefail
+          test -n "$ORBIT_BACKUP_PASSPHRASE"
           tar -czf artifacts/predeploy/database-backup.tar.gz -C artifacts/predeploy roles.sql schema.sql data.sql
-          gpg --batch --yes --pinentry-mode loopback --passphrase "$SUPABASE_DB_PASSWORD" --symmetric --cipher-algo AES256 --output artifacts/predeploy/database-backup.tar.gz.gpg artifacts/predeploy/database-backup.tar.gz
-          gpg --batch --yes --pinentry-mode loopback --passphrase "$SUPABASE_DB_PASSWORD" --decrypt --output /tmp/orbit-predeploy-check.tar.gz artifacts/predeploy/database-backup.tar.gz.gpg
+          gpg --batch --yes --pinentry-mode loopback --passphrase-fd 3 --symmetric --cipher-algo AES256 --output artifacts/predeploy/database-backup.tar.gz.gpg artifacts/predeploy/database-backup.tar.gz 3<<<"$ORBIT_BACKUP_PASSPHRASE"
+          gpg --batch --yes --pinentry-mode loopback --passphrase-fd 3 --decrypt --output /tmp/orbit-predeploy-check.tar.gz artifacts/predeploy/database-backup.tar.gz.gpg 3<<<"$ORBIT_BACKUP_PASSPHRASE"
           tar -tzf /tmp/orbit-predeploy-check.tar.gz > /tmp/orbit-predeploy-files.txt
           grep -Fxq roles.sql /tmp/orbit-predeploy-files.txt
           grep -Fxq schema.sql /tmp/orbit-predeploy-files.txt
           grep -Fxq data.sql /tmp/orbit-predeploy-files.txt
           rm -f artifacts/predeploy/roles.sql artifacts/predeploy/schema.sql artifacts/predeploy/data.sql artifacts/predeploy/database-backup.tar.gz /tmp/orbit-predeploy-check.tar.gz /tmp/orbit-predeploy-files.txt
           (cd artifacts/predeploy && sha256sum database-backup.tar.gz.gpg migrations-preview.txt > SHA256SUMS)
-      - name: Guardar backup criptografado como artefato antes da implantação
-        uses: actions/upload-artifact@v4
-        with:
-          name: orbit-predeploy-backup-${{ github.run_id }}
-          path: artifacts/predeploy/
-          if-no-files-found: error
-          retention-days: 30
+      - name: Guardar backup criptografado no bucket privado antes da implantação
+        env:
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          set -euo pipefail
+          FILE=artifacts/predeploy/database-backup.tar.gz.gpg
+          URL="https://$SUPABASE_PROJECT_REF.supabase.co/storage/v1/object/orbit-backups/predeploy-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.tar.gz.gpg"
+          curl --fail --silent --show-error -X POST "$URL" \
+            -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
+            -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
+            -H "Content-Type: application/octet-stream" \
+            -H "x-upsert: false" \
+            --data-binary "@$FILE"
+          curl --fail --silent --show-error "$URL" \
+            -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
+            -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
+            -o /tmp/predeploy-remote.gpg
+          cmp "$FILE" /tmp/predeploy-remote.gpg
+      - name: Restaurar a cópia do bucket em Supabase local isolado
+        env:
+          ORBIT_BACKUP_PASSPHRASE: ${{ secrets.ORBIT_BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          RESTORE_DIR="/tmp/orbit-predeploy-restore"
+          INPUT_DIR="/tmp/orbit-predeploy-input"
+          mkdir -p "$RESTORE_DIR" "$INPUT_DIR"
+          cleanup_restore() {
+            (cd "$RESTORE_DIR" && supabase stop --no-backup) >/dev/null 2>&1 || true
+            rm -rf "$INPUT_DIR"
+            rm -f /tmp/predeploy-remote.gpg
+          }
+          trap cleanup_restore EXIT
+          gpg --batch --yes --pinentry-mode loopback --passphrase-fd 3 --decrypt --output "$INPUT_DIR/backup.tar.gz" /tmp/predeploy-remote.gpg 3<<<"$ORBIT_BACKUP_PASSPHRASE"
+          tar -xzf "$INPUT_DIR/backup.tar.gz" -C "$INPUT_DIR"
+          cp -R supabase "$RESTORE_DIR/supabase"
+          sed -i 's/^project_id = "ptrio-orbit"$/project_id = "ptrio-orbit-predeploy-restore"/' "$RESTORE_DIR/supabase/config.toml"
+          python - "$RESTORE_DIR/supabase/config.toml" <<'PY'
+          from pathlib import Path
+          import re
+          import sys
+          path = Path(sys.argv[1])
+          config = path.read_text()
+          config, count = re.subn(r"(?ms)^\[db\][ \t]*\n.*?(?=^\[|\Z)", "", config)
+          if count > 1:
+              raise SystemExit(f"Configuração inesperada: {count} seções [db] removidas")
+          path.write_text(config.rstrip() + "\n")
+          PY
+          cat >> "$RESTORE_DIR/supabase/config.toml" <<'TOML'
+
+          [api]
+          port = 56431
+
+          [db]
+          port = 56432
+          shadow_port = 56430
+
+          [db.migrations]
+          enabled = false
+
+          [db.seed]
+          enabled = false
+          TOML
+          (cd "$RESTORE_DIR" && supabase start -x studio,mailpit,imgproxy,logflare,vector,edge-runtime,gotrue,kong,postgres-meta,postgrest,realtime,storage-api,supavisor)
+          RESTORE_STATUS="$(cd "$RESTORE_DIR" && supabase status -o env)"
+          RESTORE_URL="$(printf '%s\n' "$RESTORE_STATUS" | sed -n 's/^DB_URL=//p' | tr -d '"')"
+          test -n "$RESTORE_URL"
+          psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -f "$INPUT_DIR/roles.sql"
+          psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -f "$INPUT_DIR/schema.sql"
+          psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -f "$INPUT_DIR/data.sql"
+          RESTORED_SOURCES="$(psql "$RESTORE_URL" -At -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM public.orbit_sources')"
+          test "$RESTORED_SOURCES" -ge 1
+          echo "RESTAURACAO DO BACKUP REAL DO BUCKET VALIDADA; orbit_sources=$RESTORED_SOURCES"
+          rm -rf "$INPUT_DIR"
       - name: Aplicar migrações PostgreSQL
         env:
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}

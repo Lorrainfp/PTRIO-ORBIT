@@ -144,8 +144,14 @@ def restore_vault(url: str, secrets_path: Path) -> None:
         "'description', description, 'secret', decrypted_secret) ORDER BY name NULLS LAST, created_at), '[]'::jsonb) "
         "FROM vault.decrypted_secrets",
     ))
-    expected_set = sorted((x.get("name"), x.get("description"), x["secret"]) for x in entries)
-    actual_set = sorted((x.get("name"), x.get("description"), x["secret"]) for x in actual)
+    expected_set = sorted(json.dumps(
+        {"name": x.get("name"), "description": x.get("description") or "", "secret": x["secret"]},
+        sort_keys=True,
+    ) for x in entries)
+    actual_set = sorted(json.dumps(
+        {"name": x.get("name"), "description": x.get("description") or "", "secret": x["secret"]},
+        sort_keys=True,
+    ) for x in actual)
     if actual_set != expected_set:
         raise SystemExit("VAULT_RESTORE_CONTENT_MISMATCH")
     print(f"VAULT_SECRETS_RESTORED_AND_VERIFIED={len(entries)}")

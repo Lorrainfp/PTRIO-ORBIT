@@ -36,7 +36,7 @@ BEGIN
       INSERT INTO orbit_optional_inventory
       SELECT 'cron_jobs', jsonb_build_object(
         'jobid', jobid, 'schedule', schedule, 'active', active,
-        'command_sha256', encode(digest(command, 'sha256'), 'hex'))
+        'command_sha256', md5(command))
       FROM cron.job
     $q$;
   END IF;

@@ -21,7 +21,7 @@ def count(path):
     )
     with urllib.request.urlopen(req, timeout=60) as response:
         content_range = response.headers.get("Content-Range", "")
-        match = re.search(r"/(\\d+)$", content_range)
+        match = re.search(r"/(\d+)$", content_range)
         if not match:
             raise RuntimeError("Supabase não retornou Content-Range exato para " + path.split("?")[0])
         return int(match.group(1))

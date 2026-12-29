@@ -50,5 +50,6 @@ jobs:
           name: ptrio-live-database-verification
           path: |
             reconciliation-catchup.json
+            database-verification.json
             migration-report/orbit-migration-report.json
           retention-days: 90

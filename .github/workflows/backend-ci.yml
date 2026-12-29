@@ -48,7 +48,7 @@ jobs:
           mkdir -p supabase/functions
           printf 'ORBIT_COLLECTOR_TOKEN=orbit-ci-integration-token\n' > supabase/functions/.env
       - name: Subir Supabase local descartável
-        run: supabase start -x studio,mailpit,imgproxy
+        run: supabase start -x studio,mailpit,imgproxy,logflare,vector
       - name: Aplicar migrações no PostgreSQL local descartável
         run: supabase db reset
       - name: Testar pacote de backup criptografado no banco descartável

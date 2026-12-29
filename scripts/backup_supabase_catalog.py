@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import re
 import subprocess
@@ -98,13 +99,56 @@ def run_psql(url: str, sql: str) -> str:
 def capture(url: str, output: Path) -> None:
     raw = run_psql(url, SQL)
     data = json.loads(raw)
+    vault_raw = run_psql(
+        url,
+        "SELECT COALESCE(jsonb_agg(jsonb_build_object('name', name, "
+        "'description', description, 'secret', decrypted_secret) ORDER BY name NULLS LAST, created_at), '[]'::jsonb) "
+        "FROM vault.decrypted_secrets",
+    )
+    vault_secrets = json.loads(vault_raw)
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    output.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+    (output.parent / "vault-secrets.json").write_text(
+        json.dumps(vault_secrets, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8"
+    )
     print("DATABASE_CATALOG_CAPTURED")
     print(f"AUTH_TABLES_INVENTORIED={len(data['auth_table_counts'])}")
     print(f"EXTENSIONS_INVENTORIED={len(data['extensions'])}")
     print(f"CRON_JOBS_INVENTORIED={len(data['cron_jobs'])}")
-    print(f"VAULT_SECRET_NAMES_INVENTORIED={len(data['vault_secret_metadata'])}")
+    print(f"VAULT_SECRETS_CAPTURED={len(vault_secrets)}")
+
+def restore_vault(url: str, secrets_path: Path) -> None:
+    entries = json.loads(secrets_path.read_text(encoding="utf-8"))
+    if not isinstance(entries, list):
+        raise SystemExit("Formato inválido do inventário Vault")
+    for entry in entries:
+        if not isinstance(entry, dict) or not isinstance(entry.get("secret"), str):
+            raise SystemExit("Registro Vault incompleto")
+        if entry.get("name") is not None and not isinstance(entry["name"], str):
+            raise SystemExit("Nome Vault inválido")
+        if entry.get("description") is not None and not isinstance(entry["description"], str):
+            raise SystemExit("Descrição Vault inválida")
+    payload = base64.b64encode(json.dumps(entries, ensure_ascii=False, separators=(",", ":")).encode()).decode()
+    sql = (
+        "WITH payload AS (SELECT convert_from(decode('" + payload + "', 'base64'), 'UTF8')::jsonb AS entries), "
+        "inserted AS (SELECT vault.create_secret(entry->>'secret', NULLIF(entry->>'name',''), "
+        "COALESCE(entry->>'description','')) FROM payload, jsonb_array_elements(entries) AS entry) "
+        "SELECT count(*) FROM inserted"
+    )
+    inserted = int(run_psql(url, sql) or "0")
+    if inserted != len(entries):
+        raise SystemExit(f"VAULT_RESTORE_COUNT_MISMATCH: esperado={len(entries)}, criado={inserted}")
+    actual = json.loads(run_psql(
+        url,
+        "SELECT COALESCE(jsonb_agg(jsonb_build_object('name', name, "
+        "'description', description, 'secret', decrypted_secret) ORDER BY name NULLS LAST, created_at), '[]'::jsonb) "
+        "FROM vault.decrypted_secrets",
+    ))
+    expected_set = sorted((x.get("name"), x.get("description"), x["secret"]) for x in entries)
+    actual_set = sorted((x.get("name"), x.get("description"), x["secret"]) for x in actual)
+    if actual_set != expected_set:
+        raise SystemExit("VAULT_RESTORE_CONTENT_MISMATCH")
+    print(f"VAULT_SECRETS_RESTORED_AND_VERIFIED={len(entries)}")
 
 def verify_auth(url: str, expected_path: Path) -> None:
     expected = json.loads(expected_path.read_text(encoding="utf-8")).get("auth_table_counts", {})
@@ -130,11 +174,16 @@ def main() -> None:
     verify = sub.add_parser("verify-auth")
     verify.add_argument("--database-url", required=True)
     verify.add_argument("--expected", required=True, type=Path)
+    vault = sub.add_parser("restore-vault")
+    vault.add_argument("--database-url", required=True)
+    vault.add_argument("--secrets-file", required=True, type=Path)
     args = parser.parse_args()
     if args.command == "capture":
         capture(args.database_url, args.output)
-    else:
+    elif args.command == "verify-auth":
         verify_auth(args.database_url, args.expected)
+    else:
+        restore_vault(args.database_url, args.secrets_file)
 
 if __name__ == "__main__":
     main()

@@ -90,7 +90,7 @@ jobs:
 
           path = Path(sys.argv[1])
           config = path.read_text()
-          config, count = re.subn(r"(?m)^\\[db\\][ \\t]*\\n(?:^[ \\t].*\\n|^\\s*\\n)*", "", config)
+          config, count = re.subn(r"(?ms)^\\[db\\][ \\t]*\\n.*?(?=^\\[|\\Z)", "", config)
           if count > 1:
               raise SystemExit(f"Configuração inesperada: {count} seções [db] removidas")
           path.write_text(config.rstrip() + "\\n")

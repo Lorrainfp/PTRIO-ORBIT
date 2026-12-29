@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Read-only verification of the PT-RIO legacy migration in Supabase."""
 import json, os, re, sys, urllib.request
+from pathlib import Path
 
 base = os.environ["SUPABASE_URL"].rstrip("/")
 key = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
@@ -97,6 +98,7 @@ result = {
 result["all_checks_passed"] = all(result["checks"].values())
 print("ORBIT_LIVE_DATABASE_VERIFICATION_BEGIN")
 print(json.dumps(result, ensure_ascii=False, indent=2))
+Path("database-verification.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
 print("ORBIT_LIVE_DATABASE_VERIFICATION_END")
 if not result["all_checks_passed"]:
     sys.exit(2)
